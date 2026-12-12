@@ -242,8 +242,8 @@ class DebuggerTests(unittest.TestCase):
         helper.write_text("def python__helper(flag__value):\n    return flag__value\n",
                           encoding="utf8")
         self.script.write_text(
-            "(import (scheme base) (only helper python-helper))\n"
-            "(python-helper #t)\n", encoding="utf8",
+            "(import (scheme base) (only helper python__helper))\n"
+            "(python__helper #t)\n", encoding="utf8",
         )
         client = self.launch(helper, 2)
         thread, frames = self.stopped(client, helper, 2, "python__helper", "breakpoint")
