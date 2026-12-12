@@ -4,6 +4,8 @@ import io
 import unittest
 
 from ocotillo.debugger.adapter import read_message, write_message
+from ocotillo.debugger.launch import configure_launch
+from ocotillo import package_dir
 from ocotillo.debugger.presentation import Presentation, display_name, display_value
 from ocotillo import names
 
@@ -66,6 +68,29 @@ class PresentationTests(unittest.TestCase):
             "variables": [{"name": "next__value", "value": "True", "type": "bool"}],
         })
         self.assertEqual(response["body"]["variables"][0]["name"], "next__value")
+
+    def test_scheme_launch_filters_only_the_installed_python_implementation(self):
+        path = str(package_dir().resolve() / "**" / "*.py")
+        rule = {"path": path, "include": False}
+        custom = {"module": "example.helper", "include": False}
+        args = {"module": "ocotillo", "args": ["--source-libraries", "main.scm"],
+                "rules": [custom]}
+        message = {"type": "request", "command": "launch", "arguments": args}
+        configure_launch(message)
+        configure_launch(message)
+        self.assertEqual(args["rules"], [custom, rule])
+
+        for module, program_args, show_runtime in (
+            ("ocotillo", ["--source-libraries", "main.scm"], True),
+            ("ocotillo", ["main.scm"], False),
+            ("other", ["--source-libraries", "main.scm"], False),
+        ):
+            args = {"module": module, "args": program_args, "rules": [custom]}
+            if show_runtime:
+                args["showRuntimeFrames"] = True
+            configure_launch({"type": "request", "command": "launch", "arguments": args})
+            self.assertEqual(args["rules"], [custom])
+            self.assertNotIn("showRuntimeFrames", args)
 
     def test_transport_unicode_and_multiple_messages(self):
         stream = io.BytesIO()
