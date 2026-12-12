@@ -38,6 +38,9 @@ KEYWORD_PREFIX = PRIVATE + "kw_"
 INTRODUCED_PREFIX = PRIVATE + "syntax_rules_"
 # The name the compiler gives a local variable whose own name is taken.
 LET_PREFIX = PRIVATE + "let_"
+# Reversible, debug-only identifiers for renamed Scheme locals.
+DEBUG_BINDING_PREFIX = PRIVATE + "debug_binding_"
+DEBUG_TEMP_PREFIX = PRIVATE + "debug_temp_"
 
 # The words for characters, and for the pairs of them that names are full of.
 _WORDS = {

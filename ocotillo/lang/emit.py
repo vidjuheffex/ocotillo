@@ -329,9 +329,10 @@ class _Scope:
 class Emitter:
     """Compiles the nodes of one module's top-level forms."""
 
-    def __init__(self, module, *, immediate=False):
+    def __init__(self, module, *, immediate=False, debug_names=False):
         self.module = module
         self.immediate = immediate
+        self.debug_names = debug_names
         self.syntax_constants = {}
         # The (line, column) of an offset in the source being compiled.
         self.locate = None
@@ -546,10 +547,19 @@ class Emitter:
             stem = names.rename_keyword(str(variable.name))
             if variable.fixed is not None:
                 name = variable.fixed
+            elif self.debug_names and type(variable.name) is str:
+                # Emitter-created temporaries are not written Scheme bindings.
+                name = self._fresh(names.DEBUG_TEMP_PREFIX, stem)
             elif top or stem in taken or not stem.isidentifier():
                 # A module-level local is a module variable in Python, so it
                 # always gets a name of its own.
-                name = self._fresh(names.LET_PREFIX, stem)
+                if self.debug_names and type(variable.name) is Symbol:
+                    # Preserve the exact written spelling, not the sanitized
+                    # stem of an ordinary generated Python identifier.
+                    name = self._fresh(names.DEBUG_BINDING_PREFIX,
+                                       variable.name.name.encode("utf8").hex())
+                else:
+                    name = self._fresh(names.LET_PREFIX, stem)
             else:
                 name = stem
             taken.add(name)

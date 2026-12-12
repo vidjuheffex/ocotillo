@@ -108,20 +108,20 @@ class DebuggerTests(unittest.TestCase):
         self.assertEqual(self.locals(client, frames[0])["item"], "7")
         client.request("setBreakpoints", source={"path": str(self.script)}, breakpoints=[])
         client.request("stepIn", threadId=thread)
-        thread, frames = self.stopped(client, self.script, 3, "plus__one", "step")
+        thread, frames = self.stopped(client, self.script, 3, "plus-one", "step")
         self.assertEqual(frames[1]["name"], "outer")
         self.assertEqual(self.locals(client, frames[0])["value"], "7")
         client.request("stepOut", threadId=thread)
         thread, _ = self.stopped(client, self.script, 5, "outer", "step")
         client.request("next", threadId=thread)
         thread, frames = self.stopped(client, self.script, 6, "outer", "step")
-        self.assertEqual(self.locals(client, frames[0])["next__value"], "8")
+        self.assertEqual(self.locals(client, frames[0])["next-value"], "8")
         self.finish(client, thread)
         self.assertFalse(self.cache.exists())
 
     def test_library_breakpoint_without_a_cache(self):
         client = self.launch(self.library, 6)
-        thread, frames = self.stopped(client, self.library, 6, "library__value", "breakpoint")
+        thread, frames = self.stopped(client, self.library, 6, "library-value", "breakpoint")
         self.assertEqual(self.locals(client, frames[0])["input"], "8")
         self.finish(client, thread)
         self.assertFalse(self.cache.exists())
@@ -139,7 +139,7 @@ class DebuggerTests(unittest.TestCase):
         self.assertIn(Path("probe_lib.py"), before)
         for _ in range(2):
             client = self.launch(self.library, 6)
-            thread, _ = self.stopped(client, self.library, 6, "library__value", "breakpoint")
+            thread, _ = self.stopped(client, self.library, 6, "library-value", "breakpoint")
             self.finish(client, thread)
             self.assertEqual(self.cache_contents(), before)
 
@@ -156,7 +156,7 @@ class DebuggerTests(unittest.TestCase):
         thread, _ = self.stopped(client, self.script, 5, "outer", "breakpoint")
         client.request("setBreakpoints", source={"path": str(self.script)}, breakpoints=[])
         client.request("stepIn", threadId=thread)
-        thread, frames = self.stopped(client, helper, 3, "plus__one", "step")
+        thread, frames = self.stopped(client, helper, 3, "plus-one", "step")
         self.assertEqual(frames[1]["source"]["path"], str(self.script))
         self.assertEqual(self.locals(client, frames[0])["value"], "7")
         client.request("stepOut", threadId=thread)
@@ -190,19 +190,70 @@ class DebuggerTests(unittest.TestCase):
         before = self.cache_contents()
         self.assertIn(Path("probe_lib.py"), before)
         client = self.launch(fragment, 4)
-        thread, frames = self.stopped(client, fragment, 4, "library__value", "breakpoint")
+        thread, frames = self.stopped(client, fragment, 4, "library-value", "breakpoint")
         self.assertEqual(self.locals(client, frames[0])["input"], "8")
         client.request("setBreakpoints", source={"path": str(fragment)}, breakpoints=[])
         client.request("stepIn", threadId=thread)
-        thread, frames = self.stopped(client, helper, 4, "fragment__helper", "step")
+        thread, frames = self.stopped(client, helper, 4, "fragment-helper", "step")
         self.assertEqual(frames[1]["source"]["path"], str(fragment))
         self.assertEqual(self.locals(client, frames[0])["value"], "8")
         self.finish(client, thread)
         self.assertEqual(self.cache_contents(), before)
 
+    def test_scheme_values_and_shadowed_bindings(self):
+        self.script.write_text(
+            "(import (scheme base) (scheme write))\n"
+            "(define (show-values next-value)\n"
+            "  (let ((flag? #t) (datum '(a #f)) (symbol 'hello-world)\n"
+            "        (vector-value (vector 1 #f)) (string-value \"abc\"))\n"
+            "    (let ((next-value (+ next-value 1)))\n"
+            "      (write (list next-value flag? datum symbol vector-value string-value)))))\n"
+            "(show-values 7)\n", encoding="utf8",
+        )
+        client = self.launch(self.script, 6)
+        thread, frames = self.stopped(client, self.script, 6, "show-values", "breakpoint")
+        frame = frames[0]
+        scopes = client.request("scopes", frameId=frame["id"])["scopes"]
+        ref = next(s["variablesReference"] for s in scopes if s["name"].lower() == "locals")
+        variables = client.request("variables", variablesReference=ref)["variables"]
+        by_name = {v["name"]: v for v in variables}
+        self.assertEqual(by_name["next-value"]["value"], "7")
+        inner = next(v for v in variables if v["name"].startswith("next-value [binding "))
+        self.assertEqual(inner["value"], "8")
+        self.assertTrue(inner["evaluateName"].startswith("_Z_debug_binding_"))
+        for name, value in (("flag?", "#t"), ("datum", "(a #f)"),
+                            ("symbol", "hello-world"), ("vector-value", "#(1 #f)"),
+                            ("string-value", '"abc"')):
+            self.assertEqual(by_name[name]["value"], value, variables)
+        self.assertGreater(by_name["datum"]["variablesReference"], 0)
+        children = client.request("variables",
+                                  variablesReference=by_name["datum"]["variablesReference"])
+        self.assertTrue(children["variables"])
+        # The label is presentation only; writes still use debugpy's name.
+        changed = client.request("setVariable", variablesReference=ref,
+                                 name=inner["name"], value="9")
+        self.assertEqual(changed["value"], "9")
+        client.request("setVariable", variablesReference=ref, name=inner["name"], value="8")
+        client.request("continue", threadId=thread)
+        client.event("terminated")
+
+    def test_python_frame_names_and_values_are_not_demunged(self):
+        helper = self.root / "helper.py"
+        helper.write_text("def python__helper(flag__value):\n    return flag__value\n",
+                          encoding="utf8")
+        self.script.write_text(
+            "(import (scheme base) (only helper python-helper))\n"
+            "(python-helper #t)\n", encoding="utf8",
+        )
+        client = self.launch(helper, 2)
+        thread, frames = self.stopped(client, helper, 2, "python__helper", "breakpoint")
+        self.assertEqual(self.locals(client, frames[0])["flag__value"], "True")
+        client.request("continue", threadId=thread)
+        client.event("terminated")
+
     def test_tail_call_breakpoint_preserves_execution(self):
         client = self.launch(self.script, 10)
-        thread, frames = self.stopped(client, self.script, 10, "count__down", "breakpoint")
+        thread, frames = self.stopped(client, self.script, 10, "count-down", "breakpoint")
         self.assertEqual(self.locals(client, frames[0])["n"], "5")
         client.request("setBreakpoints", source={"path": str(self.script)}, breakpoints=[])
         self.finish(client, thread)
