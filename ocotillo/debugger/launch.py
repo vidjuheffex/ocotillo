@@ -6,6 +6,8 @@ not Scheme sources or arbitrary Python dependencies. No step events or
 synthetic frames are manufactured here.
 """
 
+from pathlib import PurePath
+
 from ocotillo import package_dir
 
 
@@ -14,7 +16,19 @@ def configure_launch(message):
     if message.get("type") != "request" or message.get("command") != "launch":
         return
     args = message.get("arguments", {})
-    program_args = args.get("args")
+    program = args.get("program")
+    program_args = args.get("args", [])
+    # Ordinary DAP clients can launch a Scheme entry point directly. The
+    # actual debuggee is still Ocotillo's usual command in source mode.
+    # Keep the existing explicit module form for clients that need CLI flags.
+    if (isinstance(program, str) and PurePath(program).suffix.lower() == ".scm"
+            and not args.get("module") and not args.get("code")
+            and isinstance(program_args, list)
+            and all(isinstance(arg, str) for arg in program_args)
+            and not args.get("argsCanBeInterpretedByShell")):
+        args.pop("program")
+        args["module"] = "ocotillo"
+        args["args"] = program_args = ["--source-libraries", "--", program, *program_args]
     if (args.get("module") != "ocotillo" or not isinstance(program_args, list)
             or "--source-libraries" not in program_args):
         return

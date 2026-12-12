@@ -15,72 +15,8 @@ options.
 
 For editor configuration, see the [language server guide](lsp.md).
 
-### Debugging a program
-
-For Python debug adapters, run a program with `--source-libraries` to retain
-the Scheme filenames and line tables of its libraries, even when a normal
-compiled cache exists. This mode uses the same library discovery rules as an
-ordinary run, but neither reads nor writes the generated library cache.
-A library's Python module has its source file as `__file__` in this mode.
-It cannot be combined with `OCOTILLO_PREBUILT`, which may have no sources.
-
-Install debugpy in the same Python environment as Ocotillo:
-
-```sh
-pip install debugpy
-ocotillo dap
-```
-
-The latter command serves the Debug Adapter Protocol (DAP) on standard input
-and output; it is meant to be started by a DAP client, not a terminal REPL.
-Send a standard debugpy launch request, using the same interpreter for the
-adapter and program, for example:
-
-```json
-{
-  "request": "launch",
-  "module": "ocotillo",
-  "args": ["--source-libraries", "/path/to/main.scm", "arg"],
-  "cwd": "/path/to/project",
-  "console": "internalConsole",
-  "redirectOutput": true,
-  "justMyCode": true,
-  "subProcess": false
-}
-```
-
-Breakpoints in programs, libraries and their directly written top-level
-included forms use the original Scheme filenames and executable line numbers.
-This includes `include-ci` and forms in included library declarations. A
-single Python code object has one filename: an include inside a procedure
-cannot yet expose separate line locations for both files in that procedure.
-Macro-generated forms also do not necessarily have their own executable
-locations. Scheme frames and their direct local and global bindings use Scheme
-identifier spellings. Renamed bindings carry a distinct binding number;
-Python locals can outlive their Scheme lexical region, so these are not
-a guarantee that the binding is visible to a Scheme expression at the
-current line. Compiler internals may still be visible. Booleans, strings,
-and literal vectors use Scheme notation; pairs and symbols use their
-runtime representation. Foreign objects keep their Python representation
-where no reliable translation is available. Python frames and object
-members retain their Python names. Watches, variable edits and expressions
-still use Python syntax and the original evaluation names, not Scheme.
-The adapter uses debugpy file-filter rules to skip Ocotillo's own Python
-implementation during local Scheme launches (tested with debugpy 1.8.20).
-Stack traces omit those frames; user Python code remains subject to
-debugpy's ordinary `justMyCode` setting. Set `"showRuntimeFrames": true`
-in the launch request to disable Ocotillo's filter, for example to debug
-the compiler or runtime itself. Other client-supplied debugpy rules
-remain in effect. Use the same Python environment for the adapter and
-debuggee so that the installation path matches.
-
-Proper tail calls replace the current Scheme frame, rather than growing
-the stack. Stepping into or over a tail call can land in the next invocation;
-stepping out returns to the surviving caller. These are actual Python code
-locations, not reconstructed Scheme call history. A tail-recursive named
-let may instead be compiled to a loop. This is line-level debugging,
-not Scheme expression evaluation or expression-level stepping.
-The debugger is optional and is not part of the browser build.
+For debugging with Emacs/Dape or another DAP client, see the
+[debugger guide](debugger.md).
 
 ### Running a program
 

@@ -92,6 +92,34 @@ class PresentationTests(unittest.TestCase):
             self.assertEqual(args["rules"], [custom])
             self.assertNotIn("showRuntimeFrames", args)
 
+    def test_scheme_program_launch_uses_the_normal_command(self):
+        args = {"program": "src/my program.scm", "args": ["--flag", "two words"],
+                "cwd": "/project", "console": "internalConsole"}
+        configure_launch({"type": "request", "command": "launch", "arguments": args})
+        self.assertNotIn("program", args)
+        self.assertEqual(args["module"], "ocotillo")
+        self.assertEqual(args["args"],
+                         ["--source-libraries", "--", "src/my program.scm",
+                          "--flag", "two words"])
+        self.assertEqual(args["cwd"], "/project")
+        self.assertEqual(args["console"], "internalConsole")
+        self.assertTrue(args["rules"])
+
+        for args in (
+            {"program": "main.py", "args": ["--flag"]},
+            {"program": "main.scm", "module": "other", "args": []},
+            {"program": "main.scm", "args": "shell argument"},
+            {"program": "main.scm", "args": [], "argsCanBeInterpretedByShell": True},
+        ):
+            original = dict(args)
+            configure_launch({"type": "request", "command": "launch", "arguments": args})
+            self.assertEqual(args, original)
+
+        args = {"program": "main.scm", "showRuntimeFrames": True}
+        configure_launch({"type": "request", "command": "launch", "arguments": args})
+        self.assertEqual(args, {"module": "ocotillo",
+                                "args": ["--source-libraries", "--", "main.scm"]})
+
     def test_transport_unicode_and_multiple_messages(self):
         stream = io.BytesIO()
         messages = [{"type": "event", "body": {"name": "λ"}},

@@ -74,6 +74,12 @@ definitions, references, completion, signature help and diagnostics for
 Scheme, including source-visible Python APIs. See the
 [language server guide](docs/lsp.md) for Emacs/Eglot setup and limitations.
 
+The debugger uses `ocotillo dap` with the optional debugpy package. It
+supports source breakpoints in programs, libraries and included fragments,
+stepping, Scheme-named stack frames and variables, and mixed Python/Scheme
+execution. See the [debugger guide](docs/debugger.md) for Emacs/Dape setup
+and the supported scope.
+
 ## Using Python
 
 Import `(scheme python)` to reach into Python with dots:
