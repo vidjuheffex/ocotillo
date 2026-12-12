@@ -102,11 +102,15 @@ jobs:
       - name: Install Emacs and the pinned Dape client
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends emacs-nox
+          sudo apt-get install -y --no-install-recommends emacs-nox lzip
           git init "$RUNNER_TEMP/dape"
           git -C "$RUNNER_TEMP/dape" fetch --depth 1 https://github.com/svaante/dape.git dcbdffc68a3c89bbb89956161edde9f0fe062e64
           git -C "$RUNNER_TEMP/dape" checkout --detach FETCH_HEAD
-          curl --fail --silent --show-error --retry 3 https://elpa.gnu.org/packages/jsonrpc-1.0.28.tar -o "$RUNNER_TEMP/jsonrpc.tar"
+          # GNU ELPA archives older releases as lzip-compressed tarballs.
+          if ! curl --fail --silent --show-error --retry 3 https://elpa.gnu.org/packages/jsonrpc-1.0.28.tar -o "$RUNNER_TEMP/jsonrpc.tar"; then
+            curl --fail --silent --show-error --retry 3 https://elpa.gnu.org/packages/jsonrpc-1.0.28.tar.lz -o "$RUNNER_TEMP/jsonrpc.tar.lz"
+            lzip -dc "$RUNNER_TEMP/jsonrpc.tar.lz" > "$RUNNER_TEMP/jsonrpc.tar"
+          fi
           tar -xf "$RUNNER_TEMP/jsonrpc.tar" -C "$RUNNER_TEMP"
           emacs --version
       - name: Install the wheel with the optional debugger
