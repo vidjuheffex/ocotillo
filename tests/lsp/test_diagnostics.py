@@ -156,6 +156,19 @@ class DiagnosticTests(unittest.TestCase):
         self.client.notify("textDocument/didClose", {"textDocument": {"uri": self.uri}})
         self.assertEqual(self.next_diagnostics(), {"uri": self.uri, "diagnostics": []})
 
+    def test_implicit_builtin_hover_and_diagnostics(self):
+        source = "(import (scheme base))\n(str 42)\n(len \"abc\")\nmisspelled\n"
+        self.notify_open(self.uri, source)
+        diagnostics = self.next_diagnostics()["diagnostics"]
+        self.assertEqual([item["message"] for item in diagnostics],
+                         ["Unresolved Scheme binding: misspelled"])
+        hover = self.client.request("textDocument/hover", {
+            "textDocument": {"uri": self.uri},
+            "position": cursor(source, "(str 42)", "str"),
+        })
+        self.assertIn("builtins", hover["contents"]["value"])
+        self.assertNotIn("unresolved", hover["contents"]["value"].lower())
+
     def test_dependency_change_clears_stale_diagnostics(self):
         lib = self.root / "helper.sld"
         original = "(define-library (helper) (export value) (import (scheme base)) (begin (define value 1)))"

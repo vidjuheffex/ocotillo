@@ -161,6 +161,62 @@ def add_one(n: int) -> int:
         self.assertIn("Serialize", dumps["documentation"])
         self.assertEqual(self.binding(project, "(math..floor 3.5)", "math..floor")["binding"]["origin"], "math")
 
+    def test_implicit_python_builtins_in_a_scheme_library(self):
+        project = self.analyze("""(define-library (demo convert)
+  (export convert size)
+  (import (scheme base) (scheme python))
+  (begin
+    (define stringify str)
+    (define (convert value) (str value))
+    (define (size value) (len value))
+    (let ((str (lambda (x) x))) (str 42))))
+""")
+        self.assertTrue(project.complete, project.diagnostics)
+        self.assertFalse(project.unresolved_diagnostics())
+        builtin = self.binding(project, "(str value)", "str")
+        self.assertEqual(builtin["binding"]["origin"], "builtins")
+        self.assertEqual(builtin["binding"]["language"], "python")
+        self.assertEqual(builtin["binding"]["kind"], "class")
+        self.assertTrue(builtin["binding"]["documentation"])
+        self.assertEqual(builtin["imports"], [])
+        alias = self.binding(project, "(define stringify str)", "stringify")
+        self.assertEqual(alias["binding"]["implementation"]["origin"], "builtins")
+        size = self.binding(project, "(len value)", "len")
+        self.assertIn("len(", size["binding"]["signature"])
+        local = self.binding(project, "(str 42)", "str")
+        self.assertEqual(local["binding"]["scope"], "local")
+        self.assertEqual(local["binding"]["language"], "scheme")
+
+    def test_forward_definition_shadows_implicit_builtin(self):
+        project = self.analyze("""(import (scheme base))
+(define (convert value) (str value))
+(define (str v) v)
+(convert 42)
+""")
+        self.assertTrue(project.complete, project.diagnostics)
+        self.assertFalse(project.unresolved_diagnostics())
+        binding = self.binding(project, "(str value)", "str")["binding"]
+        self.assertEqual(binding["language"], "scheme")
+        self.assertEqual(binding["signature"], "(str v)")
+        self.assertEqual(binding["definition"]["line"], 3)
+
+    def test_reserved_scheme_names_do_not_fall_back_to_python(self):
+        project = self.analyze("""(import (only (scheme base) +))
+(filter 1)
+(list 1)
+(map 1)
+(len "abc")
+missing-name
+""")
+        self.assertTrue(project.complete, project.diagnostics)
+        self.assertEqual(
+            [item["message"] for item in project.unresolved_diagnostics()],
+            [f"Unresolved Scheme binding: {name}" for name in
+             ("filter", "list", "map", "missing-name")],
+        )
+        self.assertEqual(self.binding(project, '(len "abc")', "len")["binding"]["origin"],
+                         "builtins")
+
     def test_project_path_include_macro_and_reexport(self):
         self.write("pyproject.toml", '[tool.ocotillo]\nlibrary-path = ["lib"]\n')
         library = self.write("lib/demo/values.sld", """(define-library (demo values)

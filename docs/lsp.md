@@ -77,7 +77,9 @@ sets, including only, except and rename.
 
 The server knows Scheme lexical scopes, hygienic declarative macros, import
 transformations and source locations. Python metadata comes from source
-declarations and selected interpreter-owned builtins. Receiver hints follow
+declarations and selected interpreter-owned builtins. Unshadowed bare Python
+builtins (for example, str and len) resolve to Python metadata, except for
+names reserved for Scheme library bindings. Receiver hints follow
 some single initializers and aliases; they are conservative editor metadata,
 not a static type system or proof of runtime dispatch.
 
