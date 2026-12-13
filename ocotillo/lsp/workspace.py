@@ -22,7 +22,7 @@ from ocotillo.lang.completion import lsp_position, offset_at
 from ocotillo.lang.read import LocatedSourceReader
 from ocotillo.lang.source_cache import SourceCache, file_stamp
 from ocotillo.lang.source_info import Source
-from ocotillo.lang.syntax import Alias, identifier_span, root
+from ocotillo.lang.syntax import Alias, ModuleEnv, identifier_span, root
 
 MAX_FILES = 512
 MAX_ENTRIES = 32768
@@ -239,6 +239,8 @@ class WorkspaceIndex:
         self.entries = []
         self.done = set()
         self.entry_complete = {}
+        self.private_bindings = {}
+        self.scheme_covered = set()
         self.reference_partial = None
         self.complete = True
         self.incomplete = None
@@ -352,6 +354,8 @@ class WorkspaceIndex:
         identities = {}
         seen = {}
         for event in project.occurrences:
+            if self.references_only and event.span.file not in self.sources:
+                continue
             identity = identities.get(event.key)
             if identity is None:
                 identity = binding_identity(project, event.key, event.name)
@@ -378,6 +382,32 @@ class WorkspaceIndex:
             if len(self.events) > MAX_EVENTS or self.context_events > MAX_CONTEXT_EVENTS:
                 raise WorkspaceError("workspace exceeds its occurrence limit")
         if self.references_only:
+            if self.entry_complete[str(path)]:
+                # Scheme binding resolution in an imported library is the
+                # same as in its standalone analysis when the entry directory
+                # (and thus project configuration/Python roots) is identical.
+                # Python receiver inference differs for dependency modules;
+                # this coverage is used ONLY for Scheme reference queries.
+                for spec, library in project.library_resolutions.items():
+                    if (spec in project.providers and library is not None
+                            and library.parent == path.parent
+                            and str(library) in self.sources):
+                        self.scheme_covered.add(str(library))
+                # A non-exported variable of the enclosing module cannot be
+                # named through a Scheme import. An exported macro, however,
+                # can expose a hygienic reference to a private helper, so
+                # only use the shortcut when no syntax is exported.
+                entry_env = ModuleEnv.of(vars(project.entry))
+                if not entry_env.globals.get("__scheme_macros__"):
+                    exports = {project.global_key(ModuleEnv.of(binding.globals), binding.name)
+                               for binding in entry_env.globals.get(module.EXPORT_TABLE, {}).values()}
+                    self.private_bindings[str(path)] = {
+                        identity for key, identity in identities.items()
+                        if isinstance(key, tuple) and len(key) == 2 and key[0] is entry_env
+                        and identity[0] == "scheme" and identity[2] == "module"
+                        and key not in exports and key not in project.generated
+                        and key not in project.transformed
+                    }
             return
         # Imports and definitions that have no written references can still
         # collide with a new name. Record compiler-provided module namespaces
@@ -467,22 +497,23 @@ class WorkspaceIndex:
             likely.update(owners)
         return sorted(self.entries, key=lambda p: (str(p) not in likely, str(p)))
 
-    def collect_references(self, path, position):
+    def collect_references(self, path, position, deadline):
         self.reference_partial = None
-        deadline = monotonic() + REFERENCE_SECONDS
         # Establish the selected binding before spending time on other files.
         # For included fragments the ordinary analyzer resolves their owner,
         # and the remaining workspace contexts can still contribute.
         if path not in self.done:
             self.analyze(Path(path))
         selected, identities = self.selected(path, position)
+        private = self.private_bindings.get(path, ())
         if (identities and self.entry_complete.get(path)
-                and all(key[0] == "scheme" and key[2] == "local"
+                and all(key[0] == "scheme" and (key[2] == "local" or key in private)
                         and key not in self.unsafe and key not in self.ambiguous
                         for key in identities)):
-            # A lexical variable has no importing module. A complete
-            # expansion of its enclosing context includes its written uses,
-            # even those in included sources. No workspace-wide pass needed.
+            # Ordinary lexical variables and private module variables with no
+            # exported macro cannot escape this compiler context through an
+            # import. The enclosing expansion includes their written uses,
+            # even those in included sources.
             return
 
         spellings = set()
@@ -497,8 +528,10 @@ class WorkspaceIndex:
         # more honest than equating unrelated unresolved names.
         if identities and all(key[0] == "unknown" for key in identities):
             return
+        scheme_only = bool(identities) and all(key[0] == "scheme" for key in identities)
         for candidate in self.reference_priority(spellings):
-            if str(candidate) in self.done:
+            if (str(candidate) in self.done
+                    or (scheme_only and str(candidate) in self.scheme_covered)):
                 continue
             if monotonic() >= deadline:
                 self.reference_partial = (
@@ -516,9 +549,10 @@ class WorkspaceIndex:
                 "Workspace references may be incomplete: " + (self.incomplete or "incomplete source analysis")
             )
 
-    def references(self, path, position, include_declaration):
+    def references(self, path, position, include_declaration, *, deadline=None):
         if self.references_only:
-            self.collect_references(path, position)
+            self.collect_references(path, position, deadline if deadline is not None
+                                    else monotonic() + REFERENCE_SECONDS)
         _, identities = self.selected(path, position)
         identities = {key for key in identities
                       if key[0] != "unknown" and key not in self.ambiguous}
@@ -626,6 +660,7 @@ class WorkspaceCache:
         self.reads = SourceCache()
 
     def query(self, request):
+        deadline = monotonic() + REFERENCE_SECONDS
         options = request["workspace"]
         path = request["path"]
         roots = tuple(options["roots"])
@@ -645,7 +680,8 @@ class WorkspaceCache:
                                        references_only=references_only)
                 self.index = index
             if method == "references":
-                result = index.references(path, position, options.get("includeDeclaration", False))
+                result = index.references(path, position, options.get("includeDeclaration", False),
+                                          deadline=deadline)
             elif method == "prepareRename":
                 result = index.prepare(path, position)
             elif method == "rename":

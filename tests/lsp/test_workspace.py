@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from lsp_client import Client, cursor
 from ocotillo.lsp.server import edit_offset
@@ -199,6 +200,95 @@ class WorkspaceTests(unittest.TestCase):
         self.change(self.entry, source)
         with self.assertRaises(AssertionError):
             self.query("prepareRename", source, "(car ", "car")
+
+    def test_workspace_with_more_than_128_sources(self):
+        # Match the scale of a real project, including included and data files.
+        for i in range(192):
+            self.write(f"fixtures/data-{i}.scm", f"({i} 1 2)\n")
+        other = self.write("tests/consumer.scm",
+                           "(import (scheme base) (rename (demo words) (greet hi)))\n(hi 1)")
+        refs = self.refs()
+        self.assertIn(other.as_uri(), {item["uri"] for item in refs})
+        self.assertIn(self.lib.as_uri(), {item["uri"] for item in refs})
+
+    def test_local_and_private_reference_queries_do_not_expand_unrelated_entries(self):
+        # These are actual standalone programs, not just data files.
+        for i in range(192):
+            self.write(f"tests/test-{i}.scm", "(import (scheme base))\n(+ 1 2)\n")
+        source = "(import (scheme base))\n(let ((number 1)) (+ number 2))\n"
+        cache = WorkspaceCache()
+
+        def request(path, text, anchor, token):
+            return {"path": str(path), "text": text, "workspace": {
+                "roots": [str(self.root)], "method": "references",
+                "includeDeclaration": True, "position": cursor(text, anchor, token),
+            }}
+
+        result = cache.query(request(self.entry, source, "(+ number 2)", "number"))
+        self.assertNotIn("partial", result)
+        self.assertEqual(len(result["workspace"]), 2)
+        self.assertEqual(cache.index.done, {str(self.entry)})
+        self.assertFalse(cache.index.contexts)
+        self.assertFalse(cache.index.namespaces)
+        private = """(define-library (demo words)
+  (export greet)
+  (import (scheme base))
+  (begin
+    (define (helper x) x)
+    (define (greet x) (helper x))))
+"""
+        result = cache.query(request(self.lib, private, "(helper x))))", "helper"))
+        self.assertNotIn("partial", result)
+        self.assertEqual(len(result["workspace"]), 2)
+        self.assertEqual(cache.index.done, {str(self.lib)})
+
+    def test_private_binding_referenced_by_exported_macro_is_not_assumed_local(self):
+        source = """(define-library (demo words)
+  (export greet)
+  (import (scheme base))
+  (begin
+    (define (helper x) x)
+    (define-syntax greet (syntax-rules () ((_ x) (helper x))))))
+"""
+        self.lib.write_text(source, encoding="utf-8")
+        consumer = self.write("consumer.scm", "(import (scheme base) (demo words))\n(greet 1)")
+        cache = WorkspaceCache()
+        result = cache.query({"path": str(self.lib), "text": source,
+                              "overlays": {str(self.entry): PROGRAM}, "workspace": {
+            "roots": [str(self.root)], "method": "references",
+            "includeDeclaration": True,
+            "position": cursor(source, "(define (helper x)", "helper"),
+        }})
+        self.assertNotIn("workspace_error", result)
+        self.assertIn(str(consumer), cache.index.done)
+        self.assertGreaterEqual(len(result["workspace"]), 2)
+
+    def test_reference_budget_returns_partial_and_continues_without_rename_graph(self):
+        other = self.write("other.scm", "(import (scheme base) (demo words))\n(greet \"Other\")")
+        cache = WorkspaceCache()
+        request = {"path": str(self.entry), "text": PROGRAM, "workspace": {
+            "roots": [str(self.root)], "method": "references", "includeDeclaration": True,
+            "position": cursor(PROGRAM, '(greet "World")', "greet"),
+        }}
+        with patch("ocotillo.lsp.workspace.REFERENCE_SECONDS", 0):
+            partial = cache.query(request)
+        self.assertIn("partial", partial)
+        self.assertTrue(partial["workspace"])
+        self.assertEqual(cache.index.done, {str(self.entry)})
+        self.assertNotIn(other.as_uri(), {item["uri"] for item in partial["workspace"]})
+        previous = cache.index
+        full = cache.query(request)
+        self.assertIs(cache.index, previous)
+        self.assertNotIn("partial", full)
+        self.assertIn(other.as_uri(), {item["uri"] for item in full["workspace"]})
+        self.assertFalse(cache.index.contexts)
+        # A partial references index must never authorize a rename.
+        request["workspace"]["method"] = "rename"
+        request["workspace"]["newName"] = "welcome"
+        renamed = cache.query(request)
+        self.assertIn("workspace", renamed, renamed)
+        self.assertIsNot(cache.index, previous)
+        self.assertTrue(cache.index.contexts)
 
     def test_workspace_cache_reuses_and_invalidates_index(self):
         cache = WorkspaceCache()

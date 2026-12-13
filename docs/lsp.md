@@ -111,7 +111,10 @@ documents, 8 million characters, 32,768 directory entries, and 250,000
 written occurrence positions (and 500,000 contextual occurrences for rename).
 Configure the same library paths needed to analyze standalone libraries in
 the workspace. References index the selected context first and can resolve
-ordinary lexical bindings without expanding unrelated files. For shared
+ordinary lexical variables and unexported module variables (in modules
+without exported syntax) without expanding unrelated files. Imported
+libraries already expanded in an equivalent directory context can satisfy
+Scheme reference queries without a second standalone expansion. For shared
 bindings, likely source spellings and literal include/rename declarations
 only prioritize the search order; binding identity determines every match.
 Reference searches omit the expensive rename-validation graph and have a
