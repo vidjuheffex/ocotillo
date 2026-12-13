@@ -34,7 +34,7 @@ class SRFI143Tests(unittest.TestCase):
         for name, index in (("163", 10000), ("167", 1000)):
             source = source.replace(
                 f'(test "test-{name}" #t (fxbit-set? {index} -1))',
-                f'(test-error "test-{name}: invalid index" (fxbit-set? {index} -1))',
+                f'(test-error (fxbit-set? {index} -1))',
             )
         source = re.sub(r"\(test(?=\s)", "(test-equal", source)
         self.run_scheme('(import (scheme base) (srfi 143) (srfi 64))\n'
