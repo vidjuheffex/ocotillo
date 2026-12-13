@@ -9,6 +9,11 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Implement SRFI 143 fixnums and `(scheme fixnum)` with a portable signed
+  63-bit range, checked arithmetic, exact carries and bit-field operations.
+
 ## [0.11.1] - 2026-12-13
 
 ### Added
