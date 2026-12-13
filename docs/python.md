@@ -104,8 +104,10 @@ could write. It is a binding the compiler looks for, like `else`.
 
 ## The `(scheme python)` library
 
-Scheme lists are pairs and Scheme hash tables are SRFI 69 tables, so a
-Python API that wants a `list`, `tuple` or `dict` needs a conversion.
+Scheme lists are pairs, and Scheme hash tables use a shared representation
+for SRFI 69 and SRFI 125. A Python API that wants a `list`, `tuple` or `dict`
+needs a conversion. `hash-table->dict` accepts either Scheme constructor;
+`dict->hash-table` uses the SRFI 69 default.
 `(scheme python)` exports:
 
 - Keyword arguments: `call/kw`, `lambda/kw`, `define/kw`, and `apply/kw`.

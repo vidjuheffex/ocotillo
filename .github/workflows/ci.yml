@@ -40,7 +40,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends guile-3.0
           cd "$RUNNER_TEMP"
           guile --no-auto-compile --r7rs "$GITHUB_WORKSPACE/tests/srfi64/portable.scm"
-      - name: Compare portable hash-table behavior with Gauche
+      - name: Compare portable collection behavior with Gauche
         if: matrix.python == '3.12'
         timeout-minutes: 5
         run: |
@@ -48,12 +48,14 @@ jobs:
           # implementation isolated from the Ocotillo environment.
           docker run --rm \
             --mount type=bind,source="$GITHUB_WORKSPACE/tests/srfi125",target=/fixtures,readonly \
+            --mount type=bind,source="$GITHUB_WORKSPACE/tests/srfi113",target=/sets,readonly \
             debian:trixie-slim sh -ec '
               apt-get update -qq
               apt-get install -y --no-install-recommends gauche
               gosh -V
               gosh -r7 /fixtures/numeric-hash-probe.scm
               gosh -r7 /fixtures/portable.scm
+              gosh -r7 /sets/portable.scm
             '
       - name: Check Fetch and futures statement and branch coverage
         if: matrix.python == '3.12'

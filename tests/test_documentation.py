@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -13,6 +14,31 @@ from web.build_docs import formals, guide_links, reference_module, ROOT, SOURCES
 
 
 class DocumentationTests(unittest.TestCase):
+    def test_readme_adopted_library_status(self):
+        from ocotillo import libraries
+
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        bundled = libraries.bundled_libraries()
+        for edition in ("Red libraries", "Tangerine libraries"):
+            row = next(line for line in readme.splitlines()
+                       if line.startswith(f"| {edition} |"))
+            _, _, available, unavailable, _ = row.split("|")
+            for cell, implemented in ((available, True), (unavailable, False)):
+                for name in re.findall(r"`\(scheme ([^)]+)\)`", cell):
+                    if name == "vector TAG":
+                        continue  # Placeholder for the typed vector family.
+                    with self.subTest(edition=edition, library=name):
+                        module = "scheme_" + name.replace("-", "_").replace(" ", "_")
+                        self.assertEqual(module in bundled, implemented)
+        srfi_files = list((ROOT / "ocotillo" / "srfi").glob("srfi*.sld"))
+        families = {re.match(r"srfi\d+", path.name)[0] for path in srfi_files}
+        self.assertIn(f"{len(families)} bundled SRFI families", readme)
+        guide = (ROOT / "docs" / "libraries.md").read_text(encoding="utf-8")
+        self.assertIn(
+            f"{len(families)} bundled SRFI families expose {len(srfi_files)} import names",
+            guide,
+        )
+
     def test_upstream_snapshots(self):
         verify_sources()
         self.assertTrue(REPORT_ARCHIVE.is_file())
@@ -67,6 +93,14 @@ class DocumentationTests(unittest.TestCase):
             self.assertIn("srfi158.md", generator)
             self.assertNotIn("Upstream specification excerpt", generator)
             self.assertNotIn("No description extracted yet.", generator)
+            for module, srfi, binding in (
+                ("scheme_hash_table", 125, "hash-table-ref"),
+                ("scheme_set", 113, "bag-element-count"),
+            ):
+                page = (output / "reference" / f"{module}.md").read_text()
+                self.assertIn(binding, page)
+                self.assertIn(f"https://srfi.schemers.org/srfi-{srfi}/", page)
+                self.assertIn(f"srfi{srfi}.md", page)
             logging = (output / "reference" / "srfi215.md").read_text()
             self.assertIn("https://srfi.schemers.org/srfi-215/", logging)
             self.assertIn("Its default callback retains", logging)

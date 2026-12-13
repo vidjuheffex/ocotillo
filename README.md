@@ -173,7 +173,7 @@ R7RS-large report. See [R7RS status](docs/r7rs.md) for implementation limitation
 
 | Edition | Available / partial | Not yet implemented |
 | --- | --- | --- |
-| Red libraries | ✓ `(scheme box)`, `(scheme charset)`, `(scheme comparator)`, `(scheme list)`, `(scheme list-queue)`, `(scheme sort)`, `(scheme text)`, `(scheme generator)` (Tangerine/SRFI 158), ordinary `(scheme vector)` | `(scheme ephemeron)`, `(scheme hash-table)`, `(scheme ideque)`, `(scheme ilist)`, `(scheme lseq)`, `(scheme rlist)`, `(scheme set)`, `(scheme stream)` |
+| Red libraries | ✓ `(scheme box)`, `(scheme charset)`, `(scheme comparator)`, `(scheme hash-table)`, `(scheme list)`, `(scheme list-queue)`, `(scheme set)`, `(scheme sort)`, `(scheme text)`, `(scheme generator)` (Tangerine/SRFI 158), ordinary `(scheme vector)` | `(scheme ephemeron)`, `(scheme ideque)`, `(scheme ilist)`, `(scheme lseq)`, `(scheme rlist)`, `(scheme stream)` |
 | Tangerine libraries | ✓ `(scheme bitwise)`, `(scheme bytevector)`, `(scheme division)`, `(scheme generator)` (SRFI 158), and all 13 typed numeric-vector libraries: `(scheme vector base)` plus `(scheme vector TAG)` for `s8/u8/s16/u16/s32/u32/s64/u64/f32/f64/c64/c128` | `(scheme fixnum)`, `(scheme flonum)`, `(scheme mapping)`, `(scheme mapping hash)`, `(scheme regex)`, `(scheme show)` |
 | Yellow features | ◐ Partial support: `identifier-syntax`, syntax parameters, base `cond`, and multiple-values foundations | `syntax-case`, generalized `cond`, `receive`, `rec`, `cut`/`cute`, higher-order `define`, splicing binding forms, identifier aliases/properties, and the complete multiple-values feature set |
 
@@ -185,7 +185,10 @@ was withdrawn in favor of SRFI 166; neither formatting interface is
 implemented under `(scheme show)` yet.
 
 For ordinary Scheme vectors, `(scheme vector)` is distinct from the thirteen
-specialized numeric-vector libraries.
+specialized numeric-vector libraries. `(scheme hash-table)` (SRFI 125) and
+`(scheme set)` (SRFI 113) provide comparator-based hash tables, sets and
+multiplicity-counted bags. See [R7RS status](docs/r7rs.md) for their supported
+operations and limitations.
 
 ## Compared with Calysto Scheme
 
@@ -207,7 +210,7 @@ Python, and Ocotillo compiles each program to Python.
 | Standard `syntax-rules` | No, a pattern language of its own | Yes |
 | R7RS libraries | No | All R7RS-small declarations |
 | Akku packages | No | Yes |
-| SRFIs | None documented | Twenty-five bundled families, with partial support; others from Akku |
+| SRFIs | None documented | 27 bundled SRFI families, with partial support; others from Akku |
 | Compiled user modules | In memory, by its JIT | Yes, as Python modules |
 | Python interoperability | Yes | Yes, and Python imports Scheme libraries |
 | Proper tail calls | Yes | Tail-call optimization with [known gaps](docs/r7rs.md#partial-or-intentionally-explicit-errors) |
@@ -247,6 +250,8 @@ Ocotillo's original code is released under the [MIT License](LICENSE).
 Third-party material retains its existing licenses:
 
 - John Cowan's MIT-licensed SRFI 128 implementation retains its source notices.
+- The pinned SRFI [64](tests/srfi64/), [113](tests/srfi113/) and
+  [125](tests/srfi125/) conformance fixtures retain their MIT license notices.
 - The bundled Chibi test suite and Scribble sources retain their BSD license
   notices in [tests/chibi/COPYING](tests/chibi/COPYING) and
   [web/doc_sources/chibi/COPYING](web/doc_sources/chibi/COPYING).

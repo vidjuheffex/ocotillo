@@ -9,6 +9,13 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Implement SRFI 113 sets and bags and the Red Edition `(scheme set)`
+  facade using shared comparator-aware hash tables. Support functional
+  and linear updates, representative-aware search, bag multiplicities,
+  nested collection comparators, and both map/unfold argument orders.
+
 ## [0.10.1] - 2026-12-13
 
 ### Added
