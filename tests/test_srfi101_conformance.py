@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from ocotillo import libraries
+from ocotillo.runtime.base_runtime import eq_q, eqv_q
 
 HERE = Path(__file__).resolve().parent / "srfi101"
 EXPORTS = dict([["equal?","requal?"],["quote","rquote"],["pair?","rpair?"],["cons","rcons"],["car","rcar"],["cdr","rcdr"],["caar","rcaar"],["cadr","rcadr"],["cddr","rcddr"],["cdar","rcdar"],["caaar","rcaaar"],["caadr","rcaadr"],["caddr","rcaddr"],["cadar","rcadar"],["cdaar","rcdaar"],["cdadr","rcdadr"],["cdddr","rcdddr"],["cddar","rcddar"],["caaaar","rcaaaar"],["caaadr","rcaaadr"],["caaddr","rcaaddr"],["caadar","rcaadar"],["cadaar","rcadaar"],["cadadr","rcadadr"],["cadddr","rcadddr"],["caddar","rcaddar"],["cdaaar","rcdaaar"],["cdaadr","rcdaadr"],["cdaddr","rcdaddr"],["cdadar","rcdadar"],["cddaar","rcddaar"],["cddadr","rcddadr"],["cddddr","rcddddr"],["cdddar","rcdddar"],["null?","rnull?"],["list?","rlist?"],["list","rlist"],["make-list","make-rlist"],["length","rlength"],["length<=?","rlength<=?"],["append","rappend"],["reverse","rreverse"],["list-tail","rlist-tail"],["list-ref","rlist-ref"],["list-set","rlist-set"],["list-ref/update","rlist-ref/update"],["map","rmap"],["for-each","rfor-each"],["random-access-list->linear-access-list","rlist->list"],["linear-access-list->random-access-list","list->rlist"]])
@@ -78,11 +79,11 @@ class SRFI101Conformance(unittest.TestCase):
                 tail = rlist_tail(value, size // 2)
                 current = value
                 for index in range(size):
-                    self.assertIs(rlist_tail(value, index), current)
+                    self.assertTrue(eq_q(rlist_tail(value, index), current))
                     if index == size // 2:
-                        self.assertIs(tail, current)
+                        self.assertTrue(eqv_q(tail, current))
                     current = rcdr(current)
-                self.assertIs(rlist_tail(value, size), current)
+                self.assertTrue(eq_q(rlist_tail(value, size), current))
 
     def test_shared_compressed_tail_concurrency(self):
         from concurrent.futures import ThreadPoolExecutor
@@ -100,10 +101,10 @@ class SRFI101Conformance(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=count) as pool:
             tails = list(pool.map(get_tail, range(count)))
         for tail in tails:
-            self.assertIs(tail, tails[0])
+            self.assertTrue(eq_q(tail, tails[0]))
         far = rlist_tail(root, 10**12)
-        self.assertIs(far, rlist_tail(root, 10**12))
-        self.assertIs(rcdr(far), rlist_tail(root, 10**12 + 1))
+        self.assertTrue(eq_q(far, rlist_tail(root, 10**12)))
+        self.assertTrue(eqv_q(rcdr(far), rlist_tail(root, 10**12 + 1)))
 
     def test_quoted_graph_conversion(self):
         from ocotillo.runtime.pairs import Pair
@@ -119,8 +120,9 @@ class SRFI101Conformance(unittest.TestCase):
         result = literal_to_rlist(vector)
         self.assertIs(result[0].car, result)
         pair.cdr = pair
-        with self.assertRaisesRegex(ValueError, "cyclic cdr"):
-            literal_to_rlist(pair)
+        cycle = literal_to_rlist(pair)
+        self.assertIs(rcdr(cycle), cycle)
+        self.assertIs(rlist_ref(cycle, 10**12), cycle.car)
         large = ()
         for n in range(20_000):
             large = Pair(n, large)

@@ -9,3 +9,9 @@ compressed, updated and appended lists; concurrent tail access; same-site
 quotation, shared datum labels and car/vector cycles; and callback value
 arity. The unmodified upstream fixture is retained. Complexity requirements
 for append and list-tail are tracked separately.
+
+The integrated location tests now check Scheme identity and identity hashes
+instead of requiring independently reconstructed Python wrappers to be the
+same object. The measured-kernel and runtime tests exercise bounded end
+repairs, binary joins, index-sensitive drops and updates, and cyclic cdr
+graphs. See measured-sequence.md for the complexity model and caveats.

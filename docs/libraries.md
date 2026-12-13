@@ -201,11 +201,21 @@ the compiler, and the `Pair` runtime are Python.
 
 ### SRFI 101 complexity caveats
 
-Random-access pairs use a persistent skew-binary forest. Suffixes obtained
-through cdr and list-tail preserve pair identity, including compressed lists.
-Concurrent suffix access synchronizes cache publication. Quotation creates
-one constant per compiled literal site and preserves shared data and cycles
-through car fields or vectors; cyclic cdr chains are unsupported.
-Concatenation still copies the prefix in linear time, not the required
-logarithmic bound. The tighter list-tail complexity bound remains open.
-This library is not yet a complete SRFI 101 implementation.
+Random-access pairs use a persistent regular-digit forest of measured 2–3
+trees. A bounded number of carry/borrow repairs maintains constant-time
+pair operations. Binary concatenation takes logarithmic work, and dropping
+or replacing an indexed prefix takes logarithmic work in the index, for
+finite chains. Repeated lists share trees and require logarithmic allocation.
+Scheme pair identity is a logical location: independently produced views of
+the same suffix compare equal under eq? and eqv?, and have consistent identity
+hashes. Python wrapper identity need not be the same. Copied prefixes acquire
+new locations, and the final suffix retains its locations. Quotation preserves
+shared datum labels and cycles, including cyclic cdr chains.
+
+The literal variadic append bound omits argument count. This implementation
+takes O(m log(n+1)) worst-case work for m arguments and n finite pairs, or
+O(log(n+1)) for two arguments, rather than claiming an impossible bound
+independent of m. Cyclic-chain indexed updates copy a finite prefix in O(k+1).
+The complexity analysis assumes unit-cost arithmetic and allocations, as in
+the sequence model; it is not a wall-clock guarantee. The partial designation
+remains pending final validation and clarification of the variadic bound.

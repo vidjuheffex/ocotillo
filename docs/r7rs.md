@@ -289,6 +289,13 @@ syntax and syntax parameters, but the adopted feature set is incomplete; full
 
 ## Partial or intentionally explicit errors
 
+- SRFI 101 uses a segmented measured forest with logarithmic binary append
+  and index-sensitive tail/access/update bounds for finite chains. Its
+  variadic append bound omits argument count; the implementation requires
+  O(m log(n+1)) work for m arguments. Scheme identity uses logical pair
+  locations rather than Python wrapper identity. See the
+  [library notes](libraries.md#srfi-101-complexity-caveats). Full conformance
+  remains pending final validation and clarification of the variadic bound.
 - Numeric procedures stay generic over Python operators, so `(+ "a" "b")`
   concatenates and `=` compares any two values with `==` instead of raising
   for non-numbers.

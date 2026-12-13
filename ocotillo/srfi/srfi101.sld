@@ -1,3 +1,10 @@
+;;> Random-access pairs use a persistent regular-digit forest with bounded
+;;> end repairs, logarithmic binary concatenation and index-sensitive
+;;> finite-chain access and updates. Logical pair locations preserve
+;;> identity and suffix sharing independently of Python wrapper identity.
+;;> Quotation preserves shared and cyclic data. Variadic append also
+;;> depends on the number of arguments, which the published bound omits.
+;;> Full conformance remains pending final validation.
 (define-library (srfi 101)
   (export (rename rlist-quote quote)
           equal?

@@ -47,6 +47,8 @@ def exact_q(value):
 def eq_q(first, second):
     if first is second:
         return True
+    if type(first) is RPair and type(second) is RPair:
+        return first.same_location(second)
     # Small integers and characters are immediate values in most Schemes.
     if first.__class__ is second.__class__ and first.__class__ in (int, str, Character):
         return first == second
@@ -56,6 +58,8 @@ def eq_q(first, second):
 def eqv_q(first, second):
     if first is second:
         return True
+    if type(first) is RPair and type(second) is RPair:
+        return first.same_location(second)
     first_type = first.__class__
     second_type = second.__class__
     if first_type is bool or second_type is bool:
