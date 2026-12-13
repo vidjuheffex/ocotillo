@@ -8,9 +8,10 @@ This is not a hostile-input sandbox.
 
 from __future__ import annotations
 
+import builtins
 import json
 from collections import defaultdict
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from functools import partial
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -220,6 +221,7 @@ class ProjectAnalysis:
         self.python_modules = set()
         self.imported = {}
         self.occurrences = set()
+        self.implicit_references = set()
         self.info = {}
         self.aliases = {}
         self.definitions = defaultdict(set)
@@ -284,6 +286,8 @@ class ProjectAnalysis:
             self.expansion_error(str(self.path), error, None)
         try:
             self.receiver_types.finish()
+            if self.complete and not self.context_unavailable:
+                self.resolve_implicit_builtins()
         except AnalysisLimit as error:
             self.diagnose(str(self.path), str(error), code="analysis-limit", severity=2)
         if self.context_unavailable:
@@ -666,7 +670,17 @@ class ProjectAnalysis:
                     site = self.imported.get((home, local, key))
                     if site is not None:
                         break
-        self.occurrences.add(Occurrence(name, span, role, key, site))
+        event = Occurrence(name, span, role, key, site)
+        self.occurrences.add(event)
+        # Only a global load in its own module can fall back to Python's
+        # builtins. A hygienic reference into another module is a dictionary
+        # lookup in the compiler, not a Python global load.
+        if (role == "reference" and type(binding) is Global
+                and binding.module is module_of(env)
+                and key == (binding.module, binding.name)
+                and binding.name in vars(builtins)
+                and binding.name not in expand.LIBRARY_BUILTINS):
+            self.implicit_references.add(event)
         if role == "definition":
             self.definitions[key].add(span)
             kind = "syntax" if type(binding) in (*expand._MACROS, expand.Special) else "variable"
@@ -756,6 +770,28 @@ class ProjectAnalysis:
                     else:
                         self.diagnose(str(path), str(error), self.span_of(form),
                                       code="analysis-gap", severity=3)
+
+    def resolve_implicit_builtins(self):
+        # Resolve fallback only after all declarations have been staged:
+        # an earlier function may refer to a later module definition/import.
+        # Keep ambiguous writes and explicit Scheme bindings conservative.
+        self.step(len(self.implicit_references))
+        resolved = {}
+        for event in self.implicit_references:
+            home, name = event.key
+            if (event.key in self.info or name in home.globals
+                    or name in home.defined or name in home.macros
+                    or name in home.assigned):
+                continue
+            key = ("python", "builtins", name)
+            self.occurrences.remove(event)
+            self.occurrences.add(replace(event, key=key))
+            resolved[event.key] = key
+        # A direct alias of a builtin should expose the same Python metadata.
+        for key, target in self.aliases.items():
+            if (target in resolved and isinstance(key, tuple)
+                    and key[0] is target[0]):
+                self.aliases[key] = resolved[target]
 
     def unresolved_diagnostics(self):
         """Conservative lint, not a proof of a runtime NameError.

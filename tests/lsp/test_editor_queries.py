@@ -60,6 +60,11 @@ class EditorQueries(unittest.TestCase):
         self.assertIn("str.replace", result["signatures"][0]["label"])
         self.assertFalse(self.root.joinpath("helper.ran").exists())
 
+    def test_implicit_builtin_signature(self):
+        result = self.signature(self.prefix + '(len ¦"abc")')
+        self.assertEqual(result["signatures"][0]["label"], "len(obj, /)")
+        self.assertEqual(result["activeParameter"], 0)
+
     def test_nested_and_unresolved_calls(self):
         prefix = self.prefix + "(define (f x y) x)\n"
         result = self.signature(prefix + "(f (f 1 ¦) 2)")
