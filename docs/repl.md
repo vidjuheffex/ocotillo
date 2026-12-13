@@ -48,19 +48,51 @@ is evaluated.
 6. The Akku project's libraries, then each directory in `R7RS_PATH`.
 7. Scheme directories advertised by installed Python packages.
 
-A Python package can ship Scheme files in its wheel and advertise the
-directory containing them in its own `pyproject.toml`:
+### Distributing Scheme libraries in a Python wheel
+
+A package can include Scheme source files in its wheel and declare the
+directory containing them in `pyproject.toml`:
+
+```toml
+[project.entry-points."ocotillo.library_sources"]
+reactive = "ocotillo_reactive.scheme"
+
+# Example with setuptools. Include every .sld and included source file.
+[tool.setuptools.package-data]
+ocotillo_reactive = ["scheme/**/*.sld", "scheme/**/*.scm"]
+```
+
+Here `ocotillo_reactive.scheme` means the directory
+`ocotillo_reactive/scheme` beside the installed wheel's .dist-info directory,
+not a Python module to import. For example, ship
+`ocotillo_reactive/scheme/reactive/cells.sld` declaring
+`(define-library (reactive cells) ...)`. Installing the wheel in the
+consumer's Python environment makes `(import (reactive cells))` available
+to both the runtime and the language server, without loading the provider's
+Python code. A Scheme source directory need not itself be a Python package.
+Use a dotted sequence of identifiers, with no colon, extras, absolute
+paths, or parent traversal. Missing, unreadable and invalid declarations
+are ignored. The directory must resolve within the installation root.
+
+The existing runtime convention remains supported:
 
 ```toml
 [project.entry-points."ocotillo.library_paths"]
 reactive = "ocotillo_reactive:LIBRARY_DIR"
 ```
 
-The referenced Python attribute must be an absolute directory path (a string
-or path-like object). Ocotillo imports that module during discovery, so keep
-its initialization lightweight. Installing the package makes its libraries
-available to ordinary Scheme imports. Providers are searched by entry-point
-name, then by value.
+The referenced attribute is an absolute directory path (a string or
+path-like object), or a zero-argument function returning one. Runtime
+discovery imports this provider. The language server never loads it.
+To support older releases, packages may advertise both groups; the legacy
+provider will still run at runtime. Installed declarative directories
+are searched by entry-point name, then value and installation root,
+before legacy providers (whose existing order is unchanged). Explicit,
+project, environment and Akku paths retain their existing priority.
+Declarative discovery supports unpacked wheel metadata on sys.path;
+editable layouts which do not put the declared directory beside the
+metadata, zip-only installs and custom metadata finders require explicit
+library paths for editor analysis.
 
 A project is the nearest directory, at or above the program's, that has a
 `pyproject.toml` with a `[tool.ocotillo]` table, an `Akku.manifest`, or an

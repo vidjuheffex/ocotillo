@@ -190,11 +190,17 @@ def _search_paths(script, library_path, *, load_providers, watch=None):
                 break
     packages += _paths(os.environ.get("R7RS_PATH"))
 
+    # The declarative group is shared by runtime and source analysis, and
+    # never loads a Python object. Legacy providers remain runtime-only.
+    from ocotillo.package_sources import source_directories
+
+    packages.extend(source_directories(watch=watch))
     providers = (importlib.metadata.entry_points(group="ocotillo.library_paths")
                  if load_providers else ())
     for provider in sorted(providers, key=lambda entry: (entry.name, entry.value)):
         try:
-            directory = Path(provider.load())
+            value = provider.load()
+            directory = Path(value() if callable(value) else value)
             if not directory.is_absolute() or not directory.is_dir():
                 raise ValueError(f"expected an absolute library directory, got {directory}")
         except Exception as exc:
@@ -205,10 +211,10 @@ def _search_paths(script, library_path, *, load_providers, watch=None):
 
 
 def source_settings(script=None, *, library_path=(), watch=None):
-    """Library search paths for an editor, without loading entry-point providers.
+    """Library search paths for an editor, including declarative wheel metadata.
 
     This does not change process-wide library settings or the environment.
-    Installed providers that require executing Python must be added explicitly
+    Legacy providers that require executing Python must be added explicitly
     to library_path for source-only analysis.
     """
     roots, packages, _ = _search_paths(script, library_path, load_providers=False, watch=watch)

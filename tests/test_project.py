@@ -138,6 +138,34 @@ class ProjectTests(unittest.TestCase):
             if expected == 7:
                 self.write("app/demo/state.sld", source.replace("value 7", "value 9"))
 
+    def test_declarative_and_legacy_runtime_providers(self):
+        self.write("site/declared-1.0.dist-info/METADATA", "Name: declared\nVersion: 1.0\n")
+        self.write("site/declared-1.0.dist-info/entry_points.txt",
+                   "[ocotillo.library_sources]\nsource = declared.scheme\n")
+        self.write("site/declared/__init__.py", "raise RuntimeError('must not import')\n")
+        self.write("site/declared/scheme/demo/state.sld",
+                   library("(demo state)", "value", "(define value 7)"))
+        self.write("site/legacy-1.0.dist-info/METADATA", "Name: legacy\nVersion: 1.0\n")
+        self.write("site/legacy-1.0.dist-info/entry_points.txt",
+                   "[ocotillo.library_paths]\nlegacy = legacy:root\n")
+        self.write("site/legacy.py",
+                   "from pathlib import Path\ndef root():\n    return Path(__file__).parent / 'legacy_scheme'\n")
+        self.write("site/legacy_scheme/demo/state.sld",
+                   library("(demo state)", "value", "(define value 99)"))
+        self.write("site/legacy_scheme/demo/extra.sld",
+                   library("(demo extra)", "extra", "(define extra 5)"))
+        script = self.write("app/main.scm",
+                            "(import (scheme base) (demo state) (demo extra)) "
+                            "(define result (+ value extra))")
+        env = {"PYTHONPATH": str(self.root / "site")}
+        chosen = self.settings(script, **env)
+        self.assertEqual(chosen["package_path"][:2],
+                         [str(self.root / "site/declared/scheme"),
+                          str(self.root / "site/legacy_scheme")])
+        result = self.python(RUN, script, **env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "12\n")
+
     def test_without_a_project_the_cache_is_the_users(self):
         self.write("pyproject.toml", '[project]\nname = "not-ocotillo"\n')
         script = self.write("main.scm")

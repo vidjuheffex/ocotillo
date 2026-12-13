@@ -109,12 +109,16 @@ library directories:
 ocotillo lsp --library-path /path/to/libraries
 ```
 
-Unlike normal execution, it does not load Python entry-point library-path
-providers. Add their source directories explicitly. Save newly created
-libraries before importing them. The server checks the source-search
-candidates and project configuration used for its cached answers, including
-previously absent files. Restart it after changing its Python environment,
-command-line library paths, or installed packages.
+The server also discovers installed Scheme source directories declared in
+the wheel's `ocotillo.library_sources` entry-point group. See
+[distributing Scheme libraries](repl.md#distributing-scheme-libraries-in-a-python-wheel)
+for the packaging convention. This reads installed metadata and never
+imports the provider. Legacy `ocotillo.library_paths` providers remain
+runtime-only; add their source directories explicitly if the package has
+not adopted the declarative group. Save newly created libraries before
+importing them. Source-search candidates, project configuration, installed
+metadata and previously absent files are tracked for cache invalidation.
+Restart after changing the Python environment itself or command-line paths.
 
 Analysis runs in a separate, reusable process with a default five-second
 wall-clock timeout, a one-million-unit expansion/analysis work budget per
