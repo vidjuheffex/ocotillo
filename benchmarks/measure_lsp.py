@@ -18,7 +18,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from ocotillo.lang.analysis import DEFAULT_WORK_LIMIT, ProjectAnalysis
+from ocotillo.lang.analysis import DEFAULT_SOURCE_CHAR_LIMIT, DEFAULT_WORK_LIMIT, ProjectAnalysis
 from ocotillo.lsp.worker import index_snapshot
 
 
@@ -44,9 +44,9 @@ class MeasuredAnalysis(ProjectAnalysis):
             self.active_file = previous
 
 
-def measure(path, limit):
+def measure(path, limit, source_char_limit=DEFAULT_SOURCE_CHAR_LIMIT):
     start = time.perf_counter()
-    project = MeasuredAnalysis(path, work_limit=limit)
+    project = MeasuredAnalysis(path, work_limit=limit, source_char_limit=source_char_limit)
     analysis_seconds = time.perf_counter() - start
     start = time.perf_counter()
     snapshot = index_snapshot(project)
@@ -61,6 +61,8 @@ def measure(path, limit):
         "snapshot_seconds": round(snapshot_seconds, 3),
         "snapshot_bytes": len(encoded),
         "source_files": len(project.sources),
+        "source_char_limit": source_char_limit,
+        "source_chars": source_char_limit - project.remaining_source_chars,
         "entry_occurrences": len(snapshot["occurrences"]),
         "complete": project.complete,
         "diagnostic_counts": dict(Counter(item["code"] for item in diagnostics)),
@@ -80,12 +82,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file", type=Path)
     parser.add_argument("--work-limit", type=int, action="append")
+    parser.add_argument("--source-char-limit", type=int, default=DEFAULT_SOURCE_CHAR_LIMIT)
     args = parser.parse_args()
+    if args.source_char_limit <= 0:
+        parser.error("source character limit must be positive")
     path = args.file.resolve(strict=True)
     for limit in args.work_limit or [DEFAULT_WORK_LIMIT]:
         if limit <= 0:
             parser.error("work limit must be positive")
-        measure(path, limit)
+        measure(path, limit, args.source_char_limit)
 
 
 if __name__ == "__main__":
