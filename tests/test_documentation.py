@@ -109,6 +109,7 @@ class DocumentationTests(unittest.TestCase):
                 ("scheme_ilist", 116, "ipair"),
                 ("scheme_lseq", 127, "lseq-cdr"),
                 ("scheme_rlist", 101, "rlist-ref"),
+                ("scheme_ideque", 134, "ideque-add-front"),
             ):
                 page = (output / "reference" / f"{module}.md").read_text()
                 self.assertIn(binding, page)

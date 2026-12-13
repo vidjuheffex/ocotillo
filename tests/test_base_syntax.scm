@@ -156,6 +156,9 @@
   (test-assert "collection SRFI cond-expand"
                (cond-expand ((and srfi-41 srfi-113 srfi-116 srfi-125 srfi-127) #t)
                             (else #f)))
+  (test-assert "immutable deque feature and library"
+               (cond-expand ((and srfi-134 (library (scheme ideque))) #t)
+                            (else #f)))
   (test-assert "partial SRFI 101 is available without full feature claim"
                (cond-expand ((and (library (srfi 101)) (library (scheme rlist))
                                   (not srfi-101)) #t)

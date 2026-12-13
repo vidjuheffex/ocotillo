@@ -9,6 +9,12 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Implement SRFI 134 immutable deques and `(scheme ideque)` using a persistent
+  two-stream banker's deque, with amortized constant-time end operations,
+  eager callbacks and snapshotting list conversions.
+
 ## [0.11.0] - 2026-12-13
 
 ### Added
