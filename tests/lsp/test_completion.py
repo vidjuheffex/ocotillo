@@ -430,7 +430,7 @@ class LSPCompletionTests(unittest.TestCase):
             self.addCleanup(server.close)
             prefix = ("(import (scheme base))\n"
                       "(define (foo-one x) x)\n(define (foo-two x) x)\n")
-            source, pos = marked(prefix + "(fo¦ 1)")
+            source, pos = marked(prefix + "(foo¦ 1)")
             server.put(path, uri, source, 1)
             first = server.completion(path, pos)
             self.assertFalse(first["isIncomplete"])
