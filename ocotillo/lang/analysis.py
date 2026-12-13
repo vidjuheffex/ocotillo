@@ -183,6 +183,9 @@ class AnalysisExpander(expand.Expander):
         return declaration
 
 
+DEFAULT_WORK_LIMIT = 1_000_000
+
+
 class ProjectAnalysis:
     """Analyze one entry document and its source dependencies.
 
@@ -190,7 +193,7 @@ class ProjectAnalysis:
     discard/rebuild them when the document or an imported source changes.
     """
 
-    def __init__(self, path, *, text=None, library_path=(), work_limit=250_000,
+    def __init__(self, path, *, text=None, library_path=(), work_limit=DEFAULT_WORK_LIMIT,
                  overlays=None, source_cache=None, completion=None, signature=False):
         self.path = Path(path).resolve()
         self.completion = completion
