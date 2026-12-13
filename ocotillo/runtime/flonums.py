@@ -47,7 +47,7 @@ def _float(x):
 
 
 def flonum(x):
-    if type(x) not in (float, int, Fraction):
+    if isinstance(x, bool) or not isinstance(x, (float, int, Fraction)):
         raise TypeError("flonum: expected real number")
     return _float(x)
 
