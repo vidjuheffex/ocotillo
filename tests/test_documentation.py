@@ -112,6 +112,7 @@ class DocumentationTests(unittest.TestCase):
                 ("scheme_ideque", 134, "ideque-add-front"),
                 ("scheme_ephemeron", 124, "make-ephemeron"),
                 ("scheme_fixnum", 143, "fx+/carry"),
+                ("scheme_regex", 115, "regexp-search"),
                 ("scheme_flonum", 144, "fl+*"),
             ):
                 page = (output / "reference" / f"{module}.md").read_text()
