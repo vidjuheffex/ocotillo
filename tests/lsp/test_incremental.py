@@ -7,6 +7,10 @@ import unittest
 from incremental_fixture import checked_query, transitive_fixture
 from lsp_client import Client, cursor
 from ocotillo.lsp.server import Server
+from ocotillo.lang.analysis import ProjectAnalysis
+from ocotillo.lang.dependency_cache import DependencyCache
+from ocotillo.lang.source_cache import SourceCache
+from ocotillo.lsp.worker import analyze, index_snapshot
 
 
 class IncrementalAnalysisTests(unittest.TestCase):
@@ -108,6 +112,111 @@ class IncrementalAnalysisTests(unittest.TestCase):
             self.assertFalse(server.completions)
             query()
             self.assertEqual(server.worker.requests, 8)
+
+
+
+class DependencyTemplateTests(unittest.TestCase):
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.path = self.root / "main.scm"
+        self.source = transitive_fixture(self.root, siblings=3, procedures=12, entry_forms=24)
+        self.cache = DependencyCache()
+        self.reads = SourceCache()
+
+    def project(self, source=None, **options):
+        return ProjectAnalysis(
+            self.path, text=self.source if source is None else source,
+            source_cache=self.reads, dependency_cache=self.cache, **options,
+        )
+
+    def equivalent(self, source=None, **options):
+        text = self.source if source is None else source
+        warm = self.project(text, **options)
+        fresh = ProjectAnalysis(self.path, text=text, **options)
+        self.assertEqual(warm.complete, fresh.complete, warm.diagnostics)
+        self.assertEqual(index_snapshot(warm), index_snapshot(fresh))
+        return warm
+
+    def test_fresh_binding_graph_and_source_provenance(self):
+        first = self.equivalent()
+        self.assertIsNotNone(self.cache.template)
+        self.assertEqual(self.cache.hits, 0)
+        for i in (2, 3, 4):
+            edited = self.source.replace("(define x 1)", f"(define x {i})")
+            warm = self.equivalent(edited)
+            self.assertTrue(warm.complete, warm.diagnostics)
+            self.assertFalse(set(first.envs.values()) & set(warm.envs.values()))
+            shared = first.providers[("shared",)]
+            clone = warm.providers[("shared",)]
+            self.assertIsNot(shared, clone)
+            self.assertIsNot(shared._macro_.scoped, clone._macro_.scoped)
+            self.assertIsNot(shared._macro_.scoped.env, clone._macro_.scoped.env)
+        self.assertEqual(self.cache.hits, 3)
+        # Incomplete entry text should not force dependency expansion again.
+        self.equivalent(self.source + "(define unfinished")
+        self.assertEqual(self.cache.hits, 4)
+
+    def test_completion_and_signature_share_dependency_template(self):
+        self.project()
+        anchor = "(public-proc 1 2)"
+        completion = cursor(self.source, anchor, "public-proc")
+        completion["character"] += len("public-pro")
+        for method, position in (("completion", completion),
+                                 ("signatureHelp", cursor(self.source, anchor, "2"))):
+            request = {"path": str(self.path), "text": self.source, method: position}
+            self.assertEqual(analyze(request, self.reads, self.cache), analyze(request))
+        self.assertEqual(self.cache.hits, 2)
+
+    def test_include_disk_overlay_and_python_resolution_changes(self):
+        self.project()
+        body = self.root / "shared-body.scm"
+        original = body.read_text(encoding="utf-8")
+        changed = original.replace("Shared procedure documentation.", "Changed documentation.")
+        self.equivalent(overlays={str(body): changed})
+        self.assertEqual(self.cache.hits, 0)
+        self.equivalent()
+        self.assertEqual(self.cache.hits, 1)
+        body.write_text(changed, encoding="utf-8")
+        self.equivalent()
+        self.assertEqual(self.cache.hits, 1)
+        self.equivalent()
+        self.assertEqual(self.cache.hits, 2)
+
+        # A new package takes precedence over the previous module file,
+        # even though the old file and its timestamps are unchanged.
+        package = self.root / "fixturehelper"
+        package.mkdir()
+        (package / "__init__.py").write_text(
+            "def fixture_identity(value, other=None):\n    return value\n", encoding="utf-8",
+        )
+        self.equivalent()
+        self.assertEqual(self.cache.hits, 2)
+        self.equivalent()
+        self.assertEqual(self.cache.hits, 3)
+        self.assertFalse(self.root.joinpath("fixturehelper.ran").exists())
+
+    def test_configuration_and_scheme_resolution_changes(self):
+        # The original dependency is in a lower-precedence search root.
+        high = self.root / "high"
+        high.mkdir()
+        self.equivalent(library_path=(high,))
+        self.equivalent(library_path=(high,))
+        self.assertEqual(self.cache.hits, 1)
+        original = (self.root / "shared.sld").read_text(encoding="utf-8")
+        (high / "shared.sld").write_text(original, encoding="utf-8")
+        (high / "shared-body.scm").write_text(
+            (self.root / "shared-body.scm").read_text(encoding="utf-8")
+            .replace("Shared procedure documentation.", "Shadowed documentation."),
+            encoding="utf-8",
+        )
+        self.equivalent(library_path=(high,))
+        self.assertEqual(self.cache.hits, 1)
+        self.equivalent(library_path=(high,))
+        self.assertEqual(self.cache.hits, 2)
+        self.equivalent()
+        self.assertEqual(self.cache.hits, 2)
 
 
 if __name__ == "__main__":

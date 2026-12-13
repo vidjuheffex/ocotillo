@@ -24,6 +24,7 @@ from types import ModuleType, SimpleNamespace
 
 from ocotillo import libraries
 from ocotillo.lang import expand, ir, syntax
+from ocotillo.lang.analysis import ImportSite, Occurrence
 from ocotillo.lang.source_cache import file_stamp
 from ocotillo.lang.source_info import Binding, Source, Span
 from ocotillo.runtime.pairs import Pair
@@ -76,10 +77,9 @@ class GraphCopy:
             self.pending.append((vars(provider), vars(target)))
 
     def clone(self, value):
-        from ocotillo.lang.analysis import ImportSite, Occurrence
-
         kind = type(value)
-        if kind in _ATOMIC or kind is ImportSite or kind is expand.Special:
+        if (kind in _ATOMIC or kind is ImportSite or kind is expand.Special
+                or (kind is type and value in (str, int, float, bool, bytes, bytearray))):
             return value
         key = id(value)
         if key in self.memo:
