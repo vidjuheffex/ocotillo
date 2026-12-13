@@ -162,6 +162,9 @@
   (test-assert "ephemeron feature and library"
                (cond-expand ((and srfi-124 (library (scheme ephemeron))) #t)
                             (else #f)))
+  (test-assert "fixnum feature and library"
+               (cond-expand ((and srfi-143 (library (scheme fixnum))) #t)
+                            (else #f)))
   (test-assert "partial SRFI 101 is available without full feature claim"
                (cond-expand ((and (library (srfi 101)) (library (scheme rlist))
                                   (not srfi-101)) #t)

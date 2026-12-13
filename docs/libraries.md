@@ -4,18 +4,18 @@ Ocotillo supports standard Scheme libraries, SRFIs, its own extensions,
 and external libraries:
 
 - **R7RS-small:** all sixteen library declarations are present.
-- **R7RS-large edition libraries:** 33 names selected by the published
+- **R7RS-large edition libraries:** 34 names selected by the published
   Red and Tangerine ballots are available: `(scheme
   list)`, `(scheme comparator)`, `(scheme hash-table)`, `(scheme set)`, `(scheme sort)`, `(scheme bitwise)`, `(scheme
   box)`, `(scheme division)`, `(scheme generator)`, `(scheme list-queue)`,
-  `(scheme bytevector)`, `(scheme vector)`, `(scheme charset)`, `(scheme text)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)` (partial), `(scheme ideque)`, `(scheme ephemeron)`, and the thirteen individual
+  `(scheme bytevector)`, `(scheme vector)`, `(scheme charset)`, `(scheme text)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)` (partial), `(scheme ideque)`, `(scheme ephemeron)`, `(scheme fixnum)`, and the thirteen individual
   `(scheme vector base/s8/u8/s16/u16/s32/u32/s64/u64/f32/f64/c64/c128)` names.
   The generator facade re-exports SRFI 158; the list-queue implementation
   follows SRFI 117 over mutable pairs; the bytevector facade extends the
   canonical base bytearray procedures with R6RS numeric/encoding operations
   and R7RS-small `bytevector-copy!` order. The box and division interfaces
   implement SRFI 111 and 141; other facades re-export SRFI 1, 14, 41, 101, 113, 116, 124, 125, 127, 128, 132, 134, 151,
-  133, 135, and 160. Ordinary vectors hold arbitrary Scheme values; typed numeric
+  133, 135, 143, and 160. Ordinary vectors hold arbitrary Scheme values; typed numeric
   vectors have separate libraries and storage. `(scheme division)` covers
   exact integers and finite inexact integral floats. Other adopted targets
   are not yet implemented at their standard library names.
@@ -33,7 +33,7 @@ and external libraries:
 `apply/kw` procedure for dynamic keyword application. The three SRFI 177
 forms and `apply/kw` are also re-exported by `(scheme python)`.
 
-The 33 bundled SRFI families expose 54 import names: SRFI 275
+The 34 bundled SRFI families expose 55 import names: SRFI 275
 has five (URI, IRI, path, normalization and utilities), and SRFI 135 has
 its alternative `(srfi 135 texts)` name, SRFI 160 has
 thirteen and SRFI 211 has five, with no
@@ -80,6 +80,7 @@ language, SRFIs, and optional libraries must be imported explicitly:
 (import (srfi 133))
 (import (srfi 134))
 (import (srfi 139))
+(import (srfi 143))
 (import (srfi 135))
 (import (srfi 151))
 (import (srfi 152))
