@@ -139,7 +139,11 @@ def index_snapshot(project):
             "call_sites": calls, "stamps": project.stamps | project.python.stamps}
 
 
-def analyze(request, cache=None, dependency_cache=None):
+def analyze(request, cache=None, dependency_cache=None, workspace_cache=None):
+    if "workspace" in request:
+        from ocotillo.lsp.workspace import WorkspaceCache
+
+        return (workspace_cache or WorkspaceCache()).query(request)
     if "completion" in request:
         from ocotillo.lang.completion import complete
 
@@ -159,12 +163,15 @@ def analyze(request, cache=None, dependency_cache=None):
 def serve():
     cache = SourceCache()
     dependency_cache = DependencyCache()
+    from ocotillo.lsp.workspace import WorkspaceCache
+
+    workspace_cache = WorkspaceCache()
     trace = os.environ.get("OCOTILLO_LSP_TRACE") == "1"
     while (request := read_message(sys.stdin.buffer, max_message=MAX_INPUT)) is not None:
         try:
             started = monotonic()
             dependency_cache.last_event = "not-eligible"
-            snapshot = analyze(request, cache, dependency_cache)
+            snapshot = analyze(request, cache, dependency_cache, workspace_cache)
             response = {"snapshot": snapshot}
             # Enforce the response budget before attempting a pipe write.
             size = len(json.dumps(response, ensure_ascii=False,
@@ -172,9 +179,11 @@ def serve():
             if size > MAX_OUTPUT:
                 raise ValueError("analysis snapshot exceeds the size limit")
             if trace:
-                kind = ("completion" if "completion" in request else
+                kind = ("workspace" if "workspace" in request else
+                        "completion" if "completion" in request else
                         "signatureHelp" if "signatureHelp" in request else "snapshot")
-                count = (len(snapshot["completion"]["items"]) if kind == "completion"
+                count = (len(snapshot.get("workspace", ())) if kind == "workspace" else
+                         len(snapshot["completion"]["items"]) if kind == "completion"
                          else int(snapshot["signatureHelp"] is not None) if kind == "signatureHelp"
                          else len(snapshot["occurrences"]))
                 print("LSP worker " + json.dumps({

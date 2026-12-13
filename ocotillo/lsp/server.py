@@ -310,6 +310,10 @@ class Server:
         self.completions = OrderedDict()
         self.prefix_completion = None
         self.worker = WorkerClient(timeout)
+        # Explicit project-wide queries never evict ordinary editor caches.
+        self.workspace_worker = WorkerClient(max(timeout, 30.0))
+        self.workspace_roots = ()
+        self.versioned_edits = False
         self.initialized = False
         self.shutdown_requested = False
         self.publish_diagnostics = False
@@ -339,6 +343,7 @@ class Server:
 
     def close(self):
         self.worker.close()
+        self.workspace_worker.close()
         self.invalidate()
         self.published.clear()
         self.pending_diagnostics.clear()
@@ -502,11 +507,71 @@ class Server:
             self.completions.popitem(last=False)
         return result[kind]
 
+    def workspace_query(self, path, method, params):
+        roots = self.workspace_roots or (str(Path(path).parent),)
+        if not any(Path(path).is_relative_to(Path(root)) for root in roots):
+            raise RPCError(-32803, "document is outside the workspace")
+        request = self.analysis_request(path)
+        request["workspace"] = {
+            "method": method, "roots": roots, "position": params["position"],
+            "includeDeclaration": params.get("context", {}).get("includeDeclaration", False),
+            "newName": params.get("newName"),
+        }
+        if len(json.dumps(request, ensure_ascii=False).encode("utf-8")) > 8 * 1024 * 1024:
+            raise ValueError("workspace request exceeds size limit")
+        result = self.workspace_worker.analyze(request)
+        if "workspace_error" in result:
+            raise RPCError(-32803, result["workspace_error"])
+        if any(stamp != file_stamp(Path(file)) for file, stamp in result["stamps"].items()):
+            raise RPCError(-32801, "workspace changed during query; retry the request")
+        value = result["workspace"]
+        if method == "references":
+            if result.get("partial") and self.outgoing is not None:
+                write_message(self.outgoing, {
+                    "jsonrpc": "2.0", "method": "window/showMessage",
+                    "params": {"type": 2, "message": result["partial"]},
+                })
+            # Preserve document-local references/declarations for bindings
+            # without a cross-file Scheme declaration identity, e.g. Python
+            # declarations or incomplete/unresolved source.
+            if result.get("local_fallback") or not value:
+                snapshot = self.snapshot(path)
+                local = snapshot.query("references", Path(path).as_uri(),
+                                       params["position"], params)
+                value = unique(value + local)
+            return value
+        if method != "rename":
+            return value
+        changes = defaultdict(list)
+        for edit in value:
+            changes[edit["uri"]].append({"range": edit["range"], "newText": edit["newText"]})
+        if self.versioned_edits:
+            documents = []
+            for uri, edits in changes.items():
+                doc = self.documents.get(path_from_uri(uri))
+                documents.append({"textDocument": {"uri": uri, "version": doc.version if doc else None},
+                                  "edits": edits})
+            return {"documentChanges": documents}
+        return {"changes": dict(changes)}
+
     def initialize(self, params=None):
         if self.initialized:
             raise ValueError("server already initialized")
         self.initialized = True
-        capabilities = (params or {}).get("capabilities", {})
+        params = params or {}
+        capabilities = params.get("capabilities", {})
+        folders = params.get("workspaceFolders")
+        uris = ([folder["uri"] for folder in folders] if folders is not None else
+                [params["rootUri"]] if params.get("rootUri") else [])
+        roots = []
+        for uri in uris:
+            try:
+                roots.append(path_from_uri(uri))
+            except ValueError:
+                continue
+        self.workspace_roots = tuple(dict.fromkeys(roots))
+        self.versioned_edits = bool(capabilities.get("workspace", {}).get(
+            "workspaceEdit", {}).get("documentChanges"))
         diagnostics = capabilities.get("textDocument", {}).get("publishDiagnostics")
         self.publish_diagnostics = isinstance(diagnostics, dict)
         self.diagnostic_versions = (self.publish_diagnostics
@@ -523,6 +588,8 @@ class Server:
                 "definitionProvider": True,
                 "implementationProvider": True,
                 "referencesProvider": True,
+                "renameProvider": {"prepareProvider": True},
+                "workspace": {"workspaceFolders": {"supported": True, "changeNotifications": True}},
                 "documentHighlightProvider": True,
             },
         }
@@ -560,8 +627,17 @@ class Server:
         elif method == "textDocument/didSave":
             self.invalidate()
             self.refresh_affected_diagnostics(path_from_uri(params["textDocument"]["uri"]), immediate=True)
+        elif method == "workspace/didChangeWorkspaceFolders":
+            event = params.get("event", {})
+            removed = {path_from_uri(folder["uri"]) for folder in event.get("removed", ())}
+            added = [path_from_uri(folder["uri"]) for folder in event.get("added", ())]
+            self.workspace_roots = tuple(dict.fromkeys(
+                [root for root in self.workspace_roots if root not in removed] + added))
+            self.workspace_worker.close()
+            self.invalidate()
         elif method in ("workspace/didChangeWatchedFiles",
-                        "workspace/didChangeConfiguration", "workspace/didChangeWorkspaceFolders"):
+                        "workspace/didChangeConfiguration"):
+            self.workspace_worker.close()
             self.invalidate()
             for doc in self.documents.values():
                 self.publish(doc.uri, [], doc.version)
@@ -579,6 +655,15 @@ class Server:
             return None
         if self.shutdown_requested:
             raise RPCError(-32600, "server has shut down")
+        if method in ("textDocument/prepareRename", "textDocument/rename") or (
+                method == "textDocument/references" and self.workspace_roots):
+            uri = params["textDocument"]["uri"]
+            path = path_from_uri(uri)
+            point(params["position"])
+            try:
+                return self.workspace_query(path, method.split("/")[-1], params)
+            except subprocess.TimeoutExpired:
+                raise RPCError(-32803, "workspace analysis timed out; narrow the workspace") from None
         if method in ("textDocument/hover", "textDocument/definition",
                       "textDocument/implementation", "textDocument/references",
                       "textDocument/documentHighlight", "textDocument/completion",

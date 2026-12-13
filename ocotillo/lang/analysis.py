@@ -196,6 +196,8 @@ class ProjectAnalysis:
     discard/rebuild them when the document or an imported source changes.
     """
 
+    expander_class = AnalysisExpander
+
     def __init__(self, path, *, text=None, library_path=(), work_limit=DEFAULT_WORK_LIMIT,
                  overlays=None, source_cache=None, completion=None, signature=False,
                  dependency_cache=None):
@@ -786,7 +788,7 @@ class ProjectAnalysis:
         # No emitter, eval, exec, runtime function or application call.
 
     def run_forms(self, env, path, forms, positions):
-        expander = AnalysisExpander(self, env, path, positions)
+        expander = self.expander_class(self, env, path, positions)
         env.upcoming = expand.written_definitions(forms, {})
         for form in forms:
             for node in expander.toplevel(form):
