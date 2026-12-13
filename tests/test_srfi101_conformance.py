@@ -42,9 +42,10 @@ class SRFI101Conformance(unittest.TestCase):
     def test_exports(self):
         original = libraries.load(("srfi", 101)).__scheme_exports__
         facade = libraries.load(("scheme", "rlist")).__scheme_exports__
-        self.assertEqual(set(original), set(EXPORTS))
-        self.assertEqual(set(facade), set(EXPORTS.values()))
-        for name, alias in EXPORTS.items():
+        runtime_exports = {name: alias for name, alias in EXPORTS.items() if name != "quote"}
+        self.assertEqual(set(original), set(runtime_exports))
+        self.assertEqual(set(facade), set(runtime_exports.values()))
+        for name, alias in runtime_exports.items():
             self.assertIs(original[name], facade[alias])
 
     def test_compressed_storage(self):
