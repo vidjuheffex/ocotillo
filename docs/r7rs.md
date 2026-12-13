@@ -13,9 +13,9 @@ ballots are available (see the [portability guide](https://docs.scheme.org/guide
 `(scheme bytevector)`, `(scheme vector)`, `(scheme charset)`, `(scheme text)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)` (partial), `(scheme ideque)`, `(scheme ephemeron)`, `(scheme fixnum)`, `(scheme regex)`, `(scheme flonum)`, `(scheme mapping)`, `(scheme mapping hash)`, `(scheme show)`, and thirteen numeric-vector names,
 `(scheme vector base)` plus `(scheme vector TAG)` for `s8`, `u8`, `s16`, `u16`,
 `s32`, `u32`, `s64`, `u64`, `f32`, `f64`, `c64`, and `c128`. Generator forwards
-SRFI 158, list-queue implements SRFI 117, and bytevector extends the base
+SRFI 158 (the historical SRFI 121 is separately available), list-queue re-exports SRFI 117, and bytevector extends the base
 bytearray API with adopted R6RS operations. The box and division libraries
-implement SRFI 111 and 141; existing facades also re-export SRFI 1, 14, 41, 101, 113, 115, 116, 124, 125, 127, 128, 132,
+re-export SRFI 111 and 141; existing facades also re-export SRFI 1, 14, 41, 101, 113, 115, 116, 124, 125, 127, 128, 132,
 133, 134, 135, 143, 144, 146, 151, 159, and 160. Integer division supports exact integers and finite inexact
 integral floats, not the full numeric tower. Ordinary vectors hold arbitrary
 Scheme values; typed numeric vectors have separate libraries and storage.
@@ -331,7 +331,7 @@ SRFI library names; the adopted feature set is incomplete and full
   formatting, pretty printing, and streaming column generators. The
   Tangerine facade follows SRFI 159. Upstream suites and additional
   desktop/browser regression tests exercise both interfaces; see [formatting notes](libraries.md#srfi-159-and-srfi-166-formatting).
-- Bundled SRFIs include 1, 8, 14, 18, 26, 27, 28, 31, 41, 48, 61, 64, 69, 101, 113, 115, 116, 124, 125, 127, 128, 132, 133, 134, 135, 139, 143, 144, 146, 151, 152, 158, 159,
+- Bundled SRFIs include 1, 8, 14, 18, 26, 27, 28, 31, 41, 48, 61, 64, 69, 101, 111, 113, 115, 116, 117, 121, 124, 125, 127, 128, 132, 133, 134, 135, 139, 141, 143, 144, 146, 151, 152, 158, 159,
   160, 166, 170, 177, 180, 190, 192, 215 and 219, five libraries from SRFI 211, and
   the five public libraries from SRFI 275.
 
