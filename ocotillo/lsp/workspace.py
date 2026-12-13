@@ -67,7 +67,7 @@ def git_source_files(root):
     except (OSError, subprocess.SubprocessError) as error:
         raise WorkspaceError(f"cannot enumerate Git source files under {root}: {error}") from error
     paths = set()
-    for raw in result.stdout.split(b"\\0"):
+    for raw in result.stdout.split(b"\0"):
         if not raw:
             continue
         relative = Path(os.fsdecode(raw))
@@ -325,7 +325,7 @@ class WorkspaceIndex:
         for path in paths:
             source = self.read(path)
             explicit = self.scan_tokens(source)
-            if (explicit or path.suffix == ".sld" or str(path) == entry) and path not in self.entries:
+            if (explicit or path.suffix == ".sld") and path not in self.entries:
                 self.entries.append(path)
         self.inventory_complete = True
         if not self.fresh():
@@ -818,6 +818,12 @@ class WorkspaceCache:
                 self.index = index
             if (not references_only and index.context_only
                     and not index.local_rename_eligible(path, position)):
+                # In a directly written module, a missing dependency cannot
+                # be repaired by scanning unrelated files. Report the actual
+                # incomplete context rather than a secondary inventory limit.
+                if path in index.explicit_sources and not index.complete:
+                    raise WorkspaceError("cannot verify rename in an incomplete context: " +
+                                         (index.incomplete or "incomplete source analysis"))
                 # Shared and included bindings still require full validation;
                 # never use the partial reference index to authorize edits.
                 index = WorkspaceIndex(roots, path, overlays, library_path, self.reads)

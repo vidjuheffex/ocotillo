@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -303,6 +305,127 @@ class WorkspaceTests(unittest.TestCase):
         self.assertIn("workspace", renamed, renamed)
         self.assertIsNot(cache.index, previous)
         self.assertTrue(cache.index.contexts)
+
+    def test_private_rename_bypasses_workspace_limit_and_validates_edits(self):
+        source = """(define-library (demo words)
+  (export greet)
+  (import (scheme base))
+  (begin
+    (define (update-menu-speaker! label focused?)
+      (if focused? label #f))
+    (define (greet label)
+      (when label (update-menu-speaker! label #t)))))
+"""
+        self.lib.write_text(source, encoding="utf-8")
+        cache = WorkspaceCache()
+        request = {"path": str(self.lib), "text": source, "workspace": {
+            "roots": [str(self.root)], "method": "prepareRename",
+            "position": cursor(source, "(define (update-menu-speaker!", "update-menu-speaker!"),
+        }}
+        with patch("ocotillo.lsp.workspace.MAX_FILES", 0):
+            prepared = cache.query(request)
+            self.assertEqual(prepared.get("workspace", {}).get("placeholder"),
+                             "update-menu-speaker!", prepared)
+            index = cache.index
+            self.assertTrue(index.context_only)
+            self.assertFalse(index.inventory_complete)
+            self.assertEqual(index.done, {str(self.lib)})
+            request["workspace"].update(method="rename", newName="refresh-speaker!")
+            renamed = cache.query(request)
+            self.assertIn("workspace", renamed, renamed)
+            self.assertIs(cache.index, index)
+            self.assertEqual(len(renamed["workspace"]), 2)
+            self.assertTrue(all(edit["uri"] == self.lib.as_uri() and
+                                edit["newText"] == "refresh-speaker!"
+                                for edit in renamed["workspace"]))
+            request["workspace"]["newName"] = "greet"
+            self.assertIn("workspace_error", cache.query(request))
+        self.assertEqual(self.lib.read_text(encoding="utf-8"), source)
+
+    def test_private_rename_with_unobserved_quoted_name_is_refused(self):
+        source = """(define-library (demo words)
+  (export greet)
+  (import (scheme base))
+  (begin
+    (define (helper x) x)
+    (define (greet x) (list 'helper (helper x)))))
+"""
+        self.lib.write_text(source, encoding="utf-8")
+        cache = WorkspaceCache()
+        result = cache.query({"path": str(self.lib), "text": source, "workspace": {
+            "roots": [str(self.root)], "method": "rename", "newName": "welcome",
+            "position": cursor(source, "(define (helper x)", "helper"),
+        }})
+        self.assertIn("unindexed", result.get("workspace_error", ""), result)
+
+    def test_exported_macro_prevents_private_rename_shortcut(self):
+        source = """(define-library (demo words)
+  (export greet)
+  (import (scheme base))
+  (begin
+    (define (helper x) x)
+    (define-syntax greet (syntax-rules () ((_ x) (helper x))))))
+"""
+        self.lib.write_text(source, encoding="utf-8")
+        cache = WorkspaceCache()
+        request = {"path": str(self.lib), "text": source, "workspace": {
+            "roots": [str(self.root)], "method": "prepareRename",
+            "position": cursor(source, "(define (helper x)", "helper"),
+        }}
+        with patch("ocotillo.lsp.workspace.MAX_FILES", 0):
+            result = cache.query(request)
+        self.assertIn("file limit", result.get("workspace_error", ""), result)
+
+    @unittest.skipUnless(shutil.which("git"), "Git executable unavailable")
+    def test_git_inventory_ignores_generated_sources_but_not_tracked_sources(self):
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        self.write(".gitignore", "handoff/\nweb/vendor/\n")
+        for i in range(520):
+            self.write(f"handoff/copy-{i}.scm", "not part of this project")
+        for i in range(16):
+            self.write(f"web/vendor/copy-{i}.sld", "not part of this project")
+        tracked = self.write("web/vendor/tracked.scm",
+                             "(import (scheme base) (demo words))\n(greet \"Tracked\")")
+        subprocess.run(["git", "-C", str(self.root), "add", "-f", str(tracked)], check=True)
+        untracked = self.write("tests/new.scm",
+                               "(import (scheme base) (demo words))\n(greet \"New\")")
+        self.assertIn(tracked.as_uri(), {item["uri"] for item in self.refs()})
+        result = self.query("rename", newName="welcome")
+        documents = {doc["textDocument"]["uri"] for doc in result["documentChanges"]}
+        self.assertIn(tracked.as_uri(), documents)
+        self.assertIn(untracked.as_uri(), documents)
+        self.assertEqual(len(documents), 5)
+        # A newly unignored file must invalidate even an unchanged cached index.
+        self.write(".gitignore", "handoff/\nweb/vendor/copy-*.sld\n")
+        extra = self.write("web/vendor/extra.scm",
+                           "(import (scheme base) (demo words))\n(greet \"Extra\")")
+        self.assertIn(extra.as_uri(), {item["uri"] for item in self.refs()})
+
+    @unittest.skipUnless(shutil.which("git"), "Git executable unavailable")
+    def test_git_inventory_changes_invalidate_cached_references(self):
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        self.write(".gitignore", "vendor/\n")
+        other = self.write("vendor/consumer.scm",
+                           "(import (scheme base) (demo words))\n(greet \"Other\")")
+        cache = WorkspaceCache()
+        request = {"path": str(self.entry), "text": PROGRAM, "workspace": {
+            "roots": [str(self.root)], "method": "references",
+            "position": cursor(PROGRAM, '(greet "World")', "greet"),
+            "includeDeclaration": True,
+        }}
+        initial = cache.query(request)
+        self.assertIn("workspace", initial, initial)
+        self.assertNotIn(other.as_uri(), {item["uri"] for item in initial["workspace"]})
+        previous = cache.index
+        self.write(".gitignore", "")
+        updated = cache.query(request)
+        self.assertIn("workspace", updated, updated)
+        self.assertIsNot(cache.index, previous)
+        self.assertIn(other.as_uri(), {item["uri"] for item in updated["workspace"]})
+        other.unlink()
+        removed = cache.query(request)
+        self.assertIn("workspace", removed, removed)
+        self.assertNotIn(other.as_uri(), {item["uri"] for item in removed["workspace"]})
 
     def test_workspace_cache_reuses_and_invalidates_index(self):
         cache = WorkspaceCache()
