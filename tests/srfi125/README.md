@@ -15,4 +15,14 @@ immutability and duplicate-key checks, are required to pass.
 `contracts.scm` independently exercises comparison domains, collisions,
 identity keys, legacy APIs, optional arguments, mutations, result types,
 and rejection of invalid operations. `portable.scm` is a smaller standalone
-contract suitable for testing against another implementation.
+contract run unchanged by Ocotillo and Gauche in CI. It checks
+numeric, case-insensitive, structural and collision-heavy keys along with
+set operations, traversal and copies. CI installs Gauche from Debian 13
+in an isolated container and logs its version. The comparison intentionally
+checks results and equality/hash relationships, not particular hash integers.
+
+To run the common fixture locally with Gauche installed:
+
+```sh
+gosh -r7 tests/srfi125/portable.scm
+```

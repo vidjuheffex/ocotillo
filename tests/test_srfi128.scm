@@ -89,6 +89,18 @@
     (test-equal "positive and negative zero compare equal" #t (=? default 0.0 -0.0))
     (test-equal "positive and negative zero hash alike"
       (default-hash 0.0) (default-hash -0.0))
+    (test-equal "equal rational and binary float hash alike"
+      (number-hash 3/8) (number-hash 0.375))
+    (test-equal "equal exact and inexact complexes hash alike"
+      (number-hash 3/8+1/2i) (number-hash 0.375+0.5i))
+    (test-equal "default numerical hash delegates to number-hash"
+      (number-hash 123/257) (default-hash 123/257))
+    (test-assert "full numeric hashes are exact nonnegative"
+      (let ((h (number-hash (/ (expt 2 1000) 7))))
+        (and (exact-integer? h) (>= h 0))))
+    (test-assert "nearby fractions no longer collapse to a rounded integer"
+      (not (= (number-hash 1/1024) (number-hash 2/1024))))
+    (test-equal "hash salt is stable in one process" (hash-salt) (hash-salt))
     (test-equal "equal strings hash alike"
       (default-hash (string-copy "same")) (default-hash "same"))
     (test-equal "equal lists hash alike"
@@ -109,6 +121,16 @@
       (test-equal "sharing is not part of the structural hash"
         (default-hash (vector shared shared))
         (default-hash (vector (list 'a 'b) (list 'a 'b))))))
+  (let ((key (list 'before))
+        (cmp (make-eq-comparator))
+        (cmpv (make-eqv-comparator)))
+    (let ((h (comparator-hash cmp key)) (hv (comparator-hash cmpv key)))
+      (set-car! key 'after)
+      (set-cdr! key key)
+      (test-equal "eq comparator hashes identity, even after mutation"
+        h (comparator-hash cmp key))
+      (test-equal "eqv comparator hashes identity, even after mutation"
+        hv (comparator-hash cmpv key))))
   (test-equal (string-hash "A") (default-hash "A"))
   (test-equal (char-ci-hash #\a) (char-ci-hash #\A))
 

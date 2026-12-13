@@ -261,9 +261,15 @@ syntax and syntax parameters, but the adopted feature set is incomplete; full
   uses identity-aware hashing for eq? and
   eqv? (SRFI 125 reflection returns #f; SRFI 69 reflection returns a
   callable implementation hash). Other key types use the
-  supplied hash procedure. SRFI 128's default pair/vector hashing is
-  stack-safe; cyclic structural keys use a shared hash to remain compatible
-  with equal?. Capacity hints are ignored; thread-safe,
+  supplied hash procedure. SRFI 69 and SRFI 128 share an iterative
+  structural hash walker; equal cyclic keys share a hash independent of
+  cycle length and sharing. SRFI 69 hashes unknown foreign object types
+  conservatively rather than using their printed representation. SRFI 128
+  retains default-comparator dispatch for registered types. Standard
+  numeric hashes use the full numeric value and a process-random salt;
+  identity comparators use stable identity/value hashes. Concrete hash
+  values are not portable or persistent across interpreter runs.
+  Capacity hints are ignored; thread-safe,
   weak and ephemeral table options are unsupported and signal errors.
   Do not mutate keys in ways that change their hash/equality, or mutate
   a table from its traversal callbacks. Ordering is unspecified.
