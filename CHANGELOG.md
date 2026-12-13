@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-13
+
 ### Added
 
 - Implement SRFI 125 comparator-based hash tables and the Red Edition
@@ -504,7 +506,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/vidjuheffex/ocotillo/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/vidjuheffex/ocotillo/compare/v0.9.4...v0.10.0
 [0.9.4]: https://github.com/vidjuheffex/ocotillo/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/vidjuheffex/ocotillo/compare/v0.9.2...v0.9.3
