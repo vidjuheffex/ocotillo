@@ -7,12 +7,14 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
 
 from lsp_client import Client, cursor
 from ocotillo.lang.analysis import ProjectAnalysis
 from ocotillo.lang.read import IncompleteInput, SourceReader, SyntaxSourceReader
 from ocotillo.lsp.worker import analyze
 from ocotillo.lsp.server import DIAGNOSTIC_DELAY, Server, apply_changes
+from ocotillo.lsp.protocol import read_message, write_message
 
 
 class RecoveryTests(unittest.TestCase):
@@ -111,7 +113,7 @@ class EditSchedulingTests(unittest.TestCase):
             return {"range": {"start": {"line": line, "character": start},
                               "end": {"line": line, "character": end}}, "text": text}
         # Emoji consumes two UTF-16 units; the second edit sees the new line.
-        changes = [edit(1, 10, 11, "long-name"), edit(1, 10, 14, "short")]
+        changes = [edit(1, 11, 12, "long-name"), edit(1, 11, 15, "short")]
         self.assertEqual(apply_changes(source, changes),
                          '(import (scheme base))\r\n(list "😀" short-name)\r\n')
         with self.assertRaisesRegex(ValueError, "surrogate"):
@@ -150,6 +152,46 @@ class EditSchedulingTests(unittest.TestCase):
                 self.assertFalse(server.pending_diagnostics)
                 server.flush_diagnostics()
                 self.assertEqual(server.worker.requests, 1)
+
+    def test_input_drains_during_an_interactive_request(self):
+        server = Server()
+        entered = Event()
+        received = Event()
+        incoming = io.BytesIO()
+        outgoing = io.BytesIO()
+        for message in (
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+            {"jsonrpc": "2.0", "id": 2, "method": "test/slow"},
+            {"jsonrpc": "2.0", "method": "test/notification"},
+            {"jsonrpc": "2.0", "id": 3, "method": "shutdown"},
+            {"jsonrpc": "2.0", "method": "exit"},
+        ):
+            write_message(incoming, message)
+        incoming.seek(0)
+
+        def read(stream):
+            message = read_message(stream)
+            if message and message.get("method") == "test/notification":
+                if not entered.wait(5):
+                    raise ValueError("interactive request never started")
+                received.set()
+            return message
+
+        original = server.request
+
+        def request(method, params):
+            if method == "test/slow":
+                entered.set()
+                return received.wait(5)
+            return original(method, params)
+
+        with patch("ocotillo.lsp.server.read_message", side_effect=read), \
+                patch.object(server, "request", side_effect=request):
+            self.assertEqual(server.serve(incoming, outgoing), 0)
+        outgoing.seek(0)
+        self.assertEqual(read_message(outgoing)["id"], 1)
+        self.assertEqual(read_message(outgoing), {"jsonrpc": "2.0", "id": 2, "result": True})
+        self.assertEqual(read_message(outgoing)["id"], 3)
 
     def test_close_cancels_pending_diagnostics(self):
         with TemporaryDirectory() as directory:
