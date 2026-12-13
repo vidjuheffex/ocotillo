@@ -127,7 +127,22 @@ class PersistentMappingStorageTests(unittest.TestCase):
         compressed = p.hamt_delete(tree, b, "b", equal)
         self.assertIsInstance(compressed, p.Leaf)
         self.assertEqual(dict(p.hamt_entries(compressed)), {"a": 1, "c": 3})
+        self.assertEqual(p.hamt_lookup(compressed, a, "c", equal), ("c", 3))
+        self.assertIsNone(p.hamt_lookup(compressed, b, "b", equal))
+        restored = p.hamt_put(compressed, b, "b", 4, equal)
+        self.assertEqual(dict(p.hamt_entries(restored)), {"a": 1, "b": 4, "c": 3})
+        self.assertEqual(p.hamt_lookup(restored, b, "b", equal), ("b", 4))
+        self.assertEqual(p.hamt_lookup(tree, b, "b", equal), ("b", 2))
         self.assertEqual(p.size(tree), 3)
+        # With a sibling at the root, only the collapsed hash-prefix
+        # subtree may be replaced; the sibling remains shared.
+        with_sibling = p.hamt_put(tree, 1, "d", 5, equal)
+        sibling = with_sibling.children[1]
+        edited = p.hamt_delete(with_sibling, b, "b", equal)
+        self.assertIsInstance(edited.children[0], p.Leaf)
+        self.assertIs(edited.children[1], sibling)
+        self.assertEqual(dict(p.hamt_entries(edited)), {"a": 1, "c": 3, "d": 5})
+        self.assertEqual(p.hamt_lookup(edited, 1, "d", equal), ("d", 5))
         with self.assertRaises(ValueError):
             p.hash_code(-1)
         with self.assertRaises(ValueError):

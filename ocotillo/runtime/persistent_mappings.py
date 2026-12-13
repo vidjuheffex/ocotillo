@@ -275,14 +275,19 @@ def hamt_delete(tree, code, key, equal, shift=0):
         return tree
     if new is None:
         children = tree.children[:i] + tree.children[i+1:]
-        if not children:
-            return None
-        # A leaf knows its entire hash and can skip levels; a branch's
-        # bitmap is relative to its depth and cannot be lifted.
-        if len(children) == 1 and isinstance(children[0], Leaf):
-            return children[0]
-        return _branch(tree.bitmap ^ bit, children)
-    return _branch(tree.bitmap, tree.children[:i] + (new,) + tree.children[i+1:])
+        bitmap = tree.bitmap ^ bit
+    else:
+        children = tree.children[:i] + (new,) + tree.children[i+1:]
+        bitmap = tree.bitmap
+    if not children:
+        return None
+    # Collapse a singleton leaf after either removal OR replacement.
+    # A deep deletion can turn a child branch into a leaf; propagate
+    # that compression all the way back through the shared hash prefix.
+    # Never lift a branch: its bitmap is relative to its original depth.
+    if len(children) == 1 and isinstance(children[0], Leaf):
+        return children[0]
+    return _branch(bitmap, children)
 
 
 def hamt_entries(tree):
