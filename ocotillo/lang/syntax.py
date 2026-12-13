@@ -30,7 +30,6 @@ a macro's template keeps it wherever the macro is used.
 
 from __future__ import annotations
 
-import itertools
 import math
 import sys
 import weakref
@@ -609,7 +608,7 @@ class ModuleEnv:
         # How many definitions of each name the rest of the source being
         # compiled has, as far as its text shows.
         self.upcoming = {}
-        self.serial = itertools.count(1)
+        self.serial = 1
 
     @classmethod
     def of(cls, globals):
@@ -653,7 +652,8 @@ class ModuleEnv:
         if name is None:
             stem = names.rename_keyword(str(root(alias)))
             while True:
-                name = f"{names.INTRODUCED_PREFIX}{next(self.serial)}_{stem}"
+                name = f"{names.INTRODUCED_PREFIX}{self.serial}_{stem}"
+                self.serial += 1
                 if name not in self.globals and name not in self.introduced:
                     break
             self.aliases[alias] = name

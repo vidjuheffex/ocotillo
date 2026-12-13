@@ -15,10 +15,8 @@ compiler-backed analysis path. Nothing is persisted or executed.
 from __future__ import annotations
 
 from collections import defaultdict
-from copy import copy
 from dataclasses import dataclass, replace
 from fractions import Fraction
-from itertools import count
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -115,8 +113,6 @@ class GraphCopy:
             pending.append((value, result))
         elif kind is object:
             result = object()
-        elif kind is count:
-            result = copy(value)
         elif kind is bytearray:
             result = bytearray(value)
         elif kind in (syntax.ModuleEnv, syntax.FreshEnv, SimpleNamespace):
