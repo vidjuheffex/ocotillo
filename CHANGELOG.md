@@ -9,6 +9,13 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Discover installed Scheme library wheels from declarative
+  `ocotillo.library_sources` entry points in runtime and language-server
+  discovery, without importing Python providers. Preserve legacy runtime
+  entry points and track metadata and library resolution changes.
+
 ## [0.9.1] - 2026-12-12
 
 ### Added
