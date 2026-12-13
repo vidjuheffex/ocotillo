@@ -177,7 +177,9 @@ Python looks for a project's libraries in the directories that its
 library-path = ["src"]
 ```
 
-The project is looked for from the working directory.
+The project is looked for from the working directory. For distributing
+Scheme libraries as installed Python packages, see the
+[packaging guide](packaging.md).
 [Where libraries are found](repl.md#where-libraries-are-found) has the rest
 of the search, and [the cache](repl.md#the-cache) says where the compiled
 libraries are kept. Libraries from Akku packages have private module names,

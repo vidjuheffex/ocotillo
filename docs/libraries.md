@@ -24,9 +24,10 @@ and external libraries:
 - **Ocotillo extensions:** `(scheme python)`, `(ocotillo keywords)`,
   `(net fetch)`, and `(concurrency futures)` are not standard libraries. Python module imports
   and bidirectional interoperability are described in [Scheme and Python](python.md).
-- **External libraries:** [Akku packages](repl.md#akku-packages) and libraries
-  on the search path are separate from the bundled inventory; compatibility
-  depends on their source and dependencies.
+- **External libraries:** [Akku packages](repl.md#akku-packages),
+  [installed Python distributions](packaging.md) and libraries on the search
+  path are separate from the bundled inventory; compatibility depends on
+  their source and dependencies.
 
 `(ocotillo keywords)` extends the withdrawn SRFI 177 with the first-class
 `apply/kw` procedure for dynamic keyword application. The three SRFI 177

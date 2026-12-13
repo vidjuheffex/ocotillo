@@ -173,7 +173,7 @@ ocotillo lsp --library-path /path/to/libraries
 
 The server also discovers installed Scheme source directories declared in
 the wheel's `ocotillo.library_sources` entry-point group. See
-[distributing Scheme libraries](repl.md#distributing-scheme-libraries-in-a-python-wheel)
+[distributing Scheme libraries](packaging.md#how-installed-library-discovery-works)
 for the packaging convention. This reads installed metadata and never
 imports the provider. Legacy `ocotillo.library_paths` providers remain
 runtime-only; add their source directories explicitly if the package has

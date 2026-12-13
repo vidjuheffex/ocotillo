@@ -267,7 +267,8 @@ def prepare(directory):
         "R7RS Scheme that compiles to Python.\n\n"
         "[Browse API Reference](reference/index.md)\n\n"
         "Start with the [REPL guide](repl.md), "
-        "[Python interoperability](python.md), [editor support](lsp.md), [debugging](debugger.md), or [libraries](libraries.md). "
+        "[Python interoperability](python.md), [editor support](lsp.md), [debugging](debugger.md), "
+        "[libraries](libraries.md), or [packaging Scheme libraries](packaging.md). "
         "See [R7RS status](r7rs.md) for known limitations.\n\n"
         "R7RS-small excerpts come from the pinned report. SRFI pages include local implementation notes and links to their official specifications. See "
         "[credits](credits.md) and [documentation coverage](coverage.md).\n",
@@ -314,7 +315,8 @@ def prepare(directory):
         "nav": [
             {"Home": "index.md"}, {"Search": "search.md"}, {"REPL": "repl.md"},
             {"Editor support": "lsp.md"}, {"Debugger": "debugger.md"}, {"Python interop": "python.md"},
-            {"Using libraries": "libraries.md"}, {"Fetch": "fetch.md"}, {"R7RS status": "r7rs.md"},
+            {"Using libraries": "libraries.md"}, {"Packaging": "packaging.md"},
+            {"Fetch": "fetch.md"}, {"R7RS status": "r7rs.md"},
             {"API reference": [{"Library index": "reference/index.md"},
                                *[{title: entries} for title, entries in pages.items() if entries]]},
             {"Internals": "internals.md"}, {"Benchmarks": "benchmarks.md"},

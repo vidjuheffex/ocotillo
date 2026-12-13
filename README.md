@@ -128,6 +128,15 @@ A Scheme name that Python can't write gets a Python spelling: `count-down` is
 [Scheme and Python](docs/python.md) has the full rules, the conversion
 helpers for Python lists, tuples and dictionaries, and keyword arguments.
 
+## Creating and distributing Scheme libraries
+
+Package reusable Scheme libraries in Python wheels and install them with
+`pip` or `uv`. Declare their source directories using the
+`ocotillo.library_sources` entry-point group (Ocotillo 0.9.2 and later),
+and both the runtime and language server discover them without loading
+provider Python code. See the [packaging guide](docs/packaging.md) for a
+complete example, publishing to PyPI and editable-install configuration.
+
 ## Using Akku packages
 
 Programs and the REPL import the R7RS libraries that
