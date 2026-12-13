@@ -1,5 +1,6 @@
 (define-library (srfi 101)
-  (export (rename ra:quote quote)
+  (export (rename rlist-quote quote)
+          equal?
           (rename rpair_q pair?)
           (rename rcons cons)
           (rename rcar car)
@@ -49,19 +50,9 @@
           (rename ra:cddddr cddddr)
           (rename ra:cdddar cdddar))
   (import (scheme base)
-          (only (srfi 125) make-hash-table hash-table-intern!)
-          (only (srfi 128) make-equal-comparator)
-          (only ocotillo.runtime.random_access_lists rpair_q rcons rcar rcdr rlist_q rlist make_rlist rlength rlength_le_q rappend rreverse rlist_tail rlist_ref rlist_set rlist_ref_update rmap rfor_each rlist_to_list list_to_rlist literal_to_rlist))
+          (only ocotillo.lang.core rlist-quote)
+          (only ocotillo.runtime.random_access_lists rpair_q rcons rcar rcdr rlist_q rlist make_rlist rlength rlength_le_q rappend rreverse rlist_tail rlist_ref rlist_set rlist_ref_update rmap rfor_each rlist_to_list list_to_rlist))
   (begin
-    ;; Cache the converted literal, since the compiler may rebuild ordinary
-    ;; quoted lists on every evaluation. Equal literal trees may share.
-    (define quoted-literals (make-hash-table (make-equal-comparator)))
-    (define (ra:literal value)
-      (hash-table-intern! quoted-literals value
-                      (lambda () (literal_to_rlist value))))
-    (define-syntax ra:quote
-      (syntax-rules ()
-        ((_ value) (ra:literal (quote value)))))
     (define (ra:caar value) (rcar (rcar value)))
     (define (ra:cadr value) (rcar (rcdr value)))
     (define (ra:cddr value) (rcdr (rcdr value)))

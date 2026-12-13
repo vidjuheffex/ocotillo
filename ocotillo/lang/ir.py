@@ -56,10 +56,12 @@ class Node:
 class Const(Node):
     """A literal: a self-evaluating datum or quoted data, with aliases stripped."""
 
-    __slots__ = ("value",)
+    __slots__ = ("value", "literal_builder")
 
-    def __init__(self, value):
+    def __init__(self, value, *, literal_builder=None):
         self.value = value
+        # Optional runtime (module, attribute) applied once to this datum.
+        self.literal_builder = literal_builder
         self.pos = None
 
     @property

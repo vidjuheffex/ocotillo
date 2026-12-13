@@ -6,11 +6,14 @@ cdr splits a tree, and indexed updates copy only the path to the element.
 """
 
 from dataclasses import dataclass, field
+from threading import Lock
 
 from ocotillo.runtime import control_runtime
 from ocotillo.runtime.pairs import Pair, list_to_py, py_to_list
 
 _UNSET = object()
+# Only cache publication is synchronized. No Scheme callbacks run under it.
+_TAIL_LOCK = Lock()
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -33,14 +36,18 @@ class RPair:
 
     @property
     def cdr(self):
+        # Splitting a compressed tree creates the logical cdr only once.
+        # In particular, concurrent cdr and list-tail must see the same pair.
         if self._tail_cache is _UNSET:
-            if self.size == 1:
-                tail = self.rest
-            else:
-                size = self.size // 2
-                tail = RPair(size, self.tree.left,
-                             RPair(size, self.tree.right, self.rest))
-            object.__setattr__(self, "_tail_cache", tail)
+            with _TAIL_LOCK:
+                if self._tail_cache is _UNSET:
+                    if self.size == 1:
+                        tail = self.rest
+                    else:
+                        size = self.size // 2
+                        right = RPair(size, self.tree.right, self.rest)
+                        tail = RPair(size, self.tree.left, right)
+                    object.__setattr__(self, "_tail_cache", tail)
         return self._tail_cache
 
     def __repr__(self):
@@ -135,27 +142,23 @@ def rlength_le_q(value, count):
     return count == 0
 
 
-def _drop_tree(size, tree, index, rest):
-    if index == 0:
-        return RPair(size, tree, rest)
-    if index == size:
-        return rest
-    half = size // 2
-    index -= 1
-    if index < half:
-        return _drop_tree(half, tree.left, index,
-                          RPair(half, tree.right, rest))
-    return _drop_tree(half, tree.right, index - half, rest)
-
-
 def rlist_tail(value, index):
+    """Return the actual logical suffix, not a reconstructed equal pair.
+
+    Every spine rest is the suffix after its tree. For a partial tree,
+    use the canonical cdr to split it, then skip complete subtrees.
+    This keeps large skips compressed, but does not yet establish the
+    stronger SRFI 101 logarithmic-in-the-index bound.
+    """
     index = _index(index)
     while index:
         cell = _require_pair(value)
-        if index < cell.size:
-            return _drop_tree(cell.size, cell.tree, index, cell.rest)
-        index -= cell.size
-        value = cell.rest
+        if index >= cell.size:
+            index -= cell.size
+            value = cell.rest
+        else:
+            index -= 1
+            value = cell.cdr
     return value
 
 
@@ -186,10 +189,16 @@ def rlist_ref(value, index):
     return _tree_ref(cell.tree, cell.size, index)
 
 
+def _one_value(result):
+    if isinstance(result, control_runtime.Values):
+        raise TypeError("expected a single value from callback")
+    return result
+
+
 def _tree_update(tree, size, index, update):
     if index == 0:
         old = tree.value
-        return old, _Tree(update(old), tree.left, tree.right)
+        return old, _Tree(_one_value(update(old)), tree.left, tree.right)
     index -= 1
     half = size // 2
     if index < half:
@@ -268,7 +277,7 @@ def _rows(first, rest):
 
 
 def rmap(proc, first, *rest):
-    return _from_items(proc(*row) for row in _rows(first, rest))
+    return _from_items(_one_value(proc(*row)) for row in _rows(first, rest))
 
 
 def rfor_each(proc, first, *rest):
@@ -285,29 +294,51 @@ def list_to_rlist(value):
 
 
 def literal_to_rlist(value):
-    # Convert the ordinary literal tree, including nested lists in vectors.
-    # Pair cycles cannot be constructed with the persistent representation.
-    active = set()
+    """Convert one quoted datum graph before publishing its constant.
+
+    Allocate shells for all pairs/vectors, then initialize pairs in cdr
+    dependency order. Backreferences through cars and vectors are safe;
+    an infinite cdr chain cannot be represented by this finite forest.
+    No recursion proportional to the length of a quoted list is needed.
+    """
     memo = {}
+    pairs, vectors = [], []
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        key = id(item)
+        if key in memo:
+            continue
+        if type(item) is Pair:
+            memo[key] = object.__new__(RPair)
+            pairs.append(item)
+            pending.extend((item.car, item.cdr))
+        elif type(item) is list:
+            memo[key] = []
+            vectors.append(item)
+            pending.extend(item)
 
-    def convert(value):
-        if type(value) is Pair:
-            identity = id(value)
-            if identity in active:
-                raise ValueError("cyclic quoted random-access pair")
-            if identity in memo:
-                return memo[identity]
-            active.add(identity)
-            result = rcons(convert(value.car), convert(value.cdr))
-            active.remove(identity)
-            memo[identity] = result
-            return result
-        if type(value) is list:
-            if id(value) not in memo:
-                vector = []
-                memo[id(value)] = vector
-                vector.extend(convert(item) for item in value)
-            return memo[id(value)]
-        return value
+    def converted(item):
+        return memo.get(id(item), item)
 
-    return convert(value)
+    initialized = set()
+    for item in pairs:
+        chain = []
+        active = set()
+        while type(item) is Pair and id(item) not in initialized:
+            key = id(item)
+            if key in active:
+                raise ValueError("cyclic cdr chain in random-access quotation")
+            active.add(key)
+            chain.append(item)
+            item = item.cdr
+        for item in reversed(chain):
+            cell = rcons(converted(item.car), converted(item.cdr))
+            shell = memo[id(item)]
+            for name in ("size", "tree", "rest", "_tail_cache"):
+                object.__setattr__(shell, name, getattr(cell, name))
+            initialized.add(id(item))
+
+    for vector in vectors:
+        memo[id(vector)].extend(converted(item) for item in vector)
+    return converted(value)
