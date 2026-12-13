@@ -87,16 +87,21 @@
     ; Add more here
     (else (binary<? (registered-comparator type) a b))))
 
+;; Ocotillo: retain the reference fold for acyclic pairs/vectors, but
+;; compute it iteratively. SRFI 128's equal? comparator accepts cycles.
 (define (default-hash obj)
+  (if (or (pair? obj) (vector? obj))
+      (structural-hash obj default-atomic-hash (%salt%) (hash-bound))
+      (default-atomic-hash obj)))
+
+(define (default-atomic-hash obj)
   (case (object-type obj)
     ((0) 0)
-    ((1) ((make-pair-hash (make-default-comparator) (make-default-comparator)) obj))
     ((2) (boolean-hash obj))
     ((3) (char-hash obj))
     ((4) (string-hash obj))
     ((5) (symbol-hash obj))
     ((6) (number-hash obj))
-    ((7) ((make-vector-hash (make-default-comparator) vector? vector-length vector-ref) obj))
     ((8) ((make-vector-hash (make-default-comparator)
                              bytevector? bytevector-length bytevector-u8-ref) obj))
     ; Add more here

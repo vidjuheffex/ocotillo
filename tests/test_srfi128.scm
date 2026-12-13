@@ -96,6 +96,19 @@
     (test-equal "equal vectors hash alike"
       (default-hash (vector 1 "two")) (default-hash (vector 1 "two"))))
 
+  (let* ((default (make-default-comparator))
+         (pairs (make-pair-comparator default default))
+         (vectors (make-vector-comparator default vector? vector-length vector-ref))
+         (nested (cons (vector 1 "two") (list 3 4))))
+    (test-equal "default pair fold preserves SRFI 128 hash"
+      (comparator-hash pairs nested) (default-hash nested))
+    (test-equal "default vector fold preserves SRFI 128 hash"
+      (comparator-hash vectors (vector nested "abc"))
+      (default-hash (vector nested "abc")))
+    (let ((shared (list 'a 'b)))
+      (test-equal "sharing is not part of the structural hash"
+        (default-hash (vector shared shared))
+        (default-hash (vector (list 'a 'b) (list 'a 'b))))))
   (test-equal (string-hash "A") (default-hash "A"))
   (test-equal (char-ci-hash #\a) (char-ci-hash #\A))
 

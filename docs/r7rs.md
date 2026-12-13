@@ -251,7 +251,9 @@ syntax and syntax parameters, but the adopted feature set is incomplete; full
   table representation and semantics are unchanged; the two library
   types are separate. SRFI 125 uses identity-aware hashing for eq? and
   eqv? (reflection returns #f in these cases); other key types use the
-  supplied hash procedure. Capacity hints are ignored; thread-safe,
+  supplied hash procedure. SRFI 128's default pair/vector hashing is
+  stack-safe; cyclic structural keys use a shared hash to remain compatible
+  with equal?. Capacity hints are ignored; thread-safe,
   weak and ephemeral table options are unsupported and signal errors.
   Do not mutate keys in ways that change their hash/equality, or mutate
   a table from its traversal callbacks. Ordering is unspecified.
