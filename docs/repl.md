@@ -48,52 +48,6 @@ is evaluated.
 6. The Akku project's libraries, then each directory in `R7RS_PATH`.
 7. Scheme directories advertised by installed Python packages.
 
-### Distributing Scheme libraries in a Python wheel
-
-A package can include Scheme source files in its wheel and declare the
-directory containing them in `pyproject.toml`:
-
-```toml
-[project.entry-points."ocotillo.library_sources"]
-reactive = "ocotillo_reactive.scheme"
-
-# Example with setuptools. Include every .sld and included source file.
-[tool.setuptools.package-data]
-ocotillo_reactive = ["scheme/**/*.sld", "scheme/**/*.scm"]
-```
-
-Here `ocotillo_reactive.scheme` means the directory
-`ocotillo_reactive/scheme` beside the installed wheel's .dist-info directory,
-not a Python module to import. For example, ship
-`ocotillo_reactive/scheme/reactive/cells.sld` declaring
-`(define-library (reactive cells) ...)`. Installing the wheel in the
-consumer's Python environment makes `(import (reactive cells))` available
-to both the runtime and the language server, without loading the provider's
-Python code. A Scheme source directory need not itself be a Python package.
-Use a dotted sequence of identifiers, with no colon, extras, absolute
-paths, or parent traversal. Missing, unreadable and invalid declarations
-are ignored. The directory must resolve within the installation root.
-
-The existing runtime convention remains supported:
-
-```toml
-[project.entry-points."ocotillo.library_paths"]
-reactive = "ocotillo_reactive:LIBRARY_DIR"
-```
-
-The referenced attribute is an absolute directory path (a string or
-path-like object), or a zero-argument function returning one. Runtime
-discovery imports this provider. The language server never loads it.
-To support older releases, packages may advertise both groups; the legacy
-provider will still run at runtime. Installed declarative directories
-are searched by entry-point name, then value and installation root,
-before legacy providers (whose existing order is unchanged). Explicit,
-project, environment and Akku paths retain their existing priority.
-Declarative discovery supports unpacked wheel metadata on sys.path;
-editable layouts which do not put the declared directory beside the
-metadata, zip-only installs and custom metadata finders require explicit
-library paths for editor analysis.
-
 A project is the nearest directory, at or above the program's, that has a
 `pyproject.toml` with a `[tool.ocotillo]` table, an `Akku.manifest`, or an
 `.akku` directory. The table lists the directories of the project's
@@ -108,6 +62,12 @@ In a directory, `(world terrain)` is the file `world/terrain.sld`. In the
 directories of 2 to 4 it can also be `world_terrain.sld`, named for the
 Python module that the library is. [Scheme and Python](python.md#using-scheme-from-python)
 covers importing that module from Python.
+
+### Distributing Scheme libraries in a Python wheel
+
+For installing, building and publishing reusable libraries, including the
+`ocotillo.library_sources` entry-point convention, see
+[Creating and distributing Scheme libraries](packaging.md).
 
 ### The cache
 
