@@ -8,7 +8,9 @@ It is not a security sandbox.
 from __future__ import annotations
 
 import json
+import os
 import sys
+from time import monotonic
 from functools import lru_cache
 from pathlib import Path
 
@@ -144,13 +146,31 @@ def analyze(request, cache=None, dependency_cache=None):
 def serve():
     cache = SourceCache()
     dependency_cache = DependencyCache()
+    trace = os.environ.get("OCOTILLO_LSP_TRACE") == "1"
     while (request := read_message(sys.stdin.buffer, max_message=MAX_INPUT)) is not None:
         try:
-            response = {"snapshot": analyze(request, cache, dependency_cache)}
+            started = monotonic()
+            dependency_cache.last_event = "not-eligible"
+            snapshot = analyze(request, cache, dependency_cache)
+            response = {"snapshot": snapshot}
             # Enforce the response budget before attempting a pipe write.
-            if len(json.dumps(response, ensure_ascii=False,
-                              separators=(",", ":")).encode("utf-8")) > MAX_OUTPUT:
+            size = len(json.dumps(response, ensure_ascii=False,
+                                  separators=(",", ":")).encode("utf-8"))
+            if size > MAX_OUTPUT:
                 raise ValueError("analysis snapshot exceeds the size limit")
+            if trace:
+                kind = ("completion" if "completion" in request else
+                        "signatureHelp" if "signatureHelp" in request else "snapshot")
+                count = (len(snapshot["completion"]["items"]) if kind == "completion"
+                         else int(snapshot["signatureHelp"] is not None) if kind == "signatureHelp"
+                         else len(snapshot["occurrences"]))
+                print("LSP worker " + json.dumps({
+                    "kind": kind, "ms": round((monotonic() - started) * 1000),
+                    "dependency_cache": dependency_cache.last_event,
+                    "overlays": len(request.get("overlays") or {}),
+                    "results": count, "complete": snapshot.get("complete"),
+                    "bytes": size,
+                }), file=sys.stderr, flush=True)
         except Exception as error:
             write_message(sys.stdout.buffer, {"error": str(error)[:1000]})
             return 1

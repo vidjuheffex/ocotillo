@@ -8,8 +8,8 @@ between expansions. Reader graphs and Python declaration metadata have
 the same read-only contract as SourceCache.
 
 This intentionally caches one complete group, not arbitrary fragments of a
-live project. A miss (including an unsaved dependency) uses the ordinary
-compiler-backed analysis path. Nothing is persisted or executed.
+live project. Exact-text overlays may participate; changed or closed
+overlays invalidate the template. Nothing is persisted or executed.
 """
 
 from __future__ import annotations
@@ -171,6 +171,7 @@ class Template:
     python_resolutions: dict
     python_sources: dict
     python_stamps: dict
+    overlay_paths: frozenset
 
 
 class DependencyCache:
@@ -178,6 +179,7 @@ class DependencyCache:
         self.template = None
         self.hits = 0
         self.misses = 0
+        self.last_event = "not-eligible"
 
     @staticmethod
     def key(project, specs):
@@ -206,12 +208,14 @@ class DependencyCache:
         entry = str(project.path)
         sources = {path: source for path, source in project.sources.items() if path != entry}
         # No entry text, including a completion probe, may be part of a
-        # dependency. No unsaved dependency or truncated graph is retained.
+        # dependency. A complete overlay is safe to retain with its exact
+        # text; closing it must invalidate this graph rather than assume that
+        # the saved file has the same contents.
         if (not sources or entry in {str(path) for path in project.library_resolutions.values()}
                 or entry in {str(path) for path in project.include_resolutions.values()}
-                or set(sources) & project.overlays.keys()
                 or sum(len(source.text) for source in sources.values()) +
                    sum(len(source.text) for source in project.python.sources.values()) > _MAX_CHARS):
+            self.last_event = "not-stored: source limit or entry dependency"
             return
         ranges = {key: record for key, record in project.ranges.items()
                   if record[1].file != entry}
@@ -225,7 +229,8 @@ class DependencyCache:
                   "python": {name: getattr(project.python, name) for name in _PYTHON_FIELDS}}
         try:
             graph, _ = self.copy_graph(project, fields, ranges, project.conditional, _CONDITIONAL)
-        except (UnsupportedGraph, RecursionError):
+        except (UnsupportedGraph, RecursionError) as error:
+            self.last_event = f"not-stored: {error}"
             return
         self.template = Template(
             self.key(project, specs), graph, sources,
@@ -234,33 +239,49 @@ class DependencyCache:
             dict(project.library_resolutions), dict(project.include_resolutions),
             dict(project.python.resolutions), dict(project.python.sources),
             dict(project.python.stamps),
+            frozenset(sources.keys() & project.overlays.keys()),
         )
+        self.last_event = "stored"
+
+    def miss(self, reason):
+        self.misses += 1
+        self.last_event = f"miss: {reason}"
+        return False
 
     def restore(self, project, specs):
         cached = self.template
-        if (cached is None or cached.key != self.key(project, specs)
-                or cached.sources.keys() & project.overlays.keys()
-                or len(cached.sources) + len(project.sources) > 128
-                or any(file_stamp(Path(path)) != stamp
-                       for path, stamp in (cached.stamps | cached.python_stamps).items())
-                or any(libraries.find(spec, configuration=project.configuration).path != path
-                       for spec, path in cached.scheme_resolutions.items())
+        if cached is None:
+            return self.miss("no template")
+        if cached.key != self.key(project, specs):
+            return self.miss("entry context or imports changed")
+        if len(cached.sources) + len(project.sources) > 128:
+            return self.miss("source count")
+        # All open buffers are sent as overlays, not just modified buffers.
+        # A newly opened file with identical text may reuse a disk template.
+        # A template built from an overlay cannot stand in for disk content
+        # after that overlay has been closed.
+        if (cached.overlay_paths - project.overlays.keys()
+                or any(project.overlays[path] != cached.sources[path].text
+                       for path in cached.sources.keys() & project.overlays.keys())):
+            return self.miss("dependency overlay changed")
+        if any(file_stamp(Path(path)) != stamp
+               for path, stamp in (cached.stamps | cached.python_stamps).items()):
+            return self.miss("source stamps changed")
+        if (any(libraries.find(spec, configuration=project.configuration).path != path
+                for spec, path in cached.scheme_resolutions.items())
                 or any(Path(path).resolve() != resolved
                        for path, resolved in cached.include_resolutions.items())
                 or any(project.python.locate(name) != path
                        for name, path in cached.python_resolutions.items())):
-            self.misses += 1
-            return False
+            return self.miss("source resolution changed")
         try:
             graph, cost = self.copy_graph(project, cached.fields, cached.ranges,
                                           _CONDITIONAL, project.conditional)
-        except (UnsupportedGraph, RecursionError):
+        except (UnsupportedGraph, RecursionError) as error:
             self.template = None
-            self.misses += 1
-            return False
+            return self.miss(f"cannot reconstruct: {error}")
         if cost > project.remaining:
-            self.misses += 1
-            return False
+            return self.miss("work budget")
         # Charge reconstruction, rather than expansion that did not occur.
         project.step(cost)
         for name, value in graph["project"].items():
@@ -282,4 +303,5 @@ class DependencyCache:
         project.python.sources.update(cached.python_sources)
         project.python.stamps.update(cached.python_stamps)
         self.hits += 1
+        self.last_event = "hit"
         return True

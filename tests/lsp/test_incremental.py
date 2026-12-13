@@ -176,15 +176,23 @@ class DependencyTemplateTests(unittest.TestCase):
         body = self.root / "shared-body.scm"
         original = body.read_text(encoding="utf-8")
         changed = original.replace("Shared procedure documentation.", "Changed documentation.")
+        # Opening a dependency without editing it must not disable reuse.
+        self.equivalent(overlays={str(body): original})
+        self.assertEqual(self.cache.hits, 1)
         self.equivalent(overlays={str(body): changed})
-        self.assertEqual(self.cache.hits, 0)
-        self.equivalent()
         self.assertEqual(self.cache.hits, 1)
-        body.write_text(changed, encoding="utf-8")
-        self.equivalent()
-        self.assertEqual(self.cache.hits, 1)
+        self.equivalent(overlays={str(body): changed})
+        self.assertEqual(self.cache.hits, 2)
+        # Closing an edited overlay returns to disk, not the cached overlay.
         self.equivalent()
         self.assertEqual(self.cache.hits, 2)
+        self.equivalent()
+        self.assertEqual(self.cache.hits, 3)
+        body.write_text(changed, encoding="utf-8")
+        self.equivalent()
+        self.assertEqual(self.cache.hits, 3)
+        self.equivalent()
+        self.assertEqual(self.cache.hits, 4)
 
         # A new package takes precedence over the previous module file,
         # even though the old file and its timestamps are unchanged.
@@ -194,9 +202,9 @@ class DependencyTemplateTests(unittest.TestCase):
             "def fixture_identity(value, other=None):\n    return value\n", encoding="utf-8",
         )
         self.equivalent()
-        self.assertEqual(self.cache.hits, 2)
+        self.assertEqual(self.cache.hits, 4)
         self.equivalent()
-        self.assertEqual(self.cache.hits, 3)
+        self.assertEqual(self.cache.hits, 5)
         self.assertFalse(self.root.joinpath("fixturehelper.ran").exists())
 
     def test_configuration_and_scheme_resolution_changes(self):

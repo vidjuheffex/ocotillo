@@ -130,9 +130,10 @@ Repeated edits reuse complete dependency analysis for the first import group
 of an entry with an explicit context. The worker reconstructs fresh macro
 and binding environments from a bounded, in-memory template; it does not
 run workspace code. Changes to source files, includes, resolution or Python
-metadata invalidate the template. Unsaved dependency overlays, inferred
-include contexts and graphs that cannot be safely reconstructed use ordinary
-analysis instead. Completion and signature results also survive unrelated
+metadata invalidate the template. Open dependency buffers can reuse a template
+when their text is unchanged. A changed or closed overlay invalidates a
+template built from it. Inferred include contexts and graphs that cannot
+be safely reconstructed use ordinary analysis instead. Completion and signature results also survive unrelated
 edits to already-open buffers when their dependency set is complete.
 Use --analysis-timeout SECONDS to change the wall-clock timeout (greater
 than zero, at most 60 seconds); it does not change the work budget.
@@ -150,3 +151,9 @@ and a general Python type checker are outside the initial release scope.
 New library overlays, unsaved Python buffers, and automatic diagnostics for
 all dependent files are also not supported. Report reproducible issues with
 the source, editor, Python version, and Ocotillo version.
+
+For latency troubleshooting, set the environment variable
+`OCOTILLO_LSP_TRACE=1` before starting the server. The server and worker
+report request and queue timings, dependency-cache outcomes, result counts,
+and snapshot sizes on stderr, without printing document contents. In Eglot,
+use M-x eglot-stderr-buffer to inspect the log.

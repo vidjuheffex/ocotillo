@@ -403,7 +403,7 @@ class ProjectAnalysis:
         cache = self.source_cache
         # Only cache complete dependency reads, not the buffer being edited.
         cache_key = ("scheme", *key)
-        use_cache = cache is not None and path != self.path and str(path) not in self.overlays
+        use_cache = cache is not None and path != self.path
         if use_cache and (cached := cache.get(cache_key, source.text)) is not None:
             forms, positions, ranges = cached
             self.step(len(forms))

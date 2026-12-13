@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -516,22 +517,23 @@ class Server:
         # or serializing a snapshot. Bound queued frames; only this reader
         # touches input, and only the event loop touches semantic state.
         messages = Queue(maxsize=MAX_PENDING_MESSAGES)
+        trace = os.environ.get("OCOTILLO_LSP_TRACE") == "1"
 
         def read():
             try:
                 while True:
                     message = read_message(incoming)
-                    messages.put(message)
+                    messages.put((monotonic(), message))
                     if message is None or (isinstance(message, dict)
                             and message.get("method") == "exit" and "id" not in message):
                         return
             except (ProtocolError, OSError, ValueError) as error:
-                messages.put(error)
+                messages.put((monotonic(), error))
 
         Thread(target=read, name="ocotillo-lsp-input", daemon=True).start()
         while True:
             try:
-                message = messages.get(timeout=self.diagnostic_timeout())
+                received, message = messages.get(timeout=self.diagnostic_timeout())
             except Empty:
                 self.flush_diagnostics()
                 continue
@@ -556,6 +558,7 @@ class Server:
                     print(f"Ocotillo LSP notification: {error}", file=sys.stderr)
                 continue
             reply = {"jsonrpc": "2.0", "id": message["id"]}
+            started = monotonic()
             try:
                 if message.get("jsonrpc") != "2.0" or not isinstance(method, str):
                     raise RPCError(-32600, "invalid request")
@@ -569,6 +572,12 @@ class Server:
             except Exception as error:
                 print(f"Ocotillo LSP request: {error}", file=sys.stderr)
                 reply["error"] = {"code": -32603, "message": "source analysis failed"}
+            if trace:
+                print("LSP request " + json.dumps({
+                    "method": method, "queued_ms": round((started - received) * 1000),
+                    "ms": round((monotonic() - started) * 1000),
+                    "error": reply.get("error", {}).get("code"),
+                }), file=sys.stderr, flush=True)
             write_message(outgoing, reply)
 
 
