@@ -8,6 +8,7 @@ from unittest.mock import patch
 from incremental_fixture import checked_query, transitive_fixture
 from lsp_client import Client, cursor
 from ocotillo.lsp.server import Server
+from ocotillo import names
 from ocotillo.lang.analysis import ProjectAnalysis
 from ocotillo.lang.dependency_cache import DependencyCache
 from ocotillo.lang.source_cache import SourceCache
@@ -246,13 +247,13 @@ class DependencyTemplateTests(unittest.TestCase):
         first = self.equivalent(first_source)
         self.assertTrue(first.complete, first.diagnostics)
         self.assertIsNotNone(self.cache.template)
-        env = first.providers[("generated",)]._macro_.invoke_generated.env
+        env = first.providers[("generated",)]._macro_.__dict__[names.munge("invoke-generated")].env
         self.assertTrue(env.introduced)
         edited = first_source.replace("(set-hidden! 42)\n", "")
         warm = self.equivalent(edited)
         self.assertTrue(warm.complete, warm.diagnostics)
         self.assertEqual(self.cache.hits, 1)
-        new_env = warm.providers[("generated",)]._macro_.invoke_generated.env
+        new_env = warm.providers[("generated",)]._macro_.__dict__[names.munge("invoke-generated")].env
         self.assertIsNot(env, new_env)
         self.assertEqual(set(env.introduced), set(new_env.introduced))
         self.assertFalse(set(env.aliases) & set(new_env.aliases))

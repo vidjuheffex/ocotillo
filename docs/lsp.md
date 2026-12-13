@@ -110,14 +110,25 @@ ocotillo lsp --library-path /path/to/libraries
 
 Unlike normal execution, it does not load Python entry-point library-path
 providers. Add their source directories explicitly. Save newly created
-libraries before importing them. Restart the server if changing project
-configuration or introducing a dependency that it has not discovered.
+libraries before importing them. The server checks the source-search
+candidates and project configuration used for its cached answers, including
+previously absent files. Restart it after changing its Python environment,
+command-line library paths, or installed packages.
 
 Analysis runs in a separate, reusable process with a default five-second
 wall-clock timeout, a one-million-unit expansion/analysis work budget per
 snapshot (including its transitive imports), source size and count limits,
 bounded caches, and an additional address-space limit on Linux. The work
 budget applies to hover/definition indexing, completion, and signature help.
+
+Repeated edits reuse complete dependency analysis for the first import group
+of an entry with an explicit context. The worker reconstructs fresh macro
+and binding environments from a bounded, in-memory template; it does not
+run workspace code. Changes to source files, includes, resolution or Python
+metadata invalidate the template. Unsaved dependency overlays, inferred
+include contexts and graphs that cannot be safely reconstructed use ordinary
+analysis instead. Completion and signature results also survive unrelated
+edits to already-open buffers when their dependency set is complete.
 Use --analysis-timeout SECONDS to change the wall-clock timeout (greater
 than zero, at most 60 seconds); it does not change the work budget.
 

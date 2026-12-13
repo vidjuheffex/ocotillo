@@ -9,6 +9,12 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Reuse complete dependency analysis across entry-buffer edits, restoring
+  fresh lexical and macro environments for each snapshot. Invalidate cached
+  analysis when source, include, Python metadata or library resolution changes.
+
 ### Fixed
 
 - Preserve complete completion and signature-help results across unrelated
