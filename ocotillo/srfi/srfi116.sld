@@ -1,3 +1,8 @@
+;;> Immutable pairs are native frozen objects disjoint from ordinary pairs.
+;;> The shared equal? implementation compares them structurally, including
+;;> nested pair and vector graphs. List procedures are adapted from the
+;;> upstream reference implementation, with SRFI 128 comparators. Some
+;;> non-tail-recursive procedures are subject to Python's recursion limit.
 (define-library (srfi 116)
   (export iq
           ipair ilist xipair ipair* make-ilist ilist-copy ilist-tabulate iiota

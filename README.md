@@ -184,6 +184,9 @@ final result. SRFI 152 is available as `(srfi 152)`, not as an adopted
 was withdrawn in favor of SRFI 166; neither formatting interface is
 implemented under `(scheme show)` yet.
 
+Random-access lists (SRFI 101) are available with documented limitations;
+concatenation is linear rather than logarithmic. See [R7RS status](docs/r7rs.md#partial-or-intentionally-explicit-errors).
+
 For ordinary Scheme vectors, `(scheme vector)` is distinct from the thirteen
 specialized numeric-vector libraries. `(scheme hash-table)` (SRFI 125) and
 `(scheme set)` (SRFI 113) provide comparator-based hash tables, sets and
@@ -250,8 +253,13 @@ Ocotillo's original code is released under the [MIT License](LICENSE).
 Third-party material retains its existing licenses:
 
 - John Cowan's MIT-licensed SRFI 128 implementation retains its source notices.
-- The pinned SRFI [64](tests/srfi64/), [113](tests/srfi113/) and
-  [125](tests/srfi125/) conformance fixtures retain their MIT license notices.
+- The pinned SRFI [64](tests/srfi64/), [113](tests/srfi113/),
+  [116](tests/srfi116/), [125](tests/srfi125/) and [127](tests/srfi127/)
+  conformance fixtures retain their MIT license notices.
+- The adapted SRFI 41, 116 and 127 implementations retain their upstream
+  notices in the bundled sources, including the [SRFI 116 license](ocotillo/srfi/116.LICENSE).
+- The Chibi-derived SRFI [41](tests/srfi41/) and [101](tests/srfi101/)
+  test fixtures retain their accompanying notices.
 - The bundled Chibi test suite and Scribble sources retain their BSD license
   notices in [tests/chibi/COPYING](tests/chibi/COPYING) and
   [web/doc_sources/chibi/COPYING](web/doc_sources/chibi/COPYING).

@@ -1,3 +1,10 @@
+;;> Partial implementation. Random-access pairs are persistent, separate from
+;;> ordinary pairs, and use a skew-binary forest for logarithmic indexing
+;;> and path-copying updates. Concatenation currently takes linear time
+;;> in the copied prefix, not the logarithmic bound required by SRFI 101.
+;;> The tighter list-tail complexity bound needs further validation; cyclic
+;;> quoted random-access pairs are unsupported. The srfi-101 feature identifier
+;;> is not advertised; test library availability instead.
 (define-library (srfi 101)
   (export (rename ra:quote quote)
           (rename rpair_q pair?)

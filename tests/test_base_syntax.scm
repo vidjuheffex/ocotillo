@@ -146,7 +146,20 @@
                 picked))
   (test-assert "features is a list of symbols"
                (and (list? (features)) (symbol? (car (features)))))
-  (test-assert "features has r7rs" (memq 'r7rs (features))))
+  (test-assert "features has r7rs" (memq 'r7rs (features)))
+  (test-assert "collection SRFI features"
+               (and (memq 'srfi-41 (features))
+                    (memq 'srfi-113 (features))
+                    (memq 'srfi-116 (features))
+                    (memq 'srfi-125 (features))
+                    (memq 'srfi-127 (features))))
+  (test-assert "collection SRFI cond-expand"
+               (cond-expand ((and srfi-41 srfi-113 srfi-116 srfi-125 srfi-127) #t)
+                            (else #f)))
+  (test-assert "partial SRFI 101 is available without full feature claim"
+               (cond-expand ((and (library (srfi 101)) (library (scheme rlist))
+                                  (not srfi-101)) #t)
+                            (else #f))))
 
 (include-ci "include_ci_value.scm")
 

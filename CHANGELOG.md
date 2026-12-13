@@ -9,6 +9,24 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Implement SRFI 41 streams and `(scheme stream)` with independently delayed
+  heads and tails, memoized promises, stream matching and comprehensions.
+- Implement SRFI 116 immutable pairs and lists and `(scheme ilist)`, with
+  disjoint pair types, structural equality, conversions and comparators.
+- Implement SRFI 127 lazy sequences and `(scheme lseq)` using ordinary pairs
+  and generator-backed tails that are realized in place.
+- Add partial SRFI 101 persistent random-access pairs and lists and
+  `(scheme rlist)`. Indexed access and functional updates use skew-binary
+  trees; concatenation does not yet meet the required logarithmic bound.
+
+### Fixed
+
+- Synchronize Red Edition availability, feature identifiers, implementation
+  notes, reference links and attribution. Keep SRFI 101 discoverable as a
+  library without advertising the full SRFI feature identifier.
+
 ## [0.10.3] - 2026-12-13
 
 ### Fixed

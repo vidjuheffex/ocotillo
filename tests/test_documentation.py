@@ -19,6 +19,7 @@ class DocumentationTests(unittest.TestCase):
 
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         bundled = libraries.bundled_libraries()
+        adopted = set()
         for edition in ("Red libraries", "Tangerine libraries"):
             row = next(line for line in readme.splitlines()
                        if line.startswith(f"| {edition} |"))
@@ -26,7 +27,12 @@ class DocumentationTests(unittest.TestCase):
             for cell, implemented in ((available, True), (unavailable, False)):
                 for name in re.findall(r"`\(scheme ([^)]+)\)`", cell):
                     if name == "vector TAG":
+                        from ocotillo import HOMOGENEOUS_VECTOR_TAGS
+                        if implemented:
+                            adopted.update("vector " + tag for tag in HOMOGENEOUS_VECTOR_TAGS)
                         continue  # Placeholder for the typed vector family.
+                    if implemented:
+                        adopted.add(name)
                     with self.subTest(edition=edition, library=name):
                         module = "scheme_" + name.replace("-", "_").replace(" ", "_")
                         self.assertEqual(module in bundled, implemented)
@@ -38,6 +44,9 @@ class DocumentationTests(unittest.TestCase):
             f"{len(families)} bundled SRFI families expose {len(srfi_files)} import names",
             guide,
         )
+        self.assertIn(f"{len(adopted)} names selected", guide)
+        status = (ROOT / "docs" / "r7rs.md").read_text(encoding="utf-8")
+        self.assertIn(f"{len(adopted)} library names", status)
 
     def test_upstream_snapshots(self):
         verify_sources()
@@ -96,11 +105,21 @@ class DocumentationTests(unittest.TestCase):
             for module, srfi, binding in (
                 ("scheme_hash_table", 125, "hash-table-ref"),
                 ("scheme_set", 113, "bag-element-count"),
+                ("scheme_stream", 41, "stream-cons"),
+                ("scheme_ilist", 116, "ipair"),
+                ("scheme_lseq", 127, "lseq-cdr"),
+                ("scheme_rlist", 101, "rlist-ref"),
             ):
                 page = (output / "reference" / f"{module}.md").read_text()
                 self.assertIn(binding, page)
                 self.assertIn(f"https://srfi.schemers.org/srfi-{srfi}/", page)
                 self.assertIn(f"srfi{srfi}.md", page)
+            for number in (41, 101, 116, 127):
+                page = (output / "reference" / f"srfi{number}.md").read_text()
+                self.assertIn("## Implementation notes", page)
+            rlist = (output / "reference" / "srfi101.md").read_text()
+            self.assertIn("Partial implementation", rlist)
+            self.assertIn("logarithmic bound", rlist)
             logging = (output / "reference" / "srfi215.md").read_text()
             self.assertIn("https://srfi.schemers.org/srfi-215/", logging)
             self.assertIn("Its default callback retains", logging)
