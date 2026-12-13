@@ -309,10 +309,9 @@
           (begin
             (count-child! runner)
             (test-result-set! runner 'result-kind 'skip)
-            ;; A skipped group is one skipped result; its body and cleanup
-            ;; are never evaluated.
-            ((test-runner-on-test-begin runner) runner)
-            (report-result! runner 'skip)
+            ;; A skipped group is one skipped group, not an individual
+            ;; test-case callback. Its body and cleanup are never evaluated.
+            (test-runner-skip-count! runner (+ 1 (test-runner-skip-count runner)))
             (when (and (runner-automatic? runner) (null? (runner-groups runner)))
               (finish-runner runner))
             #f)
