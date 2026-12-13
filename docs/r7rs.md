@@ -6,16 +6,16 @@ The API reference lists available bindings, not a certification of full
 standards conformance or browser support. Specific limitations are described
 here and in the relevant library notes.
 
-Twenty-five library names from the published Red and Tangerine Edition
+Twenty-six library names from the published Red and Tangerine Edition
 ballots are available (see the [portability guide](https://docs.scheme.org/guide/r7rs-portable/)): `(scheme list)`,
-`(scheme comparator)`, `(scheme sort)`, `(scheme bitwise)`, `(scheme box)`,
+`(scheme comparator)`, `(scheme hash-table)`, `(scheme sort)`, `(scheme bitwise)`, `(scheme box)`,
 `(scheme division)`, `(scheme generator)`, `(scheme list-queue)`,
 `(scheme bytevector)`, `(scheme vector)`, `(scheme charset)`, `(scheme text)`, and thirteen numeric-vector names,
 `(scheme vector base)` plus `(scheme vector TAG)` for `s8`, `u8`, `s16`, `u16`,
 `s32`, `u32`, `s64`, `u64`, `f32`, `f64`, `c64`, and `c128`. Generator forwards
 SRFI 158, list-queue implements SRFI 117, and bytevector extends the base
 bytearray API with adopted R6RS operations. The box and division libraries
-implement SRFI 111 and 141; existing facades also re-export SRFI 1, 14, 128, 132,
+implement SRFI 111 and 141; existing facades also re-export SRFI 1, 14, 125, 128, 132,
 133, 135, 151, and 160. Integer division supports exact integers and finite inexact
 integral floats, not the full numeric tower. Ordinary vectors hold arbitrary
 Scheme values; typed numeric vectors have separate libraries and storage.
@@ -245,7 +245,35 @@ syntax and syntax parameters, but the adopted feature set is incomplete; full
   `"str"`, `1/2`, `#(1 2)`, `(a . b)`).
 - Rest parameters: dotted and variadic `define`/`lambda` forms bind Scheme
   `Pair` lists, not Python tuples.
-- Bundled SRFIs include 1, 14, 18, 27, 28, 48, 64, 69, 128, 132, 135, 139, 151, 152, 158,
+- SRFI 125 and its `(scheme hash-table)` facade provide comparator-based
+  hash tables, immutable literal construction and copies, and deprecated
+  SRFI 69-style constructor and operation forms. Both APIs use one
+  dictionary-backed representation and accept each other's tables.
+  Constructor-specific key policies and immutability survive use through
+  either API. SRFI 69 retains mutable copies, right-biased merging,
+  bound-aware hashes, and snapshot traversal; SRFI 125 uses its own
+  copy, merge and traversal semantics. SRFI 69 infers a case-insensitive
+  hash for string-ci=?; its default hashes are nonnegative and its identity
+  hash follows the runtime's eq?. Native symbol lookup is only used for
+  canonical interned symbols with proven built-in equality/hash policies.
+  `(scheme python)`'s `hash-table->dict` accepts either constructor's
+  tables; `dict->hash-table` still uses the SRFI 69 default. SRFI 125
+  uses identity-aware hashing for eq? and
+  eqv? (SRFI 125 reflection returns #f; SRFI 69 reflection returns a
+  callable implementation hash). Other key types use the
+  supplied hash procedure. SRFI 69 and SRFI 128 share an iterative
+  structural hash walker; equal cyclic keys share a hash independent of
+  cycle length and sharing. SRFI 69 hashes unknown foreign object types
+  conservatively rather than using their printed representation. SRFI 128
+  retains default-comparator dispatch for registered types. Standard
+  numeric hashes use the full numeric value and a process-random salt;
+  identity comparators use stable identity/value hashes. Concrete hash
+  values are not portable or persistent across interpreter runs.
+  Capacity hints are ignored; thread-safe,
+  weak and ephemeral table options are unsupported and signal errors.
+  Do not mutate keys in ways that change their hash/equality, or mutate
+  a table from its traversal callbacks. Ordering is unspecified.
+- Bundled SRFIs include 1, 14, 18, 27, 28, 48, 64, 69, 125, 128, 132, 135, 139, 151, 152, 158,
   160, 170, 177, 180, 190, 192 and 215, five libraries from SRFI 211, and
   the five public libraries from SRFI 275.
 

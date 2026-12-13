@@ -45,6 +45,11 @@ def intern(munged_name):
     return symbol
 
 
+def interned_symbol_q(obj):
+    """True only for canonical symbols, including at Python interop boundaries."""
+    return type(obj) is Symbol and _table.get(str(obj)) is obj
+
+
 def symbol_q(obj):
     return isinstance(obj, Symbol)
 

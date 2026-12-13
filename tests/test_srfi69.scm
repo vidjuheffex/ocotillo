@@ -1,5 +1,6 @@
 (import (scheme base)
         (srfi 1)
+        (only (scheme char) string-ci=?)
         (srfi 64)
         (srfi 69))
 
@@ -160,12 +161,40 @@
 (test-eq "alist->hash-table keeps the first of two symbol keys" 'first
          (hash-table-ref (alist->hash-table '((key . first) (key . second))) 'key))
 
-(define cycle (list 1 2 3))
-(set-cdr! (cdr (cdr cycle)) (cdr cycle))
-(test-error "hash detects a circular list" ValueError (hash cycle))
-(set-car! cycle cycle)
-(test-error "hash detects a circular tail before following a circular element"
-            ValueError (hash cycle))
+(let ((a (list 'x)) (b (list 'x 'x))
+      (table (make-hash-table)))
+  (set-cdr! a a)
+  (set-cdr! (cdr b) b)
+  (test-assert "equal cyclic lists with different cycle lengths" (equal? a b))
+  (test-equal "equal cyclic lists hash alike" (hash a) (hash b))
+  (hash-table-set! table a 7)
+  (test-equal "cyclic structural lookup" 7 (hash-table-ref table b)))
+(let ((a (vector #f)) (b (vector #f))
+      (table (make-hash-table)))
+  (vector-set! a 0 a)
+  (vector-set! b 0 b)
+  (test-equal "equal cyclic vectors hash alike" (hash a) (hash b))
+  (hash-table-set! table a 9)
+  (test-equal "cyclic vector lookup" 9 (hash-table-ref table b)))
+(let ((cycle (cons #f #f)))
+  (set-car! cycle cycle)
+  (set-cdr! cycle cycle)
+  (test-assert "cyclic car and cdr terminate" (exact-integer? (hash cycle))))
+(let ((table (make-hash-table eq?)) (key (list 'old)))
+  (hash-table-set! table key 'found)
+  (set-car! key 'new)
+  (set-cdr! key key)
+  (test-equal "default identity hash survives mutation" 'found (hash-table-ref table key)))
+(let ((table (make-hash-table eqv?)))
+  (hash-table-set! table 3/8 'exact)
+  (hash-table-set! table 0.375 'inexact)
+  (test-equal "eqv? retains exactness distinction" 2 (hash-table-size table))
+  (test-equal 'exact (hash-table-ref table (/ 6 16)))
+  (test-equal 'inexact (hash-table-ref table 0.375)))
+(test-equal "generic string hash agrees with string-hash"
+  (hash "shared string") (string-hash (string-copy "shared string")))
+(test-equal "bytevector copies hash alike" (hash #u8(0 1 255))
+  (hash (bytevector 0 1 255)))
 
 (test-assert "hash bound"
              (< (hash "abc" 10) 10))
@@ -176,4 +205,18 @@
             (string-ci-hash "abc" 1000))
 (test-assert "hash-by-identity bound"
              (< (hash-by-identity table 10) 10))
+(let ((table (make-hash-table string-ci=?)))
+  (hash-table-set! table "hello" 9)
+  (test-equal "case-insensitive equality infers an appropriate hash" 9
+              (hash-table-ref table "HELLO")))
+(let* ((left (string->number "12345678901234567890"))
+       (right (string->number "12345678901234567890"))
+       (table (make-hash-table eq? hash-by-identity)))
+  (test-assert (eq? left right))
+  (test-equal "identity hash agrees with eq? for equal immediate values"
+    (hash-by-identity left) (hash-by-identity right))
+  (hash-table-set! table left 'found)
+  (test-equal 'found (hash-table-ref table right)))
+(test-assert "unbounded legacy hashes are nonnegative"
+  (and (>= (hash "a") 0) (>= (string-hash "a") 0) (>= (string-ci-hash "a") 0)))
 (test-end "srfi-69")
