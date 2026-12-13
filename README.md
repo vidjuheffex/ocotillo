@@ -250,6 +250,8 @@ Ocotillo's original code is released under the [MIT License](LICENSE).
 Third-party material retains its existing licenses:
 
 - John Cowan's MIT-licensed SRFI 128 implementation retains its source notices.
+- The pinned SRFI [64](tests/srfi64/), [113](tests/srfi113/) and
+  [125](tests/srfi125/) conformance fixtures retain their MIT license notices.
 - The bundled Chibi test suite and Scribble sources retain their BSD license
   notices in [tests/chibi/COPYING](tests/chibi/COPYING) and
   [web/doc_sources/chibi/COPYING](web/doc_sources/chibi/COPYING).

@@ -10,7 +10,7 @@ import unittest
 
 HERE = Path(__file__).resolve().parent / "srfi113"
 UPSTREAM_BLOB = "1b2c5ca827177775853b029bf0b639a51448d8cf"
-UPSTREAM_ASSERTIONS = 303
+UPSTREAM_ASSERTIONS = 280
 
 
 def adapted_upstream(source):
@@ -68,7 +68,7 @@ class SRFI113Conformance(unittest.TestCase):
             r"%%%% Summary: (\d+) passed, 0 failed, 0 skipped, "
             r"0 expected failed, 0 unexpected passed", output)
         self.assertIsNotNone(summary, output)
-        self.assertGreaterEqual(int(summary[1]), 280, output)
+        self.assertEqual(int(summary[1]), UPSTREAM_ASSERTIONS, output)
 
     def test_contracts(self):
         output = self.run_scheme((HERE / "contracts.scm").read_text(encoding="utf-8"))

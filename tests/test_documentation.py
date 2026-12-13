@@ -30,12 +30,14 @@ class DocumentationTests(unittest.TestCase):
                     with self.subTest(edition=edition, library=name):
                         module = "scheme_" + name.replace("-", "_").replace(" ", "_")
                         self.assertEqual(module in bundled, implemented)
-        families = {
-            path.name.split(".")[0].split("_")[0]
-            for path in (ROOT / "ocotillo" / "srfi").glob("srfi*.sld")
-            if re.match(r"srfi\d+", path.name)
-        }
+        srfi_files = list((ROOT / "ocotillo" / "srfi").glob("srfi*.sld"))
+        families = {re.match(r"srfi\d+", path.name)[0] for path in srfi_files}
         self.assertIn(f"{len(families)} bundled SRFI families", readme)
+        guide = (ROOT / "docs" / "libraries.md").read_text(encoding="utf-8")
+        self.assertIn(
+            f"{len(families)} bundled SRFI families expose {len(srfi_files)} import names",
+            guide,
+        )
 
     def test_upstream_snapshots(self):
         verify_sources()
