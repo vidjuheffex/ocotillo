@@ -68,6 +68,7 @@ TEST_FILES = (
     TEST_DIR / "test_srfi215.scm",
     TEST_DIR / "test_srfi275.scm",
     TEST_DIR / "test_srfi_yellow_batch1.scm",
+    TEST_DIR / "test_srfi_multiple_values.scm",
     TEST_DIR / "test_syntax_rules.scm",
     TEST_DIR / "test_reader.scm",
     TEST_DIR / "test_control.scm",
