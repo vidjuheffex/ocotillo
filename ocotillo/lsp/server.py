@@ -645,7 +645,10 @@ class Server:
             uri = params["textDocument"]["uri"]
             path = path_from_uri(uri)
             point(params["position"])
-            return self.workspace_query(path, method.split("/")[-1], params)
+            try:
+                return self.workspace_query(path, method.split("/")[-1], params)
+            except subprocess.TimeoutExpired:
+                raise RPCError(-32803, "workspace analysis timed out; narrow the workspace") from None
         if method in ("textDocument/hover", "textDocument/definition",
                       "textDocument/implementation", "textDocument/references",
                       "textDocument/documentHighlight", "textDocument/completion",

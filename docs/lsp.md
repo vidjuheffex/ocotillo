@@ -41,7 +41,8 @@ project's virtual environment. For an editable checkout, that is typically
 | Hover and signature information | Eldoc (usually automatic); M-x eldoc-doc-buffer |
 | Go to definition | M-. |
 | Go to implementation | M-x eglot-find-implementation |
-| References | M-? |
+| Project references | M-? |
+| Rename a binding | M-x eglot-rename |
 | Complete at point | C-M-i |
 | Diagnostics | M-x flymake-show-buffer-diagnostics |
 | Inspect protocol traffic | M-x eglot-events-buffer |
@@ -93,10 +94,41 @@ than one context is found, or the search cannot establish one safely, the
 server reports incomplete context instead of guessing imports. Dynamically
 generated, conditional, and indirect include ownership is not inferred.
 
-References and highlights are local to the analyzed document; a definition
-may live in another file. Diagnostics cover recognized syntax and unresolved
+Highlights are local to the analyzed document; definitions may live in another
+file. References can search the initialized workspace. Diagnostics cover recognized syntax and unresolved
 Scheme names where analysis is sufficiently complete. They are not a
 substitute for compiling and running the program.
+
+## Workspace references and safe rename
+
+Explicit references and rename requests use a separate on-demand source index
+of .scm and .sld files in the editor's workspace folders (or root URI).
+References without a workspace root remain document-local. The index uses
+compiler declaration provenance, includes, import/export declarations and
+open document overlays. Hidden directories, common generated/build folders
+and directory symlinks are not traversed. The index is bounded to 128
+documents, 8 million characters, 8,192 directory entries, and 250,000
+written occurrence positions. Workspace queries have a separate worker
+with a minimum 30-second wall-clock limit. Ordinary hover and completion
+do not build the workspace index.
+
+Rename supports uniquely declared, plainly spelled Scheme bindings and
+untransformed imports/reexports, including explicit only/except import
+identifiers. It proposes UTF-16 edits for the client to apply; no files
+are written by the server. Clients advertising documentChanges receive
+versioned edits for open buffers. Before returning edits the server
+reanalyzes the prospective workspace and checks the entire indexed binding
+graph against the original, translating declaration and occurrence offsets.
+
+The conservative first implementation refuses external declarations,
+ambiguous/generated occurrences, transformed imports and renamed exports,
+unindexed occurrences of the old/new spelling, incomplete workspaces and
+changes that capture or redirect bindings. References can still locate
+known prefixed/renamed uses and may be partial in incomplete sources.
+Unused macro templates, inactive conditional branches and quoted occurrences
+can prevent a rename; dynamic code, procedural macros and sources outside
+the workspace cannot be fully indexed. A workspace is not a guarantee that
+there are no downstream consumers outside it. Rename public APIs with care.
 
 ## Project libraries and limits
 
@@ -183,8 +215,8 @@ dispatch, conditional stub interpretation, or dynamic attribute discovery.
 Unsupported or incomplete expressions may have partial results. Opaque
 procedural macros, dynamic Python attributes, native/compiled-only libraries
 without stubs, arbitrary Python return types and custom runtime mutation may not resolve.
-Project-wide rename and references, semantic tokens, incremental compilation
-and a general Python type checker are outside the initial release scope.
+Semantic tokens, incremental compilation and a general Python type checker
+are outside the current scope.
 New library overlays, unsaved Python buffers, and automatic diagnostics for
 all dependent files are also not supported. Report reproducible issues with
 the source, editor, Python version, and Ocotillo version.

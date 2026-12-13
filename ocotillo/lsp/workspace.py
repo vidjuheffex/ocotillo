@@ -304,8 +304,6 @@ class WorkspaceIndex:
         identities = {}
         seen = {}
         for event in project.occurrences:
-            if event.span.file not in self.sources:
-                continue
             identity = identities.get(event.key)
             if identity is None:
                 identity = binding_identity(project, event.key, event.name)
@@ -315,6 +313,13 @@ class WorkspaceIndex:
                     self.unsafe.add(identity)
                 if event.key in project.generated or event.key in project.transformed:
                     self.unsafe.add(identity)
+            if event.span.file not in self.sources:
+                # A workspace definition used from a source dependency outside
+                # the indexed roots cannot be completely rewritten by us.
+                if identity[0] == "scheme" and any(
+                        span[0] in self.sources for span in identity[3]):
+                    self.unsafe.add(identity)
+                continue
             self.events[span_key(event.span)].add((identity, event.role))
             if len(self.events) > MAX_EVENTS:
                 raise WorkspaceError("workspace exceeds its occurrence limit")
