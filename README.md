@@ -175,7 +175,7 @@ R7RS-large report. See [R7RS status](docs/r7rs.md) for implementation limitation
 | --- | --- | --- |
 | Red libraries | ✓ `(scheme box)`, `(scheme charset)`, `(scheme comparator)`, `(scheme hash-table)`, `(scheme list)`, `(scheme list-queue)`, `(scheme set)`, `(scheme sort)`, `(scheme text)`, `(scheme generator)` (Tangerine/SRFI 158), ordinary `(scheme vector)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)` (partial), `(scheme ideque)`, `(scheme ephemeron)` | None |
 | Tangerine libraries | ✓ `(scheme bitwise)`, `(scheme bytevector)`, `(scheme division)`, `(scheme generator)` (SRFI 158), and all 13 typed numeric-vector libraries: `(scheme vector base)` plus `(scheme vector TAG)` for `s8/u8/s16/u16/s32/u32/s64/u64/f32/f64/c64/c128`  and `(scheme fixnum)`, `(scheme regex)`, `(scheme flonum)`, `(scheme mapping)`, `(scheme mapping hash)`, `(scheme show)` | None |
-| Yellow features | ◐ Partial support: `identifier-syntax`, syntax parameters, base and generalized `cond` (SRFI 61), `receive` (SRFI 8), `rec` (SRFI 31), `cut`/`cute` (SRFI 26), higher-order `define` (SRFI 219), and multiple-values foundations | `syntax-case`, splicing binding forms, identifier aliases/properties, and the complete multiple-values feature set |
+| Yellow features | ◐ Partial support: `identifier-syntax`, syntax parameters, base and generalized `cond` (SRFI 61), `receive` (SRFI 8), `rec` (SRFI 31), `cut`/`cute` (SRFI 26), higher-order `define` (SRFI 219), and multiple-value operations (SRFI 195 and 210) | `syntax-case`, splicing binding forms, identifier aliases/properties |
 
 Tangerine replaces the Red generator specification with SRFI 158; it does
 not add another library name. The original `(srfi 121)` interface is also available. Its string-library ballot did not reach a
@@ -183,7 +183,7 @@ final result. SRFI 152 is available as `(srfi 152)`, not as an adopted
 `(scheme string)` facade. SRFI 159, the Tangerine formatting selection,
 was withdrawn in favor of SRFI 166; `(scheme show)` re-exports SRFI 159, and SRFI 166 is available separately.
 
-The box, list-queue and division facades re-export `(srfi 111)`, `(srfi 117)` and `(srfi 141)` respectively, sharing their bindings.
+The box, list-queue and division facades re-export `(srfi 111)`, `(srfi 117)` and `(srfi 141)` respectively, sharing their bindings. SRFI 195 extends the same box type to multiple values; SRFI 210 provides multiple-value syntax and procedures.
 
 Random-access lists (SRFI 101) support bounded pair operations, logarithmic
 binary concatenation, index-sensitive access and updates, and cyclic quotation.
@@ -220,7 +220,7 @@ Python, and Ocotillo compiles each program to Python.
 | Standard `syntax-rules` | No, a pattern language of its own | Yes |
 | R7RS libraries | No | All R7RS-small declarations |
 | Akku packages | No | Yes |
-| SRFIs | None documented | 48 bundled SRFI families, with partial support; others from Akku |
+| SRFIs | None documented | 50 bundled SRFI families, with partial support; others from Akku |
 | Compiled user modules | In memory, by its JIT | Yes, as Python modules |
 | Python interoperability | Yes | Yes, and Python imports Scheme libraries |
 | Proper tail calls | Yes | Tail-call optimization with [known gaps](docs/r7rs.md#partial-or-intentionally-explicit-errors) |
