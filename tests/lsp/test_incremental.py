@@ -277,6 +277,57 @@ class DependencyTemplateTests(unittest.TestCase):
         self.assertEqual(self.cache.hits, 1)
         self.assertEqual(warm.library_resolutions[("late",)], self.root / "late.sld")
 
+    def test_more_than_128_sources_with_and_without_dependency_cache(self):
+        imports = []
+        for i in range(160):
+            name = f"wide-{i}"
+            imports.append(f"({name})")
+            (self.root / f"{name}.sld").write_text(
+                f"(define-library ({name}) (export value-{i}) "
+                f"(import (scheme base)) (begin (define value-{i} {i})))",
+                encoding="utf-8",
+            )
+        source = "(import (scheme base) " + " ".join(imports) + ")\nvalue-159\n"
+        first = self.equivalent(source)
+        self.assertTrue(first.complete, first.diagnostics)
+        self.assertGreaterEqual(len(first.sources), 161)
+        self.assertIsNotNone(self.cache.template)
+        warm = self.equivalent(source)
+        self.assertTrue(warm.complete, warm.diagnostics)
+        self.assertEqual(self.cache.hits, 1)
+        self.assertEqual(warm.remaining_source_chars, first.remaining_source_chars)
+        binding = warm.at(2, 1)
+        self.assertEqual(binding["status"], "resolved", binding)
+        self.assertEqual(binding["matches"][0]["binding"]["origin"], "(wide-159)")
+
+    def test_source_character_budget_on_disk_overlay_and_cache_restore(self):
+        first = self.equivalent()
+        self.assertTrue(first.complete, first.diagnostics)
+        size = sum(len(source.text) for source in first.sources.values())
+        warm = self.equivalent(source_char_limit=size)
+        self.assertTrue(warm.complete, warm.diagnostics)
+        self.assertEqual(warm.remaining_source_chars, 0)
+        self.assertEqual(self.cache.hits, 1)
+
+        short = self.equivalent(source_char_limit=size - 1)
+        self.assertFalse(short.complete)
+        self.assertEqual(self.cache.hits, 1)
+        self.assertEqual(self.cache.last_event, "miss: source character budget")
+        self.assertTrue(any(
+            item["code"] == "analysis-limit" and "source character limit" in item["message"]
+            for item in short.diagnostics
+        ), short.diagnostics)
+
+        body = self.root / "shared-body.scm"
+        larger = body.read_text(encoding="utf-8") + "\n"
+        overlay = self.equivalent(source_char_limit=size, overlays={str(body): larger})
+        self.assertFalse(overlay.complete)
+        self.assertEqual(self.cache.hits, 1)
+        self.assertTrue(any(
+            item["code"] == "analysis-limit" and "source character limit" in item["message"]
+            for item in overlay.diagnostics
+        ), overlay.diagnostics)
+
     def test_cache_limit_falls_back_without_partial_analysis(self):
         with patch("ocotillo.lang.dependency_cache._MAX_OBJECTS", 1):
             first = self.equivalent()
