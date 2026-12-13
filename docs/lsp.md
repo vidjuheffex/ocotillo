@@ -124,8 +124,9 @@ graph against the original, translating declaration and occurrence offsets.
 
 The conservative first implementation refuses external declarations,
 ambiguous/generated occurrences, transformed imports and renamed exports,
-unindexed occurrences of the old/new spelling, incomplete workspaces and
-changes that capture or redirect bindings. References can still locate
+unindexed occurrences of the old/new spelling, incomplete workspaces,
+collisions with existing module bindings (even unused imports), and changes
+that capture or redirect bindings. References can still locate
 known prefixed/renamed uses and may be partial in incomplete sources.
 Unused macro templates, inactive conditional branches and quoted occurrences
 can prevent a rename; dynamic code, procedural macros and sources outside

@@ -164,9 +164,9 @@ def binding_identity(project, key, spelling):
     definitions = tuple(sorted(span_key(span) for span in project.definitions.get(key, ())))
     if item is not None and item.language == "scheme" and definitions:
         return ("scheme", item.origin, item.scope, definitions)
-    if isinstance(key, tuple) and key and isinstance(key[0], str):
-        return ("external", *key) if all(isinstance(part, str) for part in key) else (
-            "unknown", spelling)
+    if (isinstance(key, tuple) and key and key[0] in ("python", "python-method")
+            and all(isinstance(part, str) for part in key)):
+        return ("external", *key)
     if item is not None and item.status == "resolved":
         return ("external", item.language, item.origin, item.name)
     return ("unknown", spelling)
@@ -207,6 +207,9 @@ class WorkspaceIndex:
         self.contexts = {}
         self.context_events = 0
         self.unsafe = set()
+        self.ambiguous = set()
+        self.namespaces = []
+        self.namespace_events = 0
         self.tokens = {}
         self.complete = True
         self.incomplete = None
@@ -320,6 +323,7 @@ class WorkspaceIndex:
                 previous = seen.setdefault(identity, event.key)
                 if previous != event.key:
                     self.unsafe.add(identity)
+                    self.ambiguous.add(identity)
                 if event.key in project.generated or event.key in project.transformed:
                     self.unsafe.add(identity)
             if event.span.file not in self.sources:
@@ -337,6 +341,33 @@ class WorkspaceIndex:
                 self.context_events += 1
             if len(self.events) > MAX_EVENTS or self.context_events > MAX_CONTEXT_EVENTS:
                 raise WorkspaceError("workspace exceeds its occurrence limit")
+        # Imports and definitions that have no written references can still
+        # collide with a new name. Record compiler-provided module namespaces
+        # (including earlier imports), not a second lexical scope engine.
+        namespaces = defaultdict(lambda: defaultdict(set))
+
+        def note(env, name, key):
+            identity = identities.get(key)
+            if identity is None:
+                identity = binding_identity(project, key, names.demunge(name))
+            namespaces[env][name].add(identity)
+
+        for env in project.envs.values():
+            for name in env.defined.keys() | env.origins.keys() | env.macros.keys():
+                key = env.macros.get(name)
+                note(env, name, key if key is not None else project.global_key(env, name))
+        for env, name, key in project.imported:
+            note(env, name, key)
+        for namespace in namespaces.values():
+            members = set().union(*namespace.values()) if namespace else set()
+            if not any(identity[0] == "scheme" and any(
+                    span[0] in self.sources for span in identity[3]) for identity in members):
+                continue
+            self.namespace_events += sum(map(len, namespace.values()))
+            if self.namespace_events > MAX_CONTEXT_EVENTS:
+                raise WorkspaceError("workspace exceeds its namespace limit")
+            self.namespaces.append((members, dict(namespace)))
+
         # A prefixed/renamed binding may be imported but not used. Record the
         # constraint even when it had no written occurrence at the importer.
         for key in project.generated | project.transformed:
@@ -376,7 +407,8 @@ class WorkspaceIndex:
 
     def references(self, path, position, include_declaration):
         _, identities = self.selected(path, position)
-        identities = {key for key in identities if key[0] != "unknown"}
+        identities = {key for key in identities
+                      if key[0] != "unknown" and key not in self.ambiguous}
         spans = {span for span, events in self.events.items()
                  if any(key in identities and (include_declaration or role != "definition")
                         for key, role in events)}
@@ -429,6 +461,10 @@ class WorkspaceIndex:
             raise WorkspaceError("new name must be a plain Scheme identifier")
         if old_name == new_name:
             return []
+        munged = names.munge(new_name)
+        if any(key in members and namespace.get(munged, set()) - {key}
+               for members, namespace in self.namespaces):
+            raise WorkspaceError("new name collides with a module binding or import")
         if any(spelling == new_name and span not in self.events
                for span, spelling in self.tokens.items()):
             raise WorkspaceError("new name occurs in unindexed source")

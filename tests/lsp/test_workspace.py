@@ -169,13 +169,38 @@ class WorkspaceTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             self.query("rename", source, newName="welcome")
 
+    def test_rename_refuses_collision_with_unused_import(self):
+        self.write("demo/unused.sld", """(define-library (demo unused)
+  (export welcome)
+  (import (scheme base))
+  (begin (define welcome 0)))
+""")
+        source = PROGRAM.replace("(demo public))", "(demo public) (demo unused))")
+        self.change(self.entry, source)
+        with self.assertRaisesRegex(AssertionError, "collides"):
+            self.query("rename", source, newName="welcome")
+
+    def test_writes_and_reads_rename_together(self):
+        source = "(import (scheme base))\n(define counter 1)\n(set! counter (+ counter 1))\n"
+        self.change(self.entry, source)
+        result = self.query("rename", source, "(set! counter", "counter", newName="total")
+        self.assertEqual(len(result["documentChanges"]), 1)
+        self.assertEqual(len(result["documentChanges"][0]["edits"]), 3)
+
+    def test_unknown_python_receivers_do_not_merge_by_method_spelling(self):
+        self.write("other.scm", "(import (scheme base) (scheme python))\n(define (f obj) (.unknown obj))")
+        source = "(import (scheme base) (scheme python))\n(define (g obj) (.unknown obj))"
+        self.change(self.entry, source)
+        refs = self.refs(source=source, anchor="(.unknown obj)", token=".unknown")
+        self.assertEqual({item["uri"] for item in refs}, {self.entry.as_uri()})
+
     def test_external_declaration_cannot_be_renamed(self):
         source = "(import (scheme base))\n(car '(1 2))"
         self.change(self.entry, source)
         with self.assertRaises(AssertionError):
             self.query("prepareRename", source, "(car ", "car")
 
-    def test_workspace_cache_reuse_and_versionless_changes(self):
+    def test_workspace_cache_reuses_and_invalidates_index(self):
         cache = WorkspaceCache()
         request = {"path": str(self.entry), "text": PROGRAM, "workspace": {
             "roots": [str(self.root)], "method": "prepareRename",
