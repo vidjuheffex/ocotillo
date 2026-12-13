@@ -4,7 +4,8 @@
 ;;> identity and suffix sharing independently of Python wrapper identity.
 ;;> Quotation preserves shared and cyclic data. Variadic append also
 ;;> depends on the number of arguments, which the published bound omits.
-;;> Full conformance remains pending final validation.
+;;> The published variadic append bound omits argument count; the library
+;;> is available, but the unconditional srfi-101 feature is not advertised.
 (define-library (srfi 101)
   (export (rename rlist-quote quote)
           equal?

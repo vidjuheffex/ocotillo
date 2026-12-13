@@ -6,7 +6,7 @@ The API reference lists available bindings, not a certification of full
 standards conformance or browser support. Specific limitations are described
 here and in the relevant library notes.
 
-Thirty-one library names from the published Red and Tangerine Edition
+31 library names from the published Red and Tangerine Edition
 ballots are available (see the [portability guide](https://docs.scheme.org/guide/r7rs-portable/)): `(scheme list)`,
 `(scheme comparator)`, `(scheme hash-table)`, `(scheme set)`, `(scheme sort)`, `(scheme bitwise)`, `(scheme box)`,
 `(scheme division)`, `(scheme generator)`, `(scheme list-queue)`,
@@ -283,19 +283,31 @@ syntax and syntax parameters, but the adopted feature set is incomplete; full
   order. Set and bag comparators are unordered and registered with the
   default comparator. Do not mutate members while stored, or mutate a
   collection during iteration.
-- Bundled SRFIs include 1, 14, 18, 27, 28, 41, 48, 64, 69, 101, 113, 116, 125, 127, 128, 132, 135, 139, 151, 152, 158,
+- SRFI 41 and `(scheme stream)` provide memoized streams, including lazy
+  heads and tails, stream comprehensions and pattern matching. They reuse
+  the existing `(scheme lazy)` promise runtime.
+- SRFI 116 and `(scheme ilist)` provide immutable pairs disjoint from ordinary
+  mutable pairs, with structural `equal?`, shallow and tree conversions,
+  and SRFI 128 comparator objects. Some upstream list algorithms retain
+  non-tail recursion and are subject to Python's recursion limit.
+- SRFI 127 and `(scheme lseq)` use ordinary pairs whose unrealized tail is
+  a generator. The first item is obtained at construction; subsequent
+  items are memoized by patching the tail in place.
+- Bundled SRFIs include 1, 14, 18, 27, 28, 41, 48, 64, 69, 101, 113, 116, 125, 127, 128, 132, 133, 135, 139, 151, 152, 158,
   160, 170, 177, 180, 190, 192 and 215, five libraries from SRFI 211, and
   the five public libraries from SRFI 275.
 
 ## Partial or intentionally explicit errors
 
-- SRFI 101 uses a segmented measured forest with logarithmic binary append
-  and index-sensitive tail/access/update bounds for finite chains. Its
-  variadic append bound omits argument count; the implementation requires
-  O(m log(n+1)) work for m arguments. Scheme identity uses logical pair
-  locations rather than Python wrapper identity. See the
-  [library notes](libraries.md#srfi-101-complexity-caveats). Full conformance
-  remains pending final validation and clarification of the variadic bound.
+- SRFI 101 uses a segmented measured forest with bounded pair operations,
+  logarithmic binary append and index-sensitive tail/access/update bounds
+  for finite chains. Quotation supports shared and cyclic data. Scheme
+  identity uses logical pair locations rather than Python wrapper identity.
+  The published variadic append bound omits argument count; the implementation
+  requires O(m log(n+1)) work for m arguments and n finite pairs. The partial
+  designation and withholding of the `srfi-101` feature identifier reflect
+  this unresolved complexity requirement. Use `cond-expand` library tests
+  for availability. See the [library notes](libraries.md#srfi-101-complexity-caveats).
 - Numeric procedures stay generic over Python operators, so `(+ "a" "b")`
   concatenates and `=` compares any two values with `==` instead of raising
   for non-numbers.

@@ -4,7 +4,7 @@ Ocotillo supports standard Scheme libraries, SRFIs, its own extensions,
 and external libraries:
 
 - **R7RS-small:** all sixteen library declarations are present.
-- **R7RS-large edition libraries:** twenty-seven names selected by the published
+- **R7RS-large edition libraries:** 31 names selected by the published
   Red and Tangerine ballots are available: `(scheme
   list)`, `(scheme comparator)`, `(scheme hash-table)`, `(scheme set)`, `(scheme sort)`, `(scheme bitwise)`, `(scheme
   box)`, `(scheme division)`, `(scheme generator)`, `(scheme list-queue)`,
@@ -65,9 +65,15 @@ language, SRFIs, and optional libraries must be imported explicitly:
 (import (srfi 18))
 (import (srfi 27))
 (import (srfi 28))
+(import (srfi 41))
 (import (srfi 48))
 (import (srfi 64))
 (import (srfi 69))
+(import (scheme rlist)) ; partial SRFI 101, with prefixed names
+(import (srfi 113))
+(import (srfi 116))
+(import (srfi 125))
+(import (srfi 127))
 (import (srfi 128))
 (import (srfi 132))
 (import (srfi 133))
@@ -134,6 +140,9 @@ identifier case (not strings or characters) in the included forms.
 and in bodies. Feature requirements can test feature identifiers from
 `(features)` (`r7rs`, `ratios`, `full-unicode`, `ocotillo`, `python`, `srfi-1`,
 the OS and CPU, ...), `(library (srfi 1))`, and `and`/`or`/`not`.
+The SRFI 101 library is available, but its feature identifier `srfi-101` is
+not advertised while the implementation is partial. Use
+`(cond-expand ((library (scheme rlist)) ...) (else ...))` to test availability.
 
 In the browser REPL the OS and CPU are `emscripten` and `wasm32`, so
 `(cond-expand (emscripten ...) (else ...))` tells the browser from the
@@ -217,5 +226,8 @@ takes O(m log(n+1)) worst-case work for m arguments and n finite pairs, or
 O(log(n+1)) for two arguments, rather than claiming an impossible bound
 independent of m. Cyclic-chain indexed updates copy a finite prefix in O(k+1).
 The complexity analysis assumes unit-cost arithmetic and allocations, as in
-the sequence model; it is not a wall-clock guarantee. The partial designation
-remains pending final validation and clarification of the variadic bound.
+the sequence model; it is not a wall-clock guarantee. The partial designation reflects this unresolved specification bound rather
+than the old linear binary-concatenation implementation. Feature detection
+via `(library (srfi 101))` or `(library (scheme rlist))` is supported;
+the unconditional `srfi-101` feature identifier is withheld. See the
+[algorithm and test analysis](../tests/srfi101/measured-sequence.md).
