@@ -299,13 +299,15 @@ syntax and syntax parameters, but the adopted feature set is incomplete; full
 
 ## Partial or intentionally explicit errors
 
-- SRFI 101 and `(scheme rlist)` provide persistent random-access pairs and
-  lists with logarithmic indexed access and path-copying updates. `append`
-  currently copies its prefix in linear time, rather than meeting the
-  specified logarithmic bound. The tighter `list-tail` complexity bound
-  needs further validation; cyclic quoted random-access pairs are not
-  supported. The libraries are available via `cond-expand` library tests,
-  but the `srfi-101` feature identifier is withheld.
+- SRFI 101 uses a segmented measured forest with bounded pair operations,
+  logarithmic binary append and index-sensitive tail/access/update bounds
+  for finite chains. Quotation supports shared and cyclic data. Scheme
+  identity uses logical pair locations rather than Python wrapper identity.
+  The published variadic append bound omits argument count; the implementation
+  requires O(m log(n+1)) work for m arguments and n finite pairs. The partial
+  designation and withholding of the `srfi-101` feature identifier reflect
+  this unresolved complexity requirement. Use `cond-expand` library tests
+  for availability. See the [library notes](libraries.md#srfi-101-complexity-caveats).
 - Numeric procedures stay generic over Python operators, so `(+ "a" "b")`
   concatenates and `=` compares any two values with `==` instead of raising
   for non-numbers.

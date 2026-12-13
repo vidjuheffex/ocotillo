@@ -631,6 +631,10 @@ class ProjectAnalysis:
 
     def receiver_type(self, node):
         """Only literals and direct, source-known Python constructor calls."""
+        if type(node) is ir.Const and node.literal_builder is not None:
+            # The ordinary syntax datum need not have the runtime type of
+            # a converted literal. Do not infer a mutable-pair receiver.
+            return None
         if type(node) in (ir.Const, ir.Python):
             return literal_type(node.value)
         if type(node) is ir.Call and type(node.function) is ir.PyRef:

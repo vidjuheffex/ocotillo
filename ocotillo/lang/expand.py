@@ -2133,6 +2133,12 @@ def _quote(x, form, env, tail, loop):
     return ir.Const(strip(datum))
 
 
+def _rlist_quote(x, form, env, tail, loop):
+    (datum,) = _arguments(form, "quote", 1, 1)
+    return ir.Const(strip(datum), literal_builder=(
+        "ocotillo.runtime.random_access_lists", "literal_to_rlist"))
+
+
 def _syntax(x, form, env, tail, loop):
     (template,) = _arguments(form, "syntax", 1, 1)
     if cyclic_q(template):
@@ -2707,6 +2713,7 @@ _NAMED_LAMBDA_KW = Special("lambda/kw", _named_lambda_kw)
 CORE = {
     "syntax": Special("syntax", _syntax),
     "quote": Special("quote", _quote),
+    "rlist-quote": Special("rlist-quote", _rlist_quote),
     "quasiquote": QUASIQUOTE,
     "unquote": UNQUOTE_KEYWORD,
     "unquote-splicing": UNQUOTE_SPLICING_KEYWORD,

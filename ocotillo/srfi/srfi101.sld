@@ -1,12 +1,14 @@
-;;> Partial implementation. Random-access pairs are persistent, separate from
-;;> ordinary pairs, and use a skew-binary forest for logarithmic indexing
-;;> and path-copying updates. Concatenation currently takes linear time
-;;> in the copied prefix, not the logarithmic bound required by SRFI 101.
-;;> The tighter list-tail complexity bound needs further validation; cyclic
-;;> quoted random-access pairs are unsupported. The srfi-101 feature identifier
-;;> is not advertised; test library availability instead.
+;;> Random-access pairs use a persistent regular-digit forest with bounded
+;;> end repairs, logarithmic binary concatenation and index-sensitive
+;;> finite-chain access and updates. Logical pair locations preserve
+;;> identity and suffix sharing independently of Python wrapper identity.
+;;> Quotation preserves shared and cyclic data. Variadic append also
+;;> depends on the number of arguments, which the published bound omits.
+;;> The published variadic append bound omits argument count; the library
+;;> is available, but the unconditional srfi-101 feature is not advertised.
 (define-library (srfi 101)
-  (export (rename ra:quote quote)
+  (export (rename rlist-quote quote)
+          equal?
           (rename rpair_q pair?)
           (rename rcons cons)
           (rename rcar car)
@@ -56,19 +58,9 @@
           (rename ra:cddddr cddddr)
           (rename ra:cdddar cdddar))
   (import (scheme base)
-          (only (srfi 125) make-hash-table hash-table-intern!)
-          (only (srfi 128) make-equal-comparator)
-          (only ocotillo.runtime.random_access_lists rpair_q rcons rcar rcdr rlist_q rlist make_rlist rlength rlength_le_q rappend rreverse rlist_tail rlist_ref rlist_set rlist_ref_update rmap rfor_each rlist_to_list list_to_rlist literal_to_rlist))
+          (only ocotillo.lang.core rlist-quote)
+          (only ocotillo.runtime.random_access_lists rpair_q rcons rcar rcdr rlist_q rlist make_rlist rlength rlength_le_q rappend rreverse rlist_tail rlist_ref rlist_set rlist_ref_update rmap rfor_each rlist_to_list list_to_rlist))
   (begin
-    ;; Cache the converted literal, since the compiler may rebuild ordinary
-    ;; quoted lists on every evaluation. Equal literal trees may share.
-    (define quoted-literals (make-hash-table (make-equal-comparator)))
-    (define (ra:literal value)
-      (hash-table-intern! quoted-literals value
-                      (lambda () (literal_to_rlist value))))
-    (define-syntax ra:quote
-      (syntax-rules ()
-        ((_ value) (ra:literal (quote value)))))
     (define (ra:caar value) (rcar (rcar value)))
     (define (ra:cadr value) (rcar (rcdr value)))
     (define (ra:cddr value) (rcdr (rcdr value)))

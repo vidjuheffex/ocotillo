@@ -2,6 +2,7 @@
 (define-library (scheme rlist)
   (import (srfi 101))
   (export (rename quote rquote)
+          (rename equal? requal?)
           (rename pair? rpair?)
           (rename cons rcons)
           (rename car rcar)

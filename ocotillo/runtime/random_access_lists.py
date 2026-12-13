@@ -1,50 +1,83 @@
-"""Persistent skew-binary random-access pairs and lists for SRFI 101.
+"""Persistent random-access pairs backed by a regular measured forest.
 
-Each spine node contains a complete binary tree in preorder. Only the
-smallest weight may occur twice. cons merges the first two equal weights,
-cdr splits a tree, and indexed updates copy only the path to the element.
+Finite logical locations are (origin, remaining length). Copying a prefix
+assigns it a fresh origin; a retained suffix keeps its locations regardless
+of how the measured forest is rebuilt. Scheme identity uses these logical
+locations, not an amortized dictionary of Python wrapper objects.
+Quoted cdr cycles use finite cycle descriptors rather than infinite trees.
 """
-
 from dataclasses import dataclass, field
+from threading import Lock
 
-from ocotillo.runtime import control_runtime
+from ocotillo.runtime import control_runtime, rlist_segmented as seq
 from ocotillo.runtime.pairs import Pair, list_to_py, py_to_list
 
 _UNSET = object()
+_TAIL_LOCK = Lock()
+
+
+class _Origin:
+    __slots__ = ()
 
 
 @dataclass(frozen=True, slots=True, eq=False)
-class _Tree:
-    value: object
-    left: object = None
-    right: object = None
+class _Cycle:
+    cells: tuple
 
 
 @dataclass(frozen=True, slots=True, eq=False)
 class RPair:
-    size: int
-    tree: _Tree
-    rest: object
+    forest: object
+    terminal: object
+    cycle: _Cycle | None = None
+    cycle_index: int = 0
     _tail_cache: object = field(default=_UNSET, init=False, repr=False)
 
     @property
     def car(self):
-        return self.tree.value
+        return seq.front(self.forest)
 
     @property
     def cdr(self):
+        if self.cycle is not None:
+            return self.terminal
         if self._tail_cache is _UNSET:
-            if self.size == 1:
-                tail = self.rest
-            else:
-                size = self.size // 2
-                tail = RPair(size, self.tree.left,
-                             RPair(size, self.tree.right, self.rest))
-            object.__setattr__(self, "_tail_cache", tail)
+            _, rest = seq.pop_front(self.forest)
+            tail = _pair(rest, self.terminal)
+            with _TAIL_LOCK:
+                if self._tail_cache is _UNSET:
+                    object.__setattr__(self, "_tail_cache", tail)
         return self._tail_cache
+
+    @property
+    def location(self):
+        return seq.front_leaf(self.forest).origin, seq.size(self.forest)
+
+    def same_location(self, other):
+        origin, remaining = self.location
+        other_origin, other_remaining = other.location
+        return origin is other_origin and remaining == other_remaining
 
     def __repr__(self):
         return "#<random-access-pair>"
+
+
+def _pair(forest, terminal, shell=None):
+    if forest is None:
+        assert shell is None
+        return terminal
+    if shell is None:
+        return RPair(forest, terminal)
+    RPair.__init__(shell, forest, terminal)
+    return shell
+
+
+def _parts(value):
+    # A cyclic cell is a terminal for a finite measured prefix. Never
+    # flatten its next pointer into a forest as though the cycle were finite.
+    if isinstance(value, RPair) and value.cycle is None:
+        return value.forest, value.terminal
+    return None, value
 
 
 def rpair_q(value):
@@ -63,14 +96,15 @@ def _index(index):
     return index
 
 
+def _cons(value, tail, shell=None):
+    forest, terminal = _parts(tail)
+    pair = _pair(seq.prepend(value, forest, origin=_Origin()), terminal, shell)
+    object.__setattr__(pair, "_tail_cache", tail)
+    return pair
+
+
 def rcons(value, tail):
-    if rpair_q(tail) and rpair_q(tail.rest) and tail.size == tail.rest.size:
-        result = RPair(2 * tail.size + 1,
-                       _Tree(value, tail.tree, tail.rest.tree), tail.rest.rest)
-    else:
-        result = RPair(1, _Tree(value), tail)
-    object.__setattr__(result, "_tail_cache", tail)
-    return result
+    return _cons(value, tail)
 
 
 def rcar(value):
@@ -82,9 +116,11 @@ def rcdr(value):
 
 
 def _from_items(items, tail=()):
-    for value in reversed(list(items)):
-        tail = rcons(value, tail)
-    return tail
+    prefix = seq.from_items(items, origin=_Origin())
+    if prefix is None:
+        return tail
+    rest, terminal = _parts(tail)
+    return _pair(seq.concat(prefix, rest), terminal)
 
 
 def rlist(*items):
@@ -92,127 +128,91 @@ def rlist(*items):
 
 
 def make_rlist(count, value=False):
-    count = _index(count)
-    if count == 0:
-        return ()
-    # Construct one tree at each height; repeated subtrees share storage.
-    size, tree = 1, _Tree(value)
-    trees = []
-    while size <= count:
-        trees.append((size, tree))
-        size, tree = 2 * size + 1, _Tree(value, tree, tree)
-    result = ()
-    for size, tree in reversed(trees):
-        while count >= size:
-            result = RPair(size, tree, result)
-            count -= size
-    return result
+    return _pair(seq.repeat(_index(count), value, origin=_Origin()), ())
 
 
-def rlist_q(value):
-    while rpair_q(value):
-        value = value.rest
+def _null(value):
     return type(value) is tuple and not value
 
 
+def rlist_q(value):
+    if not rpair_q(value):
+        return _null(value)
+    return value.cycle is None and _null(value.terminal)
+
+
 def rlength(value):
-    total = 0
-    while rpair_q(value):
-        total += value.size
-        value = value.rest
     if not rlist_q(value):
         raise TypeError("expected a proper random-access list")
-    return total
+    return seq.size(value.forest) if rpair_q(value) else 0
 
 
 def rlength_le_q(value, count):
     count = _index(count)
-    while count and rpair_q(value):
-        count -= value.size
-        if count <= 0:
-            return True
-        value = value.rest
-    return count == 0
+    if count == 0:
+        return True
+    if not rpair_q(value):
+        return False
+    return value.cycle is not None or rpair_q(value.terminal) or count <= seq.size(value.forest)
 
 
-def _drop_tree(size, tree, index, rest):
-    if index == 0:
-        return RPair(size, tree, rest)
-    if index == size:
-        return rest
-    half = size // 2
-    index -= 1
-    if index < half:
-        return _drop_tree(half, tree.left, index,
-                          RPair(half, tree.right, rest))
-    return _drop_tree(half, tree.right, index - half, rest)
+def _cycle_tail(value, count):
+    cells = value.cycle.cells
+    return cells[(value.cycle_index + count) % len(cells)]
 
 
 def rlist_tail(value, index):
     index = _index(index)
-    while index:
-        cell = _require_pair(value)
-        if index < cell.size:
-            return _drop_tree(cell.size, cell.tree, index, cell.rest)
-        index -= cell.size
-        value = cell.rest
-    return value
-
-
-def _locate(value, index):
-    index = _index(index)
-    while rpair_q(value):
-        if index < value.size:
-            return value, index
-        index -= value.size
-        value = value.rest
+    if not index:
+        return value
+    cell = _require_pair(value)
+    if index == 1:
+        return cell.cdr
+    if cell.cycle is not None:
+        return _cycle_tail(cell, index)
+    count = seq.size(cell.forest)
+    if index <= count:
+        return _pair(seq.drop(cell.forest, index), cell.terminal)
+    if rpair_q(cell.terminal):
+        return _cycle_tail(cell.terminal, index - count)
     raise IndexError("random-access list index out of range")
 
 
-def _tree_ref(tree, size, index):
-    while index:
-        index -= 1
-        size //= 2
-        if index < size:
-            tree = tree.left
-        else:
-            tree = tree.right
-            index -= size
-    return tree.value
-
-
 def rlist_ref(value, index):
-    cell, index = _locate(value, index)
-    return _tree_ref(cell.tree, cell.size, index)
+    index = _index(index)
+    cell = _require_pair(value)
+    if cell.cycle is not None:
+        return _cycle_tail(cell, index).car
+    count = seq.size(cell.forest)
+    if index < count:
+        return seq.ref(cell.forest, index)
+    if rpair_q(cell.terminal):
+        return _cycle_tail(cell.terminal, index - count).car
+    raise IndexError("random-access list index out of range")
 
 
-def _tree_update(tree, size, index, update):
-    if index == 0:
-        old = tree.value
-        return old, _Tree(update(old), tree.left, tree.right)
-    index -= 1
-    half = size // 2
-    if index < half:
-        old, left = _tree_update(tree.left, half, index, update)
-        return old, _Tree(tree.value, left, tree.right)
-    old, right = _tree_update(tree.right, half, index - half, update)
-    return old, _Tree(tree.value, tree.left, right)
+def _one_value(result):
+    if isinstance(result, control_runtime.Values):
+        raise TypeError("expected a single value from callback")
+    return result
 
 
 def _updated(value, index, update):
     index = _index(index)
-    prefix = []
-    while rpair_q(value) and index >= value.size:
-        prefix.append(value)
-        index -= value.size
-        value = value.rest
-    if not rpair_q(value):
-        raise IndexError("random-access list index out of range")
-    old, tree = _tree_update(value.tree, value.size, index, update)
-    result = RPair(value.size, tree, value.rest)
-    for cell in reversed(prefix):
-        result = RPair(cell.size, cell.tree, result)
-    return old, result
+    old = rlist_ref(value, index)
+    replacement = _one_value(update(old))
+    if value.cycle is None and index < seq.size(value.forest):
+        forest = seq.replace(value.forest, index, replacement, origin=_Origin())
+        return old, _pair(forest, value.terminal)
+    # A quoted cyclic chain has no finite length n. Copying a finite prefix
+    # uses O(k+1) work, then shares the original cyclic suffix.
+    items = []
+    current = value
+    for _ in range(index):
+        items.append(current.car)
+        current = current.cdr
+    items.append(replacement)
+    return old, _from_items(items, current.cdr)
 
 
 def rlist_set(value, index, replacement):
@@ -224,39 +224,30 @@ def rlist_ref_update(value, index, update):
     return control_runtime.values(old, result)
 
 
-def _tree_values(tree):
-    stack = [tree]
-    while stack:
-        tree = stack.pop()
-        yield tree.value
-        if tree.left is not None:
-            stack.extend((tree.right, tree.left))
-
-
 def _items(value):
-    while rpair_q(value):
-        yield from _tree_values(value.tree)
-        value = value.rest
     if not rlist_q(value):
         raise TypeError("expected a proper random-access list")
+    if rpair_q(value):
+        yield from seq.values(value.forest)
 
 
 def rappend(*values):
-    # Matches the reference implementation's linear-time concatenation.
-    # The specification's logarithmic append bound remains open.
     if not values:
         return ()
-    result = values[-1]
+    if len(values) == 1:
+        return values[0]
+    forest, terminal = _parts(values[-1])
+    origin = _Origin()
     for value in reversed(values[:-1]):
-        result = _from_items(_items(value), result)
-    return result
+        if not rlist_q(value):
+            raise TypeError("append expects proper lists before its final argument")
+        if rpair_q(value):
+            forest = seq.concat(seq.retag(value.forest, origin), forest)
+    return _pair(forest, terminal)
 
 
 def rreverse(value):
-    result = ()
-    for item in _items(value):
-        result = rcons(item, result)
-    return result
+    return _from_items(reversed(list(_items(value))))
 
 
 def _rows(first, rest):
@@ -268,7 +259,7 @@ def _rows(first, rest):
 
 
 def rmap(proc, first, *rest):
-    return _from_items(proc(*row) for row in _rows(first, rest))
+    return _from_items(_one_value(proc(*row)) for row in _rows(first, rest))
 
 
 def rfor_each(proc, first, *rest):
@@ -285,29 +276,51 @@ def list_to_rlist(value):
 
 
 def literal_to_rlist(value):
-    # Convert the ordinary literal tree, including nested lists in vectors.
-    # Pair cycles cannot be constructed with the persistent representation.
-    active = set()
+    """Convert a datum graph, preserving shared and cyclic locations."""
     memo = {}
+    pairs, vectors = [], []
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        key = id(item)
+        if key in memo:
+            continue
+        if type(item) is Pair:
+            memo[key] = object.__new__(RPair)
+            pairs.append(item)
+            pending.extend((item.car, item.cdr))
+        elif type(item) is list:
+            memo[key] = []
+            vectors.append(item)
+            pending.extend(item)
 
-    def convert(value):
-        if type(value) is Pair:
-            identity = id(value)
-            if identity in active:
-                raise ValueError("cyclic quoted random-access pair")
-            if identity in memo:
-                return memo[identity]
-            active.add(identity)
-            result = rcons(convert(value.car), convert(value.cdr))
-            active.remove(identity)
-            memo[identity] = result
-            return result
-        if type(value) is list:
-            if id(value) not in memo:
-                vector = []
-                memo[id(value)] = vector
-                vector.extend(convert(item) for item in value)
-            return memo[id(value)]
-        return value
+    def converted(item):
+        return memo.get(id(item), item)
 
-    return convert(value)
+    initialized = set()
+    for item in pairs:
+        chain = []
+        active = {}
+        while type(item) is Pair and id(item) not in initialized:
+            key = id(item)
+            if key in active:
+                start = active[key]
+                cycle_items = chain[start:]
+                cells = tuple(memo[id(part)] for part in cycle_items)
+                cycle = _Cycle(cells)
+                for index, (part, shell) in enumerate(zip(cycle_items, cells)):
+                    forest = seq.prepend(converted(part.car), None, origin=_Origin())
+                    RPair.__init__(shell, forest, cells[(index + 1) % len(cells)], cycle, index)
+                    initialized.add(id(part))
+                del chain[start:]
+                break
+            active[key] = len(chain)
+            chain.append(item)
+            item = item.cdr
+        for item in reversed(chain):
+            _cons(converted(item.car), converted(item.cdr), memo[id(item)])
+            initialized.add(id(item))
+
+    for vector in vectors:
+        memo[id(vector)].extend(converted(item) for item in vector)
+    return converted(value)

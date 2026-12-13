@@ -184,8 +184,10 @@ final result. SRFI 152 is available as `(srfi 152)`, not as an adopted
 was withdrawn in favor of SRFI 166; neither formatting interface is
 implemented under `(scheme show)` yet.
 
-Random-access lists (SRFI 101) are available with documented limitations;
-concatenation is linear rather than logarithmic. See [R7RS status](docs/r7rs.md#partial-or-intentionally-explicit-errors).
+Random-access lists (SRFI 101) support bounded pair operations, logarithmic
+binary concatenation, index-sensitive access and updates, and cyclic quotation.
+The published variadic append complexity bound remains a conformance caveat.
+See [R7RS status](docs/r7rs.md#partial-or-intentionally-explicit-errors).
 
 For ordinary Scheme vectors, `(scheme vector)` is distinct from the thirteen
 specialized numeric-vector libraries. `(scheme hash-table)` (SRFI 125) and
