@@ -39,4 +39,28 @@
 (test-equal "" (show #f (wrapped "    ")))
 (test-equal "a b" (show #f (wrapped/list '("a" "b"))))
 (test-equal "1.00+2.00i" (show #f (with ((precision 2)) 1+2i)))
+(test-equal "abc\ndef" (show #f (with ((width 3)) (wrapped/char "a" "b" "cd" "ef"))))
+(test-equal "abc\n\nd" (show #f (with ((width 3)) (wrapped/char "abc\n" "\n" "d"))))
+(test-equal "ab" (show #f (with ((width 3)) (wrapped/char "a" "b"))))
+(test-equal "abc\nd" (show #f (with ((width 3)) "ab" (wrapped/char "cd"))))
+(test-equal "日\n本\n語" (show #f (terminal-aware (with ((width 3)) (wrapped/char "日本語")))))
+(test-equal "日\n本" (show #f (terminal-aware (with ((width 1)) (wrapped/char "日本")))))
+(test-equal "\x1b;[31mabc\nd\x1b;[39m"
+            (show #f (terminal-aware (with ((width 3)) (wrapped/char (as-red "abcd"))))))
+(test-error (show #f (with ((width 0)) (wrapped/char "x"))))
+(test-equal 5 (string-terminal-width
+                (show #f (terminal-aware (with ((pad-char #\日)) (fitted/right 5 "a"))))))
+(test-equal 4 (string-terminal-width
+                (show #f (terminal-aware (with ((pad-char #\日)) (padded 4 "a"))))))
+(test-equal 4 (string-terminal-width
+                (show #f (terminal-aware (with ((pad-char #\x301;)) (padded/right 4 "a"))))))
+(test-error (show #f (with ((ellipsis "...")) (trimmed/right 2 "abcdef"))))
+(test-error (show #f (with ((ellipsis "...")) (trimmed 2 "abcdef"))))
+(test-error (show #f (with ((ellipsis "...")) (trimmed/both 4 "abcdef"))))
+(test-equal "##" (show #f (numeric/fitted 2 123.45 10 4)))
+(test-error (show #f (numeric/si 1000 2)))
+(test-equal "\x1b;[38;5;196mred\x1b;[39m" (show #f (as-color 5 0 0 "red")))
+(test-equal "\x1b;[48;2;1;2;3mx\x1b;[49m" (show #f (on-true-color 1 2 3 "x")))
+(test-error (as-color 6 0 0 "x"))
+(test-error (as-true-color 256 0 0 "x"))
 (test-end "SRFI 166 formatting state contracts")

@@ -8,15 +8,17 @@ required: lazy truncation uses a dynamically scoped escape, and column
 output uses Ocotillo's SRFI 158 coroutine backend.
 """
 from dataclasses import dataclass
+from pathlib import Path
 from threading import RLock
 
 from ocotillo.runtime.control_runtime import TailCall, trampolined
 from ocotillo.runtime.pairs import list_to_py
 from ocotillo.runtime.ports import (
-    close_output_port, current_output_port, get_output_string,
-    open_output_string, output_port_q, textual_port_q, write_string,
+    EOF, close_output_port, current_output_port, get_output_string,
+    open_output_string, output_port_q, read_line, textual_port_q, write_string,
 )
 from ocotillo.runtime.srfi158_runtime import make_coroutine_generator
+from ocotillo.runtime.formatting_text import _tokens
 from ocotillo.runtime.symbols import Symbol
 from ocotillo.runtime.text import string_q, string_text
 
@@ -264,3 +266,44 @@ def legacy_resolver(names, variables):
             return table[symbol]
 
     return resolve
+
+def wrapped_output(text, emit, limit, col_var, width_var):
+    """Wrap a chunk against live column state, not its chunk boundaries."""
+    if type(limit) is not int or limit <= 0:
+        raise ValueError("wrapped/char width must be a positive exact integer")
+
+    def fmt(env):
+        measure = env.ref(width_var)
+        for token, escape in _tokens(string_text(text, "wrapped/char")):
+            # With terminal-aware width, an entire SGR sequence is a
+            # zero-width token. In plain text mode it has ordinary width.
+            pieces = token if escape and measure(token) != 0 else (token,)
+            for part in pieces:
+                if part == "\n":
+                    run(emit(part), env)
+                    continue
+                columns = measure(part)
+                column = env.ref(col_var)
+                if columns > 0 and column > 0 and column + columns > limit:
+                    run(emit("\n"), env)
+                # A single glyph wider than the line is emitted intact,
+                # rather than dropping it or looping without progress.
+                run(emit(part), env)
+    return fmt
+
+
+def from_file(path, separator):
+    filename = Path(string_text(path, "from-file"))
+
+    def fmt(env):
+        # The formatter, not its construction, owns the open port.
+        # An escape from trimmed/lazy, an exception, or cancellation of
+        # a suspended column all unwind this context manager.
+        with filename.open("r", encoding="utf-8") as source:
+            while True:
+                line = read_line(source)
+                if line is EOF:
+                    break
+                run(line, env)
+                run(separator, env)
+    return fmt

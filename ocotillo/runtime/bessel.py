@@ -135,7 +135,12 @@ def first(n, x):
         result = 1.0 if n == 0 else 0.0
     elif math.isinf(x):
         result = 0.0
-    elif n > x and n > 32 and n * math.log(x / 2 if x >= 2.0 else x) - math.lgamma(n + 1.0) + x*x/(4*(n+1)) < -750:
+    elif n >= 800 and n > 4 * math.ceil(x):
+        # From the absolute power-series bound and n! >= (n/e)**n:
+        # x < n/4 implies |J_n(x)| < (e/8 * exp(1/64))**n.
+        # This underflows for n >= 800, even for bignum orders.
+        result = 0.0
+    elif n > x and n > 32 and n * (math.log(x) - math.log(2.0)) - math.lgamma(n + 1.0) + (x / (n + 1)) * (x / 4) < -750:
         # Absolute bound on the series is below the smallest binary64.
         result = 0.0
     elif x <= 32.0 and n > 1:

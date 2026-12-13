@@ -10,7 +10,7 @@ here and in the relevant library notes.
 ballots are available (see the [portability guide](https://docs.scheme.org/guide/r7rs-portable/)): `(scheme list)`,
 `(scheme comparator)`, `(scheme hash-table)`, `(scheme set)`, `(scheme sort)`, `(scheme bitwise)`, `(scheme box)`,
 `(scheme division)`, `(scheme generator)`, `(scheme list-queue)`,
-`(scheme bytevector)`, `(scheme vector)`, `(scheme charset)`, `(scheme text)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)` (partial), `(scheme ideque)`, `(scheme ephemeron)`, `(scheme fixnum)`, `(scheme regex)` (validation pending), `(scheme flonum)` (validation pending), `(scheme mapping)`, `(scheme mapping hash)`, `(scheme show)` (validation pending), and thirteen numeric-vector names,
+`(scheme bytevector)`, `(scheme vector)`, `(scheme charset)`, `(scheme text)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)` (partial), `(scheme ideque)`, `(scheme ephemeron)`, `(scheme fixnum)`, `(scheme regex)`, `(scheme flonum)`, `(scheme mapping)`, `(scheme mapping hash)`, `(scheme show)`, and thirteen numeric-vector names,
 `(scheme vector base)` plus `(scheme vector TAG)` for `s8`, `u8`, `s16`, `u16`,
 `s32`, `u32`, `s64`, `u64`, `f32`, `f64`, `c64`, and `c128`. Generator forwards
 SRFI 158, list-queue implements SRFI 117, and bytevector extends the base
@@ -312,12 +312,14 @@ syntax and syntax parameters, but the adopted feature set is incomplete; full
   and bit-field operations use exact integer arithmetic.
 - SRFI 115 and `(scheme regex)` provide SRE compilation, matching, and
   string operations using a portable Thompson NFA. Unicode boundary data
-  follows UAX #29; optional backreferences are not implemented. Feature
-  declarations remain withheld pending full validation.
+  follows UAX #29; optional backreferences are not implemented. Base and
+  Unicode features are advertised; non-greedy and look-around optional
+  identifiers remain qualified (see library notes).
 - SRFI 144 and `(scheme flonum)` provide binary64 flonums, IEEE special
   values, single-rounding fused multiply-add, and portable Bessel functions.
-  All bindings are present; further numerical validation is required before
-  advertising the full `srfi-144` feature. See the library notes.
+  Independent high-precision oracle regressions cover difficult numerical
+  regimes; very large orders can require long recurrence evaluation.
+  No correctly-rounded-everywhere guarantee is claimed.
 - SRFI 146 provides disjoint ordered and hash mapping libraries, backed by
   persistent AVL trees and bitmap-indexed HAMTs. Ordered range and split
   operations share existing subtrees. Linear updates are functional;
@@ -326,8 +328,8 @@ syntax and syntax parameters, but the adopted feature set is incomplete; full
 - SRFI 159, SRFI 166 and `(scheme show)` share a formatting engine with
   legacy symbol-based and modern hygienic state interfaces, exact numeric
   formatting, pretty printing, and streaming column generators. The
-  Tangerine facade follows SRFI 159. Full validation remains pending;
-  see [formatting notes](libraries.md#srfi-159-and-srfi-166-formatting).
+  Tangerine facade follows SRFI 159. Upstream suites and additional
+  desktop/browser regression tests exercise both interfaces; see [formatting notes](libraries.md#srfi-159-and-srfi-166-formatting).
 - Bundled SRFIs include 1, 14, 18, 27, 28, 41, 48, 64, 69, 101, 113, 115, 116, 124, 125, 127, 128, 132, 133, 134, 135, 139, 143, 144, 146, 151, 152, 158, 159,
   160, 166, 170, 177, 180, 190, 192 and 215, five libraries from SRFI 211, and
   the five public libraries from SRFI 275.

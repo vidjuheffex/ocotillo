@@ -69,18 +69,30 @@
   (fn (col) (if (zero? col) nothing nl)))
 
 ;;> Move to a given tab-stop (using spaces, not tabs).
+;; Pad by columns, including double-width and zero-width pad characters.
+;; When the pad character cannot fill an odd remaining column exactly,
+;; use ordinary spaces for the remainder.
+(define (padding-text columns ch measure)
+  (let* ((n (max 0 columns))
+         (pad (or ch #\space))
+         (w (measure (string pad))))
+    (if (positive? w)
+        (string-append (make-string (quotient n w) pad)
+                       (make-string (remainder n w) #\space))
+        (make-string n #\space))))
+
 (define (tab-to . o)
-  (fn (col pad-char)
+  (fn (col pad-char string-width)
     (let* ((tab-width (if (pair? o) (car o) 8))
            (rem (modulo col tab-width)))
       (if (positive? rem)
-          (displayed (make-string (- tab-width rem) pad-char))
+          (displayed (padding-text (- tab-width rem) pad-char string-width))
           nothing))))
 
 ;;> Move to an explicit column.
 (define (space-to where)
-  (fn (col pad-char)
-    (displayed (make-string (max 0 (- where col)) pad-char))))
+  (fn (col pad-char string-width)
+    (displayed (padding-text (- where col) pad-char string-width))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Padding and trimming
@@ -97,10 +109,8 @@
        (let ((diff (- width (string-width str))))
          (if (positive? diff)
              (let* ((diff/2 (quotient diff 2))
-                    (left (make-string diff/2 pad-char))
-                    (right (if (even? diff)
-                               left
-                               (make-string (+ 1 diff/2) pad-char))))
+                    (left (padding-text diff/2 pad-char string-width))
+                    (right (padding-text (- diff diff/2) pad-char string-width)))
                (each left str right))
              (displayed str)))))))
 
@@ -108,9 +118,9 @@
 (define (padded/right width . ls)
   (fn ((col1 col))
     (each (each-in-list ls)
-          (fn ((col2 col) pad-char)
-            (displayed (make-string (max 0 (- width (- col2 col1)))
-                                    pad-char))))))
+          (fn ((col2 col) pad-char string-width)
+            (displayed (padding-text (- width (- col2 col1))
+                                    pad-char string-width))))))
 
 ;;> As \code{padded/both} but only applies padding on the left.
 (define (padded/left width . ls)
@@ -119,7 +129,7 @@
    (lambda (str)
      (fn (string-width pad-char)
        (let ((diff (- width (string-width str))))
-         (each (make-string (max 0 diff) pad-char) str))))))
+         (each (padding-text diff pad-char string-width) str))))))
 
 ;;> An alias for \code{padded/left}.
 (define padded padded/left)
@@ -151,6 +161,7 @@
               (ell-len (string-width ell))
               (diff (- (+ str-width ell-len) width))
               (end (- width ell-len)))
+         (when (negative? end) (error "ellipsis exceeds trim width" width))
          (each (if substring/preserve
                    (substring/preserve (substring/width str -1 0))
                    nothing)
@@ -172,6 +183,7 @@
        (let* ((ell (if (char? ellipsis) (string ellipsis) (or ellipsis "")))
               (ell-len (string-width ell))
               (diff (- (+ str-width ell-len) width)))
+         (when (> ell-len width) (error "ellipsis exceeds trim width" width))
          (each (if (and substring/preserve (positive? diff))
                    (substring/preserve (substring/width str 0 diff))
                    nothing)
@@ -197,6 +209,7 @@
               (diff (- (+ str-width ell-len ell-len) width))
               (left (quotient diff 2))
               (right (- str-width (quotient (+ diff 1) 2))))
+         (when (> (* 2 ell-len) width) (error "ellipses exceed trim width" width))
          (each
           (if substring/preserve
               (substring/preserve (substring/width str 0 left))

@@ -8,7 +8,7 @@ and external libraries:
   Red and Tangerine ballots are available: `(scheme
   list)`, `(scheme comparator)`, `(scheme hash-table)`, `(scheme set)`, `(scheme sort)`, `(scheme bitwise)`, `(scheme
   box)`, `(scheme division)`, `(scheme generator)`, `(scheme list-queue)`,
-  `(scheme bytevector)`, `(scheme vector)`, `(scheme charset)`, `(scheme text)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)` (partial), `(scheme ideque)`, `(scheme ephemeron)`, `(scheme fixnum)`, `(scheme regex)` (validation pending), `(scheme flonum)` (validation pending), `(scheme mapping)`, `(scheme mapping hash)`, `(scheme show)` (validation pending), and the thirteen individual
+  `(scheme bytevector)`, `(scheme vector)`, `(scheme charset)`, `(scheme text)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)` (partial), `(scheme ideque)`, `(scheme ephemeron)`, `(scheme fixnum)`, `(scheme regex)`, `(scheme flonum)`, `(scheme mapping)`, `(scheme mapping hash)`, `(scheme show)`, and the thirteen individual
   `(scheme vector base/s8/u8/s16/u16/s32/u32/s64/u64/f32/f64/c64/c128)` names.
   The generator facade re-exports SRFI 158; the list-queue implementation
   follows SRFI 117 over mutable pairs; the bytevector facade extends the
@@ -263,8 +263,15 @@ Unicode 17 data supplies simple case-fold equivalence classes and extended
 grapheme boundaries. String indices are scalar indices; repeated searches
 retain their selected bounds. Optional backreferences are unsupported.
 Look-around assertions can require additional scanning, and deeply nested
-patterns are subject to Python's recursion limit. Full CI and feature
-validation are pending; no optional regexp feature is advertised yet.
+patterns are subject to Python's recursion limit. The base SRFI 115 library
+and Unicode support are advertised. The non-greedy and look-around
+patterns are implemented, but their separate optional feature identifiers
+remain withheld: mixed uncaptured repetition preferences and fixed-length
+look-behind restrictions have not been fully audited. As in the published
+examples and upstream suite, whitespace includes tab and newline (the
+Unicode category description alone would exclude them). Character set
+properties follow the host Unicode database; case-fold and grapheme data
+are pinned to Unicode 17.0.
 
 ### SRFI 144 flonums
 
@@ -272,9 +279,12 @@ Python binary64 floats are the flonum type. Elementary functions use the
 standard library; IEEE special cases are handled explicitly. Fused
 multiply-add has an exact-rational fallback on Python 3.12; remquo returns
 three signed quotient bits. Bessel functions use portable numerical
-algorithms with no native extension. Accuracy at extreme orders, turning
-points and near roots still needs validation. Library-based availability
-is supported; unconditional `srfi-144` is withheld until the audit passes.
+algorithms with no native extension. The numerical oracle tests roots,
+turning points, the series/asymptotic transition, orders through 1000,
+subnormals, overflow and arguments through 1e308 against 85-digit reference
+values. They use a relative tolerance of 1e-10, not an exhaustive proof of
+correct rounding. Very large orders comparable to their arguments can
+require long recurrence evaluations. `fl-fast-fl+*` remains false.
 
 ### SRFI 146 mappings
 
@@ -317,7 +327,11 @@ threads and WebAssembly stack switching); truncation escapes within the
 active formatter execution. Private adapters do not claim SRFI 130 or
 SRFI 165 availability. No new external dependencies are required.
 
-Both published interfaces and their sublibraries are present.
-Full upstream suite, browser integration, and formatting validation
-are pending; unconditional `srfi-159` and `srfi-166` feature claims
-are withheld until validation passes.
+Both published interfaces and their sublibraries are present. The upstream
+suites, edition-specific state tests and browser smoke checks exercise the
+same engine. Additional regression tests cover character wrapping across
+output chunks, blank lines, double-width padding, invalid ellipsis widths,
+fixed-width numeric fallback, nested ANSI attributes, and file lifetime
+on lazy truncation. Padding uses ordinary spaces when the chosen character
+cannot fill the exact remaining column count. Terminal widths follow the
+host database, not an individual terminal's font or rendering behavior.

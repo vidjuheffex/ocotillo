@@ -120,8 +120,11 @@
     (lambda (n . o)
       (let-optionals* o ((base 1000)
                          (separator ""))
-        (unless (and (number? base) (> base 1)) (error "invalid SI base" base))
-        (if (zero? n)
+        (fn (legacy?)
+          (unless (and (real? base) (> base 1)
+                       (or legacy? (= base 1000) (= base 1024)))
+            (error "invalid SI base" base))
+          (if (zero? n)
             (displayed "0")
             (let* ((log-n (log (abs n)))
                    (names  (if (negative? log-n)
@@ -139,7 +142,7 @@
                         (inexact n2))
                     ;; (if (zero? k) "" separator)
                     separator
-                    (vector-ref names k))))))))
+                    (vector-ref names k)))))))))
 
 ;; Force a number into a fixed width, print as #'s if doesn't fit.
 ;; Needs to be wrapped in PADDED if you want to expand to the width.
@@ -161,8 +164,10 @@
                                           (if (char? dec-sep)
                                               1
                                               (string-length dec-sep))))))
-                   (each (if (positive? diff) (make-string diff #\#) "")
-                         dec-sep (make-string prec #\#)))
+                   (if (negative? diff)
+                       (displayed (make-string width #\#))
+                       (each (make-string diff #\#)
+                             dec-sep (make-string prec #\#))))
                  (displayed (make-string width #\#)))))
          (displayed str)))))
 

@@ -2,7 +2,9 @@
 ;;> behavior. Exact-operand fallback for fused multiply-add; remquo uses
 ;;> three signed quotient bits. Bessel functions use portable series,
 ;;> asymptotic expansions and recurrence, without a native extension.
-;;> Bessel accuracy at extreme orders and near roots needs further audit.
+;;> Bessel regression cases cover roots, turning points, subnormals, overflow,
+;;> orders through 1000 and arguments through 1e308. Extremely large orders
+;;> comparable to the argument can still require long recurrence evaluation.
 ;;> The optional flsubnormal? alias follows the 2026 post-finalization note.
 (define-library (srfi 144)
   (export fl-e

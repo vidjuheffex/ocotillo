@@ -2,8 +2,9 @@
 ;;> The core handles SREs and numbered/named captures without depending
 ;;> on Python re. Character-set expressions use SRFI 14, with simple
 ;;> Unicode 17 case folds and UAX #29 grapheme boundary data.
-;;> Optional backreferences are not supported. The other optional
-;;> feature identifiers remain withheld until the full audit passes.
+;;> Optional backreferences are not supported. The audit exercises capture
+;;> indexes, repeated names, full vs non-greedy matching, and assertion
+;;> contexts. Unicode character sets use the host character database.
 (define-library (srfi 115)
   (export regexp regexp? valid-sre? rx regexp->sre char-set->sre regexp-matches regexp-matches? regexp-search regexp-replace regexp-replace-all regexp-match->list regexp-fold regexp-extract regexp-split regexp-partition regexp-match? regexp-match-count regexp-match-submatch regexp-match-submatch-start regexp-match-submatch-end)
   (import (scheme base) (scheme cxr) (scheme char)

@@ -15,7 +15,11 @@ tests. Additional contracts
 exercise signed zero, poles, FMA cancellation, extreme quotient bits,
 subnormals, and Bessel values.
 
-The Bessel algorithm is independent of native libraries. The initial
-implementation has not been exhaustively validated over large orders,
-turning points or near roots; do not advertise unconditional SRFI 144
-conformance until those checks and the complete upstream suite pass.
+The Bessel algorithm is independent of native libraries. The additional
+frozen mpmath oracle covers 66 J/Y evaluations, including roots, turning
+points, the series/asymptotic transition, orders through 1000, subnormals,
+overflow and arguments through 1e308. Relative tolerance is 1e-10 (one
+subnormal ULP at zero). This is not an exhaustive correct-rounding proof.
+The large-order recurrence can take time proportional to the order.
+The underflow bound avoids converting extremely large J orders to float
+when the argument is sufficiently small.

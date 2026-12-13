@@ -55,4 +55,17 @@
 (test-approximate 0.4400505857449335 (flfirst-bessel 1 1.0) 1e-12)
 (test-approximate -0.7812128213002887 (flsecond-bessel 1 1.0) 1e-12)
 (test-approximate 0.08825696421567696 (flsecond-bessel 0 1.0) 1e-12)
+;; IEEE nextafter returns the direction operand for equal signed zeros.
+(test-equal 1 (flsign-bit (fladjacent 0.0 -0.0)))
+(test-equal 0 (flsign-bit (fladjacent -0.0 0.0)))
+(test-assert (flnan? (fladjacent +nan.0 1.0)))
+;; Exact truncation must precede rounding of the quotient.
+(test-equal 4.0 (flquotient 0.5 0.1))
+(test-equal -4.0 (flquotient -0.5 0.1))
+(test-equal 1 (flsign-bit (flquotient 0.1 -1.0)))
+(test-equal -inf.0 (flgamma -1e-310))
+(test-equal +inf.0 (flgamma 1e-310))
+(test-equal 0.0 (flfirst-bessel (expt 10 400) 1.0))
+(test-error (flhypot 1.0))
+(test-error (flhypot 1.0 2.0 3.0))
 (test-end "flonum contracts")

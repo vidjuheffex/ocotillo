@@ -45,12 +45,20 @@
 (define underline (make-state-variable 'underline 'underline-off #f))
 
 (define (with-attr var new-attr . args)
-  (fn ((orig-attr var) legacy?)
+  (fn ((orig-attr var) legacy? color background bold italic underline)
       (with ((var new-attr))
             (each (ansi-escape new-attr)
                   (each-in-list args)
-                  (if (and legacy? (memq orig-attr '(default-fg default-bg bold-off underline-off)))
-                      "\x1B;[0m"
+                  (if (and legacy? (memq orig-attr '(default-fg default-bg bold-off italic-off underline-off)))
+                      ;; Legacy uses a full reset; restore other active
+                      ;; attributes so nested formatting remains scoped.
+                      (each "\x1B;[0m"
+                            (each-in-list
+                             (map (lambda (attr)
+                                    (if (memq attr '(default-fg default-bg bold-off italic-off underline-off))
+                                        nothing
+                                        (ansi-escape attr)))
+                                  (list color background bold italic underline)))))
                       (ansi-escape orig-attr))))))
 
 (define (as-bold . args) (with-attr bold 'bold (each-in-list args)))
