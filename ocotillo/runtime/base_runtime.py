@@ -16,6 +16,7 @@ import math
 from fractions import Fraction
 
 from ocotillo.runtime.pairs import Pair, py_to_list
+from ocotillo.runtime.immutable_pairs import IPair
 
 from ocotillo.runtime import control_runtime
 from ocotillo.runtime.arithmetic import mul
@@ -85,7 +86,7 @@ def equal_q(first, second):
     been.
     """
     kind = first.__class__
-    if kind is not Pair and kind is not list:
+    if kind not in (Pair, IPair, list):
         if eqv_q(first, second):
             return True
         return kind is not Symbol and _equal_atoms(first, second)
@@ -97,7 +98,7 @@ def equal_q(first, second):
 
 def _equal_atoms(first, second):
     """`equal?` of two objects that aren't `eqv?` and aren't both lists or both vectors."""
-    if isinstance(first, (Symbol, Pair, bool)) or isinstance(second, (Symbol, Pair, bool)):
+    if isinstance(first, (Symbol, Pair, IPair, bool)) or isinstance(second, (Symbol, Pair, IPair, bool)):
         return False
     if string_q(first) and string_q(second):
         return first == second
@@ -118,7 +119,7 @@ def _equal_trees(first, second, depth):
     while True:
         if eqv_q(first, second):
             return True
-        if first.__class__ is Pair and second.__class__ is Pair:
+        if first.__class__ in (Pair, IPair) and second.__class__ is first.__class__:
             if first is mark:
                 raise _Deep
             item = first.car
@@ -169,7 +170,7 @@ def _equal_graphs(first, second):
             if eqv_q(first, second):
                 break
             kind = first.__class__
-            if kind is Pair and second.__class__ is Pair:
+            if kind in (Pair, IPair) and second.__class__ is kind:
                 one, other = find(id(first)), find(id(second))
                 if one == other:
                     break
