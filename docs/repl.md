@@ -55,8 +55,17 @@ This includes `include-ci` and forms in included library declarations. A
 single Python code object has one filename: an include inside a procedure
 cannot yet expose separate line locations for both files in that procedure.
 Macro-generated forms also do not necessarily have their own executable
-locations. The adapter currently exposes Python frame and variable names,
-and stepping may enter runtime helpers. This is line-level debugging,
+locations. Scheme frames and their direct local and global bindings use Scheme
+identifier spellings. Renamed bindings carry a distinct binding number;
+Python locals can outlive their Scheme lexical region, so these are not
+a guarantee that the binding is visible to a Scheme expression at the
+current line. Compiler internals may still be visible. Booleans, strings,
+and literal vectors use Scheme notation; pairs and symbols use their
+runtime representation. Foreign objects keep their Python representation
+where no reliable translation is available. Python frames and object
+members retain their Python names. Watches, variable edits and expressions
+still use Python syntax and the original evaluation names, not Scheme.
+Stepping may enter runtime helpers. This is line-level debugging,
 not Scheme expression evaluation or expression-level stepping. Proper tail calls do not retain the frames they replace.
 The debugger is optional and is not part of the browser build.
 

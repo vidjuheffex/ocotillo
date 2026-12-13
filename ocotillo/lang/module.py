@@ -507,7 +507,7 @@ class Session:
         self.filename = filename
         self.source_locations = source_locations
         self.module = ModuleEnv.of(env)
-        self._emitter = Emitter(self.module)
+        self._emitter = Emitter(self.module, debug_names=source_locations)
         self._evaluation_emitter = Emitter(self.module, immediate=True)
 
     def bootstrap(self, *, import_base=True):

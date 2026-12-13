@@ -172,21 +172,14 @@ def _build(argv):
 def _dap(argv):
     """Serve DAP over stdio using the optional Python debug adapter."""
     import importlib.util
-    import runpy
 
     parser = argparse.ArgumentParser(
         prog="ocotillo dap",
-        description="Start the debugpy adapter over standard input and output.",
+        description="Start the Scheme debug adapter over standard input and output.",
     )
     parser.parse_args(argv)
     if importlib.util.find_spec("debugpy") is None:
         parser.error("debugpy is required; install it into Ocotillo's Python environment")
-    # Run the same entry point as python -m debugpy.adapter. Don't parse the
-    # Scheme program in this process, and don't write anything to stdout.
-    saved = sys.argv
-    sys.argv = ["debugpy.adapter"]
-    try:
-        runpy.run_module("debugpy.adapter", run_name="__main__", alter_sys=True)
-    finally:
-        sys.argv = saved
-    return 0
+    from ocotillo.debugger.adapter import serve
+
+    return serve()
