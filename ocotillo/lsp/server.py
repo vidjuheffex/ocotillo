@@ -526,6 +526,11 @@ class Server:
             raise RPCError(-32801, "workspace changed during query; retry the request")
         value = result["workspace"]
         if method == "references":
+            if result.get("partial") and self.outgoing is not None:
+                write_message(self.outgoing, {
+                    "jsonrpc": "2.0", "method": "window/showMessage",
+                    "params": {"type": 2, "message": result["partial"]},
+                })
             # Preserve document-local references/declarations for bindings
             # without a cross-file Scheme declaration identity, e.g. Python
             # declarations or incomplete/unresolved source.

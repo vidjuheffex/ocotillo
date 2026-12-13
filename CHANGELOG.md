@@ -14,7 +14,8 @@ minor number and anything else raises the patch number.
 - Search Scheme binding references across a bounded editor workspace and
   prepare and verify binding-aware rename edits by reanalyzing the proposed
   sources. Include written import/export occurrences and unsaved overlays;
-  refuse unsafe or incomplete refactorings.
+  refuse unsafe or incomplete refactorings. Support larger workspace inventories,
+  fast lexical references and bounded, resumable project reference searches.
 
 ## [0.9.2] - 2026-12-12
 

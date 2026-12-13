@@ -106,13 +106,21 @@ of .scm and .sld files in the editor's workspace folders (or root URI).
 References without a workspace root remain document-local. The index uses
 compiler declaration provenance, includes, import/export declarations and
 open document overlays. Hidden directories, common generated/build folders
-and directory symlinks are not traversed. The index is bounded to 128
-documents, 8 million characters, 8,192 directory entries, and 250,000
-written occurrence positions (and 500,000 contextual occurrences). Configure
-the same library paths needed to analyze standalone libraries in the
-workspace. Workspace queries have a separate worker
-with a minimum 30-second wall-clock limit. Ordinary hover and completion
-do not build the workspace index.
+and directory symlinks are not traversed. The index is bounded to 512
+documents, 8 million characters, 32,768 directory entries, and 250,000
+written occurrence positions (and 500,000 contextual occurrences for rename).
+Configure the same library paths needed to analyze standalone libraries in
+the workspace. References index the selected context first and can resolve
+ordinary lexical bindings without expanding unrelated files. For shared
+bindings, likely source spellings and literal include/rename declarations
+only prioritize the search order; binding identity determines every match.
+Reference searches omit the expensive rename-validation graph and have a
+15-second incremental indexing budget. If the workspace cannot be fully
+covered in one request, the editor receives a partial-results warning;
+repeating the unchanged query continues the search. Rename always requires
+complete analysis, not a partial references index. Workspace queries have a
+separate worker with a minimum 30-second wall-clock limit. Ordinary hover
+and completion do not build the workspace index.
 
 Rename supports uniquely declared, plainly spelled Scheme bindings and
 untransformed imports/reexports, including explicit only/except import

@@ -13,6 +13,7 @@ import os
 import re
 from collections import defaultdict
 from pathlib import Path
+from time import monotonic
 
 from ocotillo import names
 from ocotillo.lang import expand, ir, module
@@ -23,12 +24,14 @@ from ocotillo.lang.source_cache import SourceCache, file_stamp
 from ocotillo.lang.source_info import Source
 from ocotillo.lang.syntax import Alias, identifier_span, root
 
-MAX_FILES = 128
-MAX_ENTRIES = 8192
+MAX_FILES = 512
+MAX_ENTRIES = 32768
 MAX_TEXT = 8_000_000
 MAX_EVENTS = 250_000
 MAX_CONTEXT_EVENTS = 500_000
 MAX_STAMPS = 32_768
+# Leave time to serialize results and return before the 30-second worker timeout.
+REFERENCE_SECONDS = 15.0
 SUFFIXES = {".scm", ".sld"}
 SKIP = {"build", "dist", "venv", "node_modules", "__pycache__"}
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_?!-]*\Z")
@@ -175,6 +178,8 @@ def binding_identity(project, key, spelling):
 def written_tokens(source):
     """Collect actual written identifiers, not comment or string substrings."""
     identifiers = {}
+    aliases = set()
+    includes = set()
     explicit = False
     reader = LocatedSourceReader(source.text, str(source.path))
     for form in reader:
@@ -191,14 +196,32 @@ def written_tokens(source):
             node = pending.pop()
             if node.symbol is not None:
                 identifiers[(str(source.path), node.start, node.end)] = node.symbol
+            items = node.items
+            if items and items[0].symbol == "rename":
+                # Only a scheduling hint: actual reference identity is
+                # established by the compiler, never these spellings.
+                if len(items) == 3 and items[1].symbol and items[2].symbol:
+                    aliases.add((items[1].symbol, items[2].symbol))
+                for clause in items[2:]:
+                    pair = clause.items
+                    if len(pair) == 2 and pair[0].symbol and pair[1].symbol:
+                        aliases.add((pair[0].symbol, pair[1].symbol))
+            elif items and items[0].symbol in ("include", "include-ci", "include-library-declarations"):
+                for item in items[1:]:
+                    if isinstance(item.datum, str):
+                        try:
+                            includes.add(str((source.path.parent / item.datum).resolve()))
+                        except (OSError, ValueError, RuntimeError):
+                            pass
             pending.extend(node.children)
         reader.forget()
-    return explicit, identifiers
+    return explicit, identifiers, aliases, includes
 
 
 class WorkspaceIndex:
-    def __init__(self, roots, entry, overlays, library_path, reads):
+    def __init__(self, roots, entry, overlays, library_path, reads, *, references_only=False):
         self.roots = tuple(Path(root).resolve() for root in roots)
+        self.references_only = references_only
         self.overlays = overlays
         self.library_path = library_path
         self.stamps = {}
@@ -211,30 +234,38 @@ class WorkspaceIndex:
         self.namespaces = []
         self.namespace_events = 0
         self.tokens = {}
+        self.alias_spellings = set()
+        self.includes = {}
+        self.entries = []
+        self.done = set()
+        self.entry_complete = {}
+        self.reference_partial = None
         self.complete = True
         self.incomplete = None
         self.analyzed = set()
         self.reads = reads
         paths = self.discover(entry)
-        entries = []
         for path in paths:
             source = self.read(path)
             try:
-                explicit, tokens = written_tokens(source)
+                explicit, tokens, aliases, includes = written_tokens(source)
                 self.tokens.update(tokens)
+                self.alias_spellings.update(aliases)
+                self.includes[str(path)] = includes
             except (SyntaxError, ValueError, RecursionError, UnicodeError):
                 explicit = path.suffix == ".sld" or str(path) == entry
                 self.complete = False
                 self.incomplete = self.incomplete or f"unreadable syntax in {path.name}"
             if explicit or path.suffix == ".sld":
-                entries.append(path)
-        for path in entries:
-            self.analyze(path)
-        # A selected included fragment is normally already indexed through
-        # its owner(s). Fall back to the compiler's include-context discovery
-        # only when none of those entries provided its context.
-        if entry not in self.analyzed:
-            self.analyze(Path(entry))
+                self.entries.append(path)
+        if not references_only:
+            for path in self.entries:
+                self.analyze(path)
+            # A selected included fragment is normally already indexed through
+            # its owner(s). Fall back to the compiler's include-context discovery
+            # only when none of those entries provided its context.
+            if entry not in self.analyzed:
+                self.analyze(Path(entry))
         if not self.fresh():
             raise WorkspaceError("workspace changed during indexing; retry the request")
 
@@ -301,6 +332,8 @@ class WorkspaceIndex:
         return source
 
     def analyze(self, path):
+        if str(path) in self.done:
+            return
         project = WorkspaceAnalysis(
             path, text=self.sources[str(path)].text, overlays=self.overlays,
             library_path=self.library_path, source_cache=self.reads,
@@ -310,7 +343,10 @@ class WorkspaceIndex:
             diagnostic = next((d["message"] for d in project.diagnostics), "unknown include context")
             self.incomplete = self.incomplete or f"{path.name}: {diagnostic}"
         self.analyzed.update(project.sources)
-        context = self.contexts[str(path)] = defaultdict(set)
+        self.done.add(str(path))
+        self.entry_complete[str(path)] = project.complete and not project.context_unavailable
+        context = (None if self.references_only else
+                   self.contexts.setdefault(str(path), defaultdict(set)))
         for file, stamp in (project.stamps | project.python.stamps).items():
             self.stamp(file, stamp)
         identities = {}
@@ -336,11 +372,13 @@ class WorkspaceIndex:
             span = span_key(event.span)
             pair = identity, event.role
             self.events[span].add(pair)
-            if pair not in context[span]:
+            if context is not None and pair not in context[span]:
                 context[span].add(pair)
                 self.context_events += 1
             if len(self.events) > MAX_EVENTS or self.context_events > MAX_CONTEXT_EVENTS:
                 raise WorkspaceError("workspace exceeds its occurrence limit")
+        if self.references_only:
+            return
         # Imports and definitions that have no written references can still
         # collide with a new name. Record compiler-provided module namespaces
         # (including earlier imports), not a second lexical scope engine.
@@ -405,7 +443,82 @@ class WorkspaceIndex:
         return {"uri": Path(path).as_uri(), "range": {
             "start": lsp_position(source, start), "end": lsp_position(source, end)}}
 
+    def reference_priority(self, names_):
+        """Prioritize possible written spellings and owners, never exclude a file.
+
+        A prefix can change the beginning of a spelling. Follow literal rename
+        clauses to find likely aliases too. This is solely a work-order hint;
+        all remaining entry contexts are still eligible.
+        """
+        spellings = set(names_)
+        while len(spellings) < 512:
+            extra = {new for old, new in self.alias_spellings
+                     if any(old.endswith(name) for name in spellings)}
+            if extra <= spellings:
+                break
+            spellings.update(extra)
+        likely = {path for path, source in self.sources.items()
+                  if any(name in source.text for name in spellings)}
+        while True:
+            # Include owners may contain no occurrences of a name themselves.
+            owners = {owner for owner, included in self.includes.items() if included & likely}
+            if owners <= likely:
+                break
+            likely.update(owners)
+        return sorted(self.entries, key=lambda p: (str(p) not in likely, str(p)))
+
+    def collect_references(self, path, position):
+        self.reference_partial = None
+        deadline = monotonic() + REFERENCE_SECONDS
+        # Establish the selected binding before spending time on other files.
+        # For included fragments the ordinary analyzer resolves their owner,
+        # and the remaining workspace contexts can still contribute.
+        if path not in self.done:
+            self.analyze(Path(path))
+        selected, identities = self.selected(path, position)
+        if (identities and self.entry_complete.get(path)
+                and all(key[0] == "scheme" and key[2] == "local"
+                        and key not in self.unsafe and key not in self.ambiguous
+                        for key in identities)):
+            # A lexical variable has no importing module. A complete
+            # expansion of its enclosing context includes its written uses,
+            # even those in included sources. No workspace-wide pass needed.
+            return
+
+        spellings = set()
+        if selected is not None:
+            spellings.add(self.tokens.get(selected, self.sources[path].text[selected[1]:selected[2]]))
+        for key in identities:
+            if key[0] == "scheme":
+                for definition in key[3]:
+                    if (name := self.tokens.get(definition)):
+                        spellings.add(name)
+        # When all possible meanings are unknown, document-local lookup is
+        # more honest than equating unrelated unresolved names.
+        if identities and all(key[0] == "unknown" for key in identities):
+            return
+        for candidate in self.reference_priority(spellings):
+            if str(candidate) in self.done:
+                continue
+            if monotonic() >= deadline:
+                self.reference_partial = (
+                    "Workspace references are partial: the search reached its time budget. "
+                    "Repeat Find References to continue indexing unchanged files."
+                )
+                break
+            try:
+                self.analyze(candidate)
+            except WorkspaceError as error:
+                self.reference_partial = f"Workspace references are partial: {error}"
+                break
+        if self.reference_partial is None and not self.complete:
+            self.reference_partial = (
+                "Workspace references may be incomplete: " + (self.incomplete or "incomplete source analysis")
+            )
+
     def references(self, path, position, include_declaration):
+        if self.references_only:
+            self.collect_references(path, position)
         _, identities = self.selected(path, position)
         identities = {key for key in identities
                       if key[0] != "unknown" and key not in self.ambiguous}
@@ -522,12 +635,15 @@ class WorkspaceCache:
         library_path = tuple(request.get("library_path", ()))
         index = self.index
         try:
+            method, position = options["method"], options["position"]
+            references_only = method == "references"
             if (index is None or index.roots != tuple(Path(root).resolve() for root in roots)
                     or index.overlays != overlays or index.library_path != library_path
+                    or index.references_only != references_only
                     or path not in index.sources or not index.fresh()):
-                index = WorkspaceIndex(roots, path, overlays, library_path, self.reads)
+                index = WorkspaceIndex(roots, path, overlays, library_path, self.reads,
+                                       references_only=references_only)
                 self.index = index
-            method, position = options["method"], options["position"]
             if method == "references":
                 result = index.references(path, position, options.get("includeDeclaration", False))
             elif method == "prepareRename":
@@ -538,6 +654,9 @@ class WorkspaceCache:
                 raise WorkspaceError("unsupported workspace query")
             if not index.fresh():
                 raise WorkspaceError("workspace changed during query")
-            return {"workspace": result, "stamps": index.stamps}
+            result = {"workspace": result, "stamps": index.stamps}
+            if references_only and index.reference_partial is not None:
+                result["partial"] = index.reference_partial
+            return result
         except WorkspaceError as error:
             return {"workspace_error": str(error)}
