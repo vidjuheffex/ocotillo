@@ -109,3 +109,51 @@
 (test-error "box facade excludes base-only exports" #t
   (eval 'make-vector (environment '(scheme box))))
 (test-end "scheme-division")
+
+(test-begin "canonical box and division SRFI bindings")
+(test-assert "box shares SRFI 111 binding"
+  (eq? box (eval 'box (environment '(only (srfi 111) box)))))
+(test-assert "box? shares SRFI 111 binding"
+  (eq? box? (eval 'box? (environment '(only (srfi 111) box?)))))
+(test-assert "unbox shares SRFI 111 binding"
+  (eq? unbox (eval 'unbox (environment '(only (srfi 111) unbox)))))
+(test-assert "set-box! shares SRFI 111 binding"
+  (eq? set-box! (eval 'set-box! (environment '(only (srfi 111) set-box!)))))
+(test-assert "floor/ shares SRFI 141 binding"
+  (eq? floor/ (eval 'floor/ (environment '(only (srfi 141) floor/)))))
+(test-assert "floor-quotient shares SRFI 141 binding"
+  (eq? floor-quotient (eval 'floor-quotient (environment '(only (srfi 141) floor-quotient)))))
+(test-assert "floor-remainder shares SRFI 141 binding"
+  (eq? floor-remainder (eval 'floor-remainder (environment '(only (srfi 141) floor-remainder)))))
+(test-assert "ceiling/ shares SRFI 141 binding"
+  (eq? ceiling/ (eval 'ceiling/ (environment '(only (srfi 141) ceiling/)))))
+(test-assert "ceiling-quotient shares SRFI 141 binding"
+  (eq? ceiling-quotient (eval 'ceiling-quotient (environment '(only (srfi 141) ceiling-quotient)))))
+(test-assert "ceiling-remainder shares SRFI 141 binding"
+  (eq? ceiling-remainder (eval 'ceiling-remainder (environment '(only (srfi 141) ceiling-remainder)))))
+(test-assert "truncate/ shares SRFI 141 binding"
+  (eq? truncate/ (eval 'truncate/ (environment '(only (srfi 141) truncate/)))))
+(test-assert "truncate-quotient shares SRFI 141 binding"
+  (eq? truncate-quotient (eval 'truncate-quotient (environment '(only (srfi 141) truncate-quotient)))))
+(test-assert "truncate-remainder shares SRFI 141 binding"
+  (eq? truncate-remainder (eval 'truncate-remainder (environment '(only (srfi 141) truncate-remainder)))))
+(test-assert "round/ shares SRFI 141 binding"
+  (eq? round/ (eval 'round/ (environment '(only (srfi 141) round/)))))
+(test-assert "round-quotient shares SRFI 141 binding"
+  (eq? round-quotient (eval 'round-quotient (environment '(only (srfi 141) round-quotient)))))
+(test-assert "round-remainder shares SRFI 141 binding"
+  (eq? round-remainder (eval 'round-remainder (environment '(only (srfi 141) round-remainder)))))
+(test-assert "euclidean/ shares SRFI 141 binding"
+  (eq? euclidean/ (eval 'euclidean/ (environment '(only (srfi 141) euclidean/)))))
+(test-assert "euclidean-quotient shares SRFI 141 binding"
+  (eq? euclidean-quotient (eval 'euclidean-quotient (environment '(only (srfi 141) euclidean-quotient)))))
+(test-assert "euclidean-remainder shares SRFI 141 binding"
+  (eq? euclidean-remainder (eval 'euclidean-remainder (environment '(only (srfi 141) euclidean-remainder)))))
+(test-assert "balanced/ shares SRFI 141 binding"
+  (eq? balanced/ (eval 'balanced/ (environment '(only (srfi 141) balanced/)))))
+(test-assert "balanced-quotient shares SRFI 141 binding"
+  (eq? balanced-quotient (eval 'balanced-quotient (environment '(only (srfi 141) balanced-quotient)))))
+(test-assert "balanced-remainder shares SRFI 141 binding"
+  (eq? balanced-remainder (eval 'balanced-remainder (environment '(only (srfi 141) balanced-remainder)))))
+(test-equal 42 ((eval 'unbox (environment '(srfi 111))) (box 42)))
+(test-end "canonical box and division SRFI bindings")

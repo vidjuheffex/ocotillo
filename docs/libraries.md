@@ -10,11 +10,11 @@ and external libraries:
   box)`, `(scheme division)`, `(scheme generator)`, `(scheme list-queue)`,
   `(scheme bytevector)`, `(scheme vector)`, `(scheme charset)`, `(scheme text)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)` (partial), `(scheme ideque)`, `(scheme ephemeron)`, `(scheme fixnum)`, `(scheme regex)`, `(scheme flonum)`, `(scheme mapping)`, `(scheme mapping hash)`, `(scheme show)`, and the thirteen individual
   `(scheme vector base/s8/u8/s16/u16/s32/u32/s64/u64/f32/f64/c64/c128)` names.
-  The generator facade re-exports SRFI 158; the list-queue implementation
-  follows SRFI 117 over mutable pairs; the bytevector facade extends the
+  The generator facade re-exports SRFI 158; the historical SRFI 121 interface is also available.
+  The list-queue facade re-exports SRFI 117 over mutable pairs; the bytevector facade extends the
   canonical base bytearray procedures with R6RS numeric/encoding operations
   and R7RS-small `bytevector-copy!` order. The box and division interfaces
-  implement SRFI 111 and 141; other facades re-export SRFI 1, 14, 41, 101, 113, 115, 116, 124, 125, 127, 128, 132, 134, 151,
+  re-export SRFI 111 and 141; other facades re-export SRFI 1, 14, 41, 101, 113, 115, 116, 124, 125, 127, 128, 132, 134, 151,
   133, 135, 143, 144, 146, 159, and 160. Ordinary vectors hold arbitrary Scheme values; typed numeric
   vectors have separate libraries and storage. `(scheme division)` covers
   exact integers and finite inexact integral floats. Other adopted targets
@@ -33,7 +33,7 @@ and external libraries:
 `apply/kw` procedure for dynamic keyword application. The three SRFI 177
 forms and `apply/kw` are also re-exported by `(scheme python)`.
 
-The 44 bundled SRFI families expose 75 import names: SRFI 275
+The 48 bundled SRFI families expose 79 import names: SRFI 275
 has five (URI, IRI, path, normalization and utilities), and SRFI 135 has
 its alternative `(srfi 135 texts)` name, SRFI 146 has the ordered and
 hash mapping libraries, SRFI 159 has five formatting libraries, SRFI 166
@@ -77,9 +77,12 @@ language, SRFIs, and optional libraries must be imported explicitly:
 (import (srfi 64))
 (import (srfi 69))
 (import (scheme rlist)) ; partial SRFI 101, with prefixed names
+(import (srfi 111))
 (import (srfi 113))
 (import (srfi 115))
 (import (srfi 116))
+(import (srfi 117))
+(import (srfi 121))
 (import (srfi 124))
 (import (srfi 125))
 (import (srfi 127))
@@ -88,6 +91,7 @@ language, SRFIs, and optional libraries must be imported explicitly:
 (import (srfi 133))
 (import (srfi 134))
 (import (srfi 139))
+(import (srfi 141))
 (import (srfi 143))
 (import (srfi 144))
 (import (srfi 146))

@@ -1,4 +1,5 @@
 (import (scheme base)
+        (scheme eval)
         (scheme generator)
         (scheme list-queue)
         (scheme bytevector)
@@ -111,3 +112,129 @@
                  (guard (condition (else #t)) (bytevector-u32-native-ref bv 2) #f))))
 
 (test-end)
+
+(test-begin "canonical queue and historical generator bindings")
+(test-assert "make-list-queue shares SRFI 117 binding"
+  (eq? make-list-queue (eval 'make-list-queue (environment '(only (srfi 117) make-list-queue)))))
+(test-assert "list-queue shares SRFI 117 binding"
+  (eq? list-queue (eval 'list-queue (environment '(only (srfi 117) list-queue)))))
+(test-assert "list-queue-copy shares SRFI 117 binding"
+  (eq? list-queue-copy (eval 'list-queue-copy (environment '(only (srfi 117) list-queue-copy)))))
+(test-assert "list-queue-unfold shares SRFI 117 binding"
+  (eq? list-queue-unfold (eval 'list-queue-unfold (environment '(only (srfi 117) list-queue-unfold)))))
+(test-assert "list-queue-unfold-right shares SRFI 117 binding"
+  (eq? list-queue-unfold-right (eval 'list-queue-unfold-right (environment '(only (srfi 117) list-queue-unfold-right)))))
+(test-assert "list-queue? shares SRFI 117 binding"
+  (eq? list-queue? (eval 'list-queue? (environment '(only (srfi 117) list-queue?)))))
+(test-assert "list-queue-empty? shares SRFI 117 binding"
+  (eq? list-queue-empty? (eval 'list-queue-empty? (environment '(only (srfi 117) list-queue-empty?)))))
+(test-assert "list-queue-front shares SRFI 117 binding"
+  (eq? list-queue-front (eval 'list-queue-front (environment '(only (srfi 117) list-queue-front)))))
+(test-assert "list-queue-back shares SRFI 117 binding"
+  (eq? list-queue-back (eval 'list-queue-back (environment '(only (srfi 117) list-queue-back)))))
+(test-assert "list-queue-list shares SRFI 117 binding"
+  (eq? list-queue-list (eval 'list-queue-list (environment '(only (srfi 117) list-queue-list)))))
+(test-assert "list-queue-first-last shares SRFI 117 binding"
+  (eq? list-queue-first-last (eval 'list-queue-first-last (environment '(only (srfi 117) list-queue-first-last)))))
+(test-assert "list-queue-add-front! shares SRFI 117 binding"
+  (eq? list-queue-add-front! (eval 'list-queue-add-front! (environment '(only (srfi 117) list-queue-add-front!)))))
+(test-assert "list-queue-add-back! shares SRFI 117 binding"
+  (eq? list-queue-add-back! (eval 'list-queue-add-back! (environment '(only (srfi 117) list-queue-add-back!)))))
+(test-assert "list-queue-remove-front! shares SRFI 117 binding"
+  (eq? list-queue-remove-front! (eval 'list-queue-remove-front! (environment '(only (srfi 117) list-queue-remove-front!)))))
+(test-assert "list-queue-remove-back! shares SRFI 117 binding"
+  (eq? list-queue-remove-back! (eval 'list-queue-remove-back! (environment '(only (srfi 117) list-queue-remove-back!)))))
+(test-assert "list-queue-remove-all! shares SRFI 117 binding"
+  (eq? list-queue-remove-all! (eval 'list-queue-remove-all! (environment '(only (srfi 117) list-queue-remove-all!)))))
+(test-assert "list-queue-set-list! shares SRFI 117 binding"
+  (eq? list-queue-set-list! (eval 'list-queue-set-list! (environment '(only (srfi 117) list-queue-set-list!)))))
+(test-assert "list-queue-append shares SRFI 117 binding"
+  (eq? list-queue-append (eval 'list-queue-append (environment '(only (srfi 117) list-queue-append)))))
+(test-assert "list-queue-append! shares SRFI 117 binding"
+  (eq? list-queue-append! (eval 'list-queue-append! (environment '(only (srfi 117) list-queue-append!)))))
+(test-assert "list-queue-concatenate shares SRFI 117 binding"
+  (eq? list-queue-concatenate (eval 'list-queue-concatenate (environment '(only (srfi 117) list-queue-concatenate)))))
+(test-assert "list-queue-map shares SRFI 117 binding"
+  (eq? list-queue-map (eval 'list-queue-map (environment '(only (srfi 117) list-queue-map)))))
+(test-assert "list-queue-map! shares SRFI 117 binding"
+  (eq? list-queue-map! (eval 'list-queue-map! (environment '(only (srfi 117) list-queue-map!)))))
+(test-assert "list-queue-for-each shares SRFI 117 binding"
+  (eq? list-queue-for-each (eval 'list-queue-for-each (environment '(only (srfi 117) list-queue-for-each)))))
+(test-assert "generator shares SRFI 121 binding"
+  (eq? generator (eval 'generator (environment '(only (srfi 121) generator)))))
+(test-assert "make-iota-generator shares SRFI 121 binding"
+  (eq? make-iota-generator (eval 'make-iota-generator (environment '(only (srfi 121) make-iota-generator)))))
+(test-assert "make-range-generator shares SRFI 121 binding"
+  (eq? make-range-generator (eval 'make-range-generator (environment '(only (srfi 121) make-range-generator)))))
+(test-assert "make-coroutine-generator shares SRFI 121 binding"
+  (eq? make-coroutine-generator (eval 'make-coroutine-generator (environment '(only (srfi 121) make-coroutine-generator)))))
+(test-assert "list->generator shares SRFI 121 binding"
+  (eq? list->generator (eval 'list->generator (environment '(only (srfi 121) list->generator)))))
+(test-assert "vector->generator shares SRFI 121 binding"
+  (eq? vector->generator (eval 'vector->generator (environment '(only (srfi 121) vector->generator)))))
+(test-assert "reverse-vector->generator shares SRFI 121 binding"
+  (eq? reverse-vector->generator (eval 'reverse-vector->generator (environment '(only (srfi 121) reverse-vector->generator)))))
+(test-assert "string->generator shares SRFI 121 binding"
+  (eq? string->generator (eval 'string->generator (environment '(only (srfi 121) string->generator)))))
+(test-assert "bytevector->generator shares SRFI 121 binding"
+  (eq? bytevector->generator (eval 'bytevector->generator (environment '(only (srfi 121) bytevector->generator)))))
+(test-assert "make-for-each-generator shares SRFI 121 binding"
+  (eq? make-for-each-generator (eval 'make-for-each-generator (environment '(only (srfi 121) make-for-each-generator)))))
+(test-assert "make-unfold-generator shares SRFI 121 binding"
+  (eq? make-unfold-generator (eval 'make-unfold-generator (environment '(only (srfi 121) make-unfold-generator)))))
+(test-assert "gcons* shares SRFI 121 binding"
+  (eq? gcons* (eval 'gcons* (environment '(only (srfi 121) gcons*)))))
+(test-assert "gappend shares SRFI 121 binding"
+  (eq? gappend (eval 'gappend (environment '(only (srfi 121) gappend)))))
+(test-assert "gcombine shares SRFI 121 binding"
+  (eq? gcombine (eval 'gcombine (environment '(only (srfi 121) gcombine)))))
+(test-assert "gfilter shares SRFI 121 binding"
+  (eq? gfilter (eval 'gfilter (environment '(only (srfi 121) gfilter)))))
+(test-assert "gremove shares SRFI 121 binding"
+  (eq? gremove (eval 'gremove (environment '(only (srfi 121) gremove)))))
+(test-assert "gtake shares SRFI 121 binding"
+  (eq? gtake (eval 'gtake (environment '(only (srfi 121) gtake)))))
+(test-assert "gdrop shares SRFI 121 binding"
+  (eq? gdrop (eval 'gdrop (environment '(only (srfi 121) gdrop)))))
+(test-assert "gtake-while shares SRFI 121 binding"
+  (eq? gtake-while (eval 'gtake-while (environment '(only (srfi 121) gtake-while)))))
+(test-assert "gdrop-while shares SRFI 121 binding"
+  (eq? gdrop-while (eval 'gdrop-while (environment '(only (srfi 121) gdrop-while)))))
+(test-assert "gdelete shares SRFI 121 binding"
+  (eq? gdelete (eval 'gdelete (environment '(only (srfi 121) gdelete)))))
+(test-assert "gdelete-neighbor-dups shares SRFI 121 binding"
+  (eq? gdelete-neighbor-dups (eval 'gdelete-neighbor-dups (environment '(only (srfi 121) gdelete-neighbor-dups)))))
+(test-assert "gindex shares SRFI 121 binding"
+  (eq? gindex (eval 'gindex (environment '(only (srfi 121) gindex)))))
+(test-assert "gselect shares SRFI 121 binding"
+  (eq? gselect (eval 'gselect (environment '(only (srfi 121) gselect)))))
+(test-assert "generator->list shares SRFI 121 binding"
+  (eq? generator->list (eval 'generator->list (environment '(only (srfi 121) generator->list)))))
+(test-assert "generator->reverse-list shares SRFI 121 binding"
+  (eq? generator->reverse-list (eval 'generator->reverse-list (environment '(only (srfi 121) generator->reverse-list)))))
+(test-assert "generator->vector shares SRFI 121 binding"
+  (eq? generator->vector (eval 'generator->vector (environment '(only (srfi 121) generator->vector)))))
+(test-assert "generator->vector! shares SRFI 121 binding"
+  (eq? generator->vector! (eval 'generator->vector! (environment '(only (srfi 121) generator->vector!)))))
+(test-assert "generator->string shares SRFI 121 binding"
+  (eq? generator->string (eval 'generator->string (environment '(only (srfi 121) generator->string)))))
+(test-assert "generator-fold shares SRFI 121 binding"
+  (eq? generator-fold (eval 'generator-fold (environment '(only (srfi 121) generator-fold)))))
+(test-assert "generator-for-each shares SRFI 121 binding"
+  (eq? generator-for-each (eval 'generator-for-each (environment '(only (srfi 121) generator-for-each)))))
+(test-assert "generator-find shares SRFI 121 binding"
+  (eq? generator-find (eval 'generator-find (environment '(only (srfi 121) generator-find)))))
+(test-assert "generator-count shares SRFI 121 binding"
+  (eq? generator-count (eval 'generator-count (environment '(only (srfi 121) generator-count)))))
+(test-assert "generator-any shares SRFI 121 binding"
+  (eq? generator-any (eval 'generator-any (environment '(only (srfi 121) generator-any)))))
+(test-assert "generator-every shares SRFI 121 binding"
+  (eq? generator-every (eval 'generator-every (environment '(only (srfi 121) generator-every)))))
+(test-assert "generator-unfold shares SRFI 121 binding"
+  (eq? generator-unfold (eval 'generator-unfold (environment '(only (srfi 121) generator-unfold)))))
+(test-error "SRFI 121 excludes accumulators" #t
+  (eval 'make-accumulator (environment '(srfi 121))))
+(test-error "SRFI 121 excludes later generator additions" #t
+  (eval 'circular-generator (environment '(srfi 121))))
+(test-equal '(1 2 3) (generator->list ((eval 'generator (environment '(srfi 121))) 1 2 3)))
+(test-end "canonical queue and historical generator bindings")
