@@ -1120,6 +1120,9 @@ class Expander:
     def import_node(self, specs):
         return ir.Import(tuple(import_spec(spec) for spec in specs))
 
+    def export_spec(self, datum):
+        return _export_spec(datum)
+
     def read_include(self, path, fold_case, keep_case):
         from ocotillo.lang.read import read_source
 
@@ -1213,7 +1216,7 @@ class Expander:
             body = list_items(declaration.cdr, "define-library clause")
             if operator == "export":
                 for spec in body:
-                    spec = _export_spec(spec)
+                    spec = self.export_spec(spec)
                     external = spec if spec.__class__ is str else spec[2]
                     if external in seen:
                         raise SyntaxError(
