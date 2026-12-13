@@ -4,18 +4,18 @@ Ocotillo supports standard Scheme libraries, SRFIs, its own extensions,
 and external libraries:
 
 - **R7RS-small:** all sixteen library declarations are present.
-- **R7RS-large edition libraries:** 36 names selected by the published
+- **R7RS-large edition libraries:** 38 names selected by the published
   Red and Tangerine ballots are available: `(scheme
   list)`, `(scheme comparator)`, `(scheme hash-table)`, `(scheme set)`, `(scheme sort)`, `(scheme bitwise)`, `(scheme
   box)`, `(scheme division)`, `(scheme generator)`, `(scheme list-queue)`,
-  `(scheme bytevector)`, `(scheme vector)`, `(scheme charset)`, `(scheme text)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)` (partial), `(scheme ideque)`, `(scheme ephemeron)`, `(scheme fixnum)`, `(scheme regex)` (validation pending), `(scheme flonum)` (validation pending), and the thirteen individual
+  `(scheme bytevector)`, `(scheme vector)`, `(scheme charset)`, `(scheme text)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)` (partial), `(scheme ideque)`, `(scheme ephemeron)`, `(scheme fixnum)`, `(scheme regex)` (validation pending), `(scheme flonum)` (validation pending), `(scheme mapping)`, `(scheme mapping hash)`, and the thirteen individual
   `(scheme vector base/s8/u8/s16/u16/s32/u32/s64/u64/f32/f64/c64/c128)` names.
   The generator facade re-exports SRFI 158; the list-queue implementation
   follows SRFI 117 over mutable pairs; the bytevector facade extends the
   canonical base bytearray procedures with R6RS numeric/encoding operations
   and R7RS-small `bytevector-copy!` order. The box and division interfaces
   implement SRFI 111 and 141; other facades re-export SRFI 1, 14, 41, 101, 113, 115, 116, 124, 125, 127, 128, 132, 134, 151,
-  133, 135, 143, 144, and 160. Ordinary vectors hold arbitrary Scheme values; typed numeric
+  133, 135, 143, 144, 146, and 160. Ordinary vectors hold arbitrary Scheme values; typed numeric
   vectors have separate libraries and storage. `(scheme division)` covers
   exact integers and finite inexact integral floats. Other adopted targets
   are not yet implemented at their standard library names.
@@ -33,9 +33,10 @@ and external libraries:
 `apply/kw` procedure for dynamic keyword application. The three SRFI 177
 forms and `apply/kw` are also re-exported by `(scheme python)`.
 
-The 36 bundled SRFI families expose 57 import names: SRFI 275
+The 37 bundled SRFI families expose 59 import names: SRFI 275
 has five (URI, IRI, path, normalization and utilities), and SRFI 135 has
-its alternative `(srfi 135 texts)` name, SRFI 160 has
+its alternative `(srfi 135 texts)` name, SRFI 146 has the ordered and
+hash mapping libraries, SRFI 160 has
 thirteen and SRFI 211 has five, with no
 aggregate `(srfi 160)` or `(srfi 211)` library. `(scheme vector)` re-exports
 ordinary-vector SRFI 133, not an aggregate of the thirteen SRFI-160 numeric
@@ -83,6 +84,8 @@ language, SRFIs, and optional libraries must be imported explicitly:
 (import (srfi 139))
 (import (srfi 143))
 (import (srfi 144))
+(import (srfi 146))
+(import (srfi 146 hash))
 (import (srfi 135))
 (import (srfi 151))
 (import (srfi 152))
@@ -269,3 +272,23 @@ three signed quotient bits. Bessel functions use portable numerical
 algorithms with no native extension. Accuracy at extreme orders, turning
 points and near roots still needs validation. Library-based availability
 is supported; unconditional `srfi-144` is withheld until the audit passes.
+
+### SRFI 146 mappings
+
+The two mapping types are disjoint. Ordered mappings use immutable AVL
+nodes with cached size and height; ordinary updates and lookup follow
+logarithmic tree paths, as do predecessor, successor, split and range
+selection. Joining ordered subtrees shares their unchanged structure.
+The ordered constructors and monotone map build balanced trees directly
+from validated sorted input. Hash mappings use bitmap-indexed persistent
+HAMTs with portable 64-bit hash codes and comparator-based collision
+buckets. Colliding keys may require a linear scan of their bucket.
+Both interfaces share one higher-level implementation. Linear-update
+procedures are purely functional and callers must use their results.
+Multiple-map operations require identical key comparator objects,
+except equality returns false for distinct comparators and explicit
+catenation may build under a different comparator. Keys must remain
+stable. Mapping and hashmap comparators can be registered explicitly
+with SRFI 128; importing the libraries does not register them globally.
+Set-like mapping comparisons are subset tests, distinct from a mapping
+comparator's lexicographic ordering. No new dependencies are required.

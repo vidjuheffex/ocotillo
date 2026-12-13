@@ -171,6 +171,10 @@
   (test-assert "flonum library available during numerical validation"
                (cond-expand ((and (library (srfi 144)) (library (scheme flonum))) #t)
                             (else #f)))
+  (test-assert "mapping feature and both libraries"
+               (cond-expand ((and srfi-146 (library (scheme mapping))
+                                  (library (scheme mapping hash))) #t)
+                            (else #f)))
   (test-assert "partial SRFI 101 is available without full feature claim"
                (cond-expand ((and (library (srfi 101)) (library (scheme rlist))
                                   (not srfi-101)) #t)

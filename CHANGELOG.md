@@ -11,6 +11,10 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- Implement SRFI 146 ordered and hash mappings, including `(scheme mapping)`
+  and `(scheme mapping hash)`, using persistent AVL trees and HAMTs.
+  Include range selection, split/join, comparator-based equality and hashing,
+  and both pinned upstream suites.
 - Add SRFI 144 flonums and `(scheme flonum)`, with binary64 arithmetic,
   single-rounding fused multiply-add, signed quotient bits, and portable
   special functions. Full numerical conformance validation is pending.
