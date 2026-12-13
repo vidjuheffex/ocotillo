@@ -7,85 +7,35 @@ snapshot traversal. Comparator tables are also accepted.
 from __future__ import annotations
 
 import builtins
-import operator
 import sys
 from typing import Any, Callable
 
+from ocotillo.runtime.base_runtime import equal_q
+from ocotillo.runtime.hashing import equal_hash, text_hash
+
 from ocotillo.runtime.hash_tables import (
-    HashTableStorage, MISSING as _MISSING, hash_table_q, identity_hash,
+    HashTableStorage, MISSING as _MISSING, hash_table_q, identity_hash, eqv_hash,
 )
-from ocotillo.runtime.text import MutableString, string_text
-from ocotillo.runtime.pairs import Pair, car, cdr, cons, list_to_py, py_to_list
-
-
-_STRUCTURAL_TYPES = (Pair, list, dict, MutableString)
+from ocotillo.runtime.text import string_text
+from ocotillo.runtime.pairs import car, cdr, cons, list_to_py, py_to_list
 
 
 def _bounded(value: int, bound: int | None) -> int:
     return value % (sys.maxsize if bound is None else bound)
 
 
-def _hashable_pair(value):
-    """Collect a pair chain and convert its nested keys after checking for cycles."""
-    items = []
-    nested_indices = []
-    seen = set()
-    while isinstance(value, Pair):
-        cell_id = id(value)
-        if cell_id in seen:
-            raise ValueError("circular list")
-        seen.add(cell_id)
-        item = value.car
-        if isinstance(item, _STRUCTURAL_TYPES):
-            nested_indices.append(len(items))
-        items.append(item)
-        value = value.cdr
-
-    proper = value == ()
-    for index in nested_indices:
-        items[index] = _structural_hashable(items[index])
-    elements = tuple(items)
-    if proper:
-        return elements
-    return ("dotted-list", elements, _structural_hashable(value))
-
-
-def _structural_hashable(value):
-    """Convert common Scheme/Python aggregate data to hashable structure."""
-    if isinstance(value, MutableString):
-        return str(value)
-    if isinstance(value, Pair):
-        return _hashable_pair(value)
-    if isinstance(value, list):
-        return tuple(_structural_hashable(item) for item in value)
-    if isinstance(value, dict):
-        return tuple(
-            sorted(
-                (_structural_hashable(key), _structural_hashable(item))
-                for key, item in value.items()
-            )
-        )
-    return value
-
-
 def hash_value(obj, bound=None):
-    """Generic SRFI-69 `hash` implementation."""
-
-    try:
-        value = builtins.hash(_structural_hashable(obj))
-    except TypeError:
-        value = builtins.hash(repr(obj))
-    return _bounded(value, bound)
+    """Generic SRFI 69 hash over the shared structural walker."""
+    return equal_hash(obj, bound)
 
 
 def string_hash(value, bound=None):
-    value = string_text(value, "string-hash")
-    return _bounded(builtins.hash(value), bound)
+    return _bounded(text_hash(value), bound)
 
 
 def string_ci_hash(value, bound=None):
     value = string_text(value, "string-ci-hash")
-    return _bounded(builtins.hash(value.casefold()), bound)
+    return _bounded(text_hash(value.casefold()), bound)
 
 
 def hash_by_identity(obj, bound=None):
@@ -99,7 +49,7 @@ class HashTable(HashTableStorage):
 
     def __init__(
         self,
-        equivalence_function: Callable[[Any, Any], bool] = operator.eq,
+        equivalence_function: Callable[[Any, Any], bool] = equal_q,
         hash_function: Callable[[Any], int] = hash_value,
         plain_symbols: bool = False,
     ):
@@ -110,7 +60,7 @@ class HashTable(HashTableStorage):
 
 
 def make_hash_table(
-    equivalence_function=operator.eq, hash_function=hash_value, plain_symbols=False
+    equivalence_function=equal_q, hash_function=hash_value, plain_symbols=False
 ):
     return HashTable(equivalence_function, hash_function, plain_symbols)
 
@@ -244,7 +194,7 @@ def hash_table_merge_bang(hash_table1, hash_table2):
 
 def alist_to_hash_table(
     alist,
-    equivalence_function=operator.eq,
+    equivalence_function=equal_q,
     hash_function=hash_value,
     plain_symbols=False,
 ):
@@ -281,4 +231,5 @@ __all__ = [
     "string_hash",
     "string_ci_hash",
     "hash_by_identity",
+    "eqv_hash",
 ]

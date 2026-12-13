@@ -37,14 +37,20 @@
         default))
 
     (define (default-hash-function equivalence)
-      (if (eq? equivalence string-ci=?) string-ci-hash hash))
+      (cond ((eq? equivalence eq?) hash-by-identity)
+            ((eq? equivalence eqv?) rt-eqv-hash)
+            ((eq? equivalence string-ci=?) string-ci-hash)
+            ((eq? equivalence string=?) string-hash)
+            (else hash)))
 
     ;; Symbols are interned. A table that compares keys with `eq?`, `eqv?`
     ;; or `equal?` and hashes them with `hash` finds a symbol equal only to
     ;; itself, so the runtime can look one up without calling either.
     (define (plain-symbols? equivalence hash-function)
-      (and (eq? hash-function hash)
-           (or (eq? equivalence equal?) (eq? equivalence eqv?) (eq? equivalence eq?))))
+      (or (and (eq? hash-function hash)
+               (or (eq? equivalence equal?) (eq? equivalence eqv?) (eq? equivalence eq?)))
+          (and (eq? equivalence eq?) (eq? hash-function hash-by-identity))
+          (and (eq? equivalence eqv?) (eq? hash-function rt-eqv-hash))))
 
     (define (make-hash-table . options)
       (let* ((equivalence (if (pair? options) (car options) equal?))

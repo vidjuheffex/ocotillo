@@ -2,7 +2,7 @@
 ;;;
 ;;; SPDX-License-Identifier: MIT
 
-;;> Comparators, including those used by the numeric vector libraries, come from John Cowan's MIT-licensed Scheme implementation. The adopted \code{(scheme comparator)} is a thin re-export of the SRFI 128 interface, without the SRFI 162 and 228 enhancements. Ocotillo's pair/vector default hashing is stack-safe and supports cyclic structural keys. \hyperlink["https://github.com/scheme-requests-for-implementation/srfi-128/tree/3ec333638e787d75a16de83fcf9645c998e4d976/comparators"]{Upstream source}.
+;;> Comparators, including those used by the numeric vector libraries, come from John Cowan's MIT-licensed Scheme implementation. The adopted \code{(scheme comparator)} is a thin re-export of the SRFI 128 interface, without the SRFI 162 and 228 enhancements. Ocotillo shares stack-safe pair/vector hashing with SRFI 69, hashes full numeric values and uses a process-random salt. The eq? and eqv? comparators use stable identity/value hashes. \hyperlink["https://github.com/scheme-requests-for-implementation/srfi-128/tree/3ec333638e787d75a16de83fcf9645c998e4d976/comparators"]{Upstream source}.
 (define-library (srfi 128)
   (export comparator? comparator-ordered? comparator-hashable?
           make-comparator
@@ -23,7 +23,11 @@
           (scheme char)
           (scheme inexact)
           (scheme complex)
-          (only ocotillo.runtime.srfi128_runtime structural-hash))
+          (only ocotillo.runtime.hashing
+                structural-hash initial-hash-salt text-hash)
+          (rename (only ocotillo.runtime.hashing number-hash)
+                  (number-hash runtime-number-hash))
+          (only ocotillo.runtime.hash_tables identity-hash eqv-hash))
 
   (include "128.body1.scm")
   (include "128.body2.scm")

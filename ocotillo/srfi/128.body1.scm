@@ -51,7 +51,7 @@
   (syntax-rules ()
     ((hash-bound) 33554432)))
 
-(define %salt% (make-parameter 16064047))
+(define %salt% (make-parameter (initial-hash-salt)))
 
 (define-syntax hash-salt
    (syntax-rules ()
@@ -164,12 +164,7 @@
   (char-hash (char-foldcase obj)))
 
 (define (number-hash obj)
-  (cond
-    ((nan? obj) (%salt%))
-    ((and (infinite? obj) (positive? obj)) (* 2 (%salt%)))
-    ((infinite? obj) (* (%salt%) 3))
-    ((real? obj) (abs (exact (round obj))))
-    (else (+ (number-hash (real-part obj)) (number-hash (imag-part obj))))))
+  (runtime-number-hash obj (%salt%)))
 
 ;; Lexicographic ordering of complex numbers
 (define (complex<? a b)
@@ -189,10 +184,10 @@
 ;;; These comparators don't have ordering functions.
 
 (define (make-eq-comparator)
-  (make-comparator #t eq? #f default-hash))
+  (make-comparator #t eq? #f identity-hash))
 
 (define (make-eqv-comparator)
-  (make-comparator #t eqv? #f default-hash))
+  (make-comparator #t eqv? #f eqv-hash))
 
 (define (make-equal-comparator)
   (make-comparator #t equal? #f default-hash))
@@ -358,9 +353,4 @@
           (else (acc (elem-hash (ref obj n))) (loop (+ n 1))))))))
 
 (define (string-hash obj)
-  (let ((acc (make-hasher))
-        (len (string-length obj)))
-    (let loop ((n 0))
-      (cond
-        ((= n len) (acc))
-        (else (acc (char->integer (string-ref obj n))) (loop (+ n 1)))))))
+  (text-hash obj (%salt%)))

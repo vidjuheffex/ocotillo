@@ -87,8 +87,8 @@
     ; Add more here
     (else (binary<? (registered-comparator type) a b))))
 
-;; Ocotillo: retain the reference fold for acyclic pairs/vectors, but
-;; compute it iteratively. SRFI 128's equal? comparator accepts cycles.
+;; Ocotillo: use the shared iterative pair/vector fold, while retaining
+;; default comparator dispatch for atoms and registered types.
 (define (default-hash obj)
   (if (or (pair? obj) (vector? obj))
       (structural-hash obj default-atomic-hash (%salt%) (hash-bound))
