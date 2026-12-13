@@ -573,6 +573,18 @@ IMPORTED_CONSTANTS = names.PRIVATE + "scheme_imported_constants"
 EXPORTED_VARIABLES = names.PRIVATE + "scheme_exported_variables"
 
 
+@dataclass(slots=True)
+class Serial:
+    """Shared generated-name sequence for the expander and emitter."""
+
+    value: int = 1
+
+    def __next__(self):
+        value = self.value
+        self.value += 1
+        return value
+
+
 class ModuleEnv:
     """The top-level environment of one Python module.
 
@@ -608,7 +620,7 @@ class ModuleEnv:
         # How many definitions of each name the rest of the source being
         # compiled has, as far as its text shows.
         self.upcoming = {}
-        self.serial = 1
+        self.serial = Serial()
 
     @classmethod
     def of(cls, globals):
@@ -652,8 +664,7 @@ class ModuleEnv:
         if name is None:
             stem = names.rename_keyword(str(root(alias)))
             while True:
-                name = f"{names.INTRODUCED_PREFIX}{self.serial}_{stem}"
-                self.serial += 1
+                name = f"{names.INTRODUCED_PREFIX}{next(self.serial)}_{stem}"
                 if name not in self.globals and name not in self.introduced:
                     break
             self.aliases[alias] = name

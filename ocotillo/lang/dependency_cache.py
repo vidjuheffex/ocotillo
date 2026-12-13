@@ -121,7 +121,7 @@ class GraphCopy:
                 syntax.ModuleEnv.instances.add(result)
             self.memo[id(vars(value))] = vars(result)
             pending.append((vars(value), vars(result)))
-        elif (kind in (syntax.Env, syntax.Global, syntax.Binding, Pair, Binding, ir.Variable)
+        elif (kind in (syntax.Env, syntax.Global, syntax.Binding, syntax.Serial, Pair, Binding, ir.Variable)
               or kind in expand._MACROS or isinstance(value, ir.Node)):
             result = kind.__new__(kind)
             pending.append((value, result))
