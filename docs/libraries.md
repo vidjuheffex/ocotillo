@@ -8,13 +8,13 @@ and external libraries:
   Red and Tangerine ballots are available: `(scheme
   list)`, `(scheme comparator)`, `(scheme hash-table)`, `(scheme set)`, `(scheme sort)`, `(scheme bitwise)`, `(scheme
   box)`, `(scheme division)`, `(scheme generator)`, `(scheme list-queue)`,
-  `(scheme bytevector)`, `(scheme vector)`, `(scheme charset)`, `(scheme text)`, `(scheme rlist)` (partial), and the thirteen individual
+  `(scheme bytevector)`, `(scheme vector)`, `(scheme charset)`, `(scheme text)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)` (partial), and the thirteen individual
   `(scheme vector base/s8/u8/s16/u16/s32/u32/s64/u64/f32/f64/c64/c128)` names.
   The generator facade re-exports SRFI 158; the list-queue implementation
   follows SRFI 117 over mutable pairs; the bytevector facade extends the
   canonical base bytearray procedures with R6RS numeric/encoding operations
   and R7RS-small `bytevector-copy!` order. The box and division interfaces
-  implement SRFI 111 and 141; other facades re-export SRFI 1, 14, 101, 113, 125, 128, 132, 151,
+  implement SRFI 111 and 141; other facades re-export SRFI 1, 14, 41, 101, 113, 116, 125, 127, 128, 132, 151,
   133, 135, and 160. Ordinary vectors hold arbitrary Scheme values; typed numeric
   vectors have separate libraries and storage. `(scheme division)` covers
   exact integers and finite inexact integral floats. Other adopted targets
@@ -33,7 +33,7 @@ and external libraries:
 `apply/kw` procedure for dynamic keyword application. The three SRFI 177
 forms and `apply/kw` are also re-exported by `(scheme python)`.
 
-The 28 bundled SRFI families expose 49 import names: SRFI 275
+The 31 bundled SRFI families expose 52 import names: SRFI 275
 has five (URI, IRI, path, normalization and utilities), and SRFI 135 has
 its alternative `(srfi 135 texts)` name, SRFI 160 has
 thirteen and SRFI 211 has five, with no

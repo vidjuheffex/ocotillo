@@ -1,4 +1,4 @@
-(import (scheme base) (scheme rlist) (srfi 64))
+(import (scheme base) (scheme rlist) (srfi 64) (only (scheme ilist) ilist))
 (test-begin "persistent random-access pairs")
 (test-assert (not (pair? (rcons 1 2))))
 (test-assert (not (rpair? (cons 1 2))))
@@ -21,4 +21,12 @@
 (test-error (rmap + (rlist 1) (rlist 1 2)))
 (test-equal 1000000000000 (rlength (make-rlist 1000000000000 7)))
 (test-equal 7 (rlist-ref (make-rlist 1000000000000 7) 999999999999))
+;; Ensure integrating both independent pair extensions retains disjointness
+;; and structural equality in the common runtime.
+(test-assert (equal? (ilist 1 2) (ilist 1 2)))
+(test-assert (equal? (rlist 1 2) (rlist 1 2)))
+(test-assert (not (equal? (ilist 1 2) (rlist 1 2))))
+(test-assert (equal? (vector (ilist 1) (rlist 2))
+                     (vector (ilist 1) (rlist 2))))
+(test-assert (eq? (rquote (x y)) (rquote (x y))))
 (test-end "persistent random-access pairs")
