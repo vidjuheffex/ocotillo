@@ -58,7 +58,7 @@
                                     (if (memq attr '(default-fg default-bg bold-off italic-off underline-off))
                                         nothing
                                         (ansi-escape attr)))
-                                  (list color background bold italic underline)))))
+                                  (list color background bold italic underline))))
                       (ansi-escape orig-attr))))))
 
 (define (as-bold . args) (with-attr bold 'bold (each-in-list args)))

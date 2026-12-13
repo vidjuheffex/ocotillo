@@ -53,7 +53,7 @@
 (test-equal 4 (string-terminal-width
                 (show #f (terminal-aware (with ((pad-char #\日)) (padded 4 "a"))))))
 (test-equal 4 (string-terminal-width
-                (show #f (terminal-aware (with ((pad-char #\x301;)) (padded/right 4 "a"))))))
+                (show #f (terminal-aware (with ((pad-char #\x301)) (padded/right 4 "a"))))))
 (test-error (show #f (with ((ellipsis "...")) (trimmed/right 2 "abcdef"))))
 (test-error (show #f (with ((ellipsis "...")) (trimmed 2 "abcdef"))))
 (test-error (show #f (with ((ellipsis "...")) (trimmed/both 4 "abcdef"))))
