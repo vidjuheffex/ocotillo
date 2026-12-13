@@ -23,6 +23,7 @@ from types import ModuleType, SimpleNamespace
 from ocotillo import libraries
 from ocotillo.lang import expand, ir, syntax
 from ocotillo.lang.analysis import ImportSite, Occurrence
+from ocotillo.lang.python_sources import BUILTIN_RECEIVER_TYPES
 from ocotillo.lang.source_cache import file_stamp
 from ocotillo.lang.source_info import Binding, Source, Span
 from ocotillo.runtime.pairs import Pair
@@ -77,7 +78,7 @@ class GraphCopy:
     def clone(self, value):
         kind = type(value)
         if (kind in _ATOMIC or kind is ImportSite or kind is expand.Special
-                or (kind is type and value in (str, int, float, bool, bytes, bytearray))):
+                or (kind is type and value in BUILTIN_RECEIVER_TYPES)):
             return value
         key = id(value)
         if key in self.memo:

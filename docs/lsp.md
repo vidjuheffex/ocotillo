@@ -80,10 +80,16 @@ sets, including only, except and rename.
 The server knows Scheme lexical scopes, hygienic declarative macros, import
 transformations and source locations. Python metadata comes from source
 declarations and selected interpreter-owned builtins. Unshadowed bare Python
-builtins (for example, str and len) resolve to Python metadata, except for
-names reserved for Scheme library bindings. Receiver hints follow
-some single initializers and aliases; they are conservative editor metadata,
-not a static type system or proof of runtime dispatch.
+builtins (for example, str and len) resolve to Python metadata, including
+ordinary expression completion for public names. Scheme-reserved names,
+lexical bindings, explicit imports, later definitions and writes take
+precedence. Direct calls of known Python builtin constructors (including
+str, int, bytes, bytearray, dict, set and tuple) provide conservative
+receiver-method metadata. Python list, map, filter and other Scheme-reserved
+names require explicit Python access or a suitable import alias. Receiver
+hints follow some single initializers and aliases, and are invalidated by
+rebinding or writes. They are editor metadata, not a static type system or
+proof of runtime dispatch.
 
 A .scm fragment included by a single source library or program is analyzed
 in that owner's compiler environment, preserving the fragment's own source

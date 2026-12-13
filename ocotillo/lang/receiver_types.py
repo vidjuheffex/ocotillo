@@ -17,6 +17,9 @@ class Hint:
     receiver: object
     dependencies: frozenset = frozenset()
     derived: bool = False
+    # Constructor resolution depends on a module slot as well as the
+    # original class identity. Keep the facts through initializer aliases.
+    constructors: frozenset = frozenset()
 
     def from_binding(self, key=None):
         dependencies = self.dependencies if key is None else self.dependencies | {key}
@@ -49,6 +52,7 @@ class ReceiverTypes:
         self.globals = {}
         self.defined = set()
         self.invalid = set()
+        self.constructor_slots = set()
         self.methods = {}
         self.inference_safe = True
 
@@ -77,13 +81,26 @@ class ReceiverTypes:
             ref = node.function
             key = self.global_key(ref, env)
             home = self.project.envs.get(ref.module, env) if ref.module else env
-            # A compiler-recognized, immutable Python import can name a
-            # constructor too. An arbitrary Scheme alias or function cannot.
+            if ref.module is not None and ref.module not in self.project.envs:
+                return None
+            # A known immutable import or an own-module Python fallback can
+            # name a constructor. A checked Scheme global or a hygienic
+            # lookup in another module is not a Python fallback.
+            implicit = False
+            if ref.module is None and not ref.checked and key == (home, ref.name):
+                candidate = self.project.implicit_builtin_key(home, ref.name)
+                if candidate is not None:
+                    key = candidate
+                    implicit = True
             if (isinstance(key, tuple) and key[0] == "python"
-                    and home.constant(ref.name)):
+                    and (implicit or (home.constant(ref.name)
+                                     and ref.name not in home.upcoming))):
                 receiver = self.project.python.constructor_type(key[1], key[2])
                 if receiver is not None:
-                    return Hint(receiver, frozenset({key}), True)
+                    slot = home, ref.name
+                    self.constructor_slots.add(slot)
+                    return Hint(receiver, frozenset({slot, key}), True,
+                                frozenset({(home, ref.name, key, implicit)}))
         return None
 
     def bind(self, local, variable, value, env):
@@ -135,7 +152,7 @@ class ReceiverTypes:
             return
         if type(node) is ir.Define:
             key = env, node.name
-            if key in self.defined:
+            if key in self.defined or key in self.constructor_slots:
                 self.invalid.add(key)
             self.defined.add(key)
             self.visit(node.value, env, {})
@@ -147,8 +164,18 @@ class ReceiverTypes:
             self.visit(node, env, {})
 
     def rebind(self, env, name):
-        if (env, name) in self.defined:
+        if (env, name) in self.defined or (env, name) in self.constructor_slots:
             self.invalid.add((env, name))
+
+    def constructors_valid(self, hint):
+        for home, name, key, implicit in hint.constructors:
+            if implicit:
+                if self.project.implicit_builtin_key(home, name) != key:
+                    return False
+            elif (not home.constant(name) or name in home.macros
+                  or name in home.upcoming or self.project.global_key(home, name) != key):
+                return False
+        return True
 
     def finish(self):
         # Assignments are known after expansion, including those in closures
@@ -157,7 +184,8 @@ class ReceiverTypes:
             self.invalid.update((env, name) for name in env.assigned)
         for node, (identifier, hint) in self.methods.items():
             if (hint is not None and hint.derived
-                    and (not self.inference_safe or hint.dependencies & self.invalid)):
+                    and (not self.inference_safe or hint.dependencies & self.invalid
+                         or not self.constructors_valid(hint))):
                 hint = None
             receiver = (hint.receiver if hint is not None
                         else self.project.receiver_type(node.value))

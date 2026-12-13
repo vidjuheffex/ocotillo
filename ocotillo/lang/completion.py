@@ -8,6 +8,7 @@ implementation of lexical scope, import transformations, or macro hygiene.
 
 from __future__ import annotations
 
+import builtins
 from dataclasses import dataclass, field
 from pathlib import Path
 from uuid import uuid4
@@ -18,7 +19,7 @@ from ocotillo.lang.read import _DELIMITERS
 from ocotillo.lang.source_cache import file_stamp
 from ocotillo.lang.source_info import Source
 from ocotillo.lang.syntax import (
-    Env, WrittenIdentifier, interop, lookup, module_of, plain_identifier_q, root,
+    Env, Global, WrittenIdentifier, interop, lookup, module_of, plain_identifier_q, root,
 )
 from ocotillo.runtime.symbols import string_to_symbol
 
@@ -74,7 +75,7 @@ def ordinary_label(label):
 def module_labels(home):
     # Exclude generated names and metadata-module internals. The real
     # compiler supplies these sets, including import-transformed names.
-    for name in home.defined.keys() | home.origins.keys() | home.macros.keys():
+    for name in home.defined.keys() | home.origins.keys() | home.macros.keys() | home.upcoming.keys():
         if not name.startswith(names.PRIVATE) or name.startswith(names.KEYWORD_PREFIX):
             yield names.demunge(name)
     yield from (root(identifier).name for identifier in home.boot)
@@ -89,6 +90,13 @@ def labels_at(env):
                 yield root(identifier).name
         frame = frame.parent
     yield from module_labels(module_of(env))
+
+
+@dataclass(frozen=True, slots=True)
+class ImplicitBuiltin:
+    """A provisional completion that must survive the whole source analysis."""
+    home: object
+    name: str
 
 
 @dataclass
@@ -150,6 +158,21 @@ class Probe:
                     continue
                 binding = lookup(symbol, env)
                 available[label] = project.key_for(binding)
+            if role == "reference":
+                # A fallback is not a lexical binding. Only suggest public
+                # interpreter names whose ordinary lookup is an unbound
+                # global in this module, never a local or imported binding.
+                for name in vars(builtins):
+                    if (name.startswith("_") or name in available
+                            or not name.startswith(self.prefix) or not name.isidentifier()
+                            or names.munge(name) != name):
+                        continue
+                    project.step()
+                    binding = lookup(string_to_symbol(name), env)
+                    if (type(binding) is Global and binding.module is home
+                            and binding.name == name
+                            and project.implicit_builtin_key(home, name) is not None):
+                        available[name] = ImplicitBuiltin(home, name)
 
         self.offer(available)
 
@@ -181,6 +204,21 @@ class Probe:
                 label: key for label, key in self.candidates.items()
                 if label in available and available[label] == key
             }
+
+    def finish(self, project):
+        # Incomplete EOF lists are safe to recover. Unknown declarations
+        # or malformed expansion, however, could introduce shadowing.
+        if self.candidates is None:
+            return
+        for label, candidate in list(self.candidates.items()):
+            if not isinstance(candidate, ImplicitBuiltin):
+                continue
+            key = (project.implicit_builtin_key(candidate.home, candidate.name)
+                   if project.receiver_types.inference_safe else None)
+            if key is None:
+                del self.candidates[label]
+            else:
+                self.candidates[label] = key
 
     def items(self, project, range_):
         if self.blocked or self.candidates is None:
@@ -267,6 +305,7 @@ def complete(request, *, source_cache=None, dependency_cache=None):
     if imported is not None:
         return {"completion": imported,
                 "stamps": project.stamps | project.python.stamps | {str(path): stamp}}
+    probe.finish(project)
     items = [] if numeric else probe.items(project, range_)
     # Describing candidates can discover more Python source dependencies.
     stamps = project.stamps | project.python.stamps
