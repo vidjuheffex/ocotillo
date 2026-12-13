@@ -35,4 +35,8 @@
 (test-equal "日" (show #f (terminal-aware (trimmed/right 3 "日本語"))))
 (test-equal "a\nb\nc\n" (show #f (columnar (displayed "a\nb\nc\n"))))
 (test-equal "1 a\n2 b\n" (show #f (columnar 1 'infinite (line-numbers) " " (displayed "a\nb\n"))))
+(test-equal "hello\nworld" (show #f (with ((width 8)) (wrapped "hello world"))))
+(test-equal "" (show #f (wrapped "    ")))
+(test-equal "a b" (show #f (wrapped/list '("a" "b"))))
+(test-equal "1.00+2.00i" (show #f (with ((precision 2)) 1+2i)))
 (test-end "SRFI 166 formatting state contracts")

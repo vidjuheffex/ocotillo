@@ -6,13 +6,13 @@
 ;;> various ways, and for easily concatenating, composing and
 ;;> extending these formatters.
 
-;;> \section{Background}
+;;> \bold{Background}
 ;;>
 ;;> There are several approaches to text formatting.  Building strings
-;;> to \scheme{display} is not acceptable, since it doesn't scale to
+;;> to \code{display} is not acceptable, since it doesn't scale to
 ;;> very large output.  The simplest realistic idea, and what people
 ;;> resort to in typical portable Scheme, is to interleave
-;;> \scheme{display} and \scheme{write} and manual loops, but this is
+;;> \code{display} and \code{write} and manual loops, but this is
 ;;> both extremely verbose and doesn't compose well.  A simple concept
 ;;> such as padding space can't be achieved directly without somehow
 ;;> capturing intermediate output.
@@ -20,12 +20,12 @@
 ;;> The traditional approach is to use templates - typically strings,
 ;;> though in theory any object could be used and indeed Emacs'
 ;;> mode-line format templates allow arbitrary sexps.  Templates can
-;;> use either escape sequences (as in C's \cfun{printf} and
+;;> use either escape sequences (as in C's \code{printf} and
 ;;> \hyperlink["http://en.wikipedia.org/wiki/Format_(Common_Lisp)"]{CL's}
-;;> \scheme{format}) or pattern matching (as in Visual Basic's
-;;> \cfun{Format},
+;;> \code{format}) or pattern matching (as in Visual Basic's
+;;> \code{Format},
 ;;> \hyperlink["http://search.cpan.org/~dconway/Perl6-Form-0.04/Form.pm"}{Perl6's}
-;;> \cfun{form}, and SQL date formats).  The primary disadvantage of
+;;> \code{form}, and SQL date formats).  The primary disadvantage of
 ;;> templates is the relative difficulty (usually impossibility) of
 ;;> extending them, their opaqueness, and the unreadability that
 ;;> arises with complex formats.  Templates are not without their
@@ -43,19 +43,19 @@
 ;;> arbitrarily large output and not build intermediate results except
 ;;> where necessary.  The third goal is brevity and ease of use.
 
-;;> \section{Interface}
+;;> \bold{Interface}
 
-;;> \procedure{(show out [args ...])}
+;;> \code{(show out [args ...])}
 ;;>
-;;> The primary interface.  Analogous to CL's \scheme{format}, the first
-;;> argument is either an output port or a boolean, with \scheme{#t}
-;;> indicating \scheme{current-output-port} and \scheme{#f} indicating a
+;;> The primary interface.  Analogous to CL's \code{format}, the first
+;;> argument is either an output port or a boolean, with \code{#t}
+;;> indicating \code{current-output-port} and \code{#f} indicating a
 ;;> string port.  The remaining arguments are formatters, combined as with
-;;> \scheme{each}, run with output to the given destination.  If \var{out}
-;;> is \scheme{#f} then the accumulated output is returned, otherwise
+;;> \code{each}, run with output to the given destination.  If \var{out}
+;;> is \code{#f} then the accumulated output is returned, otherwise
 ;;> the result is unspecified.
 
-;;> \section{Formatters}
+;;> \bold{Formatters}
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Spacing
@@ -85,10 +85,10 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Padding and trimming
 
-;;> Pad the result of \scheme{(each-in-list ls)} to at least
+;;> Pad the result of \code{(each-in-list ls)} to at least
 ;;> \var{width} characters, equally applied to the left and right,
 ;;> with any extra odd padding applied to the right.  Uses the value
-;;> of \scheme{pad-char} for padding, defaulting to \scheme{#\\space}.
+;;> of \code{pad-char} for padding, defaulting to \code{#\\space}.
 (define (padded/both width . ls)
   (call-with-output
    (each-in-list ls)
@@ -104,7 +104,7 @@
                (each left str right))
              (displayed str)))))))
 
-;;> As \scheme{padded/both} but only applies padding on the right.
+;;> As \code{padded/both} but only applies padding on the right.
 (define (padded/right width . ls)
   (fn ((col1 col))
     (each (each-in-list ls)
@@ -112,7 +112,7 @@
             (displayed (make-string (max 0 (- width (- col2 col1)))
                                     pad-char))))))
 
-;;> As \scheme{padded/both} but only applies padding on the left.
+;;> As \code{padded/both} but only applies padding on the left.
 (define (padded/left width . ls)
   (call-with-output
    (each-in-list ls)
@@ -121,7 +121,7 @@
        (let ((diff (- width (string-width str))))
          (each (make-string (max 0 diff) pad-char) str))))))
 
-;;> An alias for \scheme{padded/left}.
+;;> An alias for \code{padded/left}.
 (define padded padded/left)
 
 ;; General buffered trim - capture the output apply a trimmer.
@@ -136,9 +136,9 @@
                         (proc str str-width diff)
                         str)))))))
 
-;;> Trims the result of \scheme{(each-in-list ls)} to at most
+;;> Trims the result of \code{(each-in-list ls)} to at most
 ;;> \var{width} characters, removed from the right.  If any characters
-;;> are removed, then the value of \scheme{ellipsis} (default empty)
+;;> are removed, then the value of \code{ellipsis} (default empty)
 ;;> is used in its place (trimming additional characters as needed to
 ;;> be sure the final output doesn't exceed \var{width}).
 (define (trimmed/right width . ls)
@@ -162,7 +162,7 @@
                    (substring/preserve (substring/width str end str-width))
                    nothing)))))))
 
-;;> As \scheme{trimmed/right} but removes from the left.
+;;> As \code{trimmed/right} but removes from the left.
 (define (trimmed/left width . ls)
   (trimmed/buffered
    width
@@ -180,12 +180,12 @@
                    nothing
                    (substring/width str diff str-width))))))))
 
-;;> An alias for \scheme{trimmed/left}.
+;;> An alias for \code{trimmed/left}.
 (define trimmed trimmed/left)
 
-;;> As \scheme{trimmed} but removes equally from both the left and the
+;;> As \code{trimmed} but removes equally from both the left and the
 ;;> right, removing extra odd characters from the right, and inserting
-;;> \scheme{ellipsis} on both sides.
+;;> \code{ellipsis} on both sides.
 (define (trimmed/both width . ls)
   (trimmed/buffered
    width
@@ -208,10 +208,10 @@
               (substring/preserve (substring/width str right str-width))
               nothing)))))))
 
-;;> A \scheme{trimmed}, but truncates and terminates immediately if
+;;> A \code{trimmed}, but truncates and terminates immediately if
 ;;> more than \var{width} characters are generated by \var{ls}.  Thus
 ;;> \var{ls} may lazily generate an infinite amount of output safely
-;;> (e.g. \scheme{write-simple} on an infinite list).  The nature of
+;;> (e.g. \code{write-simple} on an infinite list).  The nature of
 ;;> this procedure means only truncating on the right is meaningful.
 (define (trimmed/lazy width . ls)
   (fn ((orig-output output) string-width substring/width)
@@ -232,20 +232,20 @@
          (with ((output output*))
            (each-in-list ls)))))))
 
-;;> Fits the result of \scheme{(each-in-list ls)} to exactly
+;;> Fits the result of \code{(each-in-list ls)} to exactly
 ;;> \var{width} characters, padding or trimming on the right as
 ;;> needed.
 (define (fitted/right width . ls)
   (padded/right width (trimmed/right width (each-in-list ls))))
 
-;;> As \scheme{fitted} but pads/trims from the left.
+;;> As \code{fitted} but pads/trims from the left.
 (define (fitted/left width . ls)
   (padded/left width (trimmed/left width (each-in-list ls))))
 
-;;> An alias for \scheme{fitted/left}.
+;;> An alias for \code{fitted/left}.
 (define fitted fitted/left)
 
-;;> As \scheme{fitted} but pads/trims equally from both the left and
+;;> As \code{fitted} but pads/trims equally from both the left and
 ;;> the right.
 (define (fitted/both width . ls)
   (padded/both width (trimmed/both width (each-in-list ls))))
@@ -266,7 +266,7 @@
        (else
         nothing)))))
 
-;;> \procedure{(joined elt-f ls [sep])}
+;;> \code{(joined elt-f ls [sep])}
 ;;>
 ;;> Joins the result of applying \var{elt-f} to each element of the
 ;;> list \var{ls} together with \var{sep}, which defaults to the empty
@@ -274,7 +274,7 @@
 (define (joined elt-f ls . o)
   (joined/general elt-f #f #f ls (if (pair? o) (car o) "")))
 
-;;> As \scheme{joined} but treats the separator as a prefix, inserting
+;;> As \code{joined} but treats the separator as a prefix, inserting
 ;;> before every element instead of between.
 (define (joined/prefix elt-f ls . o)
   (if (null? ls)
@@ -282,7 +282,7 @@
       (let ((sep (if (pair? o) (car o) "")))
         (each sep (joined elt-f ls sep)))))
 
-;;> As \scheme{joined} but treats the separator as a suffix, inserting
+;;> As \code{joined} but treats the separator as a suffix, inserting
 ;;> after every element instead of between.
 (define (joined/suffix elt-f ls . o)
   (if (null? ls)
@@ -290,20 +290,20 @@
       (let ((sep (if (pair? o) (car o) "")))
         (each (joined elt-f ls sep) sep))))
 
-;;> As \scheme{joined} but applies \var{last-f}, instead of
+;;> As \code{joined} but applies \var{last-f}, instead of
 ;;> \var{elt-f}, to the last element of \var{ls}, useful for
 ;;> e.g. commas separating a list with "and" before the final element.
 (define (joined/last elt-f last-f ls . o)
   (joined/general elt-f last-f #f ls (if (pair? o) (car o) "")))
 
-;;> As \scheme{joined} but if \var{ls} is a dotted list applies
+;;> As \code{joined} but if \var{ls} is a dotted list applies
 ;;> \var{dot-f} to the dotted tail as a final element.
 (define (joined/dot elt-f dot-f ls . o)
   (joined/general elt-f #f dot-f ls (if (pair? o) (car o) "")))
 
-;;> As \scheme{joined} but counts from \var{start} to \var{end}
+;;> As \code{joined} but counts from \var{start} to \var{end}
 ;;> (exclusive), formatting each integer in the range.  If \var{end}
-;;> is \scheme{#f} or unspecified, produces an infinite stream of
+;;> is \code{#f} or unspecified, produces an infinite stream of
 ;;> output.
 (define (joined/range elt-f start . o)
   (let ((end (and (pair? o) (car o)))

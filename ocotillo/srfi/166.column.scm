@@ -371,12 +371,15 @@
               (lp (+ break 1) (line (sub-list i break) acc)))))))))
 
 (define (wrapped/list ls)
-  (fn (width string-width pad-char)
-    (joined
-     (lambda (ls) (joined displayed ls pad-char))
-     (reverse
-      (wrap-fold-words ls '() width (or string-width string-length) cons))
-     "\n")))
+  (fn (width string-width pad-char legacy?)
+    (let ((lines
+           (reverse
+            (wrap-fold-words ls '() width (or string-width string-length) cons))))
+      ;; SRFI 159 terminates each wrapped line, including the empty
+      ;; paragraph. SRFI 166 instead separates lines without a final LF.
+      ((if legacy? joined/suffix joined)
+       (lambda (words) (joined displayed words pad-char))
+       lines "\n"))))
 
 (define (wrapped . ls)
   (call-with-output

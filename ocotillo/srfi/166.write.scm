@@ -4,7 +4,7 @@
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-;;> \section{String utilities}
+;;> \bold{String utilities}
 
 (define (write-to-string x)
   (call-with-output-string (lambda (out) (write x out))))

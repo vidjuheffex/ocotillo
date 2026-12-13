@@ -16,4 +16,8 @@
 (test-equal "語" (show #f (as-unicode (trimmed 2 "日本語"))))
 (test-equal "\x1b;[31mred\x1b;[0m" (show #f (as-red "red")))
 (test-equal "(foo bar)\n" (show #f (pretty '(foo bar))))
+(test-equal "hello\nworld\n" (show #f (with ((width 8)) (wrapped "hello world"))))
+(test-equal "\n" (show #f (wrapped "    ")))
+(test-equal "a b\n" (show #f (wrapped/list '("a" "b"))))
+(test-equal "1.00+2.00i" (show #f (with ((precision 2)) 1+2i)))
 (test-end "Tangerine legacy formatting contracts")

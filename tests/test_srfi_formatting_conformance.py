@@ -31,6 +31,10 @@ class FormattingConformance(unittest.TestCase):
     def test_upstream166(self):
         source = self.fixture(166, "upstream.sld", "8a9e72e5bcd2a16d09e0c76535d1bcbe13c4d859")
         source = source.replace("(chibi test)", "(srfi 64)")
+        # Chibi calls its complex-number feature "complex"; Ocotillo
+        # advertises the R7RS feature "exact-complex". Run those cases
+        # rather than expanding an empty cond-expand body.
+        source = source.replace("(complex\n", "(exact-complex\n")
         source = re.sub(r"\(test(?=\s)", "(test-equal", source)
         with TemporaryDirectory() as directory:
             root = Path(directory)
@@ -44,6 +48,7 @@ class FormattingConformance(unittest.TestCase):
         source = source[:start] + (
             "(import (srfi 64) (only (ocotillo show columns) show-columns))\n"
         ) + source[end:]
+        source = source.replace("(complex\n", "(exact-complex\n")
         source = re.sub(r"\(test(?=\s)", "(test-equal", source)
         with TemporaryDirectory() as directory:
             self.run_scheme(Path(directory), source)

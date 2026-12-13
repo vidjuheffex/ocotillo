@@ -13,7 +13,10 @@ Adapters change the test harness to SRFI 64; the legacy suite imports
 show-columns from the private implementation since it is a Chibi
 extension rather than a published SRFI 159 identifier. The modern
 suite uses the SRFI 166 interface; the legacy suite uses SRFI 159.
-Both retain the different SI-prefix, precision and color expectations.
+Both retain the different SI-prefix, precision, color and wrapping-newline
+expectations. The Chibi-specific `complex` condition in each fixture is
+mapped to the R7RS `exact-complex` feature so its complex-number assertions
+run on Ocotillo.
 Additional contracts exercise state identity, dynamic scopes and forks,
 immutable variables, reusable captures, bounded infinite output, legacy
 symbol names and the Tangerine facade. Validation is pending CI.
