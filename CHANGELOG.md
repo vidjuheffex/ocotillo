@@ -11,6 +11,9 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- Add SRFI 115 Scheme regular expressions and `(scheme regex)` using the
+  portable Thompson NFA, compact character sets and Unicode 17 grapheme
+  data. Full validation is pending; optional backreferences are absent.
 - Implement SRFI 143 fixnums and `(scheme fixnum)` with a portable signed
   63-bit range, checked arithmetic, exact carries and bit-field operations.
 

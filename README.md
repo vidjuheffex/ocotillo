@@ -174,7 +174,7 @@ R7RS-large report. See [R7RS status](docs/r7rs.md) for implementation limitation
 | Edition | Available / partial | Not yet implemented |
 | --- | --- | --- |
 | Red libraries | ✓ `(scheme box)`, `(scheme charset)`, `(scheme comparator)`, `(scheme hash-table)`, `(scheme list)`, `(scheme list-queue)`, `(scheme set)`, `(scheme sort)`, `(scheme text)`, `(scheme generator)` (Tangerine/SRFI 158), ordinary `(scheme vector)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)` (partial), `(scheme ideque)`, `(scheme ephemeron)` | None |
-| Tangerine libraries | ✓ `(scheme bitwise)`, `(scheme bytevector)`, `(scheme division)`, `(scheme generator)` (SRFI 158), and all 13 typed numeric-vector libraries: `(scheme vector base)` plus `(scheme vector TAG)` for `s8/u8/s16/u16/s32/u32/s64/u64/f32/f64/c64/c128`  and `(scheme fixnum)` | `(scheme flonum)`, `(scheme mapping)`, `(scheme mapping hash)`, `(scheme regex)`, `(scheme show)` |
+| Tangerine libraries | ✓ `(scheme bitwise)`, `(scheme bytevector)`, `(scheme division)`, `(scheme generator)` (SRFI 158), and all 13 typed numeric-vector libraries: `(scheme vector base)` plus `(scheme vector TAG)` for `s8/u8/s16/u16/s32/u32/s64/u64/f32/f64/c64/c128`  and `(scheme fixnum)`, `(scheme regex)` (validation pending) | `(scheme flonum)`, `(scheme mapping)`, `(scheme mapping hash)`, `(scheme show)` |
 | Yellow features | ◐ Partial support: `identifier-syntax`, syntax parameters, base `cond`, and multiple-values foundations | `syntax-case`, generalized `cond`, `receive`, `rec`, `cut`/`cute`, higher-order `define`, splicing binding forms, identifier aliases/properties, and the complete multiple-values feature set |
 
 Tangerine replaces the Red generator specification with SRFI 158; it does
@@ -219,7 +219,7 @@ Python, and Ocotillo compiles each program to Python.
 | Standard `syntax-rules` | No, a pattern language of its own | Yes |
 | R7RS libraries | No | All R7RS-small declarations |
 | Akku packages | No | Yes |
-| SRFIs | None documented | 34 bundled SRFI families, with partial support; others from Akku |
+| SRFIs | None documented | 35 bundled SRFI families, with partial support; others from Akku |
 | Compiled user modules | In memory, by its JIT | Yes, as Python modules |
 | Python interoperability | Yes | Yes, and Python imports Scheme libraries |
 | Proper tail calls | Yes | Tail-call optimization with [known gaps](docs/r7rs.md#partial-or-intentionally-explicit-errors) |
