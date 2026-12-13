@@ -37,6 +37,11 @@ def native_binding(name, origin, value):
 
 # Never introspect an arbitrary runtime instance or workspace class.
 _LITERAL_TYPES = (str, int, float, bool, bytes, bytearray)
+# A direct Python constructor has a different contract from a Scheme
+# literal: in particular Scheme pairs are not Python lists or tuples.
+# Only these exact interpreter-owned types expose native method metadata.
+BUILTIN_RECEIVER_TYPES = (*_LITERAL_TYPES, list, tuple, dict, set, frozenset,
+                          complex, range, memoryview)
 
 
 def literal_type(value):
@@ -45,7 +50,7 @@ def literal_type(value):
 
 
 def builtin_method(cls, name):
-    if cls not in _LITERAL_TYPES:
+    if cls not in BUILTIN_RECEIVER_TYPES:
         return None
     method = inspect.getattr_static(cls, name, None)
     if not inspect.ismethoddescriptor(method):
@@ -323,7 +328,7 @@ class PythonSources:
             return binding
         if binding.origin == "builtins":
             cls = _NATIVE["builtins"].get(binding.name)
-            if cls in _LITERAL_TYPES:
+            if cls in BUILTIN_RECEIVER_TYPES:
                 return cls
         return None
 
@@ -333,7 +338,7 @@ class PythonSources:
             return None
         key = receiver, name
         if key not in self.methods:
-            if receiver in _LITERAL_TYPES:
+            if receiver in BUILTIN_RECEIVER_TYPES:
                 item = builtin_method(receiver, name)
             else:
                 record = self._namespace(receiver)
@@ -348,7 +353,7 @@ class PythonSources:
     def receiver_method_names(self, receiver):
         if receiver is None:
             return ()
-        if receiver in _LITERAL_TYPES:
+        if receiver in BUILTIN_RECEIVER_TYPES:
             # These exact types are interpreter-owned; no user hooks run.
             return tuple(dict.fromkeys(name for cls in receiver.__mro__ for name in vars(cls)))
         record = self._namespace(receiver)

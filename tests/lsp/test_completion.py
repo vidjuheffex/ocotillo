@@ -124,6 +124,102 @@ class CompletionTests(unittest.TestCase):
 (twice (vis¦""")
         self.assertEqual(set(items), {"visible"})
 
+    def test_implicit_builtin_expression_completion(self):
+        prefix = "(import (scheme base))\n"
+        for spelling, name, kind in (("le", "len", 3), ("pri", "print", 3),
+                                     ("st", "str", 7), ("dic", "dict", 7)):
+            with self.subTest(name=name):
+                items = self.candidates(prefix + f"({spelling}¦")
+                self.assertIn(name, items)
+                self.assertEqual(items[name]["kind"], kind)
+                self.assertTrue(items[name]["documentation"]["value"])
+        self.assertEqual(self.candidates(prefix + "(le¦ 1)")["len"]["detail"],
+                         "len(obj, /)")
+        self.assertIn("len", self.candidates("(import (only (scheme base) +))\n(+ le¦ 1)"))
+        self.assertFalse(self.candidates(prefix + "(__imp¦"))
+        self.assertFalse(self.candidates(prefix + "(_Z_¦"))
+        for expression in ("'le¦", '"le¦"', "; le¦", "(define le¦ 1)",
+                           "(lambda (le¦) 1)", "(set! le¦ 1)"):
+            with self.subTest(expression=expression):
+                self.assertNotIn("len", self.candidates(prefix + expression))
+
+    def test_implicit_builtin_completion_respects_scheme_bindings(self):
+        prefix = "(import (scheme base))\n"
+        restricted = "(import (only (scheme base) +))\n"
+        for name in ("abs", "any", "filter", "format", "hash", "list", "map",
+                     "max", "min", "round", "zip"):
+            with self.subTest(name=name):
+                self.assertNotIn(name, self.candidates(restricted + f"({name}¦"))
+        self.assertNotEqual(self.candidates(prefix + "(lis¦")["list"]["detail"],
+                            "builtins")
+        self.assertEqual(self.candidates(prefix + "(let ((len 1)) (le¦))")["len"]["detail"],
+                         "local binding")
+        self.assertEqual(self.candidates(prefix + "(define (len x y) x)\n(le¦")["len"]["detail"],
+                         "(len x y)")
+        self.assertEqual(self.candidates(prefix + "(define (use-len) (le¦ 1))\n"
+                         "(define (len x) x)")["len"]["detail"], "(len x)")
+        self.assertNotIn("len", self.candidates(prefix + "(define (f) (le¦ 1))\n"
+                                                "(set! len 1)"))
+        self.assertNotIn("len", self.candidates(prefix + "(le¦ 1)\n(import (missing lib))"))
+        self.assertNotIn("len", self.candidates(prefix + '(le¦ 1)\n"unfinished'))
+        # Explicit import of a reserved builtin is still supported.
+        items = self.candidates(prefix + "(import (rename (only builtins list) (list py-list)))\n(py-li¦")
+        self.assertIn("py-list", items)
+        self.assertEqual(items["py-list"]["kind"], 7)
+
+    def test_implicit_builtin_receiver_methods(self):
+        prefix = "(import (scheme base) (scheme python))\n"
+        for expression, expected in (
+            ('(.upp¦ (str 42))', ".upper"),
+            ('(.bit_l¦ (int 42))', ".bit_length"),
+            ('(.ge¦ (dict) "key")', ".get"),
+            ('(.ad¦ (set))', ".add"),
+            ('(.coun¦ (tuple))', ".count"),
+            ('(.dec¦ (bytes))', ".decode"),
+            ('(.upp¦ (bytearray))', ".upper"),
+            ('(define text (str 42))\n(.upp¦ text)', ".upper"),
+            ('(let ((text (str 42))) (.upp¦ text))', ".upper"),
+            ('(let* ((text (str 42)) (alias text)) (.upp¦ alias))', ".upper"),
+            ('(define text (str 42))\n(define alias text)\n(.upp¦ alias', ".upper"),
+            ('(let ((str 1)) str)\n(.upp¦ (str 42))', ".upper"),
+            ('(import (only builtins str))\n(.upp¦ (str 42))', ".upper"),
+            ('(import (rename (only builtins list) (list py-list)))\n(.app¦ (py-list))', ".append"),
+            ('(.app¦ (builtins..list))', ".append"),
+        ):
+            with self.subTest(expression=expression):
+                self.assertIn(expected, self.candidates(prefix + expression))
+        for expression in (
+            '(.app¦ (list 1 2))',
+            "(.app¦ '(1 2))",
+            '(.upp¦ (unknown 42))',
+            '(.upp¦ (let ((str 1)) (str 42)))',
+            '(let ((str (lambda (x) x))) (.upp¦ (str 42)))',
+            '(define (str x) x)\n(.upp¦ (str 42))',
+            '(define (f) (.upp¦ (str 42)))\n(define (str x) x)',
+            '(define text (str 42))\n(.upp¦ text)\n(set! str 1)',
+            '(define text (str 42))\n(.upp¦ text)\n(set! text 1)',
+            '(define text (str 42))\n(.upp¦ text)\n(import (only builtins str))',
+            '(import (only builtins str))\n(define text (str 42))\n(.upp¦ text)\n(define (str x) x)',
+            '(define text (str 42))\n(.upp¦ text)\n(import (missing lib))',
+            '(define text (str 42))\n(.upp¦ text)\n"unfinished',
+        ):
+            with self.subTest(expression=expression):
+                self.assertFalse(self.candidates(prefix + expression))
+        for body, method, expected in (
+            ('(.upper (str 42))', ".upper", "str.upper()"),
+            ('(define value (dict))\n(.get value "key")', ".get", "dict.get"),
+        ):
+            result = analyze({"path": str(self.path), "text": prefix + body})
+            event = next(event for event in result["occurrences"] if event["name"] == method)
+            binding = result["bindings"][event["binding"]]
+            self.assertEqual(binding["status"], "resolved")
+            self.assertTrue(binding["signature"].startswith(expected), binding)
+        # A source file named builtins cannot substitute a runtime object
+        # for the interpreter-owned metadata.
+        self.root.joinpath("builtins.py").write_text(
+            "raise RuntimeError('must not import workspace builtins')\n", encoding="utf-8")
+        self.assertIn(".upper", self.candidates(prefix + '(.upp¦ (str 42))'))
+
     def test_python_imported_names_and_module_access_without_execution(self):
         self.root.joinpath("helper.py").write_text(
             'from pathlib import Path\nPath(__file__).with_suffix(".ran").touch()\n'
@@ -419,6 +515,40 @@ class LSPCompletionTests(unittest.TestCase):
                 })
                 self.assertIn("Alias of", hover["contents"]["value"])
                 self.assertNotIn("ocotillo-completion-probe", hover["contents"]["value"])
+            finally:
+                client.close()
+
+    def test_stdio_builtin_completion_hover_and_method_signature(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            uri = (root / "main.scm").as_uri()
+            client = Client(root)
+            try:
+                client.request("initialize", {"rootUri": root.as_uri(), "capabilities": {}})
+                client.notify("initialized", {})
+                prefix = "(import (scheme base) (scheme python))\n"
+                source, position = marked(prefix + "(dic¦)")
+                client.notify("textDocument/didOpen", {"textDocument": {
+                    "uri": uri, "languageId": "scheme", "version": 1, "text": source,
+                }})
+                result = client.request("textDocument/completion", {
+                    "textDocument": {"uri": uri}, "position": position,
+                })
+                self.assertIn("dict", {item["label"] for item in result["items"]})
+                source, position = marked(prefix + '(define d (dict))\n(.get d ¦"key")')
+                client.notify("textDocument/didChange", {
+                    "textDocument": {"uri": uri, "version": 2},
+                    "contentChanges": [{"text": source}],
+                })
+                signature = client.request("textDocument/signatureHelp", {
+                    "textDocument": {"uri": uri}, "position": position,
+                })
+                self.assertIn("dict.get", signature["signatures"][0]["label"])
+                self.assertEqual(signature["activeParameter"], 0)
+                hover = client.request("textDocument/hover", {
+                    "textDocument": {"uri": uri}, "position": {"line": 2, "character": 2},
+                })
+                self.assertIn("dict.get", hover["contents"]["value"])
             finally:
                 client.close()
 

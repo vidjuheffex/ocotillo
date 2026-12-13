@@ -9,6 +9,13 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Complete public implicit Python builtin names in expression positions and
+  resolve receiver methods on direct known builtin constructors and single
+  initializers. Respect Scheme-reserved names, lexical/module shadowing,
+  explicit imports and subsequent writes without executing application code.
+
 ## [0.9.3] - 2026-12-13
 
 ### Added

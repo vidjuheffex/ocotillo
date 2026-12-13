@@ -802,6 +802,21 @@ class ProjectAnalysis:
                         self.diagnose(str(path), str(error), self.span_of(form),
                                       code="analysis-gap", severity=3)
 
+    def implicit_builtin_key(self, home, name):
+        """The unshadowed builtin for a module's own global load, if any.
+
+        Callers establish the lexical binding and own-module lookup first.
+        Check again after expansion: a later definition, import or assignment
+        can change the meaning of a Python global load in a closure.
+        """
+        if (name not in vars(builtins) or name in expand.LIBRARY_BUILTINS
+                or (home, name) in self.info or name in home.globals
+                or name in home.defined or name in home.upcoming
+                or name in home.macros or name in home.origins
+                or name in home.assigned or (home, name) in self.receiver_types.invalid):
+            return None
+        return ("python", "builtins", name)
+
     def resolve_implicit_builtins(self):
         # Resolve fallback only after all declarations have been staged:
         # an earlier function may refer to a later module definition/import.
@@ -810,11 +825,9 @@ class ProjectAnalysis:
         resolved = {}
         for event in self.implicit_references:
             home, name = event.key
-            if (event.key in self.info or name in home.globals
-                    or name in home.defined or name in home.macros
-                    or name in home.assigned):
+            key = self.implicit_builtin_key(home, name)
+            if key is None:
                 continue
-            key = ("python", "builtins", name)
             self.occurrences.remove(event)
             self.occurrences.add(replace(event, key=key))
             resolved[event.key] = key
