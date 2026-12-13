@@ -1,4 +1,7 @@
-;;> Hash tables use Python dictionaries for storage, through \code{ocotillo.runtime.srfi69_runtime}. The Scheme library owns the public names and optional arguments. Use this interface for Scheme-level mutable maps instead of direct Python dictionary calls.
+;;> Legacy SRFI 69 interface to shared Scheme hash-table storage.
+;;> Retains mutable copies, right-biased merge, bound-aware hash procedures
+;;> and the original symbol-key shortcut. Prefer \code{(srfi 125)} or
+;;> \code{(scheme hash-table)} for new comparator-based code.
 (define-library (srfi 69)
   (export make-hash-table
           hash-table?
@@ -25,12 +28,16 @@
           string-ci-hash
           hash-by-identity)
   (import (scheme base)
+          (only (scheme char) string-ci=?)
           (prefix ocotillo.runtime.srfi69_runtime rt-))
   (begin
     (define (option-2 options default)
       (if (and (pair? options) (pair? (cdr options)))
         (cadr options)
         default))
+
+    (define (default-hash-function equivalence)
+      (if (eq? equivalence string-ci=?) string-ci-hash hash))
 
     ;; Symbols are interned. A table that compares keys with `eq?`, `eqv?`
     ;; or `equal?` and hashes them with `hash` finds a symbol equal only to
@@ -40,8 +47,8 @@
            (or (eq? equivalence equal?) (eq? equivalence eqv?) (eq? equivalence eq?))))
 
     (define (make-hash-table . options)
-      (let ((equivalence (if (pair? options) (car options) equal?))
-            (hash-function (option-2 options hash)))
+      (let* ((equivalence (if (pair? options) (car options) equal?))
+             (hash-function (option-2 options (default-hash-function equivalence))))
         (rt-make-hash-table equivalence hash-function
                             (plain-symbols? equivalence hash-function))))
 
@@ -49,8 +56,8 @@
       (rt-hash-table-q obj))
 
     (define (alist->hash-table alist . options)
-      (let ((equivalence (if (pair? options) (car options) equal?))
-            (hash-function (option-2 options hash)))
+      (let* ((equivalence (if (pair? options) (car options) equal?))
+             (hash-function (option-2 options (default-hash-function equivalence))))
         (rt-alist-to-hash-table alist equivalence hash-function
                                 (plain-symbols? equivalence hash-function))))
 

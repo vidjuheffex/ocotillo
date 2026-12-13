@@ -14,7 +14,9 @@ minor number and anything else raises the patch number.
 - Implement SRFI 125 comparator-based hash tables and the Red Edition
   `(scheme hash-table)` facade, including immutable tables, scoped callback
   traversal, variadic updates, multiple values, and left-biased set operations.
-  Preserve the existing SRFI 69 interface and representation.
+  Unify hash-table storage across SRFI 69 and SRFI 125, with interoperable
+  tables and API-specific copy/merge/reflection behavior. Correct the
+  legacy case-insensitive default hash and identity hashing of immediate values.
 
 ## [0.10.0] - 2026-12-13
 

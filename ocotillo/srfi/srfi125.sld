@@ -1,7 +1,8 @@
 ;;> Comparator-based hash tables with immutable construction and copies,
-;;> using the runtime's dictionary storage and SRFI 128 comparators. This
-;;> library accepts the deprecated SRFI 69 call forms without changing
-;;> the behavior or representation of the existing (srfi 69) library.
+;;> using shared Scheme hash-table storage and SRFI 128 comparators.
+;;> SRFI 69 and SRFI 125 operate on the same tables, with their own
+;;> reflection, copy and merge semantics. The comparator's key domain
+;;> and immutability are enforced through both APIs.
 ;;> Capacity and other implementation-dependent hints are ignored; requests
 ;;> for weak, ephemeral or thread-safe tables signal an error. Keys must
 ;;> retain their hash and equality while stored, except identity-hashed keys.

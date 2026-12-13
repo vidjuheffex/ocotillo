@@ -1,98 +1,16 @@
-"""Dictionary-backed storage and operations for (srfi 125).
-
-The existing SRFI 69 representation is intentionally unchanged. SRFI 125
-tables carry a type predicate, cached key hashes, and an immutability flag.
-Callbacks use Scheme truth (only False is false). A callback cannot mutate
-the table whose associations or key predicates are being traversed.
-"""
+"""SRFI 125 operations over shared hash-table storage."""
 
 from __future__ import annotations
 
-from contextlib import contextmanager
-from dataclasses import dataclass
-
-from ocotillo.runtime.base_runtime import eq_q, eqv_q, number_q
+from ocotillo.runtime.hash_tables import (
+    HashTableStorage, MISSING as _MISSING, hash_table_q,
+)
 from ocotillo.runtime.control_runtime import values
 from ocotillo.runtime.pairs import cons, py_to_list
 from ocotillo.runtime.symbols import Symbol
-from ocotillo.runtime.text import Character
-
-_MISSING = object()
 _UNSUPPORTED_OPTIONS = {
     "thread-safe", "weak-keys", "weak-values", "ephemeral-keys", "ephemeral-values"
 }
-
-
-def _eq_hash(key):
-    # Match Ocotillo's actual eq? semantics, not Python identity alone.
-    if type(key) in (int, str, Character):
-        return hash(key)
-    return id(key)
-
-
-def _eqv_hash(key):
-    if number_q(key):
-        return hash(key)
-    return _eq_hash(key)
-
-
-@dataclass(frozen=True, slots=True, eq=False)
-class _Key:
-    table: HashTable
-    key: object
-    code: int
-
-    def __hash__(self):
-        return self.code
-
-    def __eq__(self, other):
-        return (type(other) is _Key and self.table is other.table
-                and self.table.equal(self.key, other.key) is not False)
-
-
-class HashTable:
-    __slots__ = ("type_test", "equal", "hash_function", "mutable", "_entries", "_reading")
-
-    def __init__(self, type_test, equal, hash_function):
-        self.type_test = type_test
-        self.equal = equal
-        self.hash_function = hash_function
-        self.mutable = True
-        self._entries = {}
-        self._reading = 0
-
-    @contextmanager
-    def reading(self):
-        self._reading += 1
-        try:
-            yield
-        finally:
-            self._reading -= 1
-
-    def require_mutable(self):
-        if not self.mutable:
-            raise TypeError("cannot mutate an immutable hash table")
-        if self._reading:
-            raise RuntimeError("cannot mutate a hash table from its traversal or key callback")
-
-    def key(self, key):
-        if self.type_test(key) is False:
-            raise TypeError("key rejected by hash table comparator")
-        # These precise predicates may use implementation-owned hashing.
-        # Unlike structural default-hash this remains stable for mutable
-        # identity keys and can hash cyclic data without recursion.
-        if self.equal is eq_q:
-            code = _eq_hash(key)
-        elif self.equal is eqv_q:
-            code = _eqv_hash(key)
-        else:
-            code = self.hash_function(key)
-            if type(code) is not int or code < 0:
-                raise ValueError("hash function must return a nonnegative exact integer")
-        return _Key(self, key, code)
-
-    def __repr__(self):
-        return f"<srfi125 hash-table size={len(self._entries)} mutable={self.mutable}>"
 
 
 def make_table(type_test, equal, hash_function, *options):
@@ -105,16 +23,12 @@ def make_table(type_test, equal, hash_function, *options):
         if callable(option):
             raise TypeError("hash table options cannot be procedures")
         # Other implementation-dependent hints, including capacity, are ignored.
-    return HashTable(type_test, equal, hash_function)
-
-
-def hash_table_q(obj):
-    return isinstance(obj, HashTable)
+    return HashTableStorage(equal, hash_function, type_test=type_test)
 
 
 def _table(table):
     if not hash_table_q(table):
-        raise TypeError("expected an SRFI 125 hash table")
+        raise TypeError("expected a Scheme hash table")
     return table
 
 
@@ -125,8 +39,7 @@ def _mutable(table):
 
 
 def freeze(table):
-    _mutable(table).mutable = False
-    return table
+    return _table(table).freeze()
 
 
 def hash_table_mutable_q(table):
@@ -134,29 +47,13 @@ def hash_table_mutable_q(table):
 
 
 def hash_table_equivalence_function(table):
-    return _table(table).equal
+    return _table(table).equivalence_function
 
 
 def hash_table_hash_function(table):
     table = _table(table)
     # An identity-aware implementation hash is not a public Scheme hash.
-    return False if table.equal in (eq_q, eqv_q) else table.hash_function
-
-
-def _lookup(table, key):
-    with table.reading():
-        return table._entries.get(table.key(key), _MISSING)
-
-
-def _put(table, key, value, *, unique=False):
-    with table.reading():
-        wrapped = table.key(key)
-        if unique and wrapped in table._entries:
-            raise ValueError("duplicate hash-table constructor key")
-        # Python dict normally retains the original equal key. SRFI 125 set!
-        # replaces the association, so replace its representative too.
-        table._entries.pop(wrapped, None)
-        table._entries[wrapped] = value
+    return False if table.implementation_hash else table.effective_hash_function
 
 
 def _pairs(items):
@@ -168,20 +65,20 @@ def _pairs(items):
 def initialize_unique(table, *items):
     table = _mutable(table)
     for key, value in _pairs(items):
-        _put(table, key, value, unique=True)
+        table.put(key, value, unique=True)
     return freeze(table)
 
 
 def hash_table_contains_q(table, key):
-    return _lookup(_table(table), key) is not _MISSING
+    return _table(table).contains(key)
 
 
 def hash_table_empty_q(table):
-    return not _table(table)._entries
+    return _table(table).size() == 0
 
 
 def hash_table_ref(table, key, failure=_MISSING, success=_MISSING):
-    value = _lookup(_table(table), key)
+    value = _table(table).lookup(key)
     if value is _MISSING:
         if failure is _MISSING:
             raise KeyError(key)
@@ -190,66 +87,64 @@ def hash_table_ref(table, key, failure=_MISSING, success=_MISSING):
 
 
 def hash_table_ref_default(table, key, default):
-    value = _lookup(_table(table), key)
+    value = _table(table).lookup(key)
     return default if value is _MISSING else value
 
 
 def hash_table_set_bang(table, *items):
     table = _mutable(table)
     for key, value in _pairs(items):
-        _put(table, key, value)
+        table.put(key, value, replace=True)
 
 
 def hash_table_delete_bang(table, *keys):
     table = _mutable(table)
     count = 0
     for key in keys:
-        with table.reading():
-            count += table._entries.pop(table.key(key), _MISSING) is not _MISSING
+        count += table.delete(key)
     return count
 
 
 def hash_table_intern_bang(table, key, failure):
     table = _table(table)
-    value = _lookup(table, key)
+    value = table.lookup(key)
     if value is _MISSING:
         table.require_mutable()
         value = failure()
-        _put(table, key, value)
+        table.put(key, value, replace=True)
     return value
 
 
 def hash_table_update_bang(table, key, updater, failure=_MISSING, success=_MISSING):
     table = _mutable(table)
     value = hash_table_ref(table, key, failure, success)
-    _put(table, key, updater(value))
+    table.put(key, updater(value), replace=True)
 
 
 def hash_table_update_bang_default(table, key, updater, default):
     table = _mutable(table)
-    _put(table, key, updater(hash_table_ref_default(table, key, default)))
+    table.put(key, updater(hash_table_ref_default(table, key, default)), replace=True)
 
 
 def hash_table_pop_bang(table):
     table = _mutable(table)
-    key, value = table._entries.popitem()
-    return values(key.key, value)
+    return values(*table.pop())
 
 
 def hash_table_clear_bang(table):
-    _mutable(table)._entries.clear()
+    _table(table).clear()
 
 
 def hash_table_size(table):
-    return len(_table(table)._entries)
+    return _table(table).size()
 
 
 def hash_table_keys(table):
-    return py_to_list(key.key for key in _table(table)._entries)
+    return py_to_list(key for key, _ in _table(table).associations())
 
 
 def hash_table_values(table):
-    return py_to_list(_table(table)._entries.values())
+    return py_to_list(value for _, value in _table(table).associations())
 
 
 def hash_table_entries(table):
@@ -260,8 +155,8 @@ def hash_table_entries(table):
 def hash_table_find(proc, table, failure):
     table = _table(table)
     with table.reading():
-        for key, value in table._entries.items():
-            result = proc(key.key, value)
+        for key, value in table.associations():
+            result = proc(key, value)
             if result is not False:
                 return result
     return failure()
@@ -270,24 +165,24 @@ def hash_table_find(proc, table, failure):
 def hash_table_count(pred, table):
     table = _table(table)
     with table.reading():
-        return sum(pred(key.key, value) is not False
-                   for key, value in table._entries.items())
+        return sum(pred(key, value) is not False
+                   for key, value in table.associations())
 
 
 def map_to(proc, result, table):
     table = _table(table)
     result = _mutable(result)
     with table.reading():
-        for key, value in table._entries.items():
-            _put(result, key.key, proc(value))
+        for key, value in table.associations():
+            result.put(key, proc(value), replace=True)
     return result
 
 
 def hash_table_for_each(proc, table):
     table = _table(table)
     with table.reading():
-        for key, value in table._entries.items():
-            proc(key.key, value)
+        for key, value in table.associations():
+            proc(key, value)
 
 
 def hash_table_walk(table, proc):
@@ -296,16 +191,14 @@ def hash_table_walk(table, proc):
 
 def hash_table_map_bang(proc, table):
     table = _mutable(table)
-    with table.reading():
-        for key, value in table._entries.items():
-            table._entries[key] = proc(key.key, value)
+    table.map_values(proc)
 
 
 def hash_table_map_to_list(proc, table):
     table = _table(table)
     with table.reading():
-        return py_to_list(proc(key.key, value)
-                          for key, value in table._entries.items())
+        return py_to_list(proc(key, value)
+                          for key, value in table.associations())
 
 
 def hash_table_fold(proc, seed, table):
@@ -314,57 +207,44 @@ def hash_table_fold(proc, seed, table):
         proc, seed, table = seed, table, proc
     table = _table(table)
     with table.reading():
-        for key, value in table._entries.items():
-            seed = proc(key.key, value, seed)
+        for key, value in table.associations():
+            seed = proc(key, value, seed)
     return seed
 
 
 def hash_table_prune_bang(proc, table):
     table = _mutable(table)
-    with table.reading():
-        remove = [key for key, value in table._entries.items()
-                  if proc(key.key, value) is not False]
-        for key in remove:
-            del table._entries[key]
+    table.prune(proc)
 
 
 def hash_table_empty_copy(table):
-    table = _table(table)
-    return HashTable(table.type_test, table.equal, table.hash_function)
+    return _table(table).empty_copy()
 
 
 def hash_table_copy(table, mutable=False):
-    table = _table(table)
-    result = hash_table_empty_copy(table)
-    # The same keys retain the same validated hashes in a fresh dictionary.
-    # Guard both tables against writes from equality callbacks.
-    with table.reading(), result.reading():
-        result._entries = {_Key(result, key.key, key.code): value
-                           for key, value in table._entries.items()}
-    result.mutable = mutable is not False
-    return result
+    return _table(table).copy(mutable=mutable is not False)
 
 
 def hash_table_to_alist(table):
-    return py_to_list(cons(key.key, value) for key, value in _table(table)._entries.items())
+    return py_to_list(cons(key, value) for key, value in _table(table).associations())
 
 
 def _compatible(first, second):
     first, second = _table(first), _table(second)
     # Separate comparator records are fine when their equality procedure is
     # the same; comparisons across distinct predicates are outside SRFI 125.
-    if first.equal is not second.equal:
+    if first.equivalence_function is not second.equivalence_function:
         raise ValueError("hash tables use different equality predicates")
     return first, second
 
 
 def table_equal(equal, first, second):
     first, second = _compatible(first, second)
-    if len(first._entries) != len(second._entries):
+    if first.size() != second.size():
         return False
     with first.reading(), second.reading():
-        for key, value in first._entries.items():
-            other = _lookup(second, key.key)
+        for key, value in first.associations():
+            other = second.lookup(key)
             if other is _MISSING or equal(value, other) is False:
                 return False
     return True
@@ -374,11 +254,9 @@ def hash_table_union_bang(first, second):
     first, second = _compatible(first, second)
     first.require_mutable()
     if first is not second:
-        with second.reading(), first.reading():
-            for key, value in second._entries.items():
-                wrapped = first.key(key.key)
-                if wrapped not in first._entries:
-                    first._entries[wrapped] = value
+        with second.reading():
+            for key, value in second.associations():
+                first.put(key, value, keep=True)
     return first
 
 
@@ -386,10 +264,8 @@ def hash_table_intersection_bang(first, second):
     first, second = _compatible(first, second)
     first.require_mutable()
     if first is not second:
-        with first.reading(), second.reading():
-            remove = [key for key in first._entries if _lookup(second, key.key) is _MISSING]
-            for key in remove:
-                del first._entries[key]
+        with second.reading():
+            first.prune(lambda key, value: not second.contains(key))
     return first
 
 
@@ -397,12 +273,10 @@ def hash_table_difference_bang(first, second):
     first, second = _compatible(first, second)
     first.require_mutable()
     if first is second:
-        first._entries.clear()
+        first.clear()
     else:
-        with first.reading(), second.reading():
-            remove = [key for key in first._entries if _lookup(second, key.key) is not _MISSING]
-            for key in remove:
-                del first._entries[key]
+        with second.reading():
+            first.prune(lambda key, value: second.contains(key))
     return first
 
 
@@ -410,16 +284,12 @@ def hash_table_xor_bang(first, second):
     first, second = _compatible(first, second)
     first.require_mutable()
     if first is second:
-        first._entries.clear()
+        first.clear()
     else:
-        with first.reading(), second.reading():
-            # Toggle only original associations of the second table.
-            for key, value in second._entries.items():
-                wrapped = first.key(key.key)
-                if wrapped in first._entries:
-                    del first._entries[wrapped]
-                else:
-                    first._entries[wrapped] = value
+        with second.reading():
+            for key, value in second.associations():
+                if not first.delete(key):
+                    first.put(key, value)
     return first
 
 

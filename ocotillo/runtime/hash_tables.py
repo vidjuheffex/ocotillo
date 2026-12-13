@@ -121,6 +121,9 @@ class HashTableStorage:
             raise ValueError("hash function must return a nonnegative exact integer")
         return _Key(self, key, code)
 
+    def __repr__(self):
+        return f"<hash-table size={self.size()} mutable={self.mutable}>"
+
     def size(self):
         return len(self._entries)
 

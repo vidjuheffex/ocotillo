@@ -247,10 +247,18 @@ syntax and syntax parameters, but the adopted feature set is incomplete; full
   `Pair` lists, not Python tuples.
 - SRFI 125 and its `(scheme hash-table)` facade provide comparator-based
   hash tables, immutable literal construction and copies, and deprecated
-  SRFI 69-style constructor and operation forms. The original SRFI 69
-  table representation and semantics are unchanged; the two library
-  types are separate. SRFI 125 uses identity-aware hashing for eq? and
-  eqv? (reflection returns #f in these cases); other key types use the
+  SRFI 69-style constructor and operation forms. Both APIs use one
+  dictionary-backed representation and accept each other's tables.
+  Constructor-specific key policies and immutability survive use through
+  either API. SRFI 69 retains mutable copies, right-biased merging,
+  bound-aware hashes, and snapshot traversal; SRFI 125 uses its own
+  copy, merge and traversal semantics. SRFI 69 infers a case-insensitive
+  hash for string-ci=? and its identity hash follows the runtime's eq?.
+  `(scheme python)`'s `hash-table->dict` accepts either constructor's
+  tables; `dict->hash-table` still uses the SRFI 69 default. SRFI 125
+  uses identity-aware hashing for eq? and
+  eqv? (SRFI 125 reflection returns #f; SRFI 69 reflection returns a
+  callable implementation hash). Other key types use the
   supplied hash procedure. SRFI 128's default pair/vector hashing is
   stack-safe; cyclic structural keys use a shared hash to remain compatible
   with equal?. Capacity hints are ignored; thread-safe,
