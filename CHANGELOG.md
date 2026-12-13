@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-13
+
 ### Added
 
 - Implement SRFI 124 ephemerons and `(scheme ephemeron)`. Native pairs,
@@ -557,7 +559,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/vidjuheffex/ocotillo/compare/v0.10.3...v0.11.0
 [0.10.3]: https://github.com/vidjuheffex/ocotillo/compare/v0.10.2...v0.10.3
 [0.10.2]: https://github.com/vidjuheffex/ocotillo/compare/v0.10.1...v0.10.2
