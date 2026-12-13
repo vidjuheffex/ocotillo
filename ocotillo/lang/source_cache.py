@@ -21,6 +21,20 @@ def file_stamp(path):
     return [info.st_dev, info.st_ino, info.st_mtime_ns, info.st_ctime_ns, info.st_size]
 
 
+class ResolutionLimit(RuntimeError):
+    """Too many filesystem candidates to track in a source snapshot."""
+
+
+def watch_stamp(stamps, path):
+    # Keep the first observed stamp, including absence. Do not resolve the
+    # path: symlink targets and higher-priority candidates can change.
+    key = str(path.absolute())
+    if key not in stamps:
+        if len(stamps) >= 8192:
+            raise ResolutionLimit("source resolution exceeds the stamp limit")
+        stamps[key] = file_stamp(path)
+
+
 @dataclass(slots=True)
 class CachedSource:
     text: str

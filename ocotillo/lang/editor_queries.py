@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import os
+from collections import defaultdict
 from pathlib import Path
 
 from ocotillo import libraries, names
@@ -117,56 +118,85 @@ def active_parameter(params, form, kind, offset):
                  if category == "rest"), None)
 
 
-def signature_help(request, *, source_cache=None):
-    from ocotillo.lang.analysis import ProjectAnalysis
+def signature_sites(project):
+    """Retain the compiler's actual call identities, including blocked calls."""
     from ocotillo.lang import ir
+
+    path = str(project.path)
+    references = defaultdict(set)
+    for event in project.occurrences:
+        if event.span.file == path and event.role == "reference":
+            references[(event.span.start, event.span.end)].add(event.key)
+    result = {}
+    for start, sites in project.call_sites.items():
+        if len(sites) != 1:
+            continue
+        end, head_start, head_end, kind = next(iter(sites))
+        keys = references.get((head_start, head_end), ())
+        key = next(iter(keys)) if len(keys) == 1 else None
+        if (key in project.receiver_types.invalid or
+                (type(key) is ir.Variable and key.assigned)):
+            key = None
+        result[start] = (end, head_end, kind, key)
+    return result
+
+
+def callable_signature(binding):
+    if binding is None or binding["status"] != "resolved":
+        return None
+    effective = binding
+    while effective.get("implementation") is not None:
+        effective = effective["implementation"]
+    if effective["kind"] in ("procedure", "class"):
+        return binding["signature"]
+    return None
+
+
+def signature_at(source, position, sites, describe):
+    """Answer from already resolved call sites; never expand an expression here."""
+    offset = offset_at(source, position)
+    # Cursor movement outside a callable expression is common. Avoid even
+    # reading the written ancestry in that case.
+    if not any(key is not None and start <= offset <= end and offset >= head_end
+               for start, (end, head_end, _, key) in sites.items()):
+        return None
+    for form in reversed(chain_at(source.text, offset)):
+        site = sites.get(form.start)
+        if form.opening != "(" or site is None:
+            continue
+        _, head_end, kind, key = site
+        if offset < head_end:
+            continue
+        binding = describe(key) if key is not None else None
+        signature = callable_signature(binding)
+        if not signature:
+            break
+        params = parameters(signature)
+        entry = {"label": signature, "parameters": [{"label": name} for name, _ in params]}
+        if binding["documentation"]:
+            entry["documentation"] = {"kind": "plaintext",
+                                      "value": binding["documentation"][:4000]}
+        result = {"signatures": [entry], "activeSignature": 0}
+        active = active_parameter(params, form, kind, offset)
+        if active is not None:
+            result["activeParameter"] = active
+        return result
+    return None
+
+
+def signature_help(request, *, source_cache=None, dependency_cache=None):
+    from ocotillo.lang.analysis import ProjectAnalysis
 
     project = ProjectAnalysis(
         request["path"], text=request.get("text"), overlays=request.get("overlays"),
         library_path=request.get("library_path", ()), source_cache=source_cache,
-        signature=True,
+        signature=True, dependency_cache=dependency_cache,
     )
-    path = str(project.path)
-    source = project.sources.get(path)
-    result = None
-    if source is not None:
-        offset = offset_at(source, request["signatureHelp"])
-        for form in reversed(chain_at(source.text, offset)):
-            sites = project.call_sites.get(form.start, ())
-            if form.opening != "(" or len(sites) != 1:
-                continue
-            head_start, head_end, kind = next(iter(sites))
-            if offset < head_end:
-                continue
-            keys = {event.key for event in project.occurrences
-                    if event.span.file == path and event.span.start == head_start
-                    and event.span.end == head_end and event.role == "reference"}
-            if len(keys) != 1:
-                break
-            key = next(iter(keys))
-            if key in project.receiver_types.invalid or (
-                    type(key) is ir.Variable and key.assigned):
-                break
-            binding = project.describe(key)
-            if binding is None or binding["status"] != "resolved":
-                break
-            effective = binding
-            while effective.get("implementation") is not None:
-                effective = effective["implementation"]
-            signature = binding["signature"]
-            if not signature or effective["kind"] not in ("procedure", "class"):
-                break
-            params = parameters(signature)
-            entry = {"label": signature, "parameters": [{"label": name} for name, _ in params]}
-            if binding["documentation"]:
-                entry["documentation"] = {"kind": "plaintext",
-                                          "value": binding["documentation"][:4000]}
-            result = {"signatures": [entry], "activeSignature": 0}
-            active = active_parameter(params, form, kind, offset)
-            if active is not None:
-                result["activeParameter"] = active
-            break
-    return {"signatureHelp": result, "stamps": project.stamps | project.python.stamps}
+    source = project.sources.get(str(project.path))
+    result = (signature_at(source, request["signatureHelp"], signature_sites(project),
+                           project.describe) if source is not None else None)
+    return {"signatureHelp": result, "stamps": project.stamps | project.python.stamps,
+            "complete": project.complete and result is not None}
 
 
 def library_declaration(project, path):
@@ -193,7 +223,7 @@ def library_declaration(project, path):
         spec = expand.import_spec(form.items[1].datum)
         if not isinstance(spec, tuple) or not spec:
             return None
-        found = libraries.find(spec, configuration=project.configuration)
+        found = project.find_library(spec)
         if found.path is not None and found.path.resolve() == path:
             return spec
     except (OSError, UnicodeError, StopIteration, SyntaxError, ValueError,

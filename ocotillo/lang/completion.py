@@ -217,7 +217,7 @@ class Probe:
         return result
 
 
-def complete(request, *, source_cache=None):
+def complete(request, *, source_cache=None, dependency_cache=None):
     from ocotillo.lang.analysis import ProjectAnalysis
 
     path = Path(request["path"]).resolve()
@@ -256,7 +256,7 @@ def complete(request, *, source_cache=None):
     project = ProjectAnalysis(
         path, text=synthetic, overlays=request.get("overlays"),
         library_path=request.get("library_path", ()), source_cache=source_cache,
-        completion=probe,
+        completion=probe, dependency_cache=dependency_cache,
     )
     range_ = {"start": lsp_position(original, start), "end": lsp_position(original, end)}
     from ocotillo.lang.editor_queries import complete_import
@@ -276,4 +276,8 @@ def complete(request, *, source_cache=None):
             "items": items,
         },
         "stamps": stamps,
+        # Internal dependency-completeness marker, not an LSP result field.
+        # Import discovery and partial/empty probes remain conservative.
+        "complete": (project.complete and bool(items)
+                     and len(probe.candidates or ()) <= MAX_ITEMS),
     }

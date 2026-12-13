@@ -21,7 +21,7 @@ from ocotillo.lang import derived, expand, include_context, ir, module
 from ocotillo.lang.python_sources import PythonSources, literal_type
 from ocotillo.lang.receiver_types import ReceiverTypes
 from ocotillo.lang.read import IncompleteInput, SyntaxSourceReader
-from ocotillo.lang.source_cache import file_stamp
+from ocotillo.lang.source_cache import ResolutionLimit, file_stamp, watch_stamp
 from ocotillo.lang.source_info import Binding as Info, Source
 from ocotillo.lang.syntax import (
     MISSING, Global, ModuleEnv, SourceSpan, identifier_span, module_of,
@@ -154,6 +154,8 @@ class AnalysisExpander(expand.Expander):
         if (Path(path).resolve() == self.project.path
                 and self.module is self.project.receiver_types.entry):
             self.project.entry_includes += 1
+        self.project.watch(Path(path))
+        self.project.include_resolutions[str(path)] = Path(path).resolve()
         forms, positions = self.project.read_forms(
             path, fold_case=fold_case, keep_case=keep_case
         )
@@ -195,7 +197,8 @@ class ProjectAnalysis:
     """
 
     def __init__(self, path, *, text=None, library_path=(), work_limit=DEFAULT_WORK_LIMIT,
-                 overlays=None, source_cache=None, completion=None, signature=False):
+                 overlays=None, source_cache=None, completion=None, signature=False,
+                 dependency_cache=None):
         self.path = Path(path).resolve()
         self.completion = completion
         self.signature = signature
@@ -203,11 +206,15 @@ class ProjectAnalysis:
         self.entry_includes = 0
         self.context_owner = None
         self.context_unavailable = False
-        self.configuration = libraries.source_settings(self.path, library_path=library_path)
+        self.stamps = {}
+        self.configuration = libraries.source_settings(self.path, library_path=library_path,
+                                                       watch=self.watch)
         self.source_cache = source_cache
+        self.dependency_cache = dependency_cache
+        self.library_resolutions = {}
+        self.include_resolutions = {}
         self.python = PythonSources(self.path, source_cache=source_cache)
         self.receiver_types = ReceiverTypes(self)
-        self.stamps = {}
         self.remaining = work_limit
         self.sources = {}
         self.overlays = {str(Path(file).resolve()): source
@@ -256,7 +263,8 @@ class ProjectAnalysis:
                     analysis_path = owner
                     # The fragment executes in its owner's project and Python
                     # search context, not in a newly created independent module.
-                    self.configuration = libraries.source_settings(owner, library_path=library_path)
+                    self.configuration = libraries.source_settings(
+                        owner, library_path=library_path, watch=self.watch)
                     self.python = PythonSources(owner, source_cache=source_cache)
                     forms, positions = self.read_forms(owner)
                     declared = self.declared_library(forms)
@@ -278,7 +286,7 @@ class ProjectAnalysis:
                     self.diagnose(str(self.path),
                                   "Could not establish one active include context.",
                                   code="include-context", severity=3)
-        except AnalysisLimit as error:
+        except (AnalysisLimit, ResolutionLimit) as error:
             self.diagnose(str(self.path), str(error), code="analysis-limit", severity=2)
         except (AnalysisGap, OSError, UnicodeError) as error:
             self.diagnose(str(self.path), str(error), code="analysis-gap", severity=3)
@@ -299,6 +307,9 @@ class ProjectAnalysis:
             if self.completion is not None:
                 self.completion.blocked = True
                 self.completion.import_specs.clear()
+
+    def watch(self, path):
+        watch_stamp(self.stamps, path)
 
     def step(self, count=1):
         self.remaining -= count
@@ -392,7 +403,7 @@ class ProjectAnalysis:
         cache = self.source_cache
         # Only cache complete dependency reads, not the buffer being edited.
         cache_key = ("scheme", *key)
-        use_cache = cache is not None and path != self.path and str(path) not in self.overlays
+        use_cache = cache is not None and path != self.path
         if use_cache and (cached := cache.get(cache_key, source.text)) is not None:
             forms, positions, ranges = cached
             self.step(len(forms))
@@ -506,7 +517,7 @@ class ProjectAnalysis:
             raise AnalysisGap(f"cyclic source import: {library_label(spec)}")
         if spec in self.providers:
             return self.providers[spec]
-        library = libraries.find(spec, configuration=self.configuration)
+        library = self.find_library(spec)
         if library.path is None:
             raise AnalysisGap(f"Scheme library source unavailable: {library_label(spec)}")
         self.loading.add(spec)
@@ -523,11 +534,16 @@ class ProjectAnalysis:
         finally:
             self.loading.remove(spec)
 
+    def find_library(self, spec):
+        library = libraries.find(spec, configuration=self.configuration, watch=self.watch)
+        self.library_resolutions[spec] = library.path
+        return library
+
     def library_available(self, spec):
         # Never call importlib.find_spec: a dotted module can initialize its
         # parent package. Unavailable source does not prove runtime absence.
         if isinstance(spec, tuple) and spec:
-            if libraries.find(spec, configuration=self.configuration).path is not None:
+            if self.find_library(spec).path is not None:
                 return True
         elif isinstance(spec, str):
             name = module._python_name(spec)
@@ -582,7 +598,7 @@ class ProjectAnalysis:
         head = identifier_span(identifier)
         if (span is not None and head is not None and span.file == str(self.path)
                 and head.file == span.file and span.start < head.start < span.end):
-            self.call_sites[span.start].add((head.start, head.end, kind))
+            self.call_sites[span.start].add((span.end, head.start, head.end, kind))
 
     def note_procedure(self, key, value):
         item = self.info.get(key)
@@ -700,7 +716,15 @@ class ProjectAnalysis:
 
     def stage_import(self, expander, node):
         env = expander.module
+        cache = self.dependency_cache
+        if (cache is not None and env is self.receiver_types.entry
+                and cache.eligible(self)):
+            restored = cache.restore(self, node.specs)
+            capture = not restored and self.complete
+        else:
+            capture = False
         plans = []
+        sites = []
         for spec, span in zip(node.specs, expander.imports.get(node, (None,) * len(node.specs))):
             try:
                 plan = module._import_plan(spec, origins=True, provider=self.provider)
@@ -711,7 +735,12 @@ class ProjectAnalysis:
                               code="import-unavailable", severity=2)
                 continue
             plans.append((spec, plan))
-            values, macros, provider = plan
+            sites.append((span, plan))
+        # At this boundary the providers have been fully expanded, but the
+        # importing entry has not installed or used their mutable bindings.
+        if capture and self.complete:
+            cache.save(self, node.specs)
+        for span, (values, macros, provider) in sites:
             label = (self.labels[ModuleEnv.of(vars(provider))]
                      if provider not in self.python_modules else provider.__name__)
             site = ImportSite(label, span)

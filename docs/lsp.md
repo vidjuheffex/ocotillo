@@ -48,7 +48,8 @@ project's virtual environment. For an editable checkout, that is typically
 | Restart after updating Ocotillo | M-x eglot-reconnect |
 
 Other LSP clients can use the same stdio command for .scm and .sld files.
-The server supports UTF-16 LSP positions and full-document synchronization.
+The server supports UTF-16 LSP positions and incremental document synchronization.
+Full-text change notifications are also accepted.
 The exact editor UI and key bindings vary by client.
 
 For breakpoints, stepping and variables in Emacs, see the [debugger guide](debugger.md).
@@ -110,14 +111,35 @@ ocotillo lsp --library-path /path/to/libraries
 
 Unlike normal execution, it does not load Python entry-point library-path
 providers. Add their source directories explicitly. Save newly created
-libraries before importing them. Restart the server if changing project
-configuration or introducing a dependency that it has not discovered.
+libraries before importing them. The server checks the source-search
+candidates and project configuration used for its cached answers, including
+previously absent files. Restart it after changing its Python environment,
+command-line library paths, or installed packages.
 
 Analysis runs in a separate, reusable process with a default five-second
 wall-clock timeout, a one-million-unit expansion/analysis work budget per
 snapshot (including its transitive imports), source size and count limits,
 bounded caches, and an additional address-space limit on Linux. The work
 budget applies to hover/definition indexing, completion, and signature help.
+
+The server accepts edits while analysis is in progress and debounces push
+diagnostics for 400 milliseconds. An editor query can refresh diagnostics
+immediately using its current snapshot. Saving also refreshes diagnostics.
+Signature help reuses the current semantic snapshot, and explicitly cancelled
+queued requests do not invoke analysis. An already running worker request
+may finish before its cancelled reply is sent. Complete ordinary identifier
+completion results can be narrowed as the same token grows without another
+probe when the rest of the source and its dependencies are unchanged.
+
+Repeated edits reuse complete dependency analysis for the first import group
+of an entry with an explicit context. The worker reconstructs fresh macro
+and binding environments from a bounded, in-memory template; it does not
+run workspace code. Changes to source files, includes, resolution or Python
+metadata invalidate the template. Open dependency buffers can reuse a template
+when their text is unchanged. A changed or closed overlay invalidates a
+template built from it. Inferred include contexts and graphs that cannot
+be safely reconstructed use ordinary analysis instead. Completion and signature results also survive unrelated
+edits to already-open buffers when their dependency set is complete.
 Use --analysis-timeout SECONDS to change the wall-clock timeout (greater
 than zero, at most 60 seconds); it does not change the work budget.
 
@@ -134,3 +156,9 @@ and a general Python type checker are outside the initial release scope.
 New library overlays, unsaved Python buffers, and automatic diagnostics for
 all dependent files are also not supported. Report reproducible issues with
 the source, editor, Python version, and Ocotillo version.
+
+For latency troubleshooting, set the environment variable
+`OCOTILLO_LSP_TRACE=1` before starting the server. The server and worker
+report request and queue timings, dependency-cache outcomes, result counts,
+and snapshot sizes on stderr, without printing document contents. In Eglot,
+use M-x eglot-stderr-buffer to inspect the log.

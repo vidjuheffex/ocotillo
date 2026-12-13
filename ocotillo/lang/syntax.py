@@ -30,7 +30,6 @@ a macro's template keeps it wherever the macro is used.
 
 from __future__ import annotations
 
-import itertools
 import math
 import sys
 import weakref
@@ -574,6 +573,18 @@ IMPORTED_CONSTANTS = names.PRIVATE + "scheme_imported_constants"
 EXPORTED_VARIABLES = names.PRIVATE + "scheme_exported_variables"
 
 
+@dataclass(slots=True)
+class Serial:
+    """Shared generated-name sequence for the expander and emitter."""
+
+    value: int = 1
+
+    def __next__(self):
+        value = self.value
+        self.value += 1
+        return value
+
+
 class ModuleEnv:
     """The top-level environment of one Python module.
 
@@ -609,7 +620,7 @@ class ModuleEnv:
         # How many definitions of each name the rest of the source being
         # compiled has, as far as its text shows.
         self.upcoming = {}
-        self.serial = itertools.count(1)
+        self.serial = Serial()
 
     @classmethod
     def of(cls, globals):

@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests" / "lsp"))
 
 from lsp_client import Client, cursor
+from incremental_fixture import checked_query, transitive_fixture
 
 
 def fixture(root, large):
@@ -45,7 +46,7 @@ def fixture(root, large):
     return prefix + "\n" + extra + "\n(define x 1)\n(touch x)\n"
 
 
-def trial(python, root, source):
+def trial(python, root, source, *, method=None, edits=10):
     client = Client(root, python)
     uri = (root / "main.scm").as_uri()
     other = (root / "other.scm").as_uri()
@@ -61,7 +62,9 @@ def trial(python, root, source):
             "contentChanges": [{"text": text}],
         })
 
-    def hover(text):
+    def query(text):
+        if method is not None:
+            return checked_query(client, root, text, method)
         response = client.request("textDocument/hover", {
             "textDocument": {"uri": uri},
             "position": cursor(text, "(touch x)", "touch"),
@@ -76,24 +79,24 @@ def trial(python, root, source):
         open_(other, "(import (scheme base))\n1")
         open_(uri, source)
         start = time.perf_counter()
-        hover(source)
+        query(source)
         cold = time.perf_counter() - start
 
         cached, edited, unrelated = [], [], []
-        for i in range(2, 12):
+        for i in range(2, edits + 2):
             start = time.perf_counter()
-            hover(source)
+            query(source)
             cached.append(time.perf_counter() - start)
 
             source = source.replace(f"(define x {i-1})", f"(define x {i})")
             start = time.perf_counter()
             change(uri, source, i)
-            hover(source)
+            query(source)
             edited.append(time.perf_counter() - start)
 
             start = time.perf_counter()
             change(other, f"(import (scheme base))\n{i}", i)
-            hover(source)
+            query(source)
             unrelated.append(time.perf_counter() - start)
         return {
             "first": 1000 * cold,
@@ -108,7 +111,13 @@ def trial(python, root, source):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", type=Path, required=True)
+    parser.add_argument("--case", action="append", choices=("small", "multilibrary", "transitive"),
+                        help="Select a fixture (default: all three)")
+    parser.add_argument("--trials", type=int, default=3)
+    parser.add_argument("--edits", type=int, default=10)
     args = parser.parse_args()
+    if args.trials < 1 or args.edits < 1:
+        parser.error('trials and edits must be positive')
     previous = args.baseline.resolve()
     previous_python = previous / ".venv" / "bin" / "python"
     root = ROOT
@@ -123,26 +132,32 @@ def main():
 
     report = {}
     with tempfile.TemporaryDirectory(prefix="ocotillo-lsp-performance-") as folder:
-        for case, large in (("small", False), ("multilibrary", True)):
+        for case in args.case or ("small", "multilibrary", "transitive"):
             path = Path(folder) / case
             path.mkdir()
-            source = fixture(path, large)
-            results = {"previous": [], "current": []}
-            for i in range(3):
-                order = list(variants)
-                if i % 2:
-                    order.reverse()
-                for label in order:
-                    results[label].append(trial(variants[label], path, source))
-                    print(f"Measured {case} {label} trial {i+1}", flush=True)
-            report[case] = {}
-            for metric in ("first", "cached", "edited", "unrelated_edit"):
-                base = statistics.median(r[metric] for r in results["previous"])
-                new = statistics.median(r[metric] for r in results["current"])
-                report[case][metric] = {
-                    "previous_ms": round(base, 3), "current_ms": round(new, 3),
-                    "change_percent": round(100 * (new / base - 1), 2),
-                }
+            source = (transitive_fixture(path) if case == "transitive"
+                      else fixture(path, case == "multilibrary"))
+            methods = ("hover", "definition", "completion", "signatureHelp") if case == "transitive" else (None,)
+            for method in methods:
+                label = f"{case}/{method}" if method else case
+                results = {"previous": [], "current": []}
+                for i in range(args.trials):
+                    order = list(variants)
+                    if i % 2:
+                        order.reverse()
+                    for variant in order:
+                        results[variant].append(trial(
+                            variants[variant], path, source, method=method, edits=args.edits,
+                        ))
+                        print(f"Measured {label} {variant} trial {i+1}", flush=True)
+                report[label] = {}
+                for metric in ("first", "cached", "edited", "unrelated_edit"):
+                    base = statistics.median(r[metric] for r in results["previous"])
+                    new = statistics.median(r[metric] for r in results["current"])
+                    report[label][metric] = {
+                        "previous_ms": round(base, 3), "current_ms": round(new, 3),
+                        "change_percent": round(100 * (new / base - 1), 2),
+                    }
     print("LSP_PERFORMANCE " + json.dumps(report, sort_keys=True), flush=True)
 
 

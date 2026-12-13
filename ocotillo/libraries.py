@@ -165,9 +165,9 @@ def discover(script=None, *, library_path=(), build_dir=None, prebuilt=None,
     )
 
 
-def _search_paths(script, library_path, *, load_providers):
+def _search_paths(script, library_path, *, load_providers, watch=None):
     start = Path(script).resolve().parent if script is not None else Path.cwd()
-    project, table = _project(start)
+    project, table = _project(start, watch=watch)
     roots = [*library_path]
     if script is not None:
         roots.append(start)
@@ -176,10 +176,16 @@ def _search_paths(script, library_path, *, load_providers):
 
     packages = []
     if active := os.environ.get("AKKU_ENV"):
-        packages.append(Path(active) / ".akku" / "lib")
+        installed = Path(active) / ".akku" / "lib"
+        if watch is not None:
+            watch(installed)
+        packages.append(installed)
     else:
         for directory in (start, *start.parents):
-            if (installed := directory / ".akku" / "lib").is_dir():
+            installed = directory / ".akku" / "lib"
+            if watch is not None:
+                watch(installed)
+            if installed.is_dir():
                 packages.append(installed)
                 break
     packages += _paths(os.environ.get("R7RS_PATH"))
@@ -198,17 +204,27 @@ def _search_paths(script, library_path, *, load_providers):
     return roots, packages, project
 
 
-def source_settings(script=None, *, library_path=()):
+def source_settings(script=None, *, library_path=(), watch=None):
     """Library search paths for an editor, without loading entry-point providers.
 
     This does not change process-wide library settings or the environment.
     Installed providers that require executing Python must be added explicitly
     to library_path for source-only analysis.
     """
-    roots, packages, _ = _search_paths(script, library_path, load_providers=False)
+    roots, packages, _ = _search_paths(script, library_path, load_providers=False, watch=watch)
+
+    def resolved(paths):
+        result = []
+        for path in paths:
+            original = Path(path).absolute()
+            target = original.resolve()
+            if watch is not None and original != target:
+                watch(original)
+            result.append(target)
+        return tuple(dict.fromkeys(result))
+
     return Settings(
-        tuple(dict.fromkeys(Path(path).resolve() for path in roots)),
-        tuple(dict.fromkeys(Path(path).resolve() for path in packages)),
+        resolved(roots), resolved(packages),
         None, None,
     )
 
@@ -217,9 +233,12 @@ def _paths(value):
     return [path for path in (value or "").split(os.pathsep) if path]
 
 
-def _project(start):
+def _project(start, *, watch=None):
     """The nearest project directory at or above `start`, and its settings table."""
     for directory in (start, *start.parents):
+        if watch is not None:
+            for name in ("pyproject.toml", "Akku.manifest", ".akku"):
+                watch(directory / name)
         table = _project_table(directory / "pyproject.toml")
         if (
             table is not None
@@ -305,7 +324,7 @@ def module_name(spec):
     return "_".join(parts)
 
 
-def find(spec, *, configuration=None):
+def find(spec, *, configuration=None, watch=None):
     """The module and source file of the library that `spec` names.
 
     In a directory, `(world template-cache)` is `world/template-cache.sld`.
@@ -314,6 +333,8 @@ def find(spec, *, configuration=None):
     """
     flat = module_name(spec)
     if (source := bundled_libraries().get(flat)) is not None:
+        if watch is not None:
+            watch(source)
         return Library(flat, source, None)
     parts = tuple(str(part) if type(part) is int else names.demunge(part) for part in spec)
     if not any(
@@ -325,10 +346,16 @@ def find(spec, *, configuration=None):
             for directory in directories:
                 path = directory.joinpath(*parts[:-1], parts[-1] + ".sld")
                 declaration = tuple(spec)
+                if watch is not None:
+                    watch(path)
                 if not path.is_file():
+                    if private:
+                        continue
                     path = directory / f"{flat}.sld"
                     declaration = None
-                    if private or not path.is_file():
+                    if watch is not None:
+                        watch(path)
+                    if not path.is_file():
                         continue
                 path = path.resolve()
                 name = flat

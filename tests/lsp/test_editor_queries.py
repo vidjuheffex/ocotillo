@@ -7,6 +7,7 @@ import unittest
 from lsp_client import Client, marked
 from ocotillo.lang.completion import complete
 from ocotillo.lsp.worker import analyze
+from ocotillo.lsp.server import Server
 
 
 class EditorQueries(unittest.TestCase):
@@ -72,6 +73,37 @@ class EditorQueries(unittest.TestCase):
         self.assertIsNone(self.signature(prefix + "'(f 1 ¦)"))
         self.assertIsNone(self.signature(prefix + "(unknown 1 ¦)"))
         self.assertIsNone(self.signature(prefix + "(let ((f 1)) (f 1 ¦))"))
+
+    def test_signature_queries_reuse_current_snapshot(self):
+        server = Server()
+        self.addCleanup(server.close)
+        path = str(self.path)
+        uri = self.path.as_uri()
+        cases = (
+            self.prefix + "(define (combine left right) (+ left right))\n(combine 1 ¦)",
+            self.prefix + "(let ((f (lambda (a b) (+ a b)))) (f 1 ¦))",
+            self.prefix + "(helper..combine 1 ¦)",
+            self.prefix + "(call/kw helper..combine 1 (sort-keys ¦#t))",
+            self.prefix + '(.replace "hello" "l" ¦)',
+            self.prefix + "(define (f x y) x)\n(f (f 1 ¦) 2)",
+            self.prefix + "(define (f x y) x)\n'(f 1 ¦)",
+            self.prefix + "(unknown 1 ¦)",
+            self.prefix + "(let ((f 1)) (f 1 ¦))",
+            self.prefix + "(define (f a . rest) a)\n(f 1 2 3 ¦",
+            self.prefix + "(define (f x) x)\n(set! f 1)\n(f ¦1)",
+            self.prefix + "(define (f x) x)\n¦f",
+        )
+        for version, case in enumerate(cases, 1):
+            text, position = marked(case)
+            server.put(path, uri, text, version)
+            server.snapshot(path)
+            requests = server.worker.requests
+            expected = self.signature(case)
+            with self.subTest(case=case):
+                self.assertEqual(server.editor_query(path, position, "signatureHelp"), expected)
+                self.assertEqual(server.editor_query(path, position, "signatureHelp"), expected)
+                self.assertEqual(server.worker.requests, requests)
+        self.assertFalse(self.root.joinpath("helper.ran").exists())
 
     def test_bundled_numeric_project_and_bare_import_completion(self):
         self.assertIn("base", self.candidates("(import (scheme ba¦))"))

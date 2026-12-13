@@ -9,6 +9,25 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Reuse complete dependency analysis across entry-buffer edits, restoring
+  fresh lexical and macro environments for each snapshot. Invalidate cached
+  analysis when source, include, Python metadata or library resolution changes.
+
+### Fixed
+
+- Keep large-buffer editing responsive with incremental LSP text changes,
+  a bounded input queue and debounced push diagnostics. Interactive queries
+  and saves can refresh diagnostics immediately.
+- Reuse the current semantic snapshot for signature help, including negative
+  results, instead of expanding the document again. Skip cancelled queued LSP
+  requests before starting analysis. Reuse complete ordinary identifier
+  candidates as the prefix grows in an otherwise unchanged context.
+- Preserve complete completion and signature-help results across unrelated
+  edits to already-open buffers. Entry and dependency edits still rebuild
+  affected queries; partial and unresolved queries remain conservative.
+
 ## [0.8.0] - 2026-12-12
 
 ### Added

@@ -127,3 +127,22 @@ Later compatible checkouts can be used instead. The language-server comparison
 expects a baseline environment in its checkout's `.venv` and verifies that
 both interpreters load their own checkout. These comparisons are developer
 benchmarks rather than duplicate regression-test workflows.
+
+For incremental analysis work, compare against 0.8.0 on the same machine:
+
+```sh
+git worktree add --detach ../ocotillo-080 v0.8.0
+uv sync --locked --python 3.12 --project ../ocotillo-080
+uv run --locked --python 3.12 python benchmarks/compare_lsp.py \
+  --baseline ../ocotillo-080 --case transitive
+```
+
+The generated transitive fixture has eight sibling libraries sharing an
+included macro-heavy dependency, with renamed and reexported bindings. The
+benchmark measures hover, definition, completion and signature help in
+separate server sessions, verifying results on every request. Each session
+reports cold (first request), cached, entry-edit and unrelated-edit latency.
+The client does not request push diagnostics, so these are query latencies
+rather than background diagnostic timings. The corresponding transport test
+also checks diagnostics and changes to the included source on disk and in an
+unsaved buffer. Use `--trials 1 --edits 3` for a quick smoke run.

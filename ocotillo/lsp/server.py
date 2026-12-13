@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
+from queue import Empty, Queue
+from threading import Event, Lock, Thread
+from time import monotonic
 from collections import OrderedDict, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +26,8 @@ MAX_DOCUMENT = 2_000_000
 MAX_OPEN_TEXT = 6_000_000
 MAX_DOCUMENTS = 128
 MAX_SNAPSHOTS = 4
+MAX_PENDING_MESSAGES = 8
+DIAGNOSTIC_DELAY = 0.4
 
 
 def path_from_uri(uri):
@@ -36,6 +42,55 @@ def point(position):
     if type(line) is not int or type(character) is not int or line < 0 or character < 0:
         raise ValueError("invalid position")
     return line, character
+
+
+def edit_offset(text, position):
+    """Convert a UTF-16 edit position into a character offset."""
+    line, character = point(position)
+    start = 0
+    for _ in range(line):
+        newline = text.find("\n", start)
+        if newline < 0:
+            raise ValueError("edit line is outside the document")
+        start = newline + 1
+    end = text.find("\n", start)
+    if end < 0:
+        end = len(text)
+    elif end > start and text[end - 1] == "\r":
+        end -= 1
+    if text.isascii():
+        return min(start + character, end)
+    units = 0
+    for index in range(start, end):
+        if units == character:
+            return index
+        units += 2 if ord(text[index]) > 0xffff else 1
+        if units > character:
+            raise ValueError("edit position splits a UTF-16 surrogate pair")
+    # LSP positions past the end of a line refer to its end.
+    return end
+
+
+def apply_changes(text, changes):
+    """LSP incremental ranges refer to the result of preceding changes."""
+    if not isinstance(changes, list) or not changes:
+        raise ValueError("missing document changes")
+    for change in changes:
+        replacement = change["text"]
+        if not isinstance(replacement, str):
+            raise ValueError("document change must contain text")
+        if "range" not in change:
+            # Retain compatibility with clients sending full text.
+            text = replacement
+        else:
+            start = edit_offset(text, change["range"]["start"])
+            end = edit_offset(text, change["range"]["end"])
+            if start > end:
+                raise ValueError("edit range is reversed")
+            text = text[:start] + replacement + text[end:]
+        if len(text) > MAX_DOCUMENT:
+            raise ValueError("document exceeds size limit")
+    return text
 
 
 def contains(range_, position):
@@ -68,6 +123,11 @@ def binding_locations(binding):
 class Snapshot:
     def __init__(self, data):
         self.data = data
+        self.signature_sites = {start: (end, head_end, kind, index)
+                                for start, end, head_end, kind, index
+                                in data.get("call_sites", ())}
+        self.signature_source = None
+        self.signatures = OrderedDict()
         self.lines = defaultdict(list)
         self.references = defaultdict(list)
         for event in data["occurrences"]:
@@ -81,6 +141,23 @@ class Snapshot:
             if stamp != file_stamp(Path(path)):
                 return False
         return True
+
+    def signature_help(self, path, text, position):
+        from ocotillo.lang.editor_queries import signature_at
+        from ocotillo.lang.source_info import Source
+
+        key = point(position)
+        if key in self.signatures:
+            self.signatures.move_to_end(key)
+            return self.signatures[key]
+        if self.signature_source is None:
+            self.signature_source = Source(Path(path), text)
+        result = signature_at(self.signature_source, position, self.signature_sites,
+                              self.data["bindings"].__getitem__)
+        self.signatures[key] = result
+        while len(self.signatures) > 32:
+            self.signatures.popitem(last=False)
+        return result
 
     def selected(self, position):
         return [event for event in self.lines[point(position)[0]]
@@ -171,6 +248,51 @@ class Snapshot:
         raise KeyError(method)
 
 
+def completion_context(request, position):
+    """A conservative key for ordinary, growing identifier completions.
+
+    The compiler-backed probe replaces the whole token with an identifier.
+    When just that token changes, the synthetic source is otherwise identical.
+    Do not reuse import discovery, Python member queries, or partial results.
+    """
+    from ocotillo.lang.completion import lsp_position, offset_at, token_range
+    from ocotillo.lang.source_info import Source
+
+    text = request["text"]
+    if text is None:
+        return None
+    source = Source(Path(request["path"]), text)
+    offset = offset_at(source, position)
+    start, end = token_range(text, offset)
+    prefix = text[start:offset]
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_?!-]*", prefix):
+        return None
+    # No hash collision, no approximation of overlays or source context.
+    key = (request["path"], start, text[:start], text[end:],
+           tuple(request["library_path"]), request["overlays"])
+    range_ = {"start": lsp_position(source, start), "end": lsp_position(source, end)}
+    return key, prefix, range_
+
+
+@dataclass
+class PrefixCompletion:
+    key: tuple
+    prefix: str
+    result: dict
+
+    def reuse(self, context):
+        key, prefix, range_ = context
+        if (key != self.key or not prefix.startswith(self.prefix)
+                or any(stamp != file_stamp(Path(path))
+                       for path, stamp in self.result["stamps"].items())):
+            return None
+        items = [{**item, "textEdit": {**item["textEdit"], "range": range_}}
+                 for item in self.result["completion"]["items"]
+                 if item["label"].startswith(prefix)]
+        return {"completion": {"isIncomplete": False, "items": items},
+                "stamps": self.result["stamps"], "complete": bool(items)}
+
+
 @dataclass
 class Document:
     uri: str
@@ -185,6 +307,7 @@ class Server:
         self.documents = {}
         self.snapshots = OrderedDict()
         self.completions = OrderedDict()
+        self.prefix_completion = None
         self.worker = WorkerClient(timeout)
         self.initialized = False
         self.shutdown_requested = False
@@ -192,13 +315,21 @@ class Server:
         self.diagnostic_versions = False
         self.outgoing = None
         self.published = {}
+        self.pending_diagnostics = {}
 
     def invalidate(self, path=None):
-        # Completion probes are separate from real document snapshots.
-        self.completions.clear()
         if path is None:
+            self.prefix_completion = None
+            self.completions.clear()
             self.snapshots.clear()
         else:
+            # Only complete, positive editor queries have an established
+            # dependency set. Incomplete probes/import discovery may depend
+            # on sources we could not resolve; keep their invalidation broad.
+            for key, result in tuple(self.completions.items()):
+                if (key[1] == path or not result.get("complete", False)
+                        or path in result["stamps"]):
+                    del self.completions[key]
             # Incomplete snapshots might have an unresolved dependency, so
             # do not assume their known file set is exhaustive.
             for key, snapshot in tuple(self.snapshots.items()):
@@ -209,6 +340,7 @@ class Server:
         self.worker.close()
         self.invalidate()
         self.published.clear()
+        self.pending_diagnostics.clear()
 
     def publish(self, uri, diagnostics, version=None):
         if not self.publish_diagnostics or self.outgoing is None:
@@ -223,6 +355,7 @@ class Server:
         self.published[uri] = params
 
     def refresh_diagnostics(self, path, snapshot=None):
+        self.pending_diagnostics.pop(path, None)
         if not self.publish_diagnostics or self.outgoing is None:
             return
         doc = self.documents.get(path)
@@ -251,16 +384,32 @@ class Server:
             })
         self.publish(doc.uri, unique(items), doc.version)
 
-    def refresh_affected_diagnostics(self, path):
-        # Refresh the edited file immediately. Clear invalidated dependent
-        # diagnostics rather than blocking each edit on an entire workspace.
-        # They are republished when the client queries or saves those files.
+    def refresh_affected_diagnostics(self, path, *, immediate=False):
+        # Invalidate dependent diagnostics now, but do not expand every
+        # intermediate version of the edited buffer. Queries can reuse a
+        # current snapshot and satisfy the pending diagnostic publication.
         if not self.publish_diagnostics:
             return
         for name, doc in self.documents.items():
             if name != path and name not in self.snapshots:
                 self.publish(doc.uri, [], doc.version)
-        self.refresh_diagnostics(path)
+        if immediate:
+            self.refresh_diagnostics(path)
+        elif path in self.documents:
+            self.pending_diagnostics[path] = monotonic() + DIAGNOSTIC_DELAY
+
+    def diagnostic_timeout(self):
+        if not self.pending_diagnostics:
+            return None
+        return max(0, min(self.pending_diagnostics.values()) - monotonic())
+
+    def flush_diagnostics(self):
+        # Run one due analysis, then service queued input before doing more.
+        if not self.pending_diagnostics:
+            return
+        path = min(self.pending_diagnostics, key=self.pending_diagnostics.get)
+        if self.pending_diagnostics[path] <= monotonic():
+            self.refresh_diagnostics(path)
 
     def put(self, path, uri, text, version):
         if not isinstance(text, str) or len(text) > MAX_DOCUMENT:
@@ -307,6 +456,23 @@ class Server:
         return self.editor_query(path, position, "completion")
 
     def editor_query(self, path, position, kind):
+        if kind == "signatureHelp":
+            snapshot = self.snapshot(path)
+            if self.publish_diagnostics:
+                self.refresh_diagnostics(path, snapshot)
+            if not snapshot.signature_sites:
+                return None
+            doc = self.documents.get(path)
+            if doc is not None:
+                text = doc.text
+            elif snapshot.signature_source is not None:
+                text = snapshot.signature_source.text
+            else:
+                with Path(path).open(encoding="utf-8") as stream:
+                    text = stream.read(MAX_DOCUMENT + 1)
+                if len(text) > MAX_DOCUMENT or not snapshot.fresh():
+                    raise RuntimeError("a source file changed during editor query; retry the request")
+            return snapshot.signature_help(path, text, position)
         key = kind, path, point(position)
         cached = self.completions.get(key)
         if cached is not None and all(
@@ -316,10 +482,16 @@ class Server:
             return cached[kind]
         request = self.analysis_request(path)
         request[kind] = position
-        encoded = json.dumps(request, ensure_ascii=False).encode("utf-8")
-        if len(encoded) > 8 * 1024 * 1024:
-            raise ValueError("analysis request exceeds size limit")
-        result = self.worker.analyze(request)
+        context = completion_context(request, position) if kind == "completion" else None
+        result = (self.prefix_completion.reuse(context)
+                  if context is not None and self.prefix_completion is not None else None)
+        if result is None:
+            encoded = json.dumps(request, ensure_ascii=False).encode("utf-8")
+            if len(encoded) > 8 * 1024 * 1024:
+                raise ValueError("analysis request exceeds size limit")
+            result = self.worker.analyze(request)
+            if context is not None and result.get("complete"):
+                self.prefix_completion = PrefixCompletion(context[0], context[1], result)
         if any(stamp != file_stamp(Path(file))
                for file, stamp in result["stamps"].items()):
             raise RuntimeError("a source file changed during editor query; retry the request")
@@ -342,7 +514,7 @@ class Server:
             "serverInfo": {"name": "Ocotillo", "version": __version__},
             "capabilities": {
                 "positionEncoding": "utf-16",
-                "textDocumentSync": {"openClose": True, "change": 1, "save": {"includeText": False}},
+                "textDocumentSync": {"openClose": True, "change": 2, "save": {"includeText": False}},
                 "hoverProvider": True,
                 "completionProvider": {"resolveProvider": False, "triggerCharacters": ["."]},
                 "signatureHelpProvider": {"triggerCharacters": [" ", "("],
@@ -366,17 +538,19 @@ class Server:
             doc = params["textDocument"]
             path = path_from_uri(doc["uri"])
             changes = params["contentChanges"]
-            if len(changes) != 1 or "range" in changes[0]:
-                raise ValueError("only full document synchronization is supported")
             current = self.documents.get(path)
             version = doc.get("version")
             if current and version is not None and current.version is not None and version <= current.version:
                 return
-            self.put(path, doc["uri"], changes[0]["text"], version)
+            if current is None and (not changes or "range" in changes[0]):
+                raise ValueError("incremental change requires an open document")
+            self.put(path, doc["uri"], apply_changes(current.text if current else "", changes), version)
             self.refresh_affected_diagnostics(path)
         elif method == "textDocument/didClose":
             uri = params["textDocument"]["uri"]
-            self.documents.pop(path_from_uri(uri), None)
+            path = path_from_uri(uri)
+            self.documents.pop(path, None)
+            self.pending_diagnostics.pop(path, None)
             self.publish(uri, [])
             self.published.pop(uri, None)
             self.invalidate()
@@ -384,15 +558,14 @@ class Server:
                 self.publish(doc.uri, [], doc.version)
         elif method == "textDocument/didSave":
             self.invalidate()
-            self.refresh_affected_diagnostics(path_from_uri(params["textDocument"]["uri"]))
+            self.refresh_affected_diagnostics(path_from_uri(params["textDocument"]["uri"]), immediate=True)
         elif method in ("workspace/didChangeWatchedFiles",
                         "workspace/didChangeConfiguration", "workspace/didChangeWorkspaceFolders"):
             self.invalidate()
             for doc in self.documents.values():
                 self.publish(doc.uri, [], doc.version)
         # Ignore notifications for unimplemented features and cancellation.
-        # Diagnostics share the bounded synchronous worker. The client
-        # controls edit debounce; no concurrent compiler state is needed.
+        # The event loop debounces diagnostics; analysis stays sequential.
 
     def request(self, method, params):
         if method == "initialize":
@@ -432,11 +605,52 @@ class Server:
             self.outgoing = None
 
     def _serve(self, incoming, outgoing):
+        # Drain the pipe even while the main thread is waiting for a worker
+        # or serializing a snapshot. Bound queued frames; only this reader
+        # touches input, and only the event loop touches semantic state.
+        messages = Queue(maxsize=MAX_PENDING_MESSAGES)
+        trace = os.environ.get("OCOTILLO_LSP_TRACE") == "1"
+        # The reader can see cancellation even while the event loop is busy.
+        # Track only requests that are actually pending; never accumulate
+        # arbitrary cancellation IDs from clients.
+        pending = {}
+        pending_lock = Lock()
+
+        def read():
+            try:
+                while True:
+                    message = read_message(incoming)
+                    cancelled = None
+                    if isinstance(message, dict):
+                        if message.get("method") == "$/cancelRequest" and "id" not in message:
+                            params = message.get("params")
+                            identifier = params.get("id") if isinstance(params, dict) else None
+                            if type(identifier) in (str, int):
+                                with pending_lock:
+                                    event = pending.get(identifier)
+                                    if event is not None:
+                                        event.set()
+                            continue
+                        if "id" in message and type(message["id"]) in (str, int):
+                            cancelled = Event()
+                            with pending_lock:
+                                pending[message["id"]] = cancelled
+                    messages.put((monotonic(), message, cancelled))
+                    if message is None or (isinstance(message, dict)
+                            and message.get("method") == "exit" and "id" not in message):
+                        return
+            except (ProtocolError, OSError, ValueError) as error:
+                messages.put((monotonic(), error, None))
+
+        Thread(target=read, name="ocotillo-lsp-input", daemon=True).start()
         while True:
             try:
-                message = read_message(incoming)
-            except ProtocolError as error:
-                print(f"Ocotillo LSP protocol error: {error}", file=sys.stderr)
+                received, message, cancelled = messages.get(timeout=self.diagnostic_timeout())
+            except Empty:
+                self.flush_diagnostics()
+                continue
+            if isinstance(message, Exception):
+                print(f"Ocotillo LSP protocol error: {message}", file=sys.stderr)
                 return 1
             if message is None:
                 return 0 if self.shutdown_requested else 1
@@ -456,9 +670,12 @@ class Server:
                     print(f"Ocotillo LSP notification: {error}", file=sys.stderr)
                 continue
             reply = {"jsonrpc": "2.0", "id": message["id"]}
+            started = monotonic()
             try:
                 if message.get("jsonrpc") != "2.0" or not isinstance(method, str):
                     raise RPCError(-32600, "invalid request")
+                if cancelled is not None and cancelled.is_set():
+                    raise RPCError(-32800, "request cancelled")
                 reply["result"] = self.request(method, params)
             except RPCError as error:
                 reply["error"] = {"code": error.code, "message": str(error)}
@@ -469,6 +686,19 @@ class Server:
             except Exception as error:
                 print(f"Ocotillo LSP request: {error}", file=sys.stderr)
                 reply["error"] = {"code": -32603, "message": "source analysis failed"}
+            if cancelled is not None:
+                with pending_lock:
+                    if pending.get(message["id"]) is cancelled:
+                        del pending[message["id"]]
+                    if cancelled.is_set():
+                        reply.pop("result", None)
+                        reply["error"] = {"code": -32800, "message": "request cancelled"}
+            if trace:
+                print("LSP request " + json.dumps({
+                    "method": method, "queued_ms": round((started - received) * 1000),
+                    "ms": round((monotonic() - started) * 1000),
+                    "error": reply.get("error", {}).get("code"),
+                }), file=sys.stderr, flush=True)
             write_message(outgoing, reply)
 
 
