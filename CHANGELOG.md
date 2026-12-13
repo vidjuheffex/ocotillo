@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-13
+
 ### Added
 
 - Complete public implicit Python builtin names in expression positions and
@@ -478,7 +480,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.9.3...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.9.4...HEAD
+[0.9.4]: https://github.com/vidjuheffex/ocotillo/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/vidjuheffex/ocotillo/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/vidjuheffex/ocotillo/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/vidjuheffex/ocotillo/compare/v0.9.0...v0.9.1
