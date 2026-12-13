@@ -55,15 +55,18 @@ class DebuggerTests(unittest.TestCase):
         self.addCleanup(client.close)
         client.request("initialize", adapterID="python", linesStartAt1=True,
                        columnsStartAt1=True, pathFormat="path")
-        launch = client.send(
-            "launch", module="ocotillo", python=[sys.executable],
+        config = dict(
+            module="ocotillo", python=[sys.executable],
             args=["--source-libraries", "--build-dir", str(self.cache),
                   str(self.script), "sample"],
             cwd=str(self.root), console="internalConsole", justMyCode=True,
             redirectOutput=True, subProcess=False,
             env={"OCOTILLO_PREBUILT": None, "OCOTILLO_LIBRARY_PATH": None},
-            **options,
         )
+        if "program" in options:
+            del config["module"]
+        config.update(options)
+        launch = client.send("launch", **config)
         client.event("initialized")
         response = client.request(
             "setBreakpoints", source={"path": str(path)}, breakpoints=[{"line": line}],
@@ -119,6 +122,12 @@ class DebuggerTests(unittest.TestCase):
         self.assertEqual(self.locals(client, frames[0])["next-value"], "8")
         self.finish(client, thread)
         self.assertFalse(self.cache.exists())
+
+    def test_direct_program_launch_preserves_arguments_and_source_breakpoints(self):
+        client = self.launch(self.library, 6, program=self.script.name, args=["sample"])
+        thread, frames = self.stopped(client, self.library, 6, "library-value", "breakpoint")
+        self.assertEqual(self.locals(client, frames[0])["input"], "8")
+        self.finish(client, thread)
 
     def test_library_breakpoint_without_a_cache(self):
         client = self.launch(self.library, 6)

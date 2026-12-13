@@ -51,6 +51,9 @@ Other LSP clients can use the same stdio command for .scm and .sld files.
 The server supports UTF-16 LSP positions and full-document synchronization.
 The exact editor UI and key bindings vary by client.
 
+For breakpoints, stepping and variables in Emacs, see the [debugger guide](debugger.md).
+The debugger and Eglot can be used together; they have separate responsibilities.
+
 ## What the server knows
 
 ```scheme
