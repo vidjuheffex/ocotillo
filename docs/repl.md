@@ -65,8 +65,21 @@ runtime representation. Foreign objects keep their Python representation
 where no reliable translation is available. Python frames and object
 members retain their Python names. Watches, variable edits and expressions
 still use Python syntax and the original evaluation names, not Scheme.
-Stepping may enter runtime helpers. This is line-level debugging,
-not Scheme expression evaluation or expression-level stepping. Proper tail calls do not retain the frames they replace.
+The adapter uses debugpy file-filter rules to skip Ocotillo's own Python
+implementation during local Scheme launches (tested with debugpy 1.8.20).
+Stack traces omit those frames; user Python code remains subject to
+debugpy's ordinary `justMyCode` setting. Set `"showRuntimeFrames": true`
+in the launch request to disable Ocotillo's filter, for example to debug
+the compiler or runtime itself. Other client-supplied debugpy rules
+remain in effect. Use the same Python environment for the adapter and
+debuggee so that the installation path matches.
+
+Proper tail calls replace the current Scheme frame, rather than growing
+the stack. Stepping into or over a tail call can land in the next invocation;
+stepping out returns to the surviving caller. These are actual Python code
+locations, not reconstructed Scheme call history. A tail-recursive named
+let may instead be compiled to a loop. This is line-level debugging,
+not Scheme expression evaluation or expression-level stepping.
 The debugger is optional and is not part of the browser build.
 
 ### Running a program

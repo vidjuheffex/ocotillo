@@ -50,7 +50,7 @@ class DebuggerTests(unittest.TestCase):
         self.script.write_text(PROGRAM, encoding="utf8")
         self.library.write_text(LIBRARY, encoding="utf8")
 
-    def launch(self, path, line):
+    def launch(self, path, line, **options):
         client = Client()
         self.addCleanup(client.close)
         client.request("initialize", adapterID="python", linesStartAt1=True,
@@ -62,6 +62,7 @@ class DebuggerTests(unittest.TestCase):
             cwd=str(self.root), console="internalConsole", justMyCode=True,
             redirectOutput=True, subProcess=False,
             env={"OCOTILLO_PREBUILT": None, "OCOTILLO_LIBRARY_PATH": None},
+            **options,
         )
         client.event("initialized")
         response = client.request(
@@ -255,6 +256,49 @@ class DebuggerTests(unittest.TestCase):
         client = self.launch(self.script, 10)
         thread, frames = self.stopped(client, self.script, 10, "count-down", "breakpoint")
         self.assertEqual(self.locals(client, frames[0])["n"], "5")
+        self.assertEqual([f["name"] for f in frames], ["count-down", "<module>"])
+        # Filtering happens upstream, before pagination, and the surviving
+        # frame IDs can be used as usual for scopes and variables.
+        page = client.request("stackTrace", threadId=thread, startFrame=1, levels=1)
+        self.assertEqual(page["totalFrames"], 2)
+        self.assertEqual([f["id"] for f in page["stackFrames"]], [frames[1]["id"]])
+        client.request("setBreakpoints", source={"path": str(self.script)}, breakpoints=[])
+        self.finish(client, thread)
+
+    def test_tail_call_step_in_and_over_skip_the_trampoline(self):
+        for command in ("stepIn", "next"):
+            with self.subTest(command=command):
+                client = self.launch(self.script, 10)
+                thread, frames = self.stopped(client, self.script, 10, "count-down", "breakpoint")
+                client.request("setBreakpoints", source={"path": str(self.script)}, breakpoints=[])
+                client.request(command, threadId=thread)
+                event = client.event("stopped", "terminated")
+                self.assertEqual(event["event"], "stopped", event)
+                self.assertEqual(event["body"]["reason"], "step")
+                thread = event["body"]["threadId"]
+                frames = client.request("stackTrace", threadId=thread)["stackFrames"]
+                self.assertEqual([f["name"] for f in frames], ["count-down", "<module>"])
+                self.assertEqual(frames[0]["source"]["path"], str(self.script))
+                self.assertIn(frames[0]["line"], (7, 8, 10))
+                values = self.locals(client, frames[0])
+                self.assertEqual(values["n"], "4")
+                self.assertEqual(values["acc"], "5")
+                self.finish(client, thread)
+
+    def test_tail_call_step_out_returns_to_surviving_caller(self):
+        client = self.launch(self.script, 10)
+        thread, _ = self.stopped(client, self.script, 10, "count-down", "breakpoint")
+        client.request("setBreakpoints", source={"path": str(self.script)}, breakpoints=[])
+        client.request("stepOut", threadId=thread)
+        thread, frames = self.stopped(client, self.script, 15, "<module>", "step")
+        self.assertEqual(len(frames), 1)
+        self.finish(client, thread)
+
+    def test_runtime_frame_filter_can_be_disabled(self):
+        client = self.launch(self.script, 10, showRuntimeFrames=True)
+        thread, frames = self.stopped(client, self.script, 10, "count-down", "breakpoint")
+        self.assertTrue(any(f.get("source", {}).get("path", "").endswith("control_runtime.py")
+                            for f in frames), frames)
         client.request("setBreakpoints", source={"path": str(self.script)}, breakpoints=[])
         self.finish(client, thread)
 

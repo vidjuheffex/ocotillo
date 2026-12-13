@@ -7,6 +7,7 @@ import sys
 import threading
 from contextlib import suppress
 
+from ocotillo.debugger.launch import configure_launch
 from ocotillo.debugger.presentation import Presentation
 
 
@@ -42,7 +43,7 @@ def write_message(stream, message):
 
 
 def serve():
-    """Forward DAP in both directions; only presentation responses change."""
+    """Forward DAP, applying Scheme launch and presentation policies."""
     state = Presentation()
     lock = threading.Lock()
     process = subprocess.Popen(
@@ -57,6 +58,7 @@ def serve():
             with os.fdopen(os.dup(sys.stdin.fileno()), "rb", buffering=0) as stream:
                 while (message := read_message(stream)) is not None:
                     with lock:
+                        configure_launch(message)
                         state.request(message)
                     write_message(process.stdin, message)
         except (BrokenPipeError, OSError):
