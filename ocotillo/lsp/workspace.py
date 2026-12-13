@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
+import subprocess
 from collections import defaultdict
 from pathlib import Path
 from time import monotonic
@@ -40,6 +42,43 @@ IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_?!-]*\Z")
 
 class WorkspaceError(ValueError):
     """An incomplete or unsafe workspace operation."""
+
+
+def git_source_files(root):
+    """Use Git's tracked and nonignored source inventory, when available.
+
+    No shell, hooks, filesystem-monitor command or workspace Python is run.
+    The source list is checked again when certifying a cached index, including
+    after ignore changes, installations and untracked file creation.
+    """
+    if not any((directory / ".git").exists() for directory in (root, *root.parents)):
+        return None
+    executable = shutil.which("git")
+    if executable is None:
+        return None
+    try:
+        result = subprocess.run(
+            [executable, "--no-optional-locks", "-c", "core.fsmonitor=false",
+             "-c", "core.untrackedCache=false", "-C", str(root),
+             "ls-files", "-z", "--cached", "--others", "--exclude-standard",
+             "--", "*.scm", "*.sld"],
+            capture_output=True, check=True, timeout=3,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise WorkspaceError(f"cannot enumerate Git source files under {root}: {error}") from error
+    paths = set()
+    for raw in result.stdout.split(b"\\0"):
+        if not raw:
+            continue
+        relative = Path(os.fsdecode(raw))
+        if (relative.is_absolute() or ".." in relative.parts
+                or relative.suffix not in SUFFIXES
+                or any(part.startswith(".") or part in SKIP for part in relative.parts)):
+            continue
+        paths.add(root / relative)
+        if len(paths) > MAX_FILES:
+            raise WorkspaceError(f"workspace exceeds its {MAX_FILES}-file limit")
+    return tuple(sorted(paths))
 
 
 class WorkspaceExpander(AnalysisExpander):
@@ -220,9 +259,12 @@ def written_tokens(source):
 
 
 class WorkspaceIndex:
-    def __init__(self, roots, entry, overlays, library_path, reads, *, references_only=False):
+    def __init__(self, roots, entry, overlays, library_path, reads, *,
+                 references_only=False, context_only=False):
         self.roots = tuple(Path(root).resolve() for root in roots)
         self.references_only = references_only
+        self.context_only = context_only
+        self.git_inventories = {}
         self.overlays = overlays
         self.library_path = library_path
         self.stamps = {}
@@ -242,20 +284,28 @@ class WorkspaceIndex:
         self.done = set()
         self.entry_complete = {}
         self.private_bindings = {}
+        self.private_library_bindings = {}
+        self.direct_contexts = set()
+        self.explicit_sources = set()
         self.scheme_covered = set()
         self.reference_partial = None
         self.complete = True
         self.incomplete = None
         self.analyzed = set()
         self.reads = reads
-        if references_only:
-            # A lexical/private reference query must not depend on the size
-            # of the repository at all. Establish the current source first;
-            # enumerate the workspace only for a shared binding.
+        if references_only or context_only:
+            # An ordinary local/private operation can use the enclosing
+            # compiler context without enumerating unrelated project files.
             path = Path(entry)
             if path.suffix not in SUFFIXES or not self.contains(path):
                 raise WorkspaceError("document is outside the indexed Scheme workspace")
             self.read(path)
+            if context_only:
+                self.analyze(path)
+                for source in self.sources.values():
+                    self.scan_tokens(source)
+                if not self.fresh():
+                    raise WorkspaceError("source changed during context analysis")
             return
         self.inventory(entry)
         for path in self.entries:
@@ -274,20 +324,27 @@ class WorkspaceIndex:
         paths = self.discover(entry)
         for path in paths:
             source = self.read(path)
-            try:
-                explicit, tokens, aliases, includes = written_tokens(source)
-                self.tokens.update(tokens)
-                self.alias_spellings.update(aliases)
-                self.includes[str(path)] = includes
-            except (SyntaxError, ValueError, RecursionError, UnicodeError):
-                explicit = path.suffix == ".sld" or str(path) == entry
-                self.complete = False
-                self.incomplete = self.incomplete or f"unreadable syntax in {path.name}"
-            if (explicit or path.suffix == ".sld") and path not in self.entries:
+            explicit = self.scan_tokens(source)
+            if (explicit or path.suffix == ".sld" or str(path) == entry) and path not in self.entries:
                 self.entries.append(path)
         self.inventory_complete = True
         if not self.fresh():
             raise WorkspaceError("workspace changed during indexing; retry the request")
+
+    def scan_tokens(self, source):
+        path = source.path
+        try:
+            explicit, tokens, aliases, includes = written_tokens(source)
+            self.tokens.update(tokens)
+            self.alias_spellings.update(aliases)
+            self.includes[str(path)] = includes
+            if explicit:
+                self.explicit_sources.add(str(path))
+            return explicit
+        except (SyntaxError, ValueError, RecursionError, UnicodeError):
+            self.complete = False
+            self.incomplete = self.incomplete or f"unreadable syntax in {path.name}"
+            return False
 
     def contains(self, path):
         return any(path.is_relative_to(root) for root in self.roots)
@@ -299,7 +356,20 @@ class WorkspaceIndex:
 
     def discover(self, entry):
         paths = set()
-        pending = list(self.roots)
+        pending = []
+        for root in self.roots:
+            files = git_source_files(root)
+            if files is None:
+                pending.append(root)
+                continue
+            self.git_inventories[root] = files
+            self.stamp(root, file_stamp(root))
+            for original in files:
+                self.stamp(original, file_stamp(original))
+                if original.is_file():
+                    path = original.resolve()
+                    if self.contains(path):
+                        paths.add(path)
         visited = set()
         count = 0
         while pending:
@@ -360,12 +430,14 @@ class WorkspaceIndex:
             path, text=self.sources[str(path)].text, overlays=self.overlays,
             library_path=self.library_path, source_cache=self.reads,
         )
-        if self.references_only and not self.inventory_complete:
+        if (self.references_only or self.context_only) and not self.inventory_complete:
             # A complete compiler context includes its actual dependencies
             # and literal includes. Add their source texts directly, without
             # reading or expanding the rest of the project.
             for name, source in project.sources.items():
                 if name not in self.sources and self.contains(source.path) and source.path.suffix in SUFFIXES:
+                    if sum(len(item.text) for item in self.sources.values()) + len(source.text) > MAX_TEXT:
+                        raise WorkspaceError("context exceeds its source-size limit")
                     self.sources[name] = source
         self.complete &= project.complete and not project.context_unavailable
         if not project.complete or project.context_unavailable:
@@ -408,33 +480,33 @@ class WorkspaceIndex:
                 self.context_events += 1
             if len(self.events) > MAX_EVENTS or self.context_events > MAX_CONTEXT_EVENTS:
                 raise WorkspaceError("workspace exceeds its occurrence limit")
-        if self.references_only:
-            if self.entry_complete[str(path)]:
-                # Scheme binding resolution in an imported library is the
-                # same as in its standalone analysis when the entry directory
-                # (and thus project configuration/Python roots) is identical.
-                # Python receiver inference differs for dependency modules;
-                # this coverage is used ONLY for Scheme reference queries.
+        if self.entry_complete[str(path)]:
+            # A non-exported module variable cannot be imported as a Scheme
+            # binding. Exported syntax can expose a private helper hygienically.
+            entry_env = ModuleEnv.of(vars(project.entry))
+            if project.context_owner is None:
+                self.direct_contexts.add(str(path))
+            if not entry_env.globals.get("__scheme_macros__"):
+                exports = {project.global_key(ModuleEnv.of(binding.globals), binding.name)
+                           for binding in entry_env.globals.get(module.EXPORT_TABLE, {}).values()}
+                private = self.private_bindings[str(path)] = {
+                    identity for key, identity in identities.items()
+                    if isinstance(key, tuple) and len(key) == 2 and key[0] is entry_env
+                    and identity[0] == "scheme" and identity[2] == "module"
+                    and key not in exports and key not in project.generated
+                    and key not in project.transformed
+                }
+                if module.EXPORT_TABLE in entry_env.globals:
+                    self.private_library_bindings[str(path)] = private
+            if self.references_only:
+                # Reuse equivalent directory-context coverage for Scheme
+                # references, not for validating a prospective rename.
                 for spec, library in project.library_resolutions.items():
                     if (spec in project.providers and library is not None
                             and library.parent == path.parent
                             and str(library) in self.sources):
                         self.scheme_covered.add(str(library))
-                # A non-exported variable of the enclosing module cannot be
-                # named through a Scheme import. An exported macro, however,
-                # can expose a hygienic reference to a private helper, so
-                # only use the shortcut when no syntax is exported.
-                entry_env = ModuleEnv.of(vars(project.entry))
-                if not entry_env.globals.get("__scheme_macros__"):
-                    exports = {project.global_key(ModuleEnv.of(binding.globals), binding.name)
-                               for binding in entry_env.globals.get(module.EXPORT_TABLE, {}).values()}
-                    self.private_bindings[str(path)] = {
-                        identity for key, identity in identities.items()
-                        if isinstance(key, tuple) and len(key) == 2 and key[0] is entry_env
-                        and identity[0] == "scheme" and identity[2] == "module"
-                        and key not in exports and key not in project.generated
-                        and key not in project.transformed
-                    }
+        if self.references_only:
             return
         # Imports and definitions that have no written references can still
         # collide with a new name. Record compiler-provided module namespaces
@@ -470,7 +542,13 @@ class WorkspaceIndex:
                 self.unsafe.add(binding_identity(project, key, ""))
 
     def fresh(self):
-        return all(file_stamp(Path(path)) == stamp for path, stamp in self.stamps.items())
+        if not all(file_stamp(Path(path)) == stamp for path, stamp in self.stamps.items()):
+            return False
+        try:
+            return all(git_source_files(root) == paths
+                       for root, paths in self.git_inventories.items())
+        except WorkspaceError:
+            return False
 
     def selected(self, path, position):
         offset = offset_at(self.sources[path], position)
@@ -598,6 +676,26 @@ class WorkspaceIndex:
         return [location for span in sorted(spans)
                 if (location := self.location(span)) is not None]
 
+    def local_rename_eligible(self, path, position):
+        """Prove that the target is confined to its directly analyzed source.
+
+        Included/shared declarations and exported bindings need the complete
+        workspace graph. Dynamic access from Python/eval is outside the
+        source-only refactoring contract in either mode.
+        """
+        if path not in self.direct_contexts or path not in self.explicit_sources:
+            return False
+        _, keys = self.selected(path, position)
+        if len(keys) != 1:
+            return False
+        key, = keys
+        if (key[0] != "scheme" or len(key[3]) != 1
+                or key[3][0][0] != path
+                or (key[2] != "local" and key not in self.private_library_bindings.get(path, ()))):
+            return False
+        return all(span[0] == path for span, events in self.events.items()
+                   if any(identity == key for identity, _ in events))
+
     def rename_target(self, path, position):
         selected, keys = self.selected(path, position)
         if len(keys) != 1:
@@ -605,6 +703,8 @@ class WorkspaceIndex:
         key, = keys
         if key[0] != "scheme" or len(key[3]) != 1:
             raise WorkspaceError("rename requires a uniquely declared Scheme binding")
+        if self.context_only and not self.local_rename_eligible(path, position):
+            raise WorkspaceError("rename requires a complete workspace context")
         if key in self.unsafe:
             raise WorkspaceError("rename of generated or transformed import/export bindings is not supported")
         if not self.complete:
@@ -656,7 +756,8 @@ class WorkspaceIndex:
             for start, end in reversed(ranges):
                 text = text[:start] + new_name + text[end:]
             overlays[file] = text
-        proposed = WorkspaceIndex(self.roots, path, overlays, self.library_path, self.reads)
+        proposed = WorkspaceIndex(self.roots, path, overlays, self.library_path, self.reads,
+                                  context_only=self.context_only)
         if not proposed.complete:
             raise WorkspaceError("rename would make workspace analysis incomplete: " + (proposed.incomplete or ""))
 
@@ -681,6 +782,9 @@ class WorkspaceIndex:
         }
         if expected != proposed.contexts or identity_after(key) in proposed.unsafe:
             raise WorkspaceError("rename would change binding resolution or capture another identifier")
+        if (self.context_only and key[2] != "local"
+                and identity_after(key) not in proposed.private_library_bindings.get(path, ())):
+            raise WorkspaceError("rename would change the binding's private scope")
         if not self.fresh() or not proposed.fresh():
             raise WorkspaceError("workspace changed during rename validation")
         return [{**self.location(span), "newText": new_name} for span in spans]
@@ -709,7 +813,14 @@ class WorkspaceCache:
                     or index.references_only != references_only
                     or path not in index.sources or not index.fresh()):
                 index = WorkspaceIndex(roots, path, overlays, library_path, self.reads,
-                                       references_only=references_only)
+                                       references_only=references_only,
+                                       context_only=not references_only)
+                self.index = index
+            if (not references_only and index.context_only
+                    and not index.local_rename_eligible(path, position)):
+                # Shared and included bindings still require full validation;
+                # never use the partial reference index to authorize edits.
+                index = WorkspaceIndex(roots, path, overlays, library_path, self.reads)
                 self.index = index
             if method == "references":
                 result = index.references(path, position, options.get("includeDeclaration", False),

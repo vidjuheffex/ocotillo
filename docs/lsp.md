@@ -105,8 +105,12 @@ Explicit references and rename requests use a separate on-demand source index
 of .scm and .sld files in the editor's workspace folders (or root URI).
 References without a workspace root remain document-local. The index uses
 compiler declaration provenance, includes, import/export declarations and
-open document overlays. Hidden directories, common generated/build folders
-and directory symlinks are not traversed. The index is bounded to 512
+open document overlays. In Git repositories, if Git is on PATH, inventory
+uses tracked and nonignored Scheme files (including untracked source files),
+honoring .gitignore and standard Git excludes. Explicitly open buffers and
+the actual dependencies of a local analysis remain visible. Otherwise a
+bounded directory walk is used. Hidden directories, common generated/build
+folders and directory symlinks are not traversed. The index is bounded to 512
 documents, 8 million characters, 32,768 directory entries, and 250,000
 written occurrence positions (and 500,000 contextual occurrences for rename).
 Configure the same library paths needed to analyze standalone libraries in
@@ -127,7 +131,13 @@ and completion do not build the workspace index.
 
 Rename supports uniquely declared, plainly spelled Scheme bindings and
 untransformed imports/reexports, including explicit only/except import
-identifiers. It proposes UTF-16 edits for the client to apply; no files
+identifiers. Lexical bindings and unexported library variables can be
+renamed without a full workspace inventory when their declaration and uses
+are confined to the directly analyzed file, the context is complete, and
+no exported syntax can expose the private variable. The same context is
+reanalyzed to verify the proposed edits. Shared bindings and declarations
+in included files still require a complete workspace index.
+It proposes UTF-16 edits for the client to apply; no files
 are written by the server. Clients advertising documentChanges receive
 versioned edits for open buffers. Before returning edits the server
 reanalyzes the prospective workspace and checks the entire indexed binding
