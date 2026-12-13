@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from ocotillo import libraries
 from ocotillo.lang import module
-from ocotillo.lang.analysis import ProjectAnalysis
+from ocotillo.lang.analysis import DEFAULT_WORK_LIMIT, ProjectAnalysis
 from ocotillo.lang.source_info import Source
 
 
@@ -33,7 +33,7 @@ class ProjectTests(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         return path
 
-    def analyze(self, text, *, work_limit=250_000):
+    def analyze(self, text, *, work_limit=DEFAULT_WORK_LIMIT):
         before = dict(os.environ)
         settings = libraries._settings
         with (
@@ -284,6 +284,42 @@ answer
         self.assertTrue(any("missing lib" in d["message"] for d in project.diagnostics))
         self.assertEqual(project.at(3, 4)["status"], "resolved")
         self.assertEqual(project.at(4, 4)["status"], "resolved")
+
+    def test_large_library_graph_reaches_entry_with_default_budget(self):
+        imports = []
+        for i in range(4):
+            name = f"large-{i}"
+            imports.append(f"({name})")
+            expressions = " ".join(f"(twice (+ x {n}))" for n in range(8))
+            body = "\n".join(
+                f"(define (f{i}-{j} x) (list {expressions}))"
+                for j in range(250)
+            )
+            self.write(f"{name}.sld", f"""
+(define-library ({name})
+  (export f{i}-0)
+  (import (scheme base))
+  (begin
+    (define-syntax twice
+      (syntax-rules () ((_ x) (let ((n x)) (+ n n)))))
+    {body}))
+""")
+        project = self.analyze(
+            "(import (scheme base) " + " ".join(imports) + ")\n"
+            "(define (entry n) (f3-0 n))\n(entry 42)\n"
+        )
+        self.assertTrue(project.complete, project.diagnostics)
+        # This valid project would have exhausted the old budget while
+        # processing its imports, before reaching the entry document.
+        self.assertGreater(DEFAULT_WORK_LIMIT - project.remaining, 250_000)
+        self.assertEqual(
+            self.binding(project, "(entry 42)", "entry")["binding"]["signature"],
+            "(entry n)",
+        )
+        self.assertEqual(
+            self.binding(project, "(f3-0 n)", "f3-0")["binding"]["origin"],
+            "(large-3)",
+        )
 
     def test_recursive_macro_hits_a_work_limit(self):
         project = self.analyze("""(import (scheme base))

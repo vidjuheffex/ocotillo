@@ -18,7 +18,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from ocotillo.lang.analysis import ProjectAnalysis
+from ocotillo.lang.analysis import DEFAULT_WORK_LIMIT, ProjectAnalysis
 from ocotillo.lsp.worker import index_snapshot
 
 
@@ -82,7 +82,7 @@ def main():
     parser.add_argument("--work-limit", type=int, action="append")
     args = parser.parse_args()
     path = args.file.resolve(strict=True)
-    for limit in args.work_limit or [250_000, 2_000_000]:
+    for limit in args.work_limit or [DEFAULT_WORK_LIMIT]:
         if limit <= 0:
             parser.error("work limit must be positive")
         measure(path, limit)

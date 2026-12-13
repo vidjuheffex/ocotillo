@@ -109,9 +109,12 @@ libraries before importing them. Restart the server if changing project
 configuration or introducing a dependency that it has not discovered.
 
 Analysis runs in a separate, reusable process with a default five-second
-wall-clock timeout, source/work limits, bounded caches, and an additional
-address-space limit on Linux. Use --analysis-timeout SECONDS to change the
-timeout (greater than zero, at most 60 seconds).
+wall-clock timeout, a one-million-unit expansion/analysis work budget per
+snapshot (including its transitive imports), source size and count limits,
+bounded caches, and an additional address-space limit on Linux. The work
+budget applies to hover/definition indexing, completion, and signature help.
+Use --analysis-timeout SECONDS to change the wall-clock timeout (greater
+than zero, at most 60 seconds); it does not change the work budget.
 
 The analyzer does not intentionally execute workspace programs, import their
 Python modules, or run arbitrary procedural macro transformers. Some trusted

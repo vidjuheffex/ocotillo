@@ -87,31 +87,6 @@ jobs:
           chmod -R a-w "$RUNNER_TEMP/venv/lib"
       - run: '"$RUNNER_TEMP/venv/bin/python" tests/check_wheel.py'
 
-  large-project-analysis:
-    name: Measure Walk West source analysis
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          version: latest-known
-          require-checksums: true
-      - name: Set up the real project environment
-        run: |
-          git init "$RUNNER_TEMP/walk-west"
-          git -C "$RUNNER_TEMP/walk-west" fetch --depth 1 https://github.com/vidjuheffex/walk-west.git ada4f73cdcd44dd6e3862c59cb913c698162fdcb
-          git -C "$RUNNER_TEMP/walk-west" checkout --detach FETCH_HEAD
-          cd "$RUNNER_TEMP/walk-west"
-          uv sync --locked --no-dev
-          uv pip install -e "$GITHUB_WORKSPACE"
-      - name: Measure the existing and expanded analysis budgets
-        run: |
-          cd "$RUNNER_TEMP/walk-west"
-          .venv/bin/python "$GITHUB_WORKSPACE/benchmarks/measure_lsp.py" src/world_game.sld --work-limit 250000 --work-limit 2000000
-
   deploy:
     name: Publish to GitHub Pages
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
