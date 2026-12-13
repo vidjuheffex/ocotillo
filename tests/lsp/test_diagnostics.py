@@ -193,6 +193,52 @@ class EditSchedulingTests(unittest.TestCase):
         self.assertEqual(read_message(outgoing), {"jsonrpc": "2.0", "id": 2, "result": True})
         self.assertEqual(read_message(outgoing)["id"], 3)
 
+    def test_cancelled_queued_request_never_reaches_analysis(self):
+        server = Server()
+        entered = Event()
+        cancellation_read = Event()
+        incoming = io.BytesIO()
+        outgoing = io.BytesIO()
+        for message in (
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+            {"jsonrpc": "2.0", "id": 2, "method": "test/slow"},
+            {"jsonrpc": "2.0", "id": 3, "method": "test/obsolete"},
+            {"jsonrpc": "2.0", "method": "$/cancelRequest", "params": {"id": 3}},
+            {"jsonrpc": "2.0", "id": 4, "method": "shutdown"},
+            {"jsonrpc": "2.0", "method": "exit"},
+        ):
+            write_message(incoming, message)
+        incoming.seek(0)
+
+        def read(stream):
+            message = read_message(stream)
+            if message and message.get("method") == "$/cancelRequest":
+                if not entered.wait(5):
+                    raise ValueError("interactive request never started")
+            if message and message.get("method") == "shutdown":
+                cancellation_read.set()
+            return message
+
+        original = server.request
+
+        def request(method, params):
+            if method == "test/slow":
+                entered.set()
+                return cancellation_read.wait(5)
+            self.assertNotEqual(method, "test/obsolete")
+            return original(method, params)
+
+        with patch("ocotillo.lsp.server.read_message", side_effect=read), \
+                patch.object(server, "request", side_effect=request):
+            self.assertEqual(server.serve(incoming, outgoing), 0)
+        outgoing.seek(0)
+        self.assertEqual(read_message(outgoing)["id"], 1)
+        self.assertEqual(read_message(outgoing)["result"], True)
+        self.assertEqual(read_message(outgoing), {"jsonrpc": "2.0", "id": 3,
+                                                  "error": {"code": -32800,
+                                                            "message": "request cancelled"}})
+        self.assertEqual(read_message(outgoing)["id"], 4)
+
     def test_close_cancels_pending_diagnostics(self):
         with TemporaryDirectory() as directory:
             path = Path(directory).resolve() / "main.scm"

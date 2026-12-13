@@ -9,7 +9,7 @@ import re
 import subprocess
 import sys
 from queue import Empty, Queue
-from threading import Thread
+from threading import Event, Lock, Thread
 from time import monotonic
 from collections import OrderedDict, defaultdict
 from dataclasses import dataclass
@@ -123,6 +123,11 @@ def binding_locations(binding):
 class Snapshot:
     def __init__(self, data):
         self.data = data
+        self.signature_sites = {start: (end, head_end, kind, index)
+                                for start, end, head_end, kind, index
+                                in data.get("call_sites", ())}
+        self.signature_source = None
+        self.signatures = OrderedDict()
         self.lines = defaultdict(list)
         self.references = defaultdict(list)
         for event in data["occurrences"]:
@@ -136,6 +141,23 @@ class Snapshot:
             if stamp != file_stamp(Path(path)):
                 return False
         return True
+
+    def signature_help(self, path, text, position):
+        from ocotillo.lang.editor_queries import signature_at
+        from ocotillo.lang.source_info import Source
+
+        key = point(position)
+        if key in self.signatures:
+            self.signatures.move_to_end(key)
+            return self.signatures[key]
+        if self.signature_source is None:
+            self.signature_source = Source(Path(path), text)
+        result = signature_at(self.signature_source, position, self.signature_sites,
+                              self.data["bindings"].__getitem__)
+        self.signatures[key] = result
+        while len(self.signatures) > 32:
+            self.signatures.popitem(last=False)
+        return result
 
     def selected(self, position):
         return [event for event in self.lines[point(position)[0]]
@@ -387,6 +409,23 @@ class Server:
         return self.editor_query(path, position, "completion")
 
     def editor_query(self, path, position, kind):
+        if kind == "signatureHelp":
+            snapshot = self.snapshot(path)
+            if self.publish_diagnostics:
+                self.refresh_diagnostics(path, snapshot)
+            if not snapshot.signature_sites:
+                return None
+            doc = self.documents.get(path)
+            if doc is not None:
+                text = doc.text
+            elif snapshot.signature_source is not None:
+                text = snapshot.signature_source.text
+            else:
+                with Path(path).open(encoding="utf-8") as stream:
+                    text = stream.read(MAX_DOCUMENT + 1)
+                if len(text) > MAX_DOCUMENT or not snapshot.fresh():
+                    raise RuntimeError("a source file changed during editor query; retry the request")
+            return snapshot.signature_help(path, text, position)
         key = kind, path, point(position)
         cached = self.completions.get(key)
         if cached is not None and all(
@@ -518,22 +557,42 @@ class Server:
         # touches input, and only the event loop touches semantic state.
         messages = Queue(maxsize=MAX_PENDING_MESSAGES)
         trace = os.environ.get("OCOTILLO_LSP_TRACE") == "1"
+        # The reader can see cancellation even while the event loop is busy.
+        # Track only requests that are actually pending; never accumulate
+        # arbitrary cancellation IDs from clients.
+        pending = {}
+        pending_lock = Lock()
 
         def read():
             try:
                 while True:
                     message = read_message(incoming)
-                    messages.put((monotonic(), message))
+                    cancelled = None
+                    if isinstance(message, dict):
+                        if message.get("method") == "$/cancelRequest" and "id" not in message:
+                            params = message.get("params")
+                            identifier = params.get("id") if isinstance(params, dict) else None
+                            if type(identifier) in (str, int):
+                                with pending_lock:
+                                    event = pending.get(identifier)
+                                    if event is not None:
+                                        event.set()
+                            continue
+                        if "id" in message and type(message["id"]) in (str, int):
+                            cancelled = Event()
+                            with pending_lock:
+                                pending[message["id"]] = cancelled
+                    messages.put((monotonic(), message, cancelled))
                     if message is None or (isinstance(message, dict)
                             and message.get("method") == "exit" and "id" not in message):
                         return
             except (ProtocolError, OSError, ValueError) as error:
-                messages.put((monotonic(), error))
+                messages.put((monotonic(), error, None))
 
         Thread(target=read, name="ocotillo-lsp-input", daemon=True).start()
         while True:
             try:
-                received, message = messages.get(timeout=self.diagnostic_timeout())
+                received, message, cancelled = messages.get(timeout=self.diagnostic_timeout())
             except Empty:
                 self.flush_diagnostics()
                 continue
@@ -562,6 +621,8 @@ class Server:
             try:
                 if message.get("jsonrpc") != "2.0" or not isinstance(method, str):
                     raise RPCError(-32600, "invalid request")
+                if cancelled is not None and cancelled.is_set():
+                    raise RPCError(-32800, "request cancelled")
                 reply["result"] = self.request(method, params)
             except RPCError as error:
                 reply["error"] = {"code": error.code, "message": str(error)}
@@ -572,6 +633,13 @@ class Server:
             except Exception as error:
                 print(f"Ocotillo LSP request: {error}", file=sys.stderr)
                 reply["error"] = {"code": -32603, "message": "source analysis failed"}
+            if cancelled is not None:
+                with pending_lock:
+                    if pending.get(message["id"]) is cancelled:
+                        del pending[message["id"]]
+                    if cancelled.is_set():
+                        reply.pop("result", None)
+                        reply["error"] = {"code": -32800, "message": "request cancelled"}
             if trace:
                 print("LSP request " + json.dumps({
                     "method": method, "queued_ms": round((started - received) * 1000),

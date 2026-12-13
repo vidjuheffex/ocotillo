@@ -20,6 +20,9 @@ minor number and anything else raises the patch number.
 - Keep large-buffer editing responsive with incremental LSP text changes,
   a bounded input queue and debounced push diagnostics. Interactive queries
   and saves can refresh diagnostics immediately.
+- Reuse the current semantic snapshot for signature help, including negative
+  results, instead of expanding the document again. Skip cancelled queued LSP
+  requests before starting analysis.
 - Preserve complete completion and signature-help results across unrelated
   edits to already-open buffers. Entry and dependency edits still rebuild
   affected queries; partial and unresolved queries remain conservative.

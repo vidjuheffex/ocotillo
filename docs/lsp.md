@@ -125,6 +125,9 @@ budget applies to hover/definition indexing, completion, and signature help.
 The server accepts edits while analysis is in progress and debounces push
 diagnostics for 400 milliseconds. An editor query can refresh diagnostics
 immediately using its current snapshot. Saving also refreshes diagnostics.
+Signature help reuses the current semantic snapshot, and explicitly cancelled
+queued requests do not invoke analysis. An already running worker request
+may finish before its cancelled reply is sent.
 
 Repeated edits reuse complete dependency analysis for the first import group
 of an entry with an explicit context. The worker reconstructs fresh macro

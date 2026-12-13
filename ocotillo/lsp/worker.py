@@ -119,11 +119,24 @@ def index_snapshot(project):
             "location": location,
         })
 
+    # Signature help shares the already resolved bindings in this snapshot.
+    # Keep a blocked call as an explicit None so an unresolved inner call
+    # does not accidentally advertise the signature of an outer one.
+    calls = []
+    if project.call_sites:
+        from ocotillo.lang.editor_queries import callable_signature, signature_sites
+
+        for start, (end, head_end, kind, key) in sorted(signature_sites(project).items()):
+            index = keys.get(key) if key is not None else None
+            if index is not None and not callable_signature(bindings[index]):
+                index = None
+            calls.append([start, end, head_end, kind, index])
+
     # Use stamps from the actual reads, not from the end of expansion:
     # otherwise an edit racing analysis could certify stale source as fresh.
     return {"bindings": bindings, "occurrences": occurrences,
             "complete": project.complete, "diagnostics": diagnostics,
-            "stamps": project.stamps | project.python.stamps}
+            "call_sites": calls, "stamps": project.stamps | project.python.stamps}
 
 
 def analyze(request, cache=None, dependency_cache=None):
@@ -138,7 +151,7 @@ def analyze(request, cache=None, dependency_cache=None):
     project = ProjectAnalysis(
         request["path"], text=request.get("text"), overlays=request.get("overlays"),
         library_path=request.get("library_path", ()), source_cache=cache,
-        dependency_cache=dependency_cache,
+        signature=True, dependency_cache=dependency_cache,
     )
     return index_snapshot(project)
 

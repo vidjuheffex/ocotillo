@@ -598,7 +598,7 @@ class ProjectAnalysis:
         head = identifier_span(identifier)
         if (span is not None and head is not None and span.file == str(self.path)
                 and head.file == span.file and span.start < head.start < span.end):
-            self.call_sites[span.start].add((head.start, head.end, kind))
+            self.call_sites[span.start].add((span.end, head.start, head.end, kind))
 
     def note_procedure(self, key, value):
         item = self.info.get(key)
