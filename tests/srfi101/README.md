@@ -1,0 +1,5 @@
+# SRFI 101 tests
+
+Pinned Chibi-Scheme R7RS adaptation: https://github.com/ashinn/chibi-scheme/blob/f4e6258c44a49fb58d91386c48f7de05c0dc7fd0/lib/srfi/101/test.sld
+
+Blob: `ea7b597f111e632a94f3cd48e596805ea4009581`. The adapter uses the SRFI 64 test runner and preserves the original assertions. See Chibi-Scheme's upstream license. Independent tests cover persistence, improper lists, bounds, sharing, and both export surfaces.
