@@ -30,8 +30,9 @@ MAX_TEXT = 8_000_000
 MAX_EVENTS = 250_000
 MAX_CONTEXT_EVENTS = 500_000
 MAX_STAMPS = 32_768
-# Leave time to serialize results and return before the 30-second worker timeout.
-REFERENCE_SECONDS = 15.0
+# Leave time for the current expansion and response before clients' usual
+# ten-second synchronous RPC timeout. Checked between compiler contexts.
+REFERENCE_SECONDS = 5.0
 SUFFIXES = {".scm", ".sld"}
 SKIP = {"build", "dist", "venv", "node_modules", "__pycache__"}
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_?!-]*\Z")
@@ -237,6 +238,7 @@ class WorkspaceIndex:
         self.alias_spellings = set()
         self.includes = {}
         self.entries = []
+        self.inventory_complete = False
         self.done = set()
         self.entry_complete = {}
         self.private_bindings = {}
@@ -246,6 +248,29 @@ class WorkspaceIndex:
         self.incomplete = None
         self.analyzed = set()
         self.reads = reads
+        if references_only:
+            # A lexical/private reference query must not depend on the size
+            # of the repository at all. Establish the current source first;
+            # enumerate the workspace only for a shared binding.
+            path = Path(entry)
+            if path.suffix not in SUFFIXES or not self.contains(path):
+                raise WorkspaceError("document is outside the indexed Scheme workspace")
+            self.read(path)
+            return
+        self.inventory(entry)
+        for path in self.entries:
+            self.analyze(path)
+        # A selected included fragment is normally already indexed through
+        # its owner(s). Fall back to the compiler's include-context discovery
+        # only when none of those entries provided its context.
+        if entry not in self.analyzed:
+            self.analyze(Path(entry))
+        if not self.fresh():
+            raise WorkspaceError("workspace changed during indexing; retry the request")
+
+    def inventory(self, entry):
+        if self.inventory_complete:
+            return
         paths = self.discover(entry)
         for path in paths:
             source = self.read(path)
@@ -258,16 +283,9 @@ class WorkspaceIndex:
                 explicit = path.suffix == ".sld" or str(path) == entry
                 self.complete = False
                 self.incomplete = self.incomplete or f"unreadable syntax in {path.name}"
-            if explicit or path.suffix == ".sld":
+            if (explicit or path.suffix == ".sld") and path not in self.entries:
                 self.entries.append(path)
-        if not references_only:
-            for path in self.entries:
-                self.analyze(path)
-            # A selected included fragment is normally already indexed through
-            # its owner(s). Fall back to the compiler's include-context discovery
-            # only when none of those entries provided its context.
-            if entry not in self.analyzed:
-                self.analyze(Path(entry))
+        self.inventory_complete = True
         if not self.fresh():
             raise WorkspaceError("workspace changed during indexing; retry the request")
 
@@ -307,7 +325,7 @@ class WorkspaceIndex:
                                 paths.add(path)
             except OSError as error:
                 raise WorkspaceError(f"cannot enumerate workspace directory: {directory}") from error
-        for name in (*self.overlays, entry):
+        for name in (*self.overlays, *self.sources, entry):
             path = Path(name)
             if path.suffix in SUFFIXES and self.contains(path):
                 paths.add(path)
@@ -318,6 +336,8 @@ class WorkspaceIndex:
         return sorted(paths)
 
     def read(self, path):
+        if str(path) in self.sources:
+            return self.sources[str(path)]
         before = file_stamp(path)
         self.stamp(path, before)
         text = self.overlays.get(str(path))
@@ -340,6 +360,13 @@ class WorkspaceIndex:
             path, text=self.sources[str(path)].text, overlays=self.overlays,
             library_path=self.library_path, source_cache=self.reads,
         )
+        if self.references_only and not self.inventory_complete:
+            # A complete compiler context includes its actual dependencies
+            # and literal includes. Add their source texts directly, without
+            # reading or expanding the rest of the project.
+            for name, source in project.sources.items():
+                if name not in self.sources and self.contains(source.path) and source.path.suffix in SUFFIXES:
+                    self.sources[name] = source
         self.complete &= project.complete and not project.context_unavailable
         if not project.complete or project.context_unavailable:
             diagnostic = next((d["message"] for d in project.diagnostics), "unknown include context")
@@ -519,15 +546,20 @@ class WorkspaceIndex:
         spellings = set()
         if selected is not None:
             spellings.add(self.tokens.get(selected, self.sources[path].text[selected[1]:selected[2]]))
+        # When all possible meanings are unknown, document-local lookup is
+        # more honest than equating unrelated unresolved names.
+        if identities and all(key[0] == "unknown" for key in identities):
+            return
+        try:
+            self.inventory(path)
+        except WorkspaceError as error:
+            self.reference_partial = f"Workspace references are partial: {error}"
+            return
         for key in identities:
             if key[0] == "scheme":
                 for definition in key[3]:
                     if (name := self.tokens.get(definition)):
                         spellings.add(name)
-        # When all possible meanings are unknown, document-local lookup is
-        # more honest than equating unrelated unresolved names.
-        if identities and all(key[0] == "unknown" for key in identities):
-            return
         scheme_only = bool(identities) and all(key[0] == "scheme" for key in identities)
         for candidate in self.reference_priority(spellings):
             if (str(candidate) in self.done
@@ -691,6 +723,10 @@ class WorkspaceCache:
             if not index.fresh():
                 raise WorkspaceError("workspace changed during query")
             result = {"workspace": result, "stamps": index.stamps}
+            if references_only:
+                _, keys = index.selected(path, position)
+                result["local_fallback"] = (not keys or any(
+                    key[0] != "scheme" or key in index.ambiguous for key in keys))
             if references_only and index.reference_partial is not None:
                 result["partial"] = index.reference_partial
             return result

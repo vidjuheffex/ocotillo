@@ -112,13 +112,13 @@ written occurrence positions (and 500,000 contextual occurrences for rename).
 Configure the same library paths needed to analyze standalone libraries in
 the workspace. References index the selected context first and can resolve
 ordinary lexical variables and unexported module variables (in modules
-without exported syntax) without expanding unrelated files. Imported
+without exported syntax) without enumerating or expanding unrelated files. Imported
 libraries already expanded in an equivalent directory context can satisfy
 Scheme reference queries without a second standalone expansion. For shared
 bindings, likely source spellings and literal include/rename declarations
 only prioritize the search order; binding identity determines every match.
 Reference searches omit the expensive rename-validation graph and have a
-15-second incremental indexing budget. If the workspace cannot be fully
+5-second incremental indexing budget (checked between compiler contexts). If the workspace cannot be fully
 covered in one request, the editor receives a partial-results warning;
 repeating the unchanged query continues the search. Rename always requires
 complete analysis, not a partial references index. Workspace queries have a

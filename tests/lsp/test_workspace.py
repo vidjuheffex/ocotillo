@@ -228,6 +228,7 @@ class WorkspaceTests(unittest.TestCase):
         self.assertNotIn("partial", result)
         self.assertEqual(len(result["workspace"]), 2)
         self.assertEqual(cache.index.done, {str(self.entry)})
+        self.assertFalse(cache.index.inventory_complete)
         self.assertFalse(cache.index.contexts)
         self.assertFalse(cache.index.namespaces)
         private = """(define-library (demo words)
@@ -241,6 +242,19 @@ class WorkspaceTests(unittest.TestCase):
         self.assertNotIn("partial", result)
         self.assertEqual(len(result["workspace"]), 2)
         self.assertEqual(cache.index.done, {str(self.lib)})
+        self.assertFalse(cache.index.inventory_complete)
+
+    def test_local_reference_bypasses_inventory_file_limit(self):
+        source = "(import (scheme base))\n(let ((number 1)) (+ number 2))\n"
+        cache = WorkspaceCache()
+        with patch("ocotillo.lsp.workspace.MAX_FILES", 0):
+            result = cache.query({"path": str(self.entry), "text": source, "workspace": {
+                "roots": [str(self.root)], "method": "references",
+                "includeDeclaration": True, "position": cursor(source, "(+ number 2)", "number"),
+            }})
+        self.assertEqual(len(result["workspace"]), 2)
+        self.assertNotIn("partial", result)
+        self.assertFalse(cache.index.inventory_complete)
 
     def test_private_binding_referenced_by_exported_macro_is_not_assumed_local(self):
         source = """(define-library (demo words)

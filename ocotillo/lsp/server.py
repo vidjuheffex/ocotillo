@@ -534,7 +534,7 @@ class Server:
             # Preserve document-local references/declarations for bindings
             # without a cross-file Scheme declaration identity, e.g. Python
             # declarations or incomplete/unresolved source.
-            if not value or params.get("context", {}).get("includeDeclaration", False):
+            if result.get("local_fallback") or not value:
                 snapshot = self.snapshot(path)
                 local = snapshot.query("references", Path(path).as_uri(),
                                        params["position"], params)
