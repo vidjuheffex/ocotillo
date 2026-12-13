@@ -9,6 +9,12 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve complete completion and signature-help results across unrelated
+  edits to already-open buffers. Entry and dependency edits still rebuild
+  affected queries; partial and unresolved queries remain conservative.
+
 ## [0.8.0] - 2026-12-12
 
 ### Added
