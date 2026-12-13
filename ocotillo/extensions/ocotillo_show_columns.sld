@@ -1,0 +1,5 @@
+(define-library (ocotillo show columns)
+  (export columnar tabular wrapped wrapped/list wrapped/char justified from-file line-numbers show-columns call-with-output-generator call-with-output-generators string->line-generator)
+  (import (scheme base) (scheme char) (scheme file) (srfi 1)
+          (ocotillo show core))
+  (include "../srfi/166.column.scm"))

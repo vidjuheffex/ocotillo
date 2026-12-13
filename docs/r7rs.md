@@ -6,20 +6,22 @@ The API reference lists available bindings, not a certification of full
 standards conformance or browser support. Specific limitations are described
 here and in the relevant library notes.
 
-38 library names from the published Red and Tangerine Edition
+39 library names from the published Red and Tangerine Edition
 ballots are available (see the [portability guide](https://docs.scheme.org/guide/r7rs-portable/)): `(scheme list)`,
 `(scheme comparator)`, `(scheme hash-table)`, `(scheme set)`, `(scheme sort)`, `(scheme bitwise)`, `(scheme box)`,
 `(scheme division)`, `(scheme generator)`, `(scheme list-queue)`,
-`(scheme bytevector)`, `(scheme vector)`, `(scheme charset)`, `(scheme text)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)` (partial), `(scheme ideque)`, `(scheme ephemeron)`, `(scheme fixnum)`, `(scheme regex)` (validation pending), `(scheme flonum)` (validation pending), `(scheme mapping)`, `(scheme mapping hash)`, and thirteen numeric-vector names,
+`(scheme bytevector)`, `(scheme vector)`, `(scheme charset)`, `(scheme text)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)` (partial), `(scheme ideque)`, `(scheme ephemeron)`, `(scheme fixnum)`, `(scheme regex)` (validation pending), `(scheme flonum)` (validation pending), `(scheme mapping)`, `(scheme mapping hash)`, `(scheme show)` (validation pending), and thirteen numeric-vector names,
 `(scheme vector base)` plus `(scheme vector TAG)` for `s8`, `u8`, `s16`, `u16`,
 `s32`, `u32`, `s64`, `u64`, `f32`, `f64`, `c64`, and `c128`. Generator forwards
 SRFI 158, list-queue implements SRFI 117, and bytevector extends the base
 bytearray API with adopted R6RS operations. The box and division libraries
 implement SRFI 111 and 141; existing facades also re-export SRFI 1, 14, 41, 101, 113, 115, 116, 124, 125, 127, 128, 132,
-133, 134, 135, 143, 144, 146, 151, and 160. Integer division supports exact integers and finite inexact
+133, 134, 135, 143, 144, 146, 151, 159, and 160. Integer division supports exact integers and finite inexact
 integral floats, not the full numeric tower. Ordinary vectors hold arbitrary
 Scheme values; typed numeric vectors have separate libraries and storage.
-Other adopted targets remain unimplemented at their standard library names.
+All published Red and Tangerine library names are now available. This is
+library coverage, not a claim that every feature is fully conformant;
+the qualifications below still apply.
 See the [API reference](https://vidjuheffex.github.io/ocotillo/docs/reference/) for library interfaces and notes.
 
 Yellow macro/syntax features have partial existing support through identifier
@@ -321,8 +323,13 @@ syntax and syntax parameters, but the adopted feature set is incomplete; full
   operations share existing subtrees. Linear updates are functional;
   mapping comparators are explicitly registered with SRFI 128. See the
   [library notes](libraries.md#srfi-146-mappings).
-- Bundled SRFIs include 1, 14, 18, 27, 28, 41, 48, 64, 69, 101, 113, 115, 116, 124, 125, 127, 128, 132, 133, 134, 135, 139, 143, 144, 146, 151, 152, 158,
-  160, 170, 177, 180, 190, 192 and 215, five libraries from SRFI 211, and
+- SRFI 159, SRFI 166 and `(scheme show)` share a formatting engine with
+  legacy symbol-based and modern hygienic state interfaces, exact numeric
+  formatting, pretty printing, and streaming column generators. The
+  Tangerine facade follows SRFI 159. Full validation remains pending;
+  see [formatting notes](libraries.md#srfi-159-and-srfi-166-formatting).
+- Bundled SRFIs include 1, 14, 18, 27, 28, 41, 48, 64, 69, 101, 113, 115, 116, 124, 125, 127, 128, 132, 133, 134, 135, 139, 143, 144, 146, 151, 152, 158, 159,
+  160, 166, 170, 177, 180, 190, 192 and 215, five libraries from SRFI 211, and
   the five public libraries from SRFI 275.
 
 ## Partial or intentionally explicit errors

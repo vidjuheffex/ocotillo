@@ -4,18 +4,18 @@ Ocotillo supports standard Scheme libraries, SRFIs, its own extensions,
 and external libraries:
 
 - **R7RS-small:** all sixteen library declarations are present.
-- **R7RS-large edition libraries:** 38 names selected by the published
+- **R7RS-large edition libraries:** 39 names selected by the published
   Red and Tangerine ballots are available: `(scheme
   list)`, `(scheme comparator)`, `(scheme hash-table)`, `(scheme set)`, `(scheme sort)`, `(scheme bitwise)`, `(scheme
   box)`, `(scheme division)`, `(scheme generator)`, `(scheme list-queue)`,
-  `(scheme bytevector)`, `(scheme vector)`, `(scheme charset)`, `(scheme text)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)` (partial), `(scheme ideque)`, `(scheme ephemeron)`, `(scheme fixnum)`, `(scheme regex)` (validation pending), `(scheme flonum)` (validation pending), `(scheme mapping)`, `(scheme mapping hash)`, and the thirteen individual
+  `(scheme bytevector)`, `(scheme vector)`, `(scheme charset)`, `(scheme text)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)` (partial), `(scheme ideque)`, `(scheme ephemeron)`, `(scheme fixnum)`, `(scheme regex)` (validation pending), `(scheme flonum)` (validation pending), `(scheme mapping)`, `(scheme mapping hash)`, `(scheme show)` (validation pending), and the thirteen individual
   `(scheme vector base/s8/u8/s16/u16/s32/u32/s64/u64/f32/f64/c64/c128)` names.
   The generator facade re-exports SRFI 158; the list-queue implementation
   follows SRFI 117 over mutable pairs; the bytevector facade extends the
   canonical base bytearray procedures with R6RS numeric/encoding operations
   and R7RS-small `bytevector-copy!` order. The box and division interfaces
   implement SRFI 111 and 141; other facades re-export SRFI 1, 14, 41, 101, 113, 115, 116, 124, 125, 127, 128, 132, 134, 151,
-  133, 135, 143, 144, 146, and 160. Ordinary vectors hold arbitrary Scheme values; typed numeric
+  133, 135, 143, 144, 146, 159, and 160. Ordinary vectors hold arbitrary Scheme values; typed numeric
   vectors have separate libraries and storage. `(scheme division)` covers
   exact integers and finite inexact integral floats. Other adopted targets
   are not yet implemented at their standard library names.
@@ -33,10 +33,11 @@ and external libraries:
 `apply/kw` procedure for dynamic keyword application. The three SRFI 177
 forms and `apply/kw` are also re-exported by `(scheme python)`.
 
-The 37 bundled SRFI families expose 59 import names: SRFI 275
+The 39 bundled SRFI families expose 70 import names: SRFI 275
 has five (URI, IRI, path, normalization and utilities), and SRFI 135 has
 its alternative `(srfi 135 texts)` name, SRFI 146 has the ordered and
-hash mapping libraries, SRFI 160 has
+hash mapping libraries, SRFI 159 has five formatting libraries, SRFI 166
+has six formatting libraries, SRFI 160 has
 thirteen and SRFI 211 has five, with no
 aggregate `(srfi 160)` or `(srfi 211)` library. `(scheme vector)` re-exports
 ordinary-vector SRFI 133, not an aggregate of the thirteen SRFI-160 numeric
@@ -90,6 +91,8 @@ language, SRFIs, and optional libraries must be imported explicitly:
 (import (srfi 151))
 (import (srfi 152))
 (import (srfi 158))
+(import (srfi 159)) ; legacy symbol-named formatting state
+(import (srfi 166)) ; hygienic formatting state
 (import (srfi 160 f32))
 (import (srfi 170))
 (import (srfi 177))
@@ -292,3 +295,29 @@ stable. Mapping and hashmap comparators can be registered explicitly
 with SRFI 128; importing the libraries does not register them globally.
 Set-like mapping comparisons are subset tests, distinct from a mapping
 comparator's lexicographic ordering. No new dependencies are required.
+
+### SRFI 159 and SRFI 166 formatting
+
+The Tangerine `(scheme show)` facade re-exports SRFI 159, not SRFI 166.
+The two SRFIs share one streaming formatting engine and the portable
+Chibi formatting algorithms (license in `ocotillo/srfi/166.LICENSE`).
+SRFI 159's state macros resolve symbol names; SRFI 166's state variables
+are distinct first-class objects, with lexical binding and optional
+immutability. Forks isolate their state and scoped updates restore
+the bound variables. Each show invocation has its own state.
+
+SRFI 159 retains its binary SI-prefix default, fixed-point behavior
+for small values, and legacy numeric/comma argument convention.
+SRFI 166 supplies the newer decimal default, shared-structure variants,
+Unicode and color formatters. Numeric rounding uses exact arithmetic
+and decimal notation for binary64 decimal formatting. Terminal widths
+use the host Unicode database; ANSI SGR sequences are zero-width.
+Columns stream through the existing SRFI 158 coroutine backend (desktop
+threads and WebAssembly stack switching); truncation escapes within the
+active formatter execution. Private adapters do not claim SRFI 130 or
+SRFI 165 availability. No new external dependencies are required.
+
+Both published interfaces and their sublibraries are present.
+Full upstream suite, browser integration, and formatting validation
+are pending; unconditional `srfi-159` and `srfi-166` feature claims
+are withheld until validation passes.
