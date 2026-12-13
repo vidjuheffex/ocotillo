@@ -86,6 +86,13 @@ jobs:
           uv pip install --python "$RUNNER_TEMP/venv/bin/python" "$RUNNER_TEMP"/dist/*.whl
           chmod -R a-w "$RUNNER_TEMP/venv/lib"
       - run: '"$RUNNER_TEMP/venv/bin/python" tests/check_wheel.py'
+      - name: Install a Scheme provider wheel in a separate consumer environment
+        run: |
+          uv build --wheel tests/fixtures/installed-library --out-dir "$RUNNER_TEMP/provider-dist"
+          uv venv "$RUNNER_TEMP/consumer"
+          uv pip install --python "$RUNNER_TEMP/consumer/bin/python" "$RUNNER_TEMP"/dist/*.whl "$RUNNER_TEMP"/provider-dist/*.whl
+          chmod -R a-w "$RUNNER_TEMP/consumer/lib"
+          "$RUNNER_TEMP/consumer/bin/python" tests/check_package_wheel.py
 
   editor:
     name: Debug Scheme in Emacs (installed wheel)

@@ -19,9 +19,9 @@ MAX_METADATA = 256 * 1024
 
 def _entry_points(path):
     """Read bounded entry-point metadata, ignoring unreadable/malformed files."""
-    if not path.is_file():
-        return ()
     try:
+        if not path.is_file():
+            return ()
         with path.open(encoding="utf-8") as stream:
             text = stream.read(MAX_METADATA + 1)
         if len(text) > MAX_METADATA:

@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ocotillo-test-scheme-provider"
+version = "1.0.0"
+requires-python = ">=3.12"
+
+[project.entry-points."ocotillo.library_sources"]
+greeting = "ocotillo_test_provider.scheme"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["ocotillo_test_provider"]
+
+[tool.setuptools.package-data]
+ocotillo_test_provider = ["scheme/**/*.sld", "scheme/**/*.scm"]
