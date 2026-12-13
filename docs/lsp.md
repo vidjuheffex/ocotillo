@@ -148,9 +148,37 @@ Python modules, or run arbitrary procedural macro transformers. Some trusted
 compiler-owned transformers are supported. This is not a security sandbox:
 use it with trusted workspaces and Python environments.
 
+### Python stubs and native extensions
+
+The analyzer reads written Python interfaces from the same Python environment
+as the language server, including adjacent .pyi files and installed PEP 561
+`package-stubs` directories. It does not import the extension or evaluate
+annotations, defaults or decorators.
+
+A regular workspace module or package beside the entry takes precedence over
+installed packages. Installed stub packages take precedence over their inline
+counterparts; within a location, .pyi takes precedence over a native extension
+or .py. Namespace stub portions may merge, and partial stub packages marked
+by `py.typed` with a `partial` line can fall back to normal source lookup for
+missing modules. A native-only module without written metadata does not expose
+an inferred API. New or changed stub files and resolution candidates invalidate
+cached metadata.
+
+The server describes declarations, literal export lists, stub reexports,
+classes, constructor and method signatures, and written overload alternatives.
+Signature help chooses an alternative with an argument slot for the cursor,
+not a runtime type match. Direct constructor calls can provide the same
+conservative receiver hints as .py source. For example, installing
+`types-panda3d` in the game's Python environment provides written interfaces
+for Panda3D's native API.
+
+This is not a full Python type checker: there is no automatic stub installation
+or bundled typeshed, general annotation/return-type inference, overload type
+dispatch, conditional stub interpretation, or dynamic attribute discovery.
+
 Unsupported or incomplete expressions may have partial results. Opaque
-procedural macros, dynamic Python attributes, native/compiled-only libraries,
-arbitrary Python return types and custom runtime mutation may not resolve.
+procedural macros, dynamic Python attributes, native/compiled-only libraries
+without stubs, arbitrary Python return types and custom runtime mutation may not resolve.
 Project-wide rename and references, semantic tokens, incremental compilation
 and a general Python type checker are outside the initial release scope.
 New library overlays, unsaved Python buffers, and automatic diagnostics for
