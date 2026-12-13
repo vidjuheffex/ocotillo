@@ -9,6 +9,12 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Resolve adjacent Python .pyi files and installed stub packages in source-only
+  language-server analysis. Preserve written overload alternatives, stub
+  reexports and conservative constructor/receiver metadata for native APIs.
+
 ## [0.9.0] - 2026-12-12
 
 ### Added

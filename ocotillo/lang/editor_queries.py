@@ -171,13 +171,21 @@ def signature_at(source, position, sites, describe):
         signature = callable_signature(binding)
         if not signature:
             break
-        params = parameters(signature)
-        entry = {"label": signature, "parameters": [{"label": name} for name, _ in params]}
-        if binding["documentation"]:
-            entry["documentation"] = {"kind": "plaintext",
-                                      "value": binding["documentation"][:4000]}
-        result = {"signatures": [entry], "activeSignature": 0}
-        active = active_parameter(params, form, kind, offset)
+        entries = []
+        active_arguments = []
+        for label in binding.get("overloads") or (signature,):
+            params = parameters(label)
+            entry = {"label": label, "parameters": [{"label": name} for name, _ in params]}
+            if binding["documentation"]:
+                entry["documentation"] = {"kind": "plaintext",
+                                          "value": binding["documentation"][:4000]}
+            entries.append(entry)
+            active_arguments.append(active_parameter(params, form, kind, offset))
+        # Prefer an alternative with a slot for the cursor, not an inferred
+        # runtime argument type. All written alternatives remain available.
+        selected = next((i for i, slot in enumerate(active_arguments) if slot is not None), 0)
+        result = {"signatures": entries, "activeSignature": selected}
+        active = active_arguments[selected]
         if active is not None:
             result["activeParameter"] = active
         return result
@@ -290,6 +298,10 @@ def python_module_names(project, prefix):
                     path = Path(entry.path)
                     if path.suffix in (".py", ".pyi") and entry.is_file():
                         name = path.stem
+                    elif entry.is_dir() and entry.name.endswith("-stubs"):
+                        name = entry.name.removesuffix("-stubs")
+                        if project.python.locate(name, watch=project.python.watch) is None:
+                            continue
                     elif entry.is_dir() and any(
                             (path / init).is_file() for init in ("__init__.py", "__init__.pyi")):
                         name = entry.name
