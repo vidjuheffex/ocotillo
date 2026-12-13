@@ -3,6 +3,8 @@
 from collections import UserString
 from dataclasses import dataclass
 
+from ocotillo.runtime.ephemeron_keys import EphemeronKey
+
 
 @dataclass(frozen=True, slots=True)
 class Character:
@@ -52,7 +54,7 @@ def parse_character(name, *, fold_case=False):
     raise SyntaxError(f"unknown character name: {name!r}")
 
 
-class MutableString(UserString):
+class MutableString(UserString, EphemeronKey):
     """A fixed-length Scheme string with independently mutable code points."""
 
     __hash__ = None

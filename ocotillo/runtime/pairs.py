@@ -11,8 +11,10 @@ The generated flat module `scheme_pairs` re-exports these names.
 import builtins
 import itertools
 
+from ocotillo.runtime.ephemeron_keys import EphemeronKey
 
-class Pair:
+
+class Pair(EphemeronKey):
     # Mutable Scheme cons cell. The fields are intentionally public because the
     # primitive mutators `set-car!` and `set-cdr!` map directly to assignment.
     __slots__ = ('car', 'cdr')

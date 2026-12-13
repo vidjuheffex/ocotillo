@@ -110,6 +110,7 @@ class DocumentationTests(unittest.TestCase):
                 ("scheme_lseq", 127, "lseq-cdr"),
                 ("scheme_rlist", 101, "rlist-ref"),
                 ("scheme_ideque", 134, "ideque-add-front"),
+                ("scheme_ephemeron", 124, "make-ephemeron"),
             ):
                 page = (output / "reference" / f"{module}.md").read_text()
                 self.assertIn(binding, page)

@@ -4,17 +4,17 @@ Ocotillo supports standard Scheme libraries, SRFIs, its own extensions,
 and external libraries:
 
 - **R7RS-small:** all sixteen library declarations are present.
-- **R7RS-large edition libraries:** 32 names selected by the published
+- **R7RS-large edition libraries:** 33 names selected by the published
   Red and Tangerine ballots are available: `(scheme
   list)`, `(scheme comparator)`, `(scheme hash-table)`, `(scheme set)`, `(scheme sort)`, `(scheme bitwise)`, `(scheme
   box)`, `(scheme division)`, `(scheme generator)`, `(scheme list-queue)`,
-  `(scheme bytevector)`, `(scheme vector)`, `(scheme charset)`, `(scheme text)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)` (partial), `(scheme ideque)`, and the thirteen individual
+  `(scheme bytevector)`, `(scheme vector)`, `(scheme charset)`, `(scheme text)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)` (partial), `(scheme ideque)`, `(scheme ephemeron)`, and the thirteen individual
   `(scheme vector base/s8/u8/s16/u16/s32/u32/s64/u64/f32/f64/c64/c128)` names.
   The generator facade re-exports SRFI 158; the list-queue implementation
   follows SRFI 117 over mutable pairs; the bytevector facade extends the
   canonical base bytearray procedures with R6RS numeric/encoding operations
   and R7RS-small `bytevector-copy!` order. The box and division interfaces
-  implement SRFI 111 and 141; other facades re-export SRFI 1, 14, 41, 101, 113, 116, 125, 127, 128, 132, 134, 151,
+  implement SRFI 111 and 141; other facades re-export SRFI 1, 14, 41, 101, 113, 116, 124, 125, 127, 128, 132, 134, 151,
   133, 135, and 160. Ordinary vectors hold arbitrary Scheme values; typed numeric
   vectors have separate libraries and storage. `(scheme division)` covers
   exact integers and finite inexact integral floats. Other adopted targets
@@ -33,7 +33,7 @@ and external libraries:
 `apply/kw` procedure for dynamic keyword application. The three SRFI 177
 forms and `apply/kw` are also re-exported by `(scheme python)`.
 
-The 32 bundled SRFI families expose 53 import names: SRFI 275
+The 33 bundled SRFI families expose 54 import names: SRFI 275
 has five (URI, IRI, path, normalization and utilities), and SRFI 135 has
 its alternative `(srfi 135 texts)` name, SRFI 160 has
 thirteen and SRFI 211 has five, with no
@@ -72,6 +72,7 @@ language, SRFIs, and optional libraries must be imported explicitly:
 (import (scheme rlist)) ; partial SRFI 101, with prefixed names
 (import (srfi 113))
 (import (srfi 116))
+(import (srfi 124))
 (import (srfi 125))
 (import (srfi 127))
 (import (srfi 128))
@@ -232,3 +233,16 @@ than the old linear binary-concatenation implementation. Feature detection
 via `(library (srfi 101))` or `(library (scheme rlist))` is supported;
 the unconditional `srfi-101` feature identifier is withheld. See the
 [algorithm and test analysis](../tests/srfi101/measured-sequence.md).
+
+### SRFI 124 ephemerons
+
+Native mutable/immutable pairs, records, mutable strings and ephemerons
+have stable object identity and private key-owned conditional storage.
+Their key/datum cycles can be reclaimed by normal cyclic GC while a
+reachable ephemeron observes the broken association. Dead ephemerons
+normally detach their datums from surviving keys; a datum retaining its
+own ephemeron can delay detachment. Python vectors, bytevectors, other
+foreign or immediate keys, and logical random-access pair locations use
+the nonbreaking fallback permitted by SRFI 124. There is no promise that
+an eligible ephemeron breaks, or when it breaks. This withdrawn Red Edition
+interface does not implement the broader SRFI 254 guardian contract.
