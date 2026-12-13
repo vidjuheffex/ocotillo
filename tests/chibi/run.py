@@ -47,16 +47,18 @@ def run(*, strict: bool = False) -> int:
     session = Session(env, filename=str(HERE / "adapter.scm"))
     session.run((HERE / "adapter.scm").read_text(encoding="utf-8"))
     session.filename = str(SOURCE)
+    runner = srfi64.test__runner__simple()
+    srfi64.test__runner__current(runner)
 
     def check(start, end):
         output = io.StringIO()
-        before = srfi64.test__fail__count
+        before = srfi64.test__runner__fail__count(runner)
         with contextlib.redirect_stdout(output):
             code = "".join(source[start - 1 : end]).expandtabs()
             name = f"<Chibi L{start}-{end}, generated Python>"
             for unit in session.units(code, name=name):
                 exec(unit.code, env)
-        if srfi64.test__fail__count != before:
+        if srfi64.test__runner__fail__count(runner) != before:
             raise AssertionError(output.getvalue())
 
     def case(start, end, reason=None):
@@ -91,7 +93,7 @@ def run(*, strict: bool = False) -> int:
     # Upstream checks file errors using a literal missing filename.
     with tempfile.TemporaryDirectory() as directory, contextlib.chdir(directory):
         result = unittest.TextTestRunner(verbosity=0).run(suite)
-    print(f"Chibi: {srfi64.test__pass__count} assertions passed")
+    print(f"Chibi: {srfi64.test__runner__pass__count(runner)} assertions passed")
     return int(not result.wasSuccessful())
 
 

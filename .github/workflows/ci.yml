@@ -33,6 +33,13 @@ jobs:
       - run: make test
         env:
           UV_LOCKED: "true"
+      - name: Compare portable SRFI 64 behavior with Guile
+        if: matrix.python == '3.12'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends guile-3.0
+          cd "$RUNNER_TEMP"
+          guile --no-auto-compile --r7rs "$GITHUB_WORKSPACE/tests/srfi64/portable.scm"
       - name: Check Fetch and futures statement and branch coverage
         if: matrix.python == '3.12'
         run: uv run --locked --with coverage python tests/cover_fetch_futures.py
