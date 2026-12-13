@@ -21,7 +21,7 @@ from ocotillo.lang import derived, expand, include_context, ir, module
 from ocotillo.lang.python_sources import PythonSources, literal_type
 from ocotillo.lang.receiver_types import ReceiverTypes
 from ocotillo.lang.read import IncompleteInput, SyntaxSourceReader
-from ocotillo.lang.source_cache import file_stamp
+from ocotillo.lang.source_cache import ResolutionLimit, file_stamp, watch_stamp
 from ocotillo.lang.source_info import Binding as Info, Source
 from ocotillo.lang.syntax import (
     MISSING, Global, ModuleEnv, SourceSpan, identifier_span, module_of,
@@ -154,6 +154,7 @@ class AnalysisExpander(expand.Expander):
         if (Path(path).resolve() == self.project.path
                 and self.module is self.project.receiver_types.entry):
             self.project.entry_includes += 1
+        self.project.watch(Path(path))
         self.project.include_resolutions[str(path)] = Path(path).resolve()
         forms, positions = self.project.read_forms(
             path, fold_case=fold_case, keep_case=keep_case
@@ -205,14 +206,15 @@ class ProjectAnalysis:
         self.entry_includes = 0
         self.context_owner = None
         self.context_unavailable = False
-        self.configuration = libraries.source_settings(self.path, library_path=library_path)
+        self.stamps = {}
+        self.configuration = libraries.source_settings(self.path, library_path=library_path,
+                                                       watch=self.watch)
         self.source_cache = source_cache
         self.dependency_cache = dependency_cache
         self.library_resolutions = {}
         self.include_resolutions = {}
         self.python = PythonSources(self.path, source_cache=source_cache)
         self.receiver_types = ReceiverTypes(self)
-        self.stamps = {}
         self.remaining = work_limit
         self.sources = {}
         self.overlays = {str(Path(file).resolve()): source
@@ -261,7 +263,8 @@ class ProjectAnalysis:
                     analysis_path = owner
                     # The fragment executes in its owner's project and Python
                     # search context, not in a newly created independent module.
-                    self.configuration = libraries.source_settings(owner, library_path=library_path)
+                    self.configuration = libraries.source_settings(
+                        owner, library_path=library_path, watch=self.watch)
                     self.python = PythonSources(owner, source_cache=source_cache)
                     forms, positions = self.read_forms(owner)
                     declared = self.declared_library(forms)
@@ -283,7 +286,7 @@ class ProjectAnalysis:
                     self.diagnose(str(self.path),
                                   "Could not establish one active include context.",
                                   code="include-context", severity=3)
-        except AnalysisLimit as error:
+        except (AnalysisLimit, ResolutionLimit) as error:
             self.diagnose(str(self.path), str(error), code="analysis-limit", severity=2)
         except (AnalysisGap, OSError, UnicodeError) as error:
             self.diagnose(str(self.path), str(error), code="analysis-gap", severity=3)
@@ -304,6 +307,9 @@ class ProjectAnalysis:
             if self.completion is not None:
                 self.completion.blocked = True
                 self.completion.import_specs.clear()
+
+    def watch(self, path):
+        watch_stamp(self.stamps, path)
 
     def step(self, count=1):
         self.remaining -= count
@@ -529,7 +535,7 @@ class ProjectAnalysis:
             self.loading.remove(spec)
 
     def find_library(self, spec):
-        library = libraries.find(spec, configuration=self.configuration)
+        library = libraries.find(spec, configuration=self.configuration, watch=self.watch)
         self.library_resolutions[spec] = library.path
         return library
 

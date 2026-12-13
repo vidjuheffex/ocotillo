@@ -194,7 +194,7 @@ def library_declaration(project, path):
         spec = expand.import_spec(form.items[1].datum)
         if not isinstance(spec, tuple) or not spec:
             return None
-        found = libraries.find(spec, configuration=project.configuration)
+        found = project.find_library(spec)
         if found.path is not None and found.path.resolve() == path:
             return spec
     except (OSError, UnicodeError, StopIteration, SyntaxError, ValueError,

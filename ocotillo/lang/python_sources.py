@@ -14,7 +14,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from ocotillo import package_dir
-from ocotillo.lang.source_cache import file_stamp
+from ocotillo.lang.source_cache import file_stamp, watch_stamp
 from ocotillo.lang.source_info import Binding, Source
 
 # These modules are already used by the interpreter. Never import a project
@@ -68,12 +68,17 @@ def literal_method(value, name):
     return builtin_method(literal_type(value), name)
 
 
-def module_source(module, roots):
+def module_source(module, roots, *, watch=None):
     """Locate ordinary source packages and namespace packages on disk.
 
     This is deliberately a filesystem lookup: no find_spec calls (a dotted
     find_spec can import its parent), path hooks, or importlib execution.
     """
+    def is_file(path):
+        if watch is not None:
+            watch(path)
+        return path.is_file()
+
     parts = module.split(".")
     if not all(part.isidentifier() for part in parts):
         return None
@@ -84,16 +89,19 @@ def module_source(module, roots):
         for root in search:
             directory = root / part
             package = next((directory / filename for filename in ("__init__.py", "__init__.pyi")
-                            if (directory / filename).is_file()), None)
+                            if is_file(directory / filename)), None)
             if package is not None:
                 if last:
                     return package.resolve()
                 search = [directory]
                 break
             file = next((root / (part + suffix) for suffix in (".py", ".pyi")
-                         if (root / (part + suffix)).is_file()), None)
+                         if is_file(root / (part + suffix))), None)
             if file is not None:
                 return file.resolve() if last else None
+            # Namespace packages can change the search for a dotted module.
+            if watch is not None and not last:
+                watch(directory)
             if directory.is_dir():
                 namespaces.append(directory)
         else:
@@ -251,14 +259,17 @@ class PythonSources:
                 self.loading.remove(module)
         return self.cache[module]
 
-    def locate(self, module):
+    def watch(self, path):
+        watch_stamp(self.stamps, path)
+
+    def locate(self, module, *, watch=None):
         # os.path is a standard, platform-dependent module alias.
         # Editable installations can expose Ocotillo via a meta-path finder
         # rather than a directory on sys.path. Its package is already loaded;
         # use the actual installed source tree, not a workspace lookalike.
         roots = ((package_dir().resolve().parent,) if
                  module == "ocotillo" or module.startswith("ocotillo.") else self.roots)
-        return module_source(os.path.__name__ if module == "os.path" else module, roots)
+        return module_source(os.path.__name__ if module == "os.path" else module, roots, watch=watch)
 
     def _read_module(self, module):
         cache = self.source_cache
@@ -272,7 +283,7 @@ class PythonSources:
             if cache is not None:
                 cache.put(key, "", record)
             return record
-        path = self.locate(module)
+        path = self.locate(module, watch=self.watch)
         self.resolutions[module] = path
         if path is None:
             return None
