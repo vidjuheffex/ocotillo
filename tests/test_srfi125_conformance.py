@@ -62,6 +62,13 @@ class SRFI125Conformance(unittest.TestCase):
         output = self.run_scheme((HERE / "portable.scm").read_text(encoding="utf-8"))
         self.assertIn("SRFI125-PORTABLE OK", output)
 
+    def test_native_numeric_hash_probe(self):
+        output = self.run_scheme(
+            (HERE / "numeric-hash-probe.scm").read_text(encoding="utf-8")
+        )
+        self.assertIn("SRFI128-NUMERIC-HASH OK", output)
+        self.assertNotIn("DIVERGENCE", output)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

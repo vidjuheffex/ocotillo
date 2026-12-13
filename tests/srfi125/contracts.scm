@@ -314,6 +314,14 @@
   (let ((table (h:hash-table cmp "height" 120)))
     (test-equal 120 (dict-ref (hash-table->dict table) "height"))
     (test-equal 12 (h:hash-table-ref (dict->hash-table (make-dict "x" 12)) "x"))))
+(test-group "raw numeric hash consistency"
+  (let ((table (h:make-hash-table (c:make-comparator real? = < c:number-hash))))
+    (h:hash-table-set! table 3/8 'fraction 1/1024 'nearby)
+    (test-equal "equal exact/inexact numeric keys find the same association"
+      'fraction (h:hash-table-ref table 0.375))
+    (test-equal "nearby distinct fraction remains separate"
+      'nearby (h:hash-table-ref table 1/1024))
+    (test-equal 2 (h:hash-table-size table))))
 (test-end "SRFI 125 contracts")
 (when (= 0 (test-exit-code runner)) (display "SRFI125-CONTRACTS OK") (newline))
 (exit (test-exit-code runner))

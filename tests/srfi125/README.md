@@ -21,8 +21,20 @@ set operations, traversal and copies. CI installs Gauche from Debian 13
 in an isolated container and logs its version. The comparison intentionally
 checks results and equality/hash relationships, not particular hash integers.
 
+The initial independent run on Gauche 0.9.15-p2 failed the raw
+exact-rational/inexact-float numeric hash contract. Gauche's numeric hash
+uses different branches for rational and floating-point values. The common
+fixture therefore explicitly normalizes its finite-real hash input with
+`exact` to provide a valid custom comparator on both implementations.
+`numeric-hash-probe.scm` separately reports the native behavior without
+normalizing it. Ocotillo's tests require that probe to report OK and also
+test native numeric hash-table lookup directly. The Gauche observation is
+not a passing assertion; a divergence is logged, not concealed by a
+version-specific skip. Other portable fixture assertions remain mandatory.
+
 To run the common fixture locally with Gauche installed:
 
 ```sh
+gosh -r7 tests/srfi125/numeric-hash-probe.scm
 gosh -r7 tests/srfi125/portable.scm
 ```

@@ -28,10 +28,14 @@
 (unless (hash-table=? (make-equal-comparator) copy (hash-table-copy copy))
   (error "copy contract"))
 ;; Compare semantic invariants, not implementation-defined hash integers.
-(define numeric (make-comparator real? = < number-hash))
+;; Gauche 0.9.15-p2's native number-hash distinguishes exact rationals from
+;; equal flonums. Canonicalize the finite reals in this *portable* comparator.
+;; numeric-hash-probe.scm reports the raw number-hash difference separately.
+(define (finite-real-hash key) (number-hash (exact key)))
+(define numeric (make-comparator real? = < finite-real-hash))
 (define fractions (make-hash-table numeric))
 (hash-table-set! fractions 3/8 'fraction 1/1024 'nearby)
-(unless (and (= (number-hash 3/8) (number-hash 0.375))
+(unless (and (= (finite-real-hash 3/8) (finite-real-hash 0.375))
              (eq? 'fraction (hash-table-ref fractions 0.375))
              (eq? 'nearby (hash-table-ref fractions 1/1024))
              (= 2 (hash-table-size fractions)))
