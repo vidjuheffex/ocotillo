@@ -15,6 +15,7 @@ import sys
 
 from ocotillo.runtime.base_runtime import eq_q, eqv_q, number_q
 from ocotillo.runtime.hashing import number_hash
+from ocotillo.runtime.random_access_lists import RPair
 from ocotillo.runtime.symbols import Symbol, interned_symbol_q
 from ocotillo.runtime.text import Character
 
@@ -23,9 +24,13 @@ MISSING = object()
 
 def identity_hash(key, bound=None):
     """Hash consistently with Ocotillo's eq?, including immediate values."""
-    code = number_hash(key) if type(key) is int else (
-        hash(key) % sys.maxsize if type(key) in (str, Character) else id(key)
-    )
+    if type(key) is RPair:
+        origin, remaining = key.location
+        code = hash((id(origin), remaining)) % sys.maxsize
+    else:
+        code = number_hash(key) if type(key) is int else (
+            hash(key) % sys.maxsize if type(key) in (str, Character) else id(key)
+        )
     return code if bound is None else code % bound
 
 

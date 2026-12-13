@@ -1,6 +1,6 @@
-"""One-sided regular redundant-digit forest: SRFI 101 design candidate.
+"""One-sided regular redundant-digit forest for SRFI 101.
 
-This is a sequence kernel, not an active Scheme pair representation.
+Location namespaces are optional lazy subtree annotations.
 Measured 2-3 trees have equal-height children. Neutral runs let a bounded
 carry or borrow jump directly to the next non-neutral digit, rather than
 traversing a persistent spine.
@@ -11,6 +11,7 @@ from dataclasses import dataclass
 @dataclass(frozen=True, slots=True, eq=False)
 class Leaf:
     value: object
+    origin: object = None
     size = 1
     rank = 0
 
@@ -20,6 +21,7 @@ class Tree:
     children: tuple
     size: int
     rank: int
+    origin: object = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -48,6 +50,22 @@ def _link(*children):
     assert 2 <= len(children) <= 3
     assert all(t.rank == children[0].rank for t in children)
     return Tree(children, sum(t.size for t in children), children[0].rank + 1)
+
+
+def _retag(tree, origin):
+    if origin is None or tree.origin is origin:
+        return tree
+    if isinstance(tree, Leaf):
+        return Leaf(tree.value, origin)
+    return Tree(tree.children, tree.size, tree.rank, origin)
+
+
+def _children(tree):
+    # Push an overriding location tag only one level. Every child has
+    # bounded arity, so carry/borrow still performs bounded work.
+    if tree.origin is None:
+        return tree.children
+    return tuple(_retag(child, tree.origin) for child in tree.children)
 
 
 def _color(digit):
@@ -119,13 +137,13 @@ def _repair(forest, extreme):
         digit = digit[:1]
     else:
         tree, higher = _borrow(higher)
-        digit = (*digit, *tree.children)
+        digit = (*digit, *_children(tree))
         higher = _repair(higher, 3)
     return _segment(forest.run, digit, higher)
 
 
-def prepend(value, forest):
-    item = Leaf(value)
+def prepend(value, forest, *, origin=None):
+    item = Leaf(value, origin)
     if forest is None:
         return _put((item,), None)
     digit, higher = _pop(forest)
@@ -150,30 +168,35 @@ def pop_front(forest):
     if higher is None:
         return value, None
     tree, higher = _borrow(higher)
-    if len(tree.children) == 3:
+    children = _children(tree)
+    if len(children) == 3:
         higher = _repair(higher, 3)
-    return value, _put(tree.children, higher)
+    return value, _put(children, higher)
+
+
+def front_leaf(forest):
+    if forest is None:
+        raise IndexError("empty sequence")
+    return (forest.run.digit if forest.run else forest.digit)[0]
 
 
 def front(forest):
-    if forest is None:
-        raise IndexError("empty sequence")
-    return (forest.run.digit if forest.run else forest.digit)[0].value
+    return front_leaf(forest).value
 
 
-def from_items(items):
+def from_items(items, *, origin=None):
     forest = None
     for value in reversed(list(items)):
-        forest = prepend(value, forest)
+        forest = prepend(value, forest, origin=origin)
     return forest
 
 
-def repeat(count, value):
+def repeat(count, value, *, origin=None):
     if type(count) is not int or count < 0:
         raise ValueError("expected a nonnegative integer")
     if not count:
         return None
-    item = Leaf(value)
+    item = Leaf(value, origin)
     digits = []
     extreme = 3
     while count:
@@ -221,15 +244,15 @@ def _check(forest, index):
 
 def _tree_ref(tree, index):
     while not isinstance(tree, Leaf):
-        for child in tree.children:
+        for child in _children(tree):
             if index < child.size:
                 tree = child
                 break
             index -= child.size
-    return tree.value
+    return tree
 
 
-def ref(forest, index):
+def ref_leaf(forest, index):
     _check(forest, index)
     for digit in _digits(forest):
         for tree in digit:
@@ -239,28 +262,49 @@ def ref(forest, index):
     raise AssertionError("invalid measure")
 
 
-def _tree_replace(tree, index, value):
+def ref(forest, index):
+    return ref_leaf(forest, index).value
+
+
+def _retag_digit(digit, origin):
+    if origin is None:
+        return digit
+    return tuple(_retag(tree, origin) for tree in digit)
+
+
+def retag(forest, origin):
+    """Give a copied finite prefix fresh locations without visiting leaves."""
+    result = None
+    for digit in reversed(list(_digits(forest))):
+        result = _put(_retag_digit(digit, origin), result)
+    return result
+
+
+def _tree_replace(tree, index, value, origin):
     if isinstance(tree, Leaf):
-        return Leaf(value)
-    for i, child in enumerate(tree.children):
+        return Leaf(value, tree.origin if origin is None else origin)
+    children = _children(tree)
+    for i, child in enumerate(children):
         if index < child.size:
-            return _link(*tree.children[:i], _tree_replace(child, index, value),
-                         *tree.children[i + 1:])
+            return _link(*_retag_digit(children[:i], origin),
+                         _tree_replace(child, index, value, origin),
+                         *children[i + 1:])
         index -= child.size
     raise AssertionError("invalid measure")
 
 
-def replace(forest, index, value):
+def replace(forest, index, value, *, origin=None):
+    """Path-copy an update; optionally retag exactly its copied prefix."""
     _check(forest, index)
     prefix = []
     while forest is not None:
         digit, forest = _pop(forest)
         for i, tree in enumerate(digit):
             if index < tree.size:
-                new = _tree_replace(tree, index, value)
-                forest = _put((*digit[:i], new, *digit[i + 1:]), forest)
+                new = _tree_replace(tree, index, value, origin)
+                forest = _put((*_retag_digit(digit[:i], origin), new, *digit[i + 1:]), forest)
                 for old in reversed(prefix):
-                    forest = _put(old, forest)
+                    forest = _put(_retag_digit(old, origin), forest)
                 return forest
             index -= tree.size
         prefix.append(digit)
@@ -283,9 +327,11 @@ def _join_parts(left, right):
     if left.rank == right.rank:
         return left, right
     if left.rank > right.rank:
-        children = (*left.children[:-1], *_join_parts(left.children[-1], right))
+        parts = _children(left)
+        children = (*parts[:-1], *_join_parts(parts[-1], right))
     else:
-        children = (*_join_parts(left, right.children[0]), *right.children[1:])
+        parts = _children(right)
+        children = (*_join_parts(left, parts[0]), *parts[1:])
     return _pack(children)
 
 
@@ -321,8 +367,9 @@ def _unzip(tree):
     # leftmost leaf placed at the start of the lowest digit.
     digits = []
     while isinstance(tree, Tree):
-        digits.append(tree.children[1:])
-        tree = tree.children[0]
+        children = _children(tree)
+        digits.append(children[1:])
+        tree = children[0]
     if digits:
         digits[-1] = (tree, *digits[-1])
     else:
@@ -348,10 +395,11 @@ def concat(left, right):
 def _suffix_tree(tree, index):
     if index == 0:
         return tree
-    for i, child in enumerate(tree.children):
+    children = _children(tree)
+    for i, child in enumerate(children):
         if index < child.size:
             result = _suffix_tree(child, index)
-            for sibling in tree.children[i + 1:]:
+            for sibling in children[i + 1:]:
                 result = _join(result, sibling)
             return result
         index -= child.size
@@ -400,7 +448,7 @@ def _suffix_forest(tree, offset, following, higher):
         head, rest = _pop(higher)
         tree = head[0]
         higher = _normalized(head[1:], rest) if len(head) > 1 else rest
-        following = tree.children
+        following = _children(tree)
     result = _normalized(following, higher) if following else higher
     for digit in _unzip(prefix):
         result = _normalized(digit, result)

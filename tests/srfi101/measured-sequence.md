@@ -3,8 +3,7 @@
 The first commit of this draft evaluated strict 2–3 finger trees. Their
 unbounded prepend/removal cascades were a counterexample to SRFI 101's
 worst-case end bounds. This commit replaces that candidate with a one-sided
-regular redundant-digit forest. It is still a sequence kernel, not a
-replacement for Scheme pairs. The active runtime is unchanged.
+regular redundant-digit forest. The final integration uses the kernel as the active Scheme pair representation.
 
 ## Representation and complexity argument
 
@@ -83,11 +82,11 @@ bounds rather than pinning interpreter-dependent counts. They also check
 contents against independent tuples and verify rank, regularity and cached
 measure invariants after transformations.
 
-## Remaining integration obligations
+## Original integration obligations
 
 - Preserve pair-location identity and the suffix identity established in
   #74 even when a fast drop, join or rebalance constructs new sequence
-  nodes. This kernel does not model object locations, improper tails or
+  nodes. The original kernel did not model object locations, improper tails or
   cyclic quotations. A simple wrapper cache keyed by whole suffix or a
   linear walk to recover pair identity would invalidate the bounds.
 - Validate the full Scheme semantics and thread behavior, not just the
@@ -96,11 +95,45 @@ measure invariants after transformations.
 - The literal variadic append bound omits argument count; scanning arbitrary
   empty arguments alone requires linear work in that count. Document and
   seek upstream clarification. Do not mark full compliance on that basis.
-- Keep the partial status and leave #73 unchanged until the actual runtime
-  integration is complete. This draft is not ready to merge.
+- Keep the partial status and leave #73 unchanged until final validation.
 
 References: [SRFI 101](https://srfi.schemers.org/srfi-101/srfi-101.html);
 [Hinze and Paterson, Finger trees (2006)](https://www.staff.city.ac.uk/~ross/papers/FingerTree.html);
 [Kaplan and Tarjan, Purely Functional Representations of Catenable Sorted Lists (1996)](https://doi.org/10.1145/237814.237865).
 The implementation is a one-sided regular-digit design, not a direct port
 of either paper.
+
+## Runtime integration
+
+Each leaf has a namespace. A pair location is the namespace and the
+number of pairs remaining in its finite segment. Prepend gives a new leaf
+a new namespace. Append retags copied input forests by rank, and shares
+the final argument's namespace/offsets. Indexed replacement retags only
+the copied prefix through the changed index. Lazy tags are pushed down only
+when a bounded-arity node is split, joined or traversed. This adds constant
+work per visited node and does not materialize a repeated list.
+
+The terminal and total finite length are stored separately from the
+sequence; improper tails and proper-list tests take constant work.
+Quotation builds finite cycle descriptors for cyclic cdr graphs. A finite
+prefix may end at a cyclic pair, and a cycle position is addressed by
+modulo indexing. Updates beyond the finite prefix copy through the given
+index; the finite-chain complexity analysis does not assume a finite length
+for a cycle.
+
+Logical locations determine Scheme eq? and eqv? and both identity hash
+policies. Different wrappers may denote the same location; no dictionary
+lookup, resize, or whole-list traversal is required for pair identity.
+Ordinary mutable and immutable linear pairs retain their existing semantics.
+Repeated cdr on one wrapper may cache the immediate suffix; concurrent
+publication is synchronized without executing Scheme callbacks under a lock.
+
+Local CPython 3.13.5 validation ran the seven existing sequence tests and
+seven integrated runtime tests with minimal stubs for the unrelated compiler
+and control modules. Full Scheme, wheel and browser integration is covered
+by the existing CI workflow and the additional Scheme and identity-hash
+contracts. Operation counts include rank scans and tagging. The new tests
+exercise 10,000 additional branched histories, copied prefix and shared
+suffix locations, large joins up to 2^128 elements, cyclic quotation, and
+concurrent views. This does not yet establish every published SRFI claim;
+the arbitrary-arity append wording remains an upstream question.
