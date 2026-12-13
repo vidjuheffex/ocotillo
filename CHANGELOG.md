@@ -9,6 +9,15 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Changed
+
+- Implement SRFI 64 independent runners, callbacks, result properties, scoped
+  test selection, skipped groups, expected failures and unexpected successes.
+  Automatically created runners are uninstalled at the end of the outermost
+  group; select an explicit runner to inspect it afterward. Result kinds are
+  Scheme symbols instead of strings. Preserve the simple summary, Python
+  exception-type support and `test-exit-code` (including unexpected passes).
+
 ## [0.9.4] - 2026-12-13
 
 ### Added

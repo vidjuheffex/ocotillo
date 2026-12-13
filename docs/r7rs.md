@@ -279,9 +279,14 @@ syntax and syntax parameters, but the adopted feature set is incomplete; full
 - A tail call compiled as a direct call to a known non-tail-calling procedure
   can grow the Python stack if that callee is later rebound with `set!` to
   tail-call its caller. See [Internals](internals.md#what-the-compiler-emits).
-- SRFI-64 support is partial: runner creation/current selection are stubs,
-  group-path and result lookup are placeholders, and skip/expected-failure
-  controls are inert. See the [library details](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi64/).
+- SRFI 64 provides independent test runners, scoped skip/expected-failure
+  selectors, result properties and callbacks. The runner uses dynamic
+  selection via `test-with-runner` and `test-apply`; initial selection
+  is unset, and implicit runners are uninstalled when their outer group
+  ends. Use an explicit runner to inspect results after a suite.
+  `test-read-eval-string` uses a fresh `(scheme base)` environment.
+  Python exception classes and `test-exit-code` are Ocotillo extensions;
+  source-file and source-line result properties are not yet supplied.
 - Definitions shadow macros, as in R7RS. A top-level `define` of a name bound
   to a macro removes the macro from that module (and the module exports the
   procedure), and a parameter or local variable named like a macro is an
