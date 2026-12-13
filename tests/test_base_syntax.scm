@@ -165,6 +165,9 @@
   (test-assert "fixnum feature and library"
                (cond-expand ((and srfi-143 (library (scheme fixnum))) #t)
                             (else #f)))
+  (test-assert "flonum library available during numerical validation"
+               (cond-expand ((and (library (srfi 144)) (library (scheme flonum))) #t)
+                            (else #f)))
   (test-assert "partial SRFI 101 is available without full feature claim"
                (cond-expand ((and (library (srfi 101)) (library (scheme rlist))
                                   (not srfi-101)) #t)

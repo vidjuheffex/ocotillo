@@ -11,6 +11,9 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- Add SRFI 144 flonums and `(scheme flonum)`, with binary64 arithmetic,
+  single-rounding fused multiply-add, signed quotient bits, and portable
+  special functions. Full numerical conformance validation is pending.
 - Implement SRFI 143 fixnums and `(scheme fixnum)` with a portable signed
   63-bit range, checked arithmetic, exact carries and bit-field operations.
 
