@@ -20,4 +20,8 @@
 (test-equal "\n" (show #f (wrapped "    ")))
 (test-equal "a b\n" (show #f (wrapped/list '("a" "b"))))
 (test-equal "1.00+2.00i" (show #f (with ((precision 2)) 1+2i)))
+(test-equal "abc\ndef\n" (show #f (with ((width 3)) (wrapped/char "a" "b" "cd" "ef"))))
+(test-equal "\x1B;[31m\x1B;[1mA\x1B;[0m\x1B;[31mB\x1B;[0m"
+            (show #f (as-red (as-bold "A") "B")))
+(test-equal "1k" (show #f (numeric/si 1000 1000)))
 (test-end "Tangerine legacy formatting contracts")

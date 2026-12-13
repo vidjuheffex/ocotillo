@@ -14,19 +14,28 @@ minor number and anything else raises the patch number.
 - Add SRFI 159 combinator formatting, SRFI 166 monadic formatting and
   the adopted `(scheme show)` facade. Share lazy formatting, exact numeric
   conversion, pretty printing, Unicode widths and coroutine-backed columns;
-  keep the edition-specific state interfaces and defaults. Validation pending.
+  keep the edition-specific state interfaces and defaults.
 - Implement SRFI 146 ordered and hash mappings, including `(scheme mapping)`
   and `(scheme mapping hash)`, using persistent AVL trees and HAMTs.
   Include range selection, split/join, comparator-based equality and hashing,
   and both pinned upstream suites.
 - Add SRFI 144 flonums and `(scheme flonum)`, with binary64 arithmetic,
   single-rounding fused multiply-add, signed quotient bits, and portable
-  special functions. Full numerical conformance validation is pending.
+  special functions.
 - Add SRFI 115 Scheme regular expressions and `(scheme regex)` using the
   portable Thompson NFA, compact character sets and Unicode 17 grapheme
-  data. Full validation is pending; optional backreferences are absent.
+  data. Optional backreferences are absent.
 - Implement SRFI 143 fixnums and `(scheme fixnum)` with a portable signed
   63-bit range, checked arithmetic, exact carries and bit-field operations.
+
+### Fixed
+
+- Audit the new Tangerine libraries: validate regexp capture fields and
+  zero-count repetitions, preserve assertion contexts and full-match
+  acceptance; truncate flonum quotients before rounding and preserve IEEE
+  signs; correct character wrapping, padding, numeric fitting, ANSI scope,
+  and file cleanup in formatting. Add high-precision Bessel reference
+  cases, targeted contracts and browser smoke tests.
 
 ## [0.11.1] - 2026-12-13
 

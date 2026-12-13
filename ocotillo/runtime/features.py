@@ -22,8 +22,8 @@ _IMPLEMENTATION = (
 
 _SRFIS = tuple(f"srfi-{n}" for n in (
     # SRFI 101 is available; its unrestricted variadic bound remains qualified.
-    1, 14, 18, 27, 28, 41, 48, 64, 69, 113, 116, 124, 125, 127, 128, 132,
-    134, 135, 139, 143, 146, 151, 152, 158, 160, 170, 177, 180, 190, 192, 215, 275,
+    1, 14, 18, 27, 28, 41, 48, 64, 69, 113, 115, 116, 124, 125, 127, 128, 132,
+    134, 135, 139, 143, 144, 146, 151, 152, 158, 159, 160, 166, 170, 177, 180, 190, 192, 215, 275,
 ))
 
 
@@ -45,7 +45,7 @@ def _platform_features():
     return found
 
 
-FEATURES = tuple(dict.fromkeys((*_IMPLEMENTATION, *_SRFIS, *_platform_features())))
+FEATURES = tuple(dict.fromkeys((*_IMPLEMENTATION, *_SRFIS, "regexp-unicode", *_platform_features())))
 
 
 def feature_q(name):

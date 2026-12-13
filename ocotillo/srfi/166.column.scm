@@ -273,38 +273,14 @@
 
 ;; break lines only, don't join short lines or justify
 (define (wrapped/char . ls)
-  (fn ((orig-output output) width string-width substring/width)
-    (define (kons-in-line str)
-      (fn (col)
-        (let ((len ((or string-width string-length) str))
-              (space (- width col)))
-          (cond
-           ((equal? "" str)
-            nothing)
-           ((or (<= len space) (not (positive? space)))
-            (each (orig-output str) (orig-output "\n")))
-           (else
-            (each
-             ;; TODO: when splitting by string-width, substring needs
-             ;; to be provided
-             (orig-output (substring/width str 0 space))
-             (orig-output "\n")
-             (fn () (kons-in-line (substring/width str space len)))))))))
-    (with ((output
-            (lambda (str)
-              (let ((end (string-cursor-end str)))
-                (let lp ((i (string-cursor-start str)))
-                  (let ((nli (string-index str #\newline i)))
-                    (cond
-                     ((string-cursor>=? i end)
-                      nothing)
-                     ((string-cursor>=? nli end)
-                      (kons-in-line (substring/cursors str i end)))
-                     (else
-                      (each
-                       (fn () (kons-in-line (substring/cursors str i nli)))
-                       (fn () (lp (string-cursor-next str nli))))))))))))
-      (each-in-list ls))))
+  (fn ((emit output) (limit width) legacy?)
+    (unless (and (exact-integer? limit) (> limit 0))
+      (error "wrapped/char requires a positive width" limit))
+    (each
+     (with ((output (lambda (str)
+                      (wrapped_output str emit limit col string-width))))
+       (each-in-list ls))
+     (if legacy? fl nothing))))
 
 ;; `seq' is a list or vector of pre-tokenized words.  `line' is called
 ;; on each wrapped line and the accumulator, starting with `knil'.
@@ -433,14 +409,7 @@
 
 (define (from-file path . ls)
   (let-optionals* ls ((sep nl))
-    (fn ()
-      (let ((in (open-input-file path)))
-        (let lp ()
-          (let ((line (read-line in)))
-            (if (eof-object? line)
-                (begin (close-input-port in) nothing)
-                (each line sep
-                      (fn () (lp))))))))))
+    (from_file path sep)))
 
 (define (line-numbers . o)
   (let ((start (if (pair? o) (car o) 1)))

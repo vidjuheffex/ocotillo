@@ -88,7 +88,7 @@ flcopysign = _checked(math.copysign)
 
 @_checked
 def fladjacent(x, y):
-    return x if x == y else math.nextafter(x, y)
+    return math.nextafter(x, y)
 
 
 def make_flonum(x, n):
@@ -295,7 +295,9 @@ flexpm1 = _unary(math.expm1)
 flsquare = _checked(lambda x: x * x)
 flsqrt = _unary(math.sqrt)
 flcbrt = _unary(math.cbrt)
-flhypot = _checked(math.hypot)
+@_checked
+def flhypot(x, y):
+    return math.hypot(x, y)
 
 
 @_checked
@@ -375,7 +377,14 @@ def flatanh(x):
 
 @_checked
 def flquotient(x, y):
-    return fltruncate(_div(x, y))
+    if not (math.isfinite(x) and math.isfinite(y)) or y == 0.0:
+        return fltruncate(_div(x, y))
+    # Truncate the quotient before rounding it to binary64. A rounded
+    # division can land on the next integer (e.g. 0.5 / 0.1).
+    q = int(Fraction(x) / Fraction(y))
+    if q == 0:
+        return math.copysign(0.0, math.copysign(1.0, x) * math.copysign(1.0, y))
+    return _float(q)
 
 
 @_checked
@@ -408,6 +417,9 @@ def flgamma(x):
     except ValueError:
         return _NAN
     except OverflowError:
+        # The gamma function diverges negatively just below zero.
+        if x < 0.0:
+            return math.copysign(_INF, -1.0 if math.floor(-x) % 2 == 0 else 1.0)
         return _INF
 
 

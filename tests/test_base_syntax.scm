@@ -179,6 +179,13 @@
                (cond-expand ((and (library (srfi 159)) (library (srfi 166))
                                   (library (scheme show))) #t)
                             (else #f)))
+  (test-assert "audited Tangerine core feature identifiers"
+               (cond-expand ((and srfi-115 regexp-unicode srfi-144 srfi-159 srfi-166
+                                  (not regexp-backrefs)
+                                  (not regexp-look-around)
+                                  (not regexp-non-greedy)
+                                  (not fl-fast-fl+*)) #t)
+                            (else #f)))
   (test-assert "partial SRFI 101 is available without full feature claim"
                (cond-expand ((and (library (srfi 101)) (library (scheme rlist))
                                   (not srfi-101)) #t)

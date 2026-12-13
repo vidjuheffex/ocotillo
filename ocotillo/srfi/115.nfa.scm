@@ -133,11 +133,17 @@
 ;;> submatch \var{n}, possibly as a list for a submatch-list, or
 ;;> \scheme{#f} if not matched.
 
+(define (checked-match-field md field)
+  (let ((n (if (symbol? field) (regexp-match-name-offset md field) field)))
+    (unless (and (exact-integer? n)
+                 (<= 0 n)
+                 (< n (vector-length (regexp-match-rules md))))
+      (error "invalid regexp match field" field))
+    n))
+
 (define (regexp-match-submatch/list md n)
-  (let ((n (if (integer? n) n (regexp-match-name-offset md n))))
+  (let ((n (checked-match-field md n)))
     (cond
-     ((>= n (vector-length (regexp-match-rules md)))
-      #f)
      (else
       (let ((rule (vector-ref (regexp-match-rules md) n)))
         (cond
@@ -160,7 +166,7 @@
     (if (pair? res) (car res) res)))
 
 (define (regexp-match-submatch-start+end md n)
-  (let ((n (if (integer? n) n (regexp-match-name-offset md n))))
+  (let ((n (checked-match-field md n)))
     (and (< n (vector-length (regexp-match-rules md)))
          (let ((rule (vector-ref (regexp-match-rules md) n)))
            (if (pair? rule)
@@ -384,7 +390,7 @@
 ;; Advance epsilons together - if the State is newly added to the
 ;; group and is an epsilon state, recursively add the transition.
 
-(define (posse-advance! new seen state sr str i start end)
+(define (posse-advance! new seen state sr str i start end accept-end)
   (let advance! ((sr sr))
     (let ((st (searcher-state sr)))
       ;; Update match data.
@@ -409,7 +415,12 @@
       (cond
        ((state-accept? st)
         (cond
-         ((searcher>=? sr (regexp-state-accept state))
+         ((and (or (not accept-end) (= i accept-end))
+               (begin
+                 ;; The full-match endpoint is the accepting position,
+                 ;; not the endpoint of an earlier non-greedy candidate.
+                 (regexp-match-set! (searcher-matches sr) 1 i)
+                 (searcher>=? sr (regexp-state-accept state))))
           (regexp-state-accept-set! state sr)
           (regexp-state-string-set! state str))))
        ((posse-ref seen sr)
@@ -442,24 +453,24 @@
 
 ;;> Advances the search until an optimal match is found or the end of the string
 ;;> is reached, and returns the resulting regexp state.
-(define (regexp-advance! search? init? rx str start end . o)
+(define (regexp-advance! search? require-end? rx str start end scan-start scan-end)
   (let ((rx (regexp rx))
         (state (make-regexp-state))
         (epsilons (posse))
-        (scan-start (if (pair? o) (car o) start)))
+        (accept-end (and require-end? scan-end)))
     (let lp ((i scan-start)
              (searchers1 (posse))
              (searchers2 (posse)))
       ;; Advance initial epsilons once from the first index, or every
       ;; time when searching.
       (cond
-       ((or search? (and init? (string-cursor=? i start)))
+       ((or search? (string-cursor=? i scan-start))
         (posse-advance! searchers1 epsilons state (make-start-searcher rx str)
-                        str i start end)
+                        str i start end accept-end)
         (posse-clear! epsilons)))
       (cond
-       ((or (string-cursor>=? i end)
-            (and search?
+       ((or (string-cursor>=? i scan-end)
+            (and search? (not require-end?)
                  (searcher? (regexp-state-accept state))
                  (let ((accept-start (searcher-start-match (regexp-state-accept state))))
                    (posse-every
@@ -486,7 +497,7 @@
                                start end (searcher-matches sr))
                (searcher-state-set! sr (state-next1 (searcher-state sr)))
                ;; Epsilons are considered at the next position.
-               (posse-advance! searchers2 epsilons state sr str i2 start end)
+               (posse-advance! searchers2 epsilons state sr str i2 start end accept-end)
                (posse-clear! epsilons))))
            searchers1)
           (posse-clear! searchers1)
@@ -494,12 +505,14 @@
 
 ;; Run so long as there is more to match.
 
-(define (regexp-run-offsets search? rx str start end . o)
-  (let ((state (apply regexp-advance! search? #t rx str start end o)))
+(define (regexp-run-mode search? require-end? rx str start end scan-start scan-end)
+  (let ((state (regexp-advance! search? require-end? rx str start end scan-start scan-end)))
     (and (searcher? (regexp-state-accept state))
-         (let ((matches (searcher-matches (regexp-state-accept state))))
-           (and (or search? (string-cursor>=? (regexp-match-ref matches 1) end))
-                matches)))))
+         (searcher-matches (regexp-state-accept state)))))
+
+(define (regexp-run-offsets search? rx str start end . o)
+  (regexp-run-mode search? (not search?) rx str start end
+                   (if (pair? o) (car o) start) end))
 
 ;; Wrapper to determine start and end offsets.
 
@@ -591,27 +604,32 @@
                         (regexp-grapheme-boundary str start i end))))
       (if negated? (not boundary) boundary))))
 
-(define (match/look-ahead sres)
-  (let ((rx (regexp `(seq bos ,@sres))))
-    (lambda (str i ch start end matches)
-      (and (regexp-run-offsets #t rx str i end)
-           #t))))
+;; Assertions have their own scan limits, but retain the enclosing
+;; selected string bounds and the current case/Unicode context.
+(define (assertion-regexp sres flags)
+  (regexp (list (if (flag-set? flags ~ascii?) 'w/ascii 'w/unicode)
+                (cons (if (flag-set? flags ~ci?) 'w/nocase 'w/case)
+                      sres))))
 
-(define (match/look-behind sres)
-  (let ((rx (regexp `(seq ,@sres eos))))
+(define (match/look-ahead sres flags)
+  (let ((rx (assertion-regexp sres flags)))
     (lambda (str i ch start end matches)
-      (and (regexp-run-offsets #t rx str start i)
-           #t))))
+      (and (regexp-run-mode #f #f rx str start end i end) #t))))
 
-(define (match/neg-look-ahead sres)
-  (let ((rx (regexp `(seq bos ,@sres))))
+(define (match/look-behind sres flags)
+  (let ((rx (assertion-regexp sres flags)))
     (lambda (str i ch start end matches)
-      (not (regexp-run-offsets #t rx str i end)))))
+      (and (regexp-run-mode #t #t rx str start end start i) #t))))
 
-(define (match/neg-look-behind sres)
-  (let ((rx (regexp `(seq ,@sres eos))))
+(define (match/neg-look-ahead sres flags)
+  (let ((match (match/look-ahead sres flags)))
     (lambda (str i ch start end matches)
-      (not (regexp-run-offsets #t rx str start i)))))
+      (not (match str i ch start end matches)))))
+
+(define (match/neg-look-behind sres flags)
+  (let ((match (match/look-behind sres flags)))
+    (lambda (str i ch start end matches)
+      (not (match str i ch start end matches)))))
 
 (define (lookup-char-set name flags)
   (cond
@@ -719,9 +737,12 @@
           (error "only single char strings can be char-sets")))
      ((pair? sre)
       (if (string? (car sre))
-          (maybe-ci (string->char-set (car sre)))
+          (if (null? (cdr sre))
+              (maybe-ci (string->char-set (car sre)))
+              (error "literal character set takes one string" sre))
           (case (car sre)
-            ((char-set) (if (null? (cddr sre))
+            ((char-set) (if (and (pair? (cdr sre)) (null? (cddr sre))
+                                (string? (cadr sre)))
                             (maybe-ci (string->char-set (cadr sre)))
                             (error "(char-set) takes only one char-set" sre)))
             ((/ char-range)
@@ -809,6 +830,13 @@
       (if non-greedy?
           (set! non-greedy-indexes (cons (+ index 1) non-greedy-indexes)))
       n1))
+  (define (compile-repeat from to sre flags next)
+    (let ((expanded (sre-expand-reps from to sre)))
+      (if (and to (zero? to))
+          ;; Compile even an unreachable zero-repeat body to validate its
+          ;; syntax and assign its lexical submatch indexes.
+          (begin (->rx sre flags next) next)
+          (->rx expanded flags next))))
   (define (->rx sre flags next)
     (cond
      ;; The base cases chars and strings match literally.
@@ -844,6 +872,7 @@
         ((word) (->rx '(word+ any) flags next))
         (else (error "unknown sre" sre))))
      ((pair? sre)
+      (unless (list? sre) (error "SRE must be a proper list" sre))
       (case (car sre)
         ((seq :)
          ;; Sequencing.  An empty sequence jumps directly to next,
@@ -897,18 +926,19 @@
            n1))
         ((= exactly)
          ;; Exact repetition.
-         (->rx (sre-expand-reps (cadr sre) (cadr sre) (cons 'seq (cddr sre)))
-               flags next))
+         (compile-repeat (cadr sre) (cadr sre) (cons 'seq (cddr sre))
+                         flags next))
         ((>= at-least)
          ;; n-or-more repetition.
-         (->rx (sre-expand-reps (cadr sre) #f (cons 'seq (cddr sre)))
-               flags next))
+         (compile-repeat (cadr sre) #f (cons 'seq (cddr sre))
+                         flags next))
         ((** repeated **? non-greedy-repeated)
          ;; n-to-m repetition.
-         (->rx (sre-expand-reps (cadr sre) (car (cddr sre))
-                                (cons 'seq (cdr (cddr sre))))
-               flags next))
+         (compile-repeat (cadr sre) (car (cddr sre))
+                         (cons 'seq (cdr (cddr sre))) flags next))
         ((-> => submatch-named)
+         (unless (and (pair? (cdr sre)) (symbol? (cadr sre)))
+           (error "named submatch requires a symbol" sre))
          ;; Named submatches just record the name for the current
          ;; match and rewrite as a non-named submatch.
          (cond
@@ -979,13 +1009,13 @@
         ;; advancing until they resolve and keep or prune the
         ;; corresponding non-look-ahead states accordingly.
         ((look-ahead)
-         (make-char-state (match/look-ahead (cdr sre)) flags next (next-id)))
+         (make-char-state (match/look-ahead (cdr sre) flags) flags next (next-id)))
         ((look-behind)
-         (make-char-state (match/look-behind (cdr sre)) flags next (next-id)))
+         (make-char-state (match/look-behind (cdr sre) flags) flags next (next-id)))
         ((neg-look-ahead)
-         (make-char-state (match/neg-look-ahead (cdr sre)) flags next (next-id)))
+         (make-char-state (match/neg-look-ahead (cdr sre) flags) flags next (next-id)))
         ((neg-look-behind)
-         (make-char-state (match/neg-look-behind (cdr sre)) flags next (next-id)))
+         (make-char-state (match/neg-look-behind (cdr sre) flags) flags next (next-id)))
         ((w/case)
          (->rx `(: ,@(cdr sre)) (flag-clear flags ~ci?) next))
         ((w/nocase)
@@ -1043,7 +1073,7 @@
           ;;              (append next2 next1 (cons this res))))))))))
           ;;(for-each (lambda (x) (write x) (newline)) (state->list start))
           (make-rx start current-match current-index non-greedy-indexes
-                   (list->vector (reverse match-rules)) match-names sre)))))
+                   (list->vector (reverse match-rules)) (reverse match-names) sre)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Utilities
@@ -1235,11 +1265,7 @@
              (cons (substring str (regexp-match-submatch-end m 0) end)
                    res)))
         (else
-         (cond
-          ((assq (car ls) (regexp-match-names m))
-           => (lambda (x) (lp (cons (cdr x) (cdr ls)) res)))
-          (else
-           (error "unknown match replacement" (car ls)))))))
+         (lp (cdr ls) (cons (or (regexp-match-submatch m (car ls)) "") res)))))
      (else
       (lp (cdr ls) (cons (car ls) res))))))
 

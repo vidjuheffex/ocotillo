@@ -374,6 +374,30 @@ log`);
   assert.equal(await transcript.locator(".error").count(), stderr.length);
   console.log("Coroutine generator suites passed.");
 
+  // Exercise the actual portable Tangerine algorithms in WASM, not
+  // just import availability or documentation generation. Prefix the
+  // incompatible state macros so both editions coexist in one session.
+  await enter(String.raw`(import (prefix (scheme regex) rx:)
+        (prefix (scheme flonum) fl:)
+        (prefix (scheme show) old:)
+        (prefix (srfi 166) new:))
+(and (rx:regexp-matches? '(*? "a") "aaa")
+     (equal? (rx:regexp-extract 'grapheme "🇺🇸a") '("🇺🇸" "a"))
+     (rx:regexp-matches? '(w/nocase (: "a" (look-ahead "B") "b")) "ab")
+     (= (fl:flquotient 0.5 0.1) 4.0)
+     (< (abs (- (fl:flfirst-bessel 0 1.0) 0.7651976865579666)) 1e-12)
+     (equal? (old:show #f (old:with ((width 3)) (old:wrapped/char "ab" "cd")))
+             "abc\nd\n")
+     (equal? (new:show #f (new:with ((new:width 3)) (new:wrapped/char "ab" "cd")))
+             "abc\nd")
+     (equal? (new:show #f (new:columnar 1 'infinite (new:line-numbers)
+                           " " (new:displayed "a\nb\n"))) "1 a\n2 b\n")
+     (equal? (new:show #f (new:trimmed/lazy 5 (new:joined/range new:displayed 0)))
+             "01234")
+     (equal? (new:show #f "a" (new:fn ((n new:col)) n)) "a1"))`);
+  assert.match(await transcript.textContent(), /\n#t\n$/);
+  console.log("Tangerine regex, flonum and both formatting interfaces passed in WASM.");
+
   await enter(`(import (only time perf_counter))
 (let* ((count 20000)
        (start (perf_counter))

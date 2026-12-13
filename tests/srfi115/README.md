@@ -21,3 +21,9 @@ preserves the original search bounds across repeated searches. Empty
 matches advance without dropping intervening text. Backreferences are not
 implemented (optional in SRFI 115). The optional feature identifiers and
 unconditional SRFI claim are withheld pending full CI and audit.
+
+Additional audit contracts cover out-of-range capture fields, first matching
+repeated capture names, validation of zero-count repetitions, full-region
+non-greedy acceptance, and assertion options and original boundaries.
+Backreferences remain intentionally unimplemented; additional optional
+feature claims require their respective conformance checks.

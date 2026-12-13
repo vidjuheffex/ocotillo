@@ -1,7 +1,7 @@
 ;; Private shared formatting implementation. Public interfaces are SRFI 166
 ;; and the SRFI 159 compatibility facade; this library is not an SRFI.
 (define-library (ocotillo show core)
-  (export show displayed written written-shared written-simply escaped maybe-escaped numeric numeric/comma numeric/si numeric/fitted nl fl space-to tab-to nothing each each-in-list joined joined/prefix joined/suffix joined/last joined/dot joined/range padded padded/right padded/both trimmed trimmed/right trimmed/both trimmed/lazy fitted fitted/right fitted/both output-default fn with with! forked call-with-output make-state-variable port row col width output writer pad-char ellipsis string-width substring/width substring/preserve radix precision decimal-sep decimal-align sign-rule comma-sep comma-rule word-separator? ambiguous-is-wide? pretty-environment legacy? legacy_resolver abortable output_generator let-optionals* string-cursor-start string-cursor-end string-cursor-next string-cursor-prev string-cursor-forward string-cursor-back string-cursor? string-cursor=? string-cursor<? string-cursor<=? string-cursor>? string-cursor>=? string-index->cursor string-cursor->index string-ref/cursor substring/cursors string-copy/cursors string-index string-index-right string-contains string-concatenate string-concatenate-reverse reverse-list->string string-count string-prefix? string-suffix? extract-shared-objects call-with-shared-ref call-with-shared-ref/cdr)
+  (export show displayed written written-shared written-simply escaped maybe-escaped numeric numeric/comma numeric/si numeric/fitted nl fl space-to tab-to nothing each each-in-list joined joined/prefix joined/suffix joined/last joined/dot joined/range padded padded/right padded/both trimmed trimmed/right trimmed/both trimmed/lazy fitted fitted/right fitted/both output-default fn with with! forked call-with-output make-state-variable port row col width output writer pad-char ellipsis string-width substring/width substring/preserve radix precision decimal-sep decimal-align sign-rule comma-sep comma-rule word-separator? ambiguous-is-wide? pretty-environment legacy? legacy_resolver abortable output_generator wrapped_output from_file let-optionals* string-cursor-start string-cursor-end string-cursor-next string-cursor-prev string-cursor-forward string-cursor-back string-cursor? string-cursor=? string-cursor<? string-cursor<=? string-cursor>? string-cursor>=? string-index->cursor string-cursor->index string-ref/cursor substring/cursors string-copy/cursors string-index string-index-right string-contains string-concatenate string-concatenate-reverse reverse-list->string string-count string-prefix? string-suffix? extract-shared-objects call-with-shared-ref call-with-shared-ref/cdr)
   (import (scheme base) (scheme char) (scheme cxr) (scheme complex)
           (scheme inexact) (scheme write) (scheme repl)
           (srfi 1) (srfi 69)
@@ -10,7 +10,7 @@
                 string-prefix? string-suffix?)
           (rename (only ocotillo.runtime.formatting_state
                         deferred scoped assigned sequence forked show_run
-                        capture abortable default_output output_generator
+                        capture abortable default_output output_generator wrapped_output from_file
                         legacy_resolver make_state_variable)
                   (make_state_variable make-state-variable))
           (rename (only ocotillo.runtime.formatting_text

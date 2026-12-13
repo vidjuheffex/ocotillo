@@ -26,3 +26,8 @@ color.scm, and shared.sld) are from the same pinned Chibi commit.
 Adaptations use private scalar-cursor and state helpers, exact numeric
 formatting, active dynamic escapes rather than expired continuations,
 SRFI 158 streaming column generators, and the host Unicode database.
+
+Audit tests additionally cover chunk-independent character wrapping, blank
+lines, terminal-width padding, overlong ellipses, fixed-width numeric
+fallback, color nesting and cancellation-safe file output. The browser
+smoke test exercises both state interfaces and streaming column output.
