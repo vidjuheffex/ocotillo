@@ -194,11 +194,17 @@ class Server:
         self.published = {}
 
     def invalidate(self, path=None):
-        # Completion probes are separate from real document snapshots.
-        self.completions.clear()
         if path is None:
+            self.completions.clear()
             self.snapshots.clear()
         else:
+            # Only complete, positive editor queries have an established
+            # dependency set. Incomplete probes/import discovery may depend
+            # on sources we could not resolve; keep their invalidation broad.
+            for key, result in tuple(self.completions.items()):
+                if (key[1] == path or not result.get("complete", False)
+                        or path in result["stamps"]):
+                    del self.completions[key]
             # Incomplete snapshots might have an unresolved dependency, so
             # do not assume their known file set is exhaustive.
             for key, snapshot in tuple(self.snapshots.items()):

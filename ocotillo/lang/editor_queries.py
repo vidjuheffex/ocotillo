@@ -166,7 +166,8 @@ def signature_help(request, *, source_cache=None):
             if active is not None:
                 result["activeParameter"] = active
             break
-    return {"signatureHelp": result, "stamps": project.stamps | project.python.stamps}
+    return {"signatureHelp": result, "stamps": project.stamps | project.python.stamps,
+            "complete": project.complete and result is not None}
 
 
 def library_declaration(project, path):

@@ -276,4 +276,8 @@ def complete(request, *, source_cache=None):
             "items": items,
         },
         "stamps": stamps,
+        # Internal dependency-completeness marker, not an LSP result field.
+        # Import discovery and partial/empty probes remain conservative.
+        "complete": (project.complete and bool(items)
+                     and len(probe.candidates or ()) <= MAX_ITEMS),
     }
