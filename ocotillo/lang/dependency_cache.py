@@ -255,8 +255,11 @@ class DependencyCache:
             return self.miss("no template")
         if cached.key != self.key(project, specs):
             return self.miss("entry context or imports changed")
-        if len(cached.sources) + len(project.sources) > 128:
-            return self.miss("source count")
+        # Eligibility guarantees the entry is the only recorded source and
+        # the template excludes it. Charge each restored dependency once.
+        source_chars = sum(len(source.text) for source in cached.sources.values())
+        if source_chars > project.remaining_source_chars:
+            return self.miss("source character budget")
         # All open buffers are sent as overlays, not just modified buffers.
         # A newly opened file with identical text may reuse a disk template.
         # A template built from an overlay cannot stand in for disk content
@@ -294,6 +297,7 @@ class DependencyCache:
         project.receiver_types.invalid.update(graph["invalid"])
         for name, value in graph["python"].items():
             getattr(project.python, name).update(value)
+        project.remaining_source_chars -= source_chars
         project.sources.update(cached.sources)
         project.documents.update(cached.documents)
         project.ranges.update(cached.ranges)
