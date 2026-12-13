@@ -117,14 +117,14 @@ def active_parameter(params, form, kind, offset):
                  if category == "rest"), None)
 
 
-def signature_help(request, *, source_cache=None):
+def signature_help(request, *, source_cache=None, dependency_cache=None):
     from ocotillo.lang.analysis import ProjectAnalysis
     from ocotillo.lang import ir
 
     project = ProjectAnalysis(
         request["path"], text=request.get("text"), overlays=request.get("overlays"),
         library_path=request.get("library_path", ()), source_cache=source_cache,
-        signature=True,
+        signature=True, dependency_cache=dependency_cache,
     )
     path = str(project.path)
     source = project.sources.get(path)

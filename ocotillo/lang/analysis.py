@@ -154,6 +154,7 @@ class AnalysisExpander(expand.Expander):
         if (Path(path).resolve() == self.project.path
                 and self.module is self.project.receiver_types.entry):
             self.project.entry_includes += 1
+        self.project.include_resolutions[str(path)] = Path(path).resolve()
         forms, positions = self.project.read_forms(
             path, fold_case=fold_case, keep_case=keep_case
         )
@@ -195,7 +196,8 @@ class ProjectAnalysis:
     """
 
     def __init__(self, path, *, text=None, library_path=(), work_limit=DEFAULT_WORK_LIMIT,
-                 overlays=None, source_cache=None, completion=None, signature=False):
+                 overlays=None, source_cache=None, completion=None, signature=False,
+                 dependency_cache=None):
         self.path = Path(path).resolve()
         self.completion = completion
         self.signature = signature
@@ -205,6 +207,9 @@ class ProjectAnalysis:
         self.context_unavailable = False
         self.configuration = libraries.source_settings(self.path, library_path=library_path)
         self.source_cache = source_cache
+        self.dependency_cache = dependency_cache
+        self.library_resolutions = {}
+        self.include_resolutions = {}
         self.python = PythonSources(self.path, source_cache=source_cache)
         self.receiver_types = ReceiverTypes(self)
         self.stamps = {}
@@ -506,7 +511,7 @@ class ProjectAnalysis:
             raise AnalysisGap(f"cyclic source import: {library_label(spec)}")
         if spec in self.providers:
             return self.providers[spec]
-        library = libraries.find(spec, configuration=self.configuration)
+        library = self.find_library(spec)
         if library.path is None:
             raise AnalysisGap(f"Scheme library source unavailable: {library_label(spec)}")
         self.loading.add(spec)
@@ -523,11 +528,16 @@ class ProjectAnalysis:
         finally:
             self.loading.remove(spec)
 
+    def find_library(self, spec):
+        library = libraries.find(spec, configuration=self.configuration)
+        self.library_resolutions[spec] = library.path
+        return library
+
     def library_available(self, spec):
         # Never call importlib.find_spec: a dotted module can initialize its
         # parent package. Unavailable source does not prove runtime absence.
         if isinstance(spec, tuple) and spec:
-            if libraries.find(spec, configuration=self.configuration).path is not None:
+            if self.find_library(spec).path is not None:
                 return True
         elif isinstance(spec, str):
             name = module._python_name(spec)
@@ -700,7 +710,15 @@ class ProjectAnalysis:
 
     def stage_import(self, expander, node):
         env = expander.module
+        cache = self.dependency_cache
+        if (cache is not None and env is self.receiver_types.entry
+                and cache.eligible(self)):
+            restored = cache.restore(self, node.specs)
+            capture = not restored and self.complete
+        else:
+            capture = False
         plans = []
+        sites = []
         for spec, span in zip(node.specs, expander.imports.get(node, (None,) * len(node.specs))):
             try:
                 plan = module._import_plan(spec, origins=True, provider=self.provider)
@@ -711,7 +729,12 @@ class ProjectAnalysis:
                               code="import-unavailable", severity=2)
                 continue
             plans.append((spec, plan))
-            values, macros, provider = plan
+            sites.append((span, plan))
+        # At this boundary the providers have been fully expanded, but the
+        # importing entry has not installed or used their mutable bindings.
+        if capture and self.complete:
+            cache.save(self, node.specs)
+        for span, (values, macros, provider) in sites:
             label = (self.labels[ModuleEnv.of(vars(provider))]
                      if provider not in self.python_modules else provider.__name__)
             site = ImportSite(label, span)

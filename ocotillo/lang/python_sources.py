@@ -195,6 +195,7 @@ class PythonSources:
         # Snapshot text, including encoding, for source locations in editors.
         self.sources = {}
         self.stamps = {}
+        self.resolutions = {}
 
     def method(self, value, name):
         return self.receiver_method(literal_type(value), name)
@@ -250,6 +251,15 @@ class PythonSources:
                 self.loading.remove(module)
         return self.cache[module]
 
+    def locate(self, module):
+        # os.path is a standard, platform-dependent module alias.
+        # Editable installations can expose Ocotillo via a meta-path finder
+        # rather than a directory on sys.path. Its package is already loaded;
+        # use the actual installed source tree, not a workspace lookalike.
+        roots = ((package_dir().resolve().parent,) if
+                 module == "ocotillo" or module.startswith("ocotillo.") else self.roots)
+        return module_source(os.path.__name__ if module == "os.path" else module, roots)
+
     def _read_module(self, module):
         cache = self.source_cache
         if module in _NATIVE:
@@ -262,16 +272,12 @@ class PythonSources:
             if cache is not None:
                 cache.put(key, "", record)
             return record
-        # os.path is a standard, platform-dependent module alias.
-        # Editable installations can expose Ocotillo via a meta-path finder
-        # rather than a directory on sys.path. Its package is already loaded;
-        # use the actual installed source tree, not a workspace lookalike.
-        roots = ((package_dir().resolve().parent,) if
-                 module == "ocotillo" or module.startswith("ocotillo.") else self.roots)
-        path = module_source(os.path.__name__ if module == "os.path" else module, roots)
+        path = self.locate(module)
+        self.resolutions[module] = path
         if path is None:
             return None
         before = file_stamp(path)
+        self.stamps[str(path)] = before
         if before is None or before[-1] > 2_000_000:
             return None
         try:

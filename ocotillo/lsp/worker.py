@@ -14,6 +14,7 @@ from pathlib import Path
 
 from ocotillo.lang.analysis import ProjectAnalysis
 from ocotillo.lang.source_cache import SourceCache
+from ocotillo.lang.dependency_cache import DependencyCache
 from ocotillo.lsp.protocol import read_message, write_message
 
 MAX_INPUT = 8 * 1024 * 1024
@@ -123,27 +124,29 @@ def index_snapshot(project):
             "stamps": project.stamps | project.python.stamps}
 
 
-def analyze(request, cache=None):
+def analyze(request, cache=None, dependency_cache=None):
     if "completion" in request:
         from ocotillo.lang.completion import complete
 
-        return complete(request, source_cache=cache)
+        return complete(request, source_cache=cache, dependency_cache=dependency_cache)
     if "signatureHelp" in request:
         from ocotillo.lang.editor_queries import signature_help
 
-        return signature_help(request, source_cache=cache)
+        return signature_help(request, source_cache=cache, dependency_cache=dependency_cache)
     project = ProjectAnalysis(
         request["path"], text=request.get("text"), overlays=request.get("overlays"),
         library_path=request.get("library_path", ()), source_cache=cache,
+        dependency_cache=dependency_cache,
     )
     return index_snapshot(project)
 
 
 def serve():
     cache = SourceCache()
+    dependency_cache = DependencyCache()
     while (request := read_message(sys.stdin.buffer, max_message=MAX_INPUT)) is not None:
         try:
-            response = {"snapshot": analyze(request, cache)}
+            response = {"snapshot": analyze(request, cache, dependency_cache)}
             # Enforce the response budget before attempting a pipe write.
             if len(json.dumps(response, ensure_ascii=False,
                               separators=(",", ":")).encode("utf-8")) > MAX_OUTPUT:
