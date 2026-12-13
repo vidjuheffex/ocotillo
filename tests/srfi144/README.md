@@ -7,8 +7,11 @@ Pinned official SRFI 144 commit 24596a7b2bb180d4eacbd2171ea7d89ad5327338:
 
 The fixture and its MIT copyright are retained. The test runner adapts
 the upstream test-deny macro's mismatched pattern name, NaN comparisons
-inside lists, and the overflow-prone frexp reconstruction in the test
-harness. It does not silently skip upstream tests. Additional contracts
+inside lists, the overflow-prone frexp reconstruction, and the cube
+oracle's use of generic exponentiation. The cube oracle now uses two
+successive generic multiplications, which preserves IEEE overflow and
+the permitted intermediate rounding. It does not silently skip upstream
+tests. Additional contracts
 exercise signed zero, poles, FMA cancellation, extreme quotient bits,
 subnormals, and Bessel values.
 

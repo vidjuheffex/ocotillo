@@ -38,6 +38,11 @@ class SRFI144Tests(unittest.TestCase):
         source = source.replace("(expt two n)", "(make-flonum 1.0 n)")
         source = source.replace("(expt two (- n 2))", "(make-flonum 1.0 (- n 2))")
         source = source.replace("(expt two (+ n 2))", "(make-flonum 1.0 (+ n 2))")
+        # The upstream cube oracle uses exponentiation, which raises on
+        # overflow in the generic runtime and can round differently from
+        # two successive multiplies. Compare with independent generic
+        # multiplication in the same evaluation order instead.
+        source = source.replace("(flonum (expt x 3))", "(* (* x x) x)")
         harness = harness.replace(
             "(else (equal? got expected))))",
             "((pair? expected) (and (pair? got) "
