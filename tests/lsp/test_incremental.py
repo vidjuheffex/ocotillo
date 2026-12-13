@@ -3,6 +3,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from incremental_fixture import checked_query, transitive_fixture
 from lsp_client import Client, cursor
@@ -217,6 +218,140 @@ class DependencyTemplateTests(unittest.TestCase):
         self.assertEqual(self.cache.hits, 2)
         self.equivalent()
         self.assertEqual(self.cache.hits, 2)
+
+
+    def test_generated_macro_environment_and_entry_mutation(self):
+        (self.root / "generated.sld").write_text(
+            """(define-library (generated)
+  (export invoke-generated set-hidden!)
+  (import (scheme base))
+  (begin
+    (define hidden 0)
+    (define-syntax set-hidden!
+      (syntax-rules () ((_ value) (set! hidden value))))
+    (define-syntax make-helper
+      (syntax-rules ()
+        ((_ name)
+         (begin
+           (define (private-step x) (+ x 1))
+           (define-syntax name
+             (syntax-rules () ((_ value) (private-step value))))))))
+    (make-helper invoke-generated)))
+""", encoding="utf-8",
+        )
+        first_source = (
+            "(import (scheme base) (generated))\n"
+            "(define (private-step x) x)\n(set-hidden! 42)\n(invoke-generated 1)\n"
+        )
+        first = self.equivalent(first_source)
+        self.assertTrue(first.complete, first.diagnostics)
+        self.assertIsNotNone(self.cache.template)
+        env = first.providers[("generated",)]._macro_.invoke_generated.env
+        self.assertTrue(env.introduced)
+        edited = first_source.replace("(set-hidden! 42)\n", "")
+        warm = self.equivalent(edited)
+        self.assertTrue(warm.complete, warm.diagnostics)
+        self.assertEqual(self.cache.hits, 1)
+        new_env = warm.providers[("generated",)]._macro_.invoke_generated.env
+        self.assertIsNot(env, new_env)
+        self.assertEqual(set(env.introduced), set(new_env.introduced))
+        self.assertFalse(set(env.aliases) & set(new_env.aliases))
+
+    def test_cond_expand_rebinds_the_project_callback(self):
+        self.project()
+        source = self.source + "\n(cond-expand ((library (late)) (+ 1 2)) (else 0))\n"
+        (self.root / "late.sld").write_text(
+            "(define-library (late) (export) (import (scheme base)))", encoding="utf-8",
+        )
+        warm = self.equivalent(source)
+        self.assertTrue(warm.complete, warm.diagnostics)
+        self.assertEqual(self.cache.hits, 1)
+        self.assertEqual(warm.library_resolutions[("late",)], self.root / "late.sld")
+
+    def test_cache_limit_falls_back_without_partial_analysis(self):
+        with patch("ocotillo.lang.dependency_cache._MAX_OBJECTS", 1):
+            first = self.equivalent()
+            second = self.equivalent()
+            self.assertTrue(first.complete, first.diagnostics)
+            self.assertTrue(second.complete, second.diagnostics)
+            self.assertIsNone(self.cache.template)
+            self.assertEqual(self.cache.hits, 0)
+
+
+class ResolutionFreshnessTests(unittest.TestCase):
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.path = str(self.root / "main.scm")
+        self.source = transitive_fixture(self.root, siblings=2, procedures=4, entry_forms=8)
+
+    def server(self, source=None, **options):
+        server = Server(**options)
+        self.addCleanup(server.close)
+        server.put(self.path, Path(self.path).as_uri(),
+                   self.source if source is None else source, 1)
+        return server
+
+    def test_new_higher_priority_scheme_library_invalidates_snapshot_and_query(self):
+        high = self.root / "high"
+        high.mkdir()
+        server = self.server(library_path=(high,))
+        first = server.snapshot(self.path)
+        position = cursor(self.source, "(public-proc 1 2)", "2")
+        old = server.editor_query(self.path, position, "signatureHelp")
+        (high / "shared.sld").write_text(
+            (self.root / "shared.sld").read_text(encoding="utf-8"), encoding="utf-8",
+        )
+        (high / "shared-body.scm").write_text(
+            (self.root / "shared-body.scm").read_text(encoding="utf-8")
+            .replace("Shared procedure documentation.", "Shadowed documentation."),
+            encoding="utf-8",
+        )
+        self.assertFalse(first.fresh())
+        new = server.editor_query(self.path, position, "signatureHelp")
+        self.assertIn("Shadowed documentation.", str(new))
+        self.assertNotEqual(old, new)
+        snapshot = server.snapshot(self.path)
+        self.assertTrue(snapshot.data["complete"], snapshot.data["diagnostics"])
+
+    def test_configuration_change_invalidates_snapshot_without_entry_edit(self):
+        body = (self.root / "shared-body.scm").read_text(encoding="utf-8")
+        declaration = (self.root / "shared.sld").read_text(encoding="utf-8")
+        (self.root / "shared.sld").unlink()
+        (self.root / "shared-body.scm").unlink()
+        for name in ("first", "second"):
+            folder = self.root / name
+            folder.mkdir()
+            (folder / "shared.sld").write_text(declaration, encoding="utf-8")
+            (folder / "shared-body.scm").write_text(
+                body.replace("Shared procedure documentation.", name + " documentation."),
+                encoding="utf-8",
+            )
+        config = self.root / "pyproject.toml"
+        config.write_text('[tool.ocotillo]\nlibrary-path = ["first"]\n', encoding="utf-8")
+        server = self.server()
+        position = cursor(self.source, "(public-proc 1 2)", "2")
+        old = server.editor_query(self.path, position, "signatureHelp")
+        self.assertIn("first documentation.", str(old))
+        config.write_text('[tool.ocotillo]\nlibrary-path = ["second"]\n', encoding="utf-8")
+        updated = server.editor_query(self.path, position, "signatureHelp")
+        self.assertIn("second documentation.", str(updated))
+
+    def test_python_package_shadowing_invalidates_signature_help(self):
+        source = "(import (scheme base) (only fixturehelper fixture-identity))\n(fixture-identity 1)\n"
+        server = self.server(source)
+        position = cursor(source, "(fixture-identity 1)", "1")
+        first = server.editor_query(self.path, position, "signatureHelp")
+        self.assertEqual(first["signatures"][0]["label"], "fixture_identity(value)")
+        package = self.root / "fixturehelper"
+        package.mkdir()
+        (package / "__init__.py").write_text(
+            "def fixture_identity(value, other=None):\n    return value\n", encoding="utf-8",
+        )
+        updated = server.editor_query(self.path, position, "signatureHelp")
+        self.assertEqual(updated["signatures"][0]["label"], "fixture_identity(value, other=None)")
+        self.assertFalse((self.root / "fixturehelper.ran").exists())
 
 
 if __name__ == "__main__":
