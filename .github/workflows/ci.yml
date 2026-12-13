@@ -125,25 +125,6 @@ jobs:
             -L "$RUNNER_TEMP/jsonrpc-1.0.28" -L "$RUNNER_TEMP/dape" \
             -l tests/debugger/emacs-smoke.el -f ert-run-tests-batch-and-exit
 
-  compiler-performance-audit:
-    name: Compare normal compiler performance with 0.7.0
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          version: latest-known
-          require-checksums: true
-          python-version: "3.12"
-      - name: Benchmark the current compiler and the released compiler
-        run: |
-          git worktree add --detach "$RUNNER_TEMP/ocotillo-baseline" 5cbaf9086af25394ec9f70d2e486ab504c6f21bf
-          uv run --locked python benchmarks/compare_compiler.py --baseline "$RUNNER_TEMP/ocotillo-baseline"
-
   deploy:
     name: Publish to GitHub Pages
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

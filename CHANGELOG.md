@@ -9,6 +9,30 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Add the `ocotillo dap` Debug Adapter Protocol server for local Scheme
+  programs, using optional debugpy in the project's Python environment.
+  Launch a Scheme entry point from an editor, set source breakpoints in
+  programs and libraries, step through code, and inspect stack frames and
+  local variables with Scheme identifier names. The adapter filters out
+  Ocotillo's Python runtime frames by default. See the
+  [debugger guide](docs/debugger.md) for Emacs/Dape configuration,
+  other DAP clients, and the limits of source-level debugging.
+- Add `--source-libraries` to compile libraries with original Scheme
+  filenames and line locations without reading or writing the normal
+  compiled library cache. This mode is used by the debugger; ordinary
+  execution and the browser build do not require debugpy.
+
+### Fixed
+
+- Increase the bounded language-server analysis work budget so larger
+  projects with transitive Scheme imports can be indexed. Preserve the
+  existing worker timeout, source limits and runaway macro protection.
+- Resolve unshadowed implicit Python builtin references such as `str`
+  and `len` in source analysis, including hover metadata and available
+  signature help, while preserving Scheme bindings and reserved names.
+
 ## [0.7.0] - 2026-12-12
 
 ### Added
