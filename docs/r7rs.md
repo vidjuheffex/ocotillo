@@ -253,7 +253,9 @@ syntax and syntax parameters, but the adopted feature set is incomplete; full
   either API. SRFI 69 retains mutable copies, right-biased merging,
   bound-aware hashes, and snapshot traversal; SRFI 125 uses its own
   copy, merge and traversal semantics. SRFI 69 infers a case-insensitive
-  hash for string-ci=? and its identity hash follows the runtime's eq?.
+  hash for string-ci=?; its default hashes are nonnegative and its identity
+  hash follows the runtime's eq?. Native symbol lookup is only used for
+  canonical interned symbols with proven built-in equality/hash policies.
   `(scheme python)`'s `hash-table->dict` accepts either constructor's
   tables; `dict->hash-table` still uses the SRFI 69 default. SRFI 125
   uses identity-aware hashing for eq? and

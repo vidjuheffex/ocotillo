@@ -16,7 +16,8 @@ minor number and anything else raises the patch number.
   traversal, variadic updates, multiple values, and left-biased set operations.
   Unify hash-table storage across SRFI 69 and SRFI 125, with interoperable
   tables and API-specific copy/merge/reflection behavior. Correct the
-  legacy case-insensitive default hash and identity hashing of immediate values.
+  legacy case-insensitive default hash and identity hashing of immediate
+  values; keep default hash results nonnegative.
 
 ## [0.10.0] - 2026-12-13
 

@@ -35,15 +35,37 @@ class SchemeHashTableExports(unittest.TestCase):
         self.assertIs(srfi["hash-table-exists?"], srfi["hash-table-contains?"])
         self.assertIs(srfi["hash-table-merge!"], srfi["hash-table-union!"])
 
-    def test_srfi69_interface_stays_distinct(self):
+    def test_srfi69_uses_shared_table_type(self):
         old = libraries.load(("srfi", 69)).__scheme_exports__
         new = libraries.load(("srfi", 125)).__scheme_exports__
         table = old["make-hash-table"]()
         old["hash-table-set!"](table, 1, "one")
         self.assertTrue(old["hash-table?"](table))
-        self.assertFalse(new["hash-table?"](table))
+        self.assertTrue(new["hash-table?"](table))
+        self.assertEqual(new["hash-table-ref"](table, 1), "one")
+        new["hash-table-set!"](table, 2, "two")
+        self.assertEqual(old["hash-table-ref"](table, 2), "two")
         self.assertEqual(old["hash-table-ref"](table, 1), "one")
         self.assertIsNot(new["make-hash-table"], old["make-hash-table"])
+        from ocotillo.runtime.hash_tables import HashTableStorage
+        self.assertIsInstance(table, HashTableStorage)
+
+    def test_native_symbol_shortcut_requires_canonical_symbols(self):
+        from ocotillo.runtime.base_runtime import eq_q
+        from ocotillo.runtime.hash_tables import HashTableStorage
+        from ocotillo.runtime.symbols import Symbol, intern
+
+        table = HashTableStorage(eq_q, hash, plain_symbols=True, legacy=True)
+        canonical = intern("same")
+        foreign = Symbol("same")
+        self.assertIsNot(canonical, foreign)
+        table.put(canonical, 1)
+        table.put(foreign, 2)
+        table.put("same", 3)
+        self.assertEqual(table.size(), 3)
+        self.assertEqual(table.lookup(canonical), 1)
+        self.assertEqual(table.lookup(foreign), 2)
+        self.assertEqual(table.lookup("same"), 3)
 
 
 if __name__ == "__main__":

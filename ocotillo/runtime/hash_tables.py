@@ -13,7 +13,7 @@ from copy import copy
 from dataclasses import dataclass
 
 from ocotillo.runtime.base_runtime import eq_q, eqv_q, number_q
-from ocotillo.runtime.symbols import Symbol
+from ocotillo.runtime.symbols import Symbol, interned_symbol_q
 from ocotillo.runtime.text import Character
 
 MISSING = object()
@@ -34,11 +34,9 @@ def eqv_hash(key, bound=None):
 class _Key:
     table: HashTableStorage
     key: object
-    code: int | None
+    code: int
 
     def __hash__(self):
-        if self.code is None:
-            return int(self.table.hash_function(self.key))
         return self.code
 
     def __eq__(self, other):
@@ -108,12 +106,12 @@ class HashTableStorage:
         return self
 
     def _wrapped(self, key):
-        if self.plain_symbols and type(key) is Symbol:
+        if self.plain_symbols and interned_symbol_q(key):
             # Only the legacy constructor's proven builtin predicates
             # select this shortcut. Wrapped nonsymbol keys cannot equal it.
             return key
         if self.legacy:
-            return _Key(self, key, None)
+            return _Key(self, key, int(self.hash_function(key)))
         if self.type_test is not None and self.type_test(key) is False:
             raise TypeError("key rejected by hash table comparator")
         code = self.effective_hash_function(key)

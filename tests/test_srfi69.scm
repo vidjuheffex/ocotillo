@@ -1,5 +1,6 @@
 (import (scheme base)
         (srfi 1)
+        (only (scheme char) string-ci=?)
         (srfi 64)
         (srfi 69))
 
@@ -176,4 +177,18 @@
             (string-ci-hash "abc" 1000))
 (test-assert "hash-by-identity bound"
              (< (hash-by-identity table 10) 10))
+(let ((table (make-hash-table string-ci=?)))
+  (hash-table-set! table "hello" 9)
+  (test-equal "case-insensitive equality infers an appropriate hash" 9
+              (hash-table-ref table "HELLO")))
+(let* ((left (string->number "12345678901234567890"))
+       (right (string->number "12345678901234567890"))
+       (table (make-hash-table eq? hash-by-identity)))
+  (test-assert (eq? left right))
+  (test-equal "identity hash agrees with eq? for equal immediate values"
+    (hash-by-identity left) (hash-by-identity right))
+  (hash-table-set! table left 'found)
+  (test-equal 'found (hash-table-ref table right)))
+(test-assert "unbounded legacy hashes are nonnegative"
+  (and (>= (hash "a") 0) (>= (string-hash "a") 0) (>= (string-ci-hash "a") 0)))
 (test-end "srfi-69")

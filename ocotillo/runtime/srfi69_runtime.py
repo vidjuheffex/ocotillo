@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import builtins
 import operator
+import sys
 from typing import Any, Callable
 
 from ocotillo.runtime.hash_tables import (
@@ -21,9 +22,7 @@ _STRUCTURAL_TYPES = (Pair, list, dict, MutableString)
 
 
 def _bounded(value: int, bound: int | None) -> int:
-    if bound is None:
-        return value
-    return value % bound
+    return value % (sys.maxsize if bound is None else bound)
 
 
 def _hashable_pair(value):
