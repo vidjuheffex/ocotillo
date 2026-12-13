@@ -2,11 +2,12 @@
 
 from dataclasses import dataclass
 
+from ocotillo.runtime.ephemeron_keys import EphemeronKey
 from ocotillo.runtime.pairs import Pair, list_to_py, py_to_list
 
 
 @dataclass(frozen=True, slots=True, eq=False)
-class IPair:
+class IPair(EphemeronKey):
     car: object
     cdr: object
 

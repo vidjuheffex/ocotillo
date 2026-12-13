@@ -8,10 +8,11 @@ type names arrive as Scheme symbols; slot names are their munged spellings.
 from __future__ import annotations
 
 from ocotillo import names
+from ocotillo.runtime.ephemeron_keys import EphemeronKey
 from ocotillo.runtime.symbols import Symbol
 
 
-class Record:
+class Record(EphemeronKey):
     """Base class of every record type created by `define-record-type`."""
 
     __slots__ = ()

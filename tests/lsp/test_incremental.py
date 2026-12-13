@@ -10,7 +10,7 @@ from lsp_client import Client, cursor
 from ocotillo.lsp.server import Server
 from ocotillo import names
 from ocotillo.lang.analysis import ProjectAnalysis
-from ocotillo.lang.dependency_cache import DependencyCache
+from ocotillo.lang.dependency_cache import DependencyCache, GraphCopy
 from ocotillo.lang.source_cache import SourceCache
 from ocotillo.lsp.worker import analyze, index_snapshot
 
@@ -228,6 +228,32 @@ class DependencyTemplateTests(unittest.TestCase):
         self.equivalent()
         self.assertEqual(self.cache.hits, 2)
 
+
+    def test_pair_graph_copy_excludes_ephemeron_bookkeeping(self):
+        from weakref import ref
+
+        from ocotillo.runtime.ephemerons import (
+            make_ephemeron, ephemeron_key, ephemeron_datum,
+        )
+        from ocotillo.runtime.pairs import Pair
+
+        pair = Pair(42, ())
+        pair.cdr = pair
+        # Keep an association and a weak reference alive on the original.
+        datum = Pair(pair, ())
+        ephemeron = make_ephemeron(pair, datum)
+        original_ref = ref(pair)
+        copier = GraphCopy(object(), object(), (), {}, {})
+        clone = copier.finish(pair)
+        self.assertIsNot(clone, pair)
+        self.assertEqual(clone.car, 42)
+        self.assertIs(clone.cdr, clone)
+        self.assertIsNone(clone.__weakref__)
+        self.assertFalse(hasattr(clone, "_Z_ephemeron_entries"))
+        self.assertIs(original_ref(), pair)
+        self.assertIs(ephemeron_key(ephemeron), pair)
+        self.assertIs(ephemeron_datum(ephemeron), datum)
+        self.assertIs(datum.car, pair)
 
     def test_generated_macro_environment_and_entry_mutation(self):
         (self.root / "generated.sld").write_text(

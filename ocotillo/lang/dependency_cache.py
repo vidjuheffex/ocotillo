@@ -146,6 +146,12 @@ class GraphCopy:
                 new.update(self.clone(item) for item in old)
             elif kind is syntax.Mark:
                 new.env = self.clone(old.env)
+            elif kind is Pair:
+                # Copy the Scheme datum, not the runtime ephemeron storage
+                # or the read-only weak-reference slot inherited by Pair.
+                # Conditional associations belong to the original location.
+                new.car = self.clone(old.car)
+                new.cdr = self.clone(old.cdr)
             else:
                 for cls in kind.__mro__:
                     for name in getattr(cls, "__slots__", ()):

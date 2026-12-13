@@ -11,6 +11,10 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- Implement SRFI 124 ephemerons and `(scheme ephemeron)`. Native pairs,
+  records, mutable strings and ephemerons support GC-owned conditional
+  associations, including datum-to-key cycles. Other keys use the
+  conservative fallback explicitly permitted by SRFI 124.
 - Implement SRFI 134 immutable deques and `(scheme ideque)` using a persistent
   two-stream banker's deque, with amortized constant-time end operations,
   eager callbacks and snapshotting list conversions.
