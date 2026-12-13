@@ -111,3 +111,7 @@ class Binding:
     python_module: str | None = None
     # Signature of a written method when accessed through an instance.
     instance_signature: str | None = None
+    # Source-declared alternatives; no runtime overload dispatch is inferred.
+    overloads: tuple[str, ...] = ()
+    instance_overloads: tuple[str, ...] = ()
+    overload_definitions: tuple[Span, ...] = ()

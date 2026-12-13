@@ -9,8 +9,9 @@ import math
 import os
 import sys
 import tokenize
+from importlib.machinery import EXTENSION_SUFFIXES
 from copy import copy
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ocotillo import package_dir
@@ -68,47 +69,99 @@ def literal_method(value, name):
     return builtin_method(literal_type(value), name)
 
 
-def module_source(module, roots, *, watch=None):
-    """Locate ordinary source packages and namespace packages on disk.
+@dataclass(frozen=True, slots=True)
+class LocatedModule:
+    path: Path | None
+    claimed: bool = False
+    partial: bool = False
 
-    This is deliberately a filesystem lookup: no find_spec calls (a dotted
-    find_spec can import its parent), path hooks, or importlib execution.
+
+def partial_stub(directory, watch):
+    marker = directory / "py.typed"
+    if watch is not None:
+        watch(marker)
+    try:
+        with marker.open("rb") as stream:
+            return b"partial" in stream.read(4096).splitlines()
+    except OSError:
+        return False
+
+
+def locate_parts(parts, roots, *, stubs=False, watch=None):
+    """Resolve one search path, retaining an absent-but-claimed package.
+
+    A regular package prevents a lower-priority package of the same name
+    from filling in its missing submodules. Namespace portions may merge.
+    Native modules without source are barriers, not sources of metadata.
     """
     def is_file(path):
         if watch is not None:
             watch(path)
         return path.is_file()
 
-    parts = module.split(".")
-    if not all(part.isidentifier() for part in parts):
-        return None
+    def first_file(directory, stem, suffixes):
+        return next((directory / (stem + suffix) for suffix in suffixes
+                     if is_file(directory / (stem + suffix))), None)
+
+    suffixes = (".pyi",) if stubs else tuple(dict.fromkeys((".pyi", *EXTENSION_SUFFIXES, ".py")))
+    claimed = partial = False
     search = roots
     for i, part in enumerate(parts):
         last = i == len(parts) - 1
         namespaces = []
         for root in search:
             directory = root / part
-            package = next((directory / filename for filename in ("__init__.py", "__init__.pyi")
-                            if is_file(directory / filename)), None)
-            if package is not None:
-                if last:
-                    return package.resolve()
-                search = [directory]
-                break
-            file = next((root / (part + suffix) for suffix in (".py", ".pyi")
-                         if is_file(root / (part + suffix))), None)
-            if file is not None:
-                return file.resolve() if last else None
-            # Namespace packages can change the search for a dotted module.
-            if watch is not None and not last:
-                watch(directory)
+            # Avoid probing every possible initializer of an absent package.
+            # Record its absence (or the actual initializer candidates).
             if directory.is_dir():
+                package = first_file(directory, "__init__", suffixes)
+                if package is not None:
+                    claimed = True
+                    if stubs:
+                        partial |= partial_stub(directory, watch)
+                    if last:
+                        path = package.resolve() if package.suffix in (".py", ".pyi") else None
+                        return LocatedModule(path, True, partial)
+                    search = [directory]
+                    break
+            elif watch is not None:
+                watch(directory)
+            # The PEP 561 suffix belongs to a directory, never a module file.
+            file = (None if stubs and i == 0 else
+                    first_file(root, part, suffixes))
+            if file is not None:
+                path = (file.resolve() if last and file.suffix in (".py", ".pyi")
+                        else None)
+                return LocatedModule(path, True, partial)
+            if not last and directory.is_dir():
                 namespaces.append(directory)
         else:
             if last or not namespaces:
-                return None
+                return LocatedModule(None, claimed, partial)
             search = namespaces
-    return None
+    return LocatedModule(None, claimed, partial)
+
+
+def module_source(module, roots, *, watch=None):
+    """Find written Python metadata, without find_spec or importing parents.
+
+    The entry's directory overrides installed packages. Installed PEP 561
+    stub packages precede the corresponding inline packages. Within a
+    location, prefer .pyi to an extension or .py. Only partial or namespace
+    stub packages fall through to the normal source search on a miss.
+    """
+    parts = tuple(module.split("."))
+    if not all(part.isidentifier() for part in parts):
+        return None
+    if roots:
+        local = locate_parts(parts, roots[:1], watch=watch)
+        if local.claimed or local.path is not None:
+            return local.path
+    stub_parts = (parts[0] + "-stubs", *parts[1:])
+    stub = locate_parts(stub_parts, roots, stubs=True, watch=watch)
+    if stub.path is not None or (stub.claimed and not stub.partial):
+        return stub.path
+    return locate_parts(parts, roots, watch=watch).path
 
 
 def qualified_name(node):
@@ -138,14 +191,59 @@ def function_signature(node, name, *, drop_receiver=False, returns=True):
     return signature
 
 
-def class_binding(node, module, source, prefix=""):
+MAX_OVERLOADS = 32
+
+
+def decorator_names(node, aliases):
+    result = set()
+    for decorator in node.decorator_list:
+        name = qualified_name(decorator)
+        if name is not None:
+            result.add((*aliases.get(name[0], (name[0],)), *name[1:]))
+    return result
+
+
+def overloaded(decorators):
+    return bool(decorators & {("overload",), ("typing", "overload"),
+                              ("typing_extensions", "overload")})
+
+
+def collect_overload(previous, binding, is_overload):
+    """Keep declared alternatives, not the last stub or implementation."""
+    if is_overload:
+        if previous is not None and previous.overloads:
+            return replace(
+                previous,
+                overloads=(*previous.overloads, binding.signature)[:MAX_OVERLOADS],
+                instance_overloads=(*previous.instance_overloads,
+                                    *((binding.instance_signature,) if binding.instance_signature else ()))[:MAX_OVERLOADS],
+                overload_definitions=(*previous.overload_definitions,
+                                      binding.definition)[:MAX_OVERLOADS],
+                documentation=previous.documentation or binding.documentation,
+            )
+        return replace(binding, overloads=(binding.signature,),
+                       instance_overloads=((binding.instance_signature,)
+                                           if binding.instance_signature else ()),
+                       overload_definitions=(binding.definition,))
+    if previous is not None and previous.overloads and binding.kind == "procedure":
+        return replace(binding, signature=previous.signature,
+                       instance_signature=previous.instance_signature,
+                       overloads=previous.overloads,
+                       instance_overloads=previous.instance_overloads,
+                       overload_definitions=previous.overload_definitions,
+                       documentation=binding.documentation or previous.documentation)
+    return binding
+
+
+def class_binding(node, module, source, prefix="", *, aliases=None):
     """Collect declarations in a class body without running its code."""
     name = prefix + node.name
+    aliases = aliases or {}
     members = {}
     constructor = {}
     for child in node.body:
         if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            decorators = {qualified_name(decorator) for decorator in child.decorator_list}
+            decorators = decorator_names(child, aliases)
             # Preserve the property's original getter rather than replacing
             # it with the setter/deleter's signature and documentation.
             if (child.name in members and any(
@@ -155,7 +253,7 @@ def class_binding(node, module, source, prefix=""):
             property_ = ("property",) in decorators
             signature = None if property_ else function_signature(
                 child, qualified, drop_receiver=("classmethod",) in decorators)
-            members[child.name] = Binding(
+            binding = Binding(
                 qualified, "variable" if property_ else "procedure",
                 module, "python", source.python_location(child, child.name),
                 signature, ast.get_docstring(child),
@@ -163,10 +261,16 @@ def class_binding(node, module, source, prefix=""):
                     child, qualified, drop_receiver=("staticmethod",) not in decorators
                     and child.name != "__new__")),
             )
+            is_overload = overloaded(decorators) and not property_
+            members[child.name] = collect_overload(members.get(child.name), binding, is_overload)
             if child.name in ("__init__", "__new__") and not property_:
-                constructor[child.name] = child
+                previous = constructor.get(child.name, ())
+                if is_overload:
+                    constructor[child.name] = (*previous, child)[:MAX_OVERLOADS]
+                elif not previous or not overloaded(decorator_names(previous[0], aliases)):
+                    constructor[child.name] = (child,)
         elif isinstance(child, ast.ClassDef):
-            members[child.name] = class_binding(child, module, source, name + ".")
+            members[child.name] = class_binding(child, module, source, name + ".", aliases=aliases)
         elif isinstance(child, (ast.Assign, ast.AnnAssign)):
             targets = child.targets if isinstance(child, ast.Assign) else [child.target]
             for target in targets:
@@ -178,13 +282,15 @@ def class_binding(node, module, source, prefix=""):
                     constructor.pop(target.id, None)
                     if isinstance(child.value, ast.Name):
                         members[target.id].target = members.get(child.value.id)
-    initializer = constructor.get("__init__") or constructor.get("__new__")
+    initializers = constructor.get("__init__") or constructor.get("__new__") or ()
+    signatures = tuple(function_signature(initializer, name, drop_receiver=True, returns=False)
+                       for initializer in initializers)
     return Binding(
         name, "class", module, "python", source.python_location(node, node.name),
-        signature=(function_signature(initializer, name, drop_receiver=True, returns=False)
-                   if initializer is not None else None),
+        signature=signatures[0] if signatures else None,
         documentation=ast.get_docstring(node), members=members,
         bases=tuple(qualified_name(base) for base in node.bases),
+        overloads=signatures if len(signatures) > 1 else (),
     )
 
 
@@ -231,8 +337,9 @@ class PythonSources:
                 item = builtin_method(receiver, name)
             else:
                 record = self._namespace(receiver)
-                member = record[0].get(name) if record is not None else None
-                item = (replace(member, signature=member.instance_signature)
+                member = self._unalias(record[0].get(name)) if record is not None else None
+                item = (replace(member, signature=member.instance_signature,
+                                overloads=member.instance_overloads)
                         if member is not None and member.instance_signature is not None
                         else None)
             self.methods[key] = item
@@ -299,9 +406,9 @@ class PythonSources:
             key = ("python", module, str(path))
             self.stamps[str(path)] = before
             if cache is not None and (record := cache.get(key, text)) is not None:
-                source, table, public, stars = record
+                source, table, public, stars, hidden = record
                 self.sources[str(path)] = source
-                return self._exports(module, table, public, stars)
+                return self._exports(module, table, public, stars, hidden, source.path.suffix == ".pyi")
             source = Source(path, text)
             tree = ast.parse(source.text, filename=str(path))
         except (OSError, SyntaxError, UnicodeError):
@@ -310,6 +417,9 @@ class PythonSources:
         table = {}
         public = None
         stars = []
+        hidden = set()
+        is_stub = path.suffix == ".pyi"
+        decorator_aliases = {}
         package = module if path.name.startswith("__init__.") else module.rpartition(".")[0]
 
         def add(name, kind, node, **metadata):
@@ -319,12 +429,16 @@ class PythonSources:
         for node in tree.body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 sig = function_signature(node, node.name)
-                table[node.name] = Binding(
+                binding = Binding(
                     node.name, "procedure", module, "python",
                     source.python_location(node, node.name), sig, ast.get_docstring(node),
                 )
+                table[node.name] = collect_overload(
+                    table.get(node.name), binding, overloaded(decorator_names(node, decorator_aliases)))
+                hidden.discard(node.name)
             elif isinstance(node, ast.ClassDef):
-                table[node.name] = class_binding(node, module, source)
+                table[node.name] = class_binding(node, module, source, aliases=decorator_aliases)
+                hidden.discard(node.name)
             elif isinstance(node, (ast.Assign, ast.AnnAssign)):
                 targets = node.targets if isinstance(node, ast.Assign) else [node.target]
                 for target in targets:
@@ -339,6 +453,7 @@ class PythonSources:
                         else:
                             public = None
                     add(target.id, "variable", target)
+                    hidden.discard(target.id)
                     if isinstance(node.value, ast.Name):
                         table[target.id].target = table.get(node.value.id)
             elif isinstance(node, ast.AugAssign):
@@ -357,28 +472,48 @@ class PythonSources:
                     if alias.name == "*":
                         stars.append((home, source.python_location(alias)))
                     else:
-                        add(alias.asname or alias.name, "alias", alias,
-                            python_target=(home, alias.name))
+                        name = alias.asname or alias.name
+                        if home in ("typing", "typing_extensions"):
+                            decorator_aliases[name] = (home, alias.name)
+                        if is_stub and alias.asname != alias.name:
+                            hidden.add(name)
+                        else:
+                            hidden.discard(name)
+                        add(name, "alias", alias, python_target=(home, alias.name))
             elif isinstance(node, ast.Import):
                 for alias in node.names:
                     name = alias.asname or alias.name.split(".")[0]
+                    if alias.name in ("typing", "typing_extensions"):
+                        decorator_aliases[name] = (alias.name,)
+                    if is_stub and alias.asname != alias.name:
+                        hidden.add(name)
+                    else:
+                        hidden.discard(name)
                     add(name, "module", alias,
                         python_module=alias.name if alias.asname else name)
         if cache is not None:
             # Cache declarations, not resolved re-exports or inheritance:
             # every snapshot must stamp all the sources it actually follows.
-            cache.put(key, text, (source, table, public, stars))
-        return self._exports(module, table, public, stars)
+            cache.put(key, text, (source, table, public, stars, hidden))
+        return self._exports(module, table, public, stars, hidden, is_stub)
 
-    def _exports(self, module, table, public, stars):
+    def _exports(self, module, table, public, stars, hidden, is_stub):
         self.literal_exports[module] = public
         if stars:
             table = dict(table)
+            hidden = set(hidden)
             for home, span in stars:
                 record = self.module(home)
                 exports = self.literal_exports.get(home)
-                if record is None or exports is None:
+                if record is None:
                     continue
+                # Stub star imports explicitly reexport public names even
+                # without a written __all__. Keep ordinary .py star imports
+                # conservative unless the export list is explicit.
+                if exports is None:
+                    if not is_stub:
+                        continue
+                    exports = record[1]
                 for name in exports:
                     if name not in record[0]:
                         continue
@@ -386,8 +521,9 @@ class PythonSources:
                     if existing is None or existing.definition.start < span.start:
                         table[name] = Binding(name, "alias", module, "python", span,
                                               python_target=(home, name))
+                        hidden.discard(name)
         if public is None:
-            public = tuple(name for name in table if not name.startswith("_"))
+            public = tuple(name for name in table if not name.startswith("_") and name not in hidden)
         return table, public
 
     def _unalias(self, binding):

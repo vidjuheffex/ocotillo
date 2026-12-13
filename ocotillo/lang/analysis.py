@@ -887,12 +887,18 @@ class ProjectAnalysis:
             )],
             "signature": item.signature, "documentation": item.documentation,
         }
+        if item.overloads:
+            result["overloads"] = list(item.overloads)
+        if item.overload_definitions:
+            result["definitions"].extend(self.location(span) for span in item.overload_definitions)
         if target is not None:
             implementation = self.describe(target, seen)
             if implementation is not None:
                 result["implementation"] = implementation
                 for field in ("signature", "documentation"):
                     result[field] = result[field] or implementation[field]
+                if implementation.get("overloads") and not result.get("overloads"):
+                    result["overloads"] = implementation["overloads"]
         return result
 
     def at(self, line, column, *, file=None):

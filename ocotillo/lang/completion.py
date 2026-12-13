@@ -203,6 +203,8 @@ class Probe:
             signature = binding["signature"]
             detail = signature or ("local binding" if binding["scope"] == "local"
                                    else binding["origin"])
+            if len(binding.get("overloads", ())) > 1:
+                detail += f" (+{len(binding['overloads']) - 1} overloads)"
             if binding["status"] != "resolved":
                 detail += f" ({binding['status']})"
             item = {

@@ -173,7 +173,8 @@ class Snapshot:
             for index in indices:
                 binding = self.data["bindings"][index]
                 events = [event for event in selected if event["binding"] == index]
-                signature = binding["signature"] or binding["name"]
+                signature = ("\n".join(binding["overloads"]) if binding.get("overloads")
+                             else binding["signature"] or binding["name"])
                 language = binding["language"]
                 # Escape any fence characters written by the workspace.
                 fence = "~~~"
