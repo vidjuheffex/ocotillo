@@ -187,6 +187,8 @@ class AnalysisExpander(expand.Expander):
 
 
 DEFAULT_WORK_LIMIT = 1_000_000
+# Bound retained Scheme source text, not the number of library/include files.
+DEFAULT_SOURCE_CHAR_LIMIT = 16_000_000
 
 
 class ProjectAnalysis:
@@ -200,7 +202,7 @@ class ProjectAnalysis:
 
     def __init__(self, path, *, text=None, library_path=(), work_limit=DEFAULT_WORK_LIMIT,
                  overlays=None, source_cache=None, completion=None, signature=False,
-                 dependency_cache=None):
+                 dependency_cache=None, source_char_limit=DEFAULT_SOURCE_CHAR_LIMIT):
         self.path = Path(path).resolve()
         self.completion = completion
         self.signature = signature
@@ -218,6 +220,7 @@ class ProjectAnalysis:
         self.python = PythonSources(self.path, source_cache=source_cache)
         self.receiver_types = ReceiverTypes(self)
         self.remaining = work_limit
+        self.remaining_source_chars = source_char_limit
         self.sources = {}
         self.overlays = {str(Path(file).resolve()): source
                          for file, source in (overlays or {}).items()}
@@ -248,8 +251,7 @@ class ProjectAnalysis:
         if text is not None:
             if len(text) > 2_000_000:
                 raise AnalysisLimit("entry text exceeds the analysis size limit")
-            self.sources[str(self.path)] = Source(self.path, text)
-            self.stamps[str(self.path)] = file_stamp(self.path)
+            self.record_source(self.path, text, file_stamp(self.path))
         try:
             forms, positions = self.read_forms(self.path)
             declared = self.declared_library(forms)
@@ -377,6 +379,13 @@ class ProjectAnalysis:
         source = self.sources.get(span.file)
         return asdict(source.span(span.start, span.end)) if source is not None else asdict(span)
 
+    def record_source(self, path, text, stamp):
+        if len(text) > self.remaining_source_chars:
+            raise AnalysisLimit("total Scheme source character limit reached")
+        self.sources[str(path)] = Source(path, text)
+        self.stamps[str(path)] = stamp
+        self.remaining_source_chars -= len(text)
+
     def read_forms(self, path, *, fold_case=False, keep_case=None):
         path = Path(path).resolve()
         key = str(path), fold_case, keep_case
@@ -385,8 +394,6 @@ class ProjectAnalysis:
             return forms, dict(positions)
         self.step()
         if str(path) not in self.sources:
-            if len(self.sources) >= 128:
-                raise AnalysisLimit("too many source files in one snapshot")
             before = file_stamp(path)
             if str(path) in self.overlays:
                 text = self.overlays[str(path)]
@@ -399,8 +406,7 @@ class ProjectAnalysis:
                     text = stream.read(2_000_001)
                 if len(text) > 2_000_000 or file_stamp(path) != before:
                     raise AnalysisGap(f"source changed or too large while reading: {path}")
-            self.stamps[str(path)] = before
-            self.sources[str(path)] = Source(path, text)
+            self.record_source(path, text, before)
         source = self.sources[str(path)]
         cache = self.source_cache
         # Only cache complete dependency reads, not the buffer being edited.
