@@ -1,25 +1,22 @@
-"""Runtime substrate for `(srfi 69)` hash tables.
+"""SRFI 69 compatibility operations over shared hash-table storage.
 
-SRFI-69 hash tables are mutable maps with configurable equivalence and hash
-functions. Python's `dict` gives us the right storage primitive, but a thin key
-wrapper is required so Scheme-level equivalence predicates can participate in
-lookup instead of always using Python's native equality.
+Retain bound-aware hashes, mutable copies, right-biased merge and
+snapshot traversal. Comparator tables are also accepted.
 """
 
 from __future__ import annotations
 
 import builtins
 import operator
-from dataclasses import dataclass
 from typing import Any, Callable
 
-from ocotillo.runtime.symbols import Symbol
+from ocotillo.runtime.hash_tables import (
+    HashTableStorage, MISSING as _MISSING, hash_table_q, identity_hash,
+)
 from ocotillo.runtime.text import MutableString, string_text
 from ocotillo.runtime.pairs import Pair, car, cdr, cons, list_to_py, py_to_list
 
 
-_MISSING = object()
-_DEFAULT_BOUND = 2**31 - 1
 _STRUCTURAL_TYPES = (Pair, list, dict, MutableString)
 
 
@@ -93,25 +90,13 @@ def string_ci_hash(value, bound=None):
 
 
 def hash_by_identity(obj, bound=None):
-    return _bounded(id(obj), bound)
+    return identity_hash(obj, bound)
 
 
-@dataclass(frozen=True)
-class _WrappedKey:
-    table: "HashTable"
-    key: Any
+class HashTable(HashTableStorage):
+    """Compatibility constructor for existing Python callers."""
 
-    def __hash__(self):
-        return int(self.table.hash_function(self.key))
-
-    def __eq__(self, other):
-        if not isinstance(other, _WrappedKey) or self.table is not other.table:
-            return False
-        return bool(self.table.equivalence_function(self.key, other.key))
-
-
-class HashTable:
-    """A mutable SRFI-69 hash table backed by Python `dict`."""
+    __slots__ = ()
 
     def __init__(
         self,
@@ -119,29 +104,16 @@ class HashTable:
         hash_function: Callable[[Any], int] = hash_value,
         plain_symbols: bool = False,
     ):
-        self.equivalence_function = equivalence_function
-        self.hash_function = hash_function
-        # A symbol is interned and no wrapped key equals it, so it can be its
-        # own dict key. The caller says whether the table's two functions
-        # would treat a symbol the same way: equal only to itself, and
-        # hashed with no effect the program could see.
-        self.plain_symbols = plain_symbols
-        self._entries: dict[Any, tuple[Any, Any]] = {}
-
-    def _wrapped(self, key):
-        if key.__class__ is Symbol and self.plain_symbols:
-            return key
-        return _WrappedKey(self, key)
+        super().__init__(
+            equivalence_function, hash_function,
+            plain_symbols=plain_symbols, legacy=True,
+        )
 
 
 def make_hash_table(
     equivalence_function=operator.eq, hash_function=hash_value, plain_symbols=False
 ):
     return HashTable(equivalence_function, hash_function, plain_symbols)
-
-
-def hash_table_q(obj):
-    return isinstance(obj, HashTable)
 
 
 def _require_hash_table(hash_table, procedure):
@@ -163,14 +135,14 @@ def hash_table_equivalence_function(hash_table):
 
 
 def hash_table_hash_function(hash_table):
-    return _require_hash_table(hash_table, "hash-table-hash-function").hash_function
+    return _require_hash_table(hash_table, "hash-table-hash-function").effective_hash_function
 
 
 def hash_table_ref(hash_table, key, thunk=_MISSING):
     hash_table = _require_hash_table(hash_table, "hash-table-ref")
-    entry = hash_table._entries.get(hash_table._wrapped(key), _MISSING)
-    if entry is not _MISSING:
-        return entry[1]
+    value = hash_table.lookup(key)
+    if value is not _MISSING:
+        return value
     if thunk is not _MISSING:
         return _call_missing_thunk(thunk, "hash-table-ref")
     raise KeyError(key)
@@ -178,28 +150,30 @@ def hash_table_ref(hash_table, key, thunk=_MISSING):
 
 def hash_table_ref_default(hash_table, key, default):
     hash_table = _require_hash_table(hash_table, "hash-table-ref/default")
-    entry = hash_table._entries.get(hash_table._wrapped(key), _MISSING)
-    return default if entry is _MISSING else entry[1]
+    value = hash_table.lookup(key)
+    return default if value is _MISSING else value
 
 
 def hash_table_set_bang(hash_table, key, value):
     hash_table = _require_hash_table(hash_table, "hash-table-set!")
-    hash_table._entries[hash_table._wrapped(key)] = (key, value)
+    hash_table.put(key, value)
     return None
 
 
 def hash_table_delete_bang(hash_table, key):
     hash_table = _require_hash_table(hash_table, "hash-table-delete!")
-    hash_table._entries.pop(hash_table._wrapped(key), None)
+    hash_table.delete(key)
     return None
 
 
 def hash_table_exists_q(hash_table, key):
     hash_table = _require_hash_table(hash_table, "hash-table-exists?")
-    return hash_table._wrapped(key) in hash_table._entries
+    return hash_table.contains(key)
 
 
 def hash_table_update_bang(hash_table, key, function, thunk=_MISSING):
+    hash_table = _require_hash_table(hash_table, "hash-table-update!")
+    hash_table.require_mutable()
     value = hash_table_ref(hash_table, key, thunk)
     hash_table_set_bang(hash_table, key, function(value))
     return None
@@ -210,12 +184,12 @@ def hash_table_update_bang_default(hash_table, key, function, default):
 
 
 def hash_table_size(hash_table):
-    return len(_require_hash_table(hash_table, "hash-table-size")._entries)
+    return _require_hash_table(hash_table, "hash-table-size").size()
 
 
 def hash_table_walk(hash_table, procedure):
     hash_table = _require_hash_table(hash_table, "hash-table-walk")
-    for key, value in builtins.list(hash_table._entries.values()):
+    for key, value in builtins.list(hash_table.associations()):
         procedure(key, value)
     return None
 
@@ -223,7 +197,7 @@ def hash_table_walk(hash_table, procedure):
 def hash_table_fold(hash_table, function, init_value):
     result = init_value
     for key, value in builtins.list(
-        _require_hash_table(hash_table, "hash-table-fold")._entries.values()
+        _require_hash_table(hash_table, "hash-table-fold").associations()
     ):
         result = function(key, value, result)
     return result
@@ -234,7 +208,7 @@ def hash_table_keys(hash_table):
         key
         for key, _ in _require_hash_table(
             hash_table, "hash-table-keys"
-        )._entries.values()
+        ).associations()
     )
 
 
@@ -243,7 +217,7 @@ def hash_table_values(hash_table):
         value
         for _, value in _require_hash_table(
             hash_table, "hash-table-values"
-        )._entries.values()
+        ).associations()
     )
 
 
@@ -252,26 +226,19 @@ def hash_table_to_alist(hash_table):
         cons(key, value)
         for key, value in _require_hash_table(
             hash_table, "hash-table->alist"
-        )._entries.values()
+        ).associations()
     )
 
 
 def hash_table_copy(hash_table):
-    hash_table = _require_hash_table(hash_table, "hash-table-copy")
-    result = make_hash_table(
-        hash_table.equivalence_function,
-        hash_table.hash_function,
-        hash_table.plain_symbols,
-    )
-    for key, value in hash_table._entries.values():
-        hash_table_set_bang(result, key, value)
-    return result
+    return _require_hash_table(hash_table, "hash-table-copy").copy(mutable=True)
 
 
 def hash_table_merge_bang(hash_table1, hash_table2):
     hash_table1 = _require_hash_table(hash_table1, "hash-table-merge!")
     hash_table2 = _require_hash_table(hash_table2, "hash-table-merge!")
-    for key, value in hash_table2._entries.values():
+    hash_table1.require_mutable()
+    for key, value in builtins.list(hash_table2.associations()):
         hash_table_set_bang(hash_table1, key, value)
     return hash_table1
 

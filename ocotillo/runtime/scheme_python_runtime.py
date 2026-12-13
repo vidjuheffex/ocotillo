@@ -2,7 +2,7 @@
 
 This module deliberately deals with Python-native containers and attributes.
 Scheme data ownership stays elsewhere: `(scheme base)` owns Pair/vector
-operations and `(srfi 69)` owns hash-table operations.
+operations, and the shared hash-table runtime owns Scheme maps.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import builtins
 from ocotillo import names
 from ocotillo.runtime.pairs import cons, list_to_py, py_to_list
 from ocotillo.runtime.text import MutableString
-from ocotillo.runtime.srfi69_runtime import hash_table_q, hash_table_set_bang
+from ocotillo.runtime.hash_tables import hash_table_q
 
 
 _MISSING = object()
@@ -101,15 +101,18 @@ def dict_update_bang(dictionary, other):
 
 
 def dict_to_hash_table(dictionary, hash_table):
+    if not hash_table_q(hash_table):
+        raise TypeError("dict->hash-table expected a Scheme hash table")
+    hash_table.require_mutable()
     for key, value in _require_dict(dictionary, "dict->hash-table").items():
-        hash_table_set_bang(hash_table, key, value)
+        hash_table.put(key, value)
     return hash_table
 
 
 def hash_table_to_dict(hash_table):
     if not hash_table_q(hash_table):
-        raise TypeError("hash-table->dict expected an SRFI-69 hash table")
-    return {_python_key(key): value for key, value in hash_table._entries.values()}
+        raise TypeError("hash-table->dict expected a Scheme hash table")
+    return {_python_key(key): value for key, value in hash_table.associations()}
 
 
 def tuple_q(obj):
