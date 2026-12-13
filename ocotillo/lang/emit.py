@@ -815,6 +815,15 @@ class Emitter:
                      self._syntax_env(node.env))
 
     def _const(self, node):
+        if node.literal_builder is not None:
+            module, attribute = node.literal_builder
+            # Unlike ordinary quoted compound data, these constants must
+            # be initialized once per compiled literal site. The initializer
+            # is also written to generated/cached Python, not held globally
+            # in a table shared by unrelated programs.
+            name = self._fresh(CONSTANT_PREFIX, "literal")
+            return self._constant(name, lambda: _call(
+                self._runtime(module, attribute), self._literal(node.value)))
         return self._literal(node.value)
 
     def _python_literal(self, node):

@@ -201,4 +201,11 @@ the compiler, and the `Pair` runtime are Python.
 
 ### SRFI 101 complexity caveats
 
-Random-access pairs use a persistent skew-binary forest. Concatenation currently copies the prefix in linear time, not the logarithmic bound required by SRFI 101. The tighter complexity bound for list-tail needs additional validation. Cyclic quoted pair graphs are not supported. This library is not yet a complete SRFI 101 implementation.
+Random-access pairs use a persistent skew-binary forest. Suffixes obtained
+through cdr and list-tail preserve pair identity, including compressed lists.
+Concurrent suffix access synchronizes cache publication. Quotation creates
+one constant per compiled literal site and preserves shared data and cycles
+through car fields or vectors; cyclic cdr chains are unsupported.
+Concatenation still copies the prefix in linear time, not the required
+logarithmic bound. The tighter list-tail complexity bound remains open.
+This library is not yet a complete SRFI 101 implementation.
