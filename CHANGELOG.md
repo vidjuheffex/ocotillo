@@ -22,7 +22,8 @@ minor number and anything else raises the patch number.
   and saves can refresh diagnostics immediately.
 - Reuse the current semantic snapshot for signature help, including negative
   results, instead of expanding the document again. Skip cancelled queued LSP
-  requests before starting analysis.
+  requests before starting analysis. Reuse complete ordinary identifier
+  candidates as the prefix grows in an otherwise unchanged context.
 - Preserve complete completion and signature-help results across unrelated
   edits to already-open buffers. Entry and dependency edits still rebuild
   affected queries; partial and unresolved queries remain conservative.

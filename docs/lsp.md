@@ -127,7 +127,9 @@ diagnostics for 400 milliseconds. An editor query can refresh diagnostics
 immediately using its current snapshot. Saving also refreshes diagnostics.
 Signature help reuses the current semantic snapshot, and explicitly cancelled
 queued requests do not invoke analysis. An already running worker request
-may finish before its cancelled reply is sent.
+may finish before its cancelled reply is sent. Complete ordinary identifier
+completion results can be narrowed as the same token grows without another
+probe when the rest of the source and its dependencies are unchanged.
 
 Repeated edits reuse complete dependency analysis for the first import group
 of an entry with an explicit context. The worker reconstructs fresh macro

@@ -422,6 +422,51 @@ class LSPCompletionTests(unittest.TestCase):
             finally:
                 client.close()
 
+    def test_growing_ordinary_prefix_reuses_complete_probe(self):
+        with TemporaryDirectory() as directory:
+            path = str(Path(directory).resolve() / "main.scm")
+            uri = Path(path).as_uri()
+            server = Server()
+            self.addCleanup(server.close)
+            prefix = ("(import (scheme base))\n"
+                      "(define (foo-one x) x)\n(define (foo-two x) x)\n")
+            source, pos = marked(prefix + "(fo¦ 1)")
+            server.put(path, uri, source, 1)
+            first = server.completion(path, pos)
+            self.assertFalse(first["isIncomplete"])
+            self.assertEqual([item["label"] for item in first["items"]], ["foo-one", "foo-two"])
+            requests = server.worker.requests
+            for version, token in enumerate(("foo-o", "foo-on", "foo-t"), 2):
+                source, pos = marked(prefix + f"({token}¦ 1)")
+                server.put(path, uri, source, version)
+                actual = server.completion(path, pos)
+                expected = complete({"path": path, "text": source,
+                                     "completion": pos})["completion"]
+                self.assertEqual(actual, expected)
+                self.assertEqual(server.worker.requests, requests)
+            source, pos = marked(prefix.replace("foo-two", "foo-three") + "(foo-t¦ 1)")
+            server.put(path, uri, source, 5)
+            self.assertEqual([item["label"] for item in server.completion(path, pos)["items"]],
+                             ["foo-three"])
+            self.assertEqual(server.worker.requests, requests + 1)
+
+    def test_partial_probe_cannot_supply_prefix_reuse(self):
+        with TemporaryDirectory() as directory:
+            path = str(Path(directory).resolve() / "main.scm")
+            uri = Path(path).as_uri()
+            server = Server()
+            self.addCleanup(server.close)
+            prefix = "(import (scheme base) (concurrency futures))\n"
+            source, pos = marked(prefix + "(to¦")
+            server.put(path, uri, source, 1)
+            self.assertTrue(server.completion(path, pos)["isIncomplete"])
+            requests = server.worker.requests
+            source, pos = marked(prefix + "(tou¦")
+            server.put(path, uri, source, 2)
+            self.assertEqual([item["label"] for item in server.completion(path, pos)["items"]],
+                             ["touch"])
+            self.assertEqual(server.worker.requests, requests + 1)
+
     def test_completion_cache_reuses_worker_result_and_invalidates_on_edit(self):
         with TemporaryDirectory() as directory:
             path = str(Path(directory).resolve() / "main.scm")

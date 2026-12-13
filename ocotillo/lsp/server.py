@@ -248,6 +248,51 @@ class Snapshot:
         raise KeyError(method)
 
 
+def completion_context(request, position):
+    """A conservative key for ordinary, growing identifier completions.
+
+    The compiler-backed probe replaces the whole token with an identifier.
+    When just that token changes, the synthetic source is otherwise identical.
+    Do not reuse import discovery, Python member queries, or partial results.
+    """
+    from ocotillo.lang.completion import lsp_position, offset_at, token_range
+    from ocotillo.lang.source_info import Source
+
+    text = request["text"]
+    if text is None:
+        return None
+    source = Source(Path(request["path"]), text)
+    offset = offset_at(source, position)
+    start, end = token_range(text, offset)
+    prefix = text[start:offset]
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_?!-]*", prefix):
+        return None
+    # No hash collision, no approximation of overlays or source context.
+    key = (request["path"], start, text[:start], text[end:],
+           tuple(request["library_path"]), request["overlays"])
+    range_ = {"start": lsp_position(source, start), "end": lsp_position(source, end)}
+    return key, prefix, range_
+
+
+@dataclass
+class PrefixCompletion:
+    key: tuple
+    prefix: str
+    result: dict
+
+    def reuse(self, context):
+        key, prefix, range_ = context
+        if (key != self.key or not prefix.startswith(self.prefix)
+                or any(stamp != file_stamp(Path(path))
+                       for path, stamp in self.result["stamps"].items())):
+            return None
+        items = [{**item, "textEdit": {**item["textEdit"], "range": range_}}
+                 for item in self.result["completion"]["items"]
+                 if item["label"].startswith(prefix)]
+        return {"completion": {"isIncomplete": False, "items": items},
+                "stamps": self.result["stamps"], "complete": bool(items)}
+
+
 @dataclass
 class Document:
     uri: str
@@ -262,6 +307,7 @@ class Server:
         self.documents = {}
         self.snapshots = OrderedDict()
         self.completions = OrderedDict()
+        self.prefix_completion = None
         self.worker = WorkerClient(timeout)
         self.initialized = False
         self.shutdown_requested = False
@@ -273,6 +319,7 @@ class Server:
 
     def invalidate(self, path=None):
         if path is None:
+            self.prefix_completion = None
             self.completions.clear()
             self.snapshots.clear()
         else:
@@ -435,10 +482,16 @@ class Server:
             return cached[kind]
         request = self.analysis_request(path)
         request[kind] = position
-        encoded = json.dumps(request, ensure_ascii=False).encode("utf-8")
-        if len(encoded) > 8 * 1024 * 1024:
-            raise ValueError("analysis request exceeds size limit")
-        result = self.worker.analyze(request)
+        context = completion_context(request, position) if kind == "completion" else None
+        result = (self.prefix_completion.reuse(context)
+                  if context is not None and self.prefix_completion is not None else None)
+        if result is None:
+            encoded = json.dumps(request, ensure_ascii=False).encode("utf-8")
+            if len(encoded) > 8 * 1024 * 1024:
+                raise ValueError("analysis request exceeds size limit")
+            result = self.worker.analyze(request)
+            if context is not None and result.get("complete"):
+                self.prefix_completion = PrefixCompletion(context[0], context[1], result)
         if any(stamp != file_stamp(Path(file))
                for file, stamp in result["stamps"].items()):
             raise RuntimeError("a source file changed during editor query; retry the request")
