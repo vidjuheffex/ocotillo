@@ -10,7 +10,7 @@ import unittest
 
 HERE = Path(__file__).resolve().parent / "srfi113"
 UPSTREAM_BLOB = "1b2c5ca827177775853b029bf0b639a51448d8cf"
-UPSTREAM_ASSERTIONS = 280
+UPSTREAM_ASSERTIONS = 282
 
 
 def adapted_upstream(source):
