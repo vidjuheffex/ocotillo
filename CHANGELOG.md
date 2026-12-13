@@ -9,6 +9,13 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Fixed
+
+- Analyze Scheme dependency graphs with more than 128 source files in the
+  language server, including incremental dependency-cache reuse. Bound the
+  aggregate retained Scheme source text instead of the number of files while
+  preserving the existing expansion-work and worker safeguards.
+
 ## [0.10.2] - 2026-12-13
 
 ### Added
