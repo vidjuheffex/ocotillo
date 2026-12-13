@@ -11,6 +11,10 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- Add SRFI 159 combinator formatting, SRFI 166 monadic formatting and
+  the adopted `(scheme show)` facade. Share lazy formatting, exact numeric
+  conversion, pretty printing, Unicode widths and coroutine-backed columns;
+  keep the edition-specific state interfaces and defaults. Validation pending.
 - Implement SRFI 146 ordered and hash mappings, including `(scheme mapping)`
   and `(scheme mapping hash)`, using persistent AVL trees and HAMTs.
   Include range selection, split/join, comparator-based equality and hashing,

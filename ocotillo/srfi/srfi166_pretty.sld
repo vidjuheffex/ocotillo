@@ -1,0 +1,5 @@
+(define-library (srfi 166 pretty)
+  (export pretty pretty-shared pretty-simply pretty-with-color)
+  (import (scheme base) (scheme char) (scheme write) (srfi 1) (srfi 69)
+          (ocotillo show core) (srfi 166 color))
+  (include "166.pretty.scm"))

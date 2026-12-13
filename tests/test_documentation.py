@@ -116,6 +116,7 @@ class DocumentationTests(unittest.TestCase):
                 ("scheme_flonum", 144, "fl+*"),
                 ("scheme_mapping", 146, "mapping-min-entry"),
                 ("scheme_mapping_hash", 146, "hashmap-search"),
+                ("scheme_show", 159, "show"),
             ):
                 page = (output / "reference" / f"{module}.md").read_text()
                 self.assertIn(binding, page)

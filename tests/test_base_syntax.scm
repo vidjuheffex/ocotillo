@@ -175,6 +175,10 @@
                (cond-expand ((and srfi-146 (library (scheme mapping))
                                   (library (scheme mapping hash))) #t)
                             (else #f)))
+  (test-assert "both formatting interfaces and Tangerine facade are available"
+               (cond-expand ((and (library (srfi 159)) (library (srfi 166))
+                                  (library (scheme show))) #t)
+                            (else #f)))
   (test-assert "partial SRFI 101 is available without full feature claim"
                (cond-expand ((and (library (srfi 101)) (library (scheme rlist))
                                   (not srfi-101)) #t)
