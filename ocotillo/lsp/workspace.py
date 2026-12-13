@@ -27,6 +27,7 @@ MAX_FILES = 128
 MAX_ENTRIES = 8192
 MAX_TEXT = 8_000_000
 MAX_EVENTS = 250_000
+MAX_CONTEXT_EVENTS = 500_000
 MAX_STAMPS = 32_768
 SUFFIXES = {".scm", ".sld"}
 SKIP = {"build", "dist", "venv", "node_modules", "__pycache__"}
@@ -203,9 +204,12 @@ class WorkspaceIndex:
         self.stamps = {}
         self.sources = {}
         self.events = defaultdict(set)
+        self.contexts = {}
+        self.context_events = 0
         self.unsafe = set()
         self.tokens = {}
         self.complete = True
+        self.incomplete = None
         self.analyzed = set()
         self.reads = reads
         paths = self.discover(entry)
@@ -218,6 +222,7 @@ class WorkspaceIndex:
             except (SyntaxError, ValueError, RecursionError, UnicodeError):
                 explicit = path.suffix == ".sld" or str(path) == entry
                 self.complete = False
+                self.incomplete = self.incomplete or f"unreadable syntax in {path.name}"
             if explicit or path.suffix == ".sld":
                 entries.append(path)
         for path in entries:
@@ -298,7 +303,11 @@ class WorkspaceIndex:
             library_path=self.library_path, source_cache=self.reads,
         )
         self.complete &= project.complete and not project.context_unavailable
+        if not project.complete or project.context_unavailable:
+            diagnostic = next((d["message"] for d in project.diagnostics), "unknown include context")
+            self.incomplete = self.incomplete or f"{path.name}: {diagnostic}"
         self.analyzed.update(project.sources)
+        context = self.contexts[str(path)] = defaultdict(set)
         for file, stamp in (project.stamps | project.python.stamps).items():
             self.stamp(file, stamp)
         identities = {}
@@ -320,8 +329,13 @@ class WorkspaceIndex:
                         span[0] in self.sources for span in identity[3]):
                     self.unsafe.add(identity)
                 continue
-            self.events[span_key(event.span)].add((identity, event.role))
-            if len(self.events) > MAX_EVENTS:
+            span = span_key(event.span)
+            pair = identity, event.role
+            self.events[span].add(pair)
+            if pair not in context[span]:
+                context[span].add(pair)
+                self.context_events += 1
+            if len(self.events) > MAX_EVENTS or self.context_events > MAX_CONTEXT_EVENTS:
                 raise WorkspaceError("workspace exceeds its occurrence limit")
         # A prefixed/renamed binding may be imported but not used. Record the
         # constraint even when it had no written occurrence at the importer.
@@ -383,7 +397,7 @@ class WorkspaceIndex:
         if key in self.unsafe:
             raise WorkspaceError("rename of generated or transformed import/export bindings is not supported")
         if not self.complete:
-            raise WorkspaceError("cannot verify rename in an incomplete workspace")
+            raise WorkspaceError("cannot verify rename in an incomplete workspace: " + (self.incomplete or ""))
         declaration, = key[3]
         if declaration[0] not in self.sources:
             raise WorkspaceError("cannot rename a declaration outside the workspace")
@@ -429,7 +443,7 @@ class WorkspaceIndex:
             overlays[file] = text
         proposed = WorkspaceIndex(self.roots, path, overlays, self.library_path, self.reads)
         if not proposed.complete:
-            raise WorkspaceError("rename would make workspace analysis incomplete")
+            raise WorkspaceError("rename would make workspace analysis incomplete: " + (proposed.incomplete or ""))
 
         def move(span):
             file, start, end = span
@@ -443,9 +457,14 @@ class WorkspaceIndex:
                 return identity
             return (*identity[:3], tuple(move(span) for span in identity[3]))
 
-        expected = {move(span): {(identity_after(identity), role) for identity, role in events}
-                    for span, events in self.events.items()}
-        if expected != proposed.events or identity_after(key) in proposed.unsafe:
+        # Compare each entry's graph, not just their union: two consumers of
+        # an included fragment must not mask a context-specific binding change.
+        expected = {
+            entry: {move(span): {(identity_after(identity), role) for identity, role in events}
+                    for span, events in context.items()}
+            for entry, context in self.contexts.items()
+        }
+        if expected != proposed.contexts or identity_after(key) in proposed.unsafe:
             raise WorkspaceError("rename would change binding resolution or capture another identifier")
         if not self.fresh() or not proposed.fresh():
             raise WorkspaceError("workspace changed during rename validation")

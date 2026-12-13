@@ -525,6 +525,16 @@ class Server:
         if any(stamp != file_stamp(Path(file)) for file, stamp in result["stamps"].items()):
             raise RPCError(-32801, "workspace changed during query; retry the request")
         value = result["workspace"]
+        if method == "references":
+            # Preserve document-local references/declarations for bindings
+            # without a cross-file Scheme declaration identity, e.g. Python
+            # declarations or incomplete/unresolved source.
+            if not value or params.get("context", {}).get("includeDeclaration", False):
+                snapshot = self.snapshot(path)
+                local = snapshot.query("references", Path(path).as_uri(),
+                                       params["position"], params)
+                value = unique(value + local)
+            return value
         if method != "rename":
             return value
         changes = defaultdict(list)

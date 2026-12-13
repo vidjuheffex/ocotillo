@@ -108,7 +108,9 @@ compiler declaration provenance, includes, import/export declarations and
 open document overlays. Hidden directories, common generated/build folders
 and directory symlinks are not traversed. The index is bounded to 128
 documents, 8 million characters, 8,192 directory entries, and 250,000
-written occurrence positions. Workspace queries have a separate worker
+written occurrence positions (and 500,000 contextual occurrences). Configure
+the same library paths needed to analyze standalone libraries in the
+workspace. Workspace queries have a separate worker
 with a minimum 30-second wall-clock limit. Ordinary hover and completion
 do not build the workspace index.
 

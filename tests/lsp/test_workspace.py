@@ -32,6 +32,7 @@ class WorkspaceTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
         self.entry = self.root / "main.scm"
+        self.write("pyproject.toml", '[tool.ocotillo]\nlibrary-path = ["."]\n')
         self.lib = self.write("demo/words.sld", LIBRARY)
         self.reexport = self.write("demo/public.sld", REEXPORT)
         self.entry.write_text(PROGRAM, encoding="utf-8")
