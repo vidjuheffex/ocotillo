@@ -23,7 +23,7 @@ _IMPLEMENTATION = (
 _SRFIS = tuple(f"srfi-{n}" for n in (
     # SRFI 101 is available; its unrestricted variadic bound remains qualified.
     1, 14, 18, 27, 28, 41, 48, 64, 69, 113, 116, 125, 127, 128, 132,
-    135, 139, 151, 152, 158, 160, 170, 177, 180, 190, 192, 215, 275,
+    134, 135, 139, 151, 152, 158, 160, 170, 177, 180, 190, 192, 215, 275,
 ))
 
 
