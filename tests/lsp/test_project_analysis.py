@@ -293,7 +293,7 @@ answer
             expressions = " ".join(f"(twice (+ x {n}))" for n in range(8))
             body = "\n".join(
                 f"(define (f{i}-{j} x) (list {expressions}))"
-                for j in range(250)
+                for j in range(400)
             )
             self.write(f"{name}.sld", f"""
 (define-library ({name})
