@@ -7,6 +7,9 @@ import json
 import re
 import subprocess
 import sys
+from queue import Empty, Queue
+from threading import Thread
+from time import monotonic
 from collections import OrderedDict, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +25,8 @@ MAX_DOCUMENT = 2_000_000
 MAX_OPEN_TEXT = 6_000_000
 MAX_DOCUMENTS = 128
 MAX_SNAPSHOTS = 4
+MAX_PENDING_MESSAGES = 8
+DIAGNOSTIC_DELAY = 0.4
 
 
 def path_from_uri(uri):
@@ -36,6 +41,55 @@ def point(position):
     if type(line) is not int or type(character) is not int or line < 0 or character < 0:
         raise ValueError("invalid position")
     return line, character
+
+
+def edit_offset(text, position):
+    """Convert a UTF-16 edit position into a character offset."""
+    line, character = point(position)
+    start = 0
+    for _ in range(line):
+        newline = text.find("\n", start)
+        if newline < 0:
+            raise ValueError("edit line is outside the document")
+        start = newline + 1
+    end = text.find("\n", start)
+    if end < 0:
+        end = len(text)
+    elif end > start and text[end - 1] == "\r":
+        end -= 1
+    if text.isascii():
+        return min(start + character, end)
+    units = 0
+    for index in range(start, end):
+        if units == character:
+            return index
+        units += 2 if ord(text[index]) > 0xffff else 1
+        if units > character:
+            raise ValueError("edit position splits a UTF-16 surrogate pair")
+    # LSP positions past the end of a line refer to its end.
+    return end
+
+
+def apply_changes(text, changes):
+    """LSP incremental ranges refer to the result of preceding changes."""
+    if not isinstance(changes, list) or not changes:
+        raise ValueError("missing document changes")
+    for change in changes:
+        replacement = change["text"]
+        if not isinstance(replacement, str):
+            raise ValueError("document change must contain text")
+        if "range" not in change:
+            # Retain compatibility with clients sending full text.
+            text = replacement
+        else:
+            start = edit_offset(text, change["range"]["start"])
+            end = edit_offset(text, change["range"]["end"])
+            if start > end:
+                raise ValueError("edit range is reversed")
+            text = text[:start] + replacement + text[end:]
+        if len(text) > MAX_DOCUMENT:
+            raise ValueError("document exceeds size limit")
+    return text
 
 
 def contains(range_, position):
@@ -192,6 +246,7 @@ class Server:
         self.diagnostic_versions = False
         self.outgoing = None
         self.published = {}
+        self.pending_diagnostics = {}
 
     def invalidate(self, path=None):
         if path is None:
@@ -215,6 +270,7 @@ class Server:
         self.worker.close()
         self.invalidate()
         self.published.clear()
+        self.pending_diagnostics.clear()
 
     def publish(self, uri, diagnostics, version=None):
         if not self.publish_diagnostics or self.outgoing is None:
@@ -229,6 +285,7 @@ class Server:
         self.published[uri] = params
 
     def refresh_diagnostics(self, path, snapshot=None):
+        self.pending_diagnostics.pop(path, None)
         if not self.publish_diagnostics or self.outgoing is None:
             return
         doc = self.documents.get(path)
@@ -257,16 +314,32 @@ class Server:
             })
         self.publish(doc.uri, unique(items), doc.version)
 
-    def refresh_affected_diagnostics(self, path):
-        # Refresh the edited file immediately. Clear invalidated dependent
-        # diagnostics rather than blocking each edit on an entire workspace.
-        # They are republished when the client queries or saves those files.
+    def refresh_affected_diagnostics(self, path, *, immediate=False):
+        # Invalidate dependent diagnostics now, but do not expand every
+        # intermediate version of the edited buffer. Queries can reuse a
+        # current snapshot and satisfy the pending diagnostic publication.
         if not self.publish_diagnostics:
             return
         for name, doc in self.documents.items():
             if name != path and name not in self.snapshots:
                 self.publish(doc.uri, [], doc.version)
-        self.refresh_diagnostics(path)
+        if immediate:
+            self.refresh_diagnostics(path)
+        elif path in self.documents:
+            self.pending_diagnostics[path] = monotonic() + DIAGNOSTIC_DELAY
+
+    def diagnostic_timeout(self):
+        if not self.pending_diagnostics:
+            return None
+        return max(0, min(self.pending_diagnostics.values()) - monotonic())
+
+    def flush_diagnostics(self):
+        # Run one due analysis, then service queued input before doing more.
+        if not self.pending_diagnostics:
+            return
+        path = min(self.pending_diagnostics, key=self.pending_diagnostics.get)
+        if self.pending_diagnostics[path] <= monotonic():
+            self.refresh_diagnostics(path)
 
     def put(self, path, uri, text, version):
         if not isinstance(text, str) or len(text) > MAX_DOCUMENT:
@@ -348,7 +421,7 @@ class Server:
             "serverInfo": {"name": "Ocotillo", "version": __version__},
             "capabilities": {
                 "positionEncoding": "utf-16",
-                "textDocumentSync": {"openClose": True, "change": 1, "save": {"includeText": False}},
+                "textDocumentSync": {"openClose": True, "change": 2, "save": {"includeText": False}},
                 "hoverProvider": True,
                 "completionProvider": {"resolveProvider": False, "triggerCharacters": ["."]},
                 "signatureHelpProvider": {"triggerCharacters": [" ", "("],
@@ -372,17 +445,19 @@ class Server:
             doc = params["textDocument"]
             path = path_from_uri(doc["uri"])
             changes = params["contentChanges"]
-            if len(changes) != 1 or "range" in changes[0]:
-                raise ValueError("only full document synchronization is supported")
             current = self.documents.get(path)
             version = doc.get("version")
             if current and version is not None and current.version is not None and version <= current.version:
                 return
-            self.put(path, doc["uri"], changes[0]["text"], version)
+            if current is None and (not changes or "range" in changes[0]):
+                raise ValueError("incremental change requires an open document")
+            self.put(path, doc["uri"], apply_changes(current.text if current else "", changes), version)
             self.refresh_affected_diagnostics(path)
         elif method == "textDocument/didClose":
             uri = params["textDocument"]["uri"]
-            self.documents.pop(path_from_uri(uri), None)
+            path = path_from_uri(uri)
+            self.documents.pop(path, None)
+            self.pending_diagnostics.pop(path, None)
             self.publish(uri, [])
             self.published.pop(uri, None)
             self.invalidate()
@@ -390,15 +465,14 @@ class Server:
                 self.publish(doc.uri, [], doc.version)
         elif method == "textDocument/didSave":
             self.invalidate()
-            self.refresh_affected_diagnostics(path_from_uri(params["textDocument"]["uri"]))
+            self.refresh_affected_diagnostics(path_from_uri(params["textDocument"]["uri"]), immediate=True)
         elif method in ("workspace/didChangeWatchedFiles",
                         "workspace/didChangeConfiguration", "workspace/didChangeWorkspaceFolders"):
             self.invalidate()
             for doc in self.documents.values():
                 self.publish(doc.uri, [], doc.version)
         # Ignore notifications for unimplemented features and cancellation.
-        # Diagnostics share the bounded synchronous worker. The client
-        # controls edit debounce; no concurrent compiler state is needed.
+        # The event loop debounces diagnostics; analysis stays sequential.
 
     def request(self, method, params):
         if method == "initialize":
@@ -438,11 +512,31 @@ class Server:
             self.outgoing = None
 
     def _serve(self, incoming, outgoing):
+        # Drain the pipe even while the main thread is waiting for a worker
+        # or serializing a snapshot. Bound queued frames; only this reader
+        # touches input, and only the event loop touches semantic state.
+        messages = Queue(maxsize=MAX_PENDING_MESSAGES)
+
+        def read():
+            try:
+                while True:
+                    message = read_message(incoming)
+                    messages.put(message)
+                    if message is None or (isinstance(message, dict)
+                            and message.get("method") == "exit" and "id" not in message):
+                        return
+            except (ProtocolError, OSError, ValueError) as error:
+                messages.put(error)
+
+        Thread(target=read, name="ocotillo-lsp-input", daemon=True).start()
         while True:
             try:
-                message = read_message(incoming)
-            except ProtocolError as error:
-                print(f"Ocotillo LSP protocol error: {error}", file=sys.stderr)
+                message = messages.get(timeout=self.diagnostic_timeout())
+            except Empty:
+                self.flush_diagnostics()
+                continue
+            if isinstance(message, Exception):
+                print(f"Ocotillo LSP protocol error: {message}", file=sys.stderr)
                 return 1
             if message is None:
                 return 0 if self.shutdown_requested else 1

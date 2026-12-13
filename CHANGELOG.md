@@ -17,6 +17,9 @@ minor number and anything else raises the patch number.
 
 ### Fixed
 
+- Keep large-buffer editing responsive with incremental LSP text changes,
+  a bounded input queue and debounced push diagnostics. Interactive queries
+  and saves can refresh diagnostics immediately.
 - Preserve complete completion and signature-help results across unrelated
   edits to already-open buffers. Entry and dependency edits still rebuild
   affected queries; partial and unresolved queries remain conservative.

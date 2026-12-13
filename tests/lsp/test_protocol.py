@@ -84,7 +84,7 @@ class LSPTests(unittest.TestCase):
 (let ((touch display))
   (touch "local"))
 """
-        self.assertEqual(self.capabilities["textDocumentSync"]["change"], 1)
+        self.assertEqual(self.capabilities["textDocumentSync"]["change"], 2)
         self.assertTrue(self.capabilities["documentHighlightProvider"])
         self.assertTrue(self.capabilities["implementationProvider"])
         self.open(source)

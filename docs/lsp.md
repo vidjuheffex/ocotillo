@@ -48,7 +48,8 @@ project's virtual environment. For an editable checkout, that is typically
 | Restart after updating Ocotillo | M-x eglot-reconnect |
 
 Other LSP clients can use the same stdio command for .scm and .sld files.
-The server supports UTF-16 LSP positions and full-document synchronization.
+The server supports UTF-16 LSP positions and incremental document synchronization.
+Full-text change notifications are also accepted.
 The exact editor UI and key bindings vary by client.
 
 For breakpoints, stepping and variables in Emacs, see the [debugger guide](debugger.md).
@@ -120,6 +121,10 @@ wall-clock timeout, a one-million-unit expansion/analysis work budget per
 snapshot (including its transitive imports), source size and count limits,
 bounded caches, and an additional address-space limit on Linux. The work
 budget applies to hover/definition indexing, completion, and signature help.
+
+The server accepts edits while analysis is in progress and debounces push
+diagnostics for 400 milliseconds. An editor query can refresh diagnostics
+immediately using its current snapshot. Saving also refreshes diagnostics.
 
 Repeated edits reuse complete dependency analysis for the first import group
 of an entry with an explicit context. The worker reconstructs fresh macro
