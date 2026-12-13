@@ -2,14 +2,14 @@
 export const demos = new Map([
   ["scheme-packages", {
     title: "Scheme packages with Akku",
-    description: "Get the quotient and remainder from one division using SRFI-8.",
+    description: "Get the quotient and remainder from one division using an external receive library.",
     steps: [
       `;; A Scheme procedure can return two values at once. To give each one
-;; a name, we'll use receive, provided by a library called SRFI 8.
+;; a name, we'll use receive, provided by the (rapid receive) library.
 ;; Install the library from Akku for this session.
-(install-scheme-package '(srfi 8))`,
+(install-scheme-package '(rapid receive))`,
       `;; Then import it.
-(import (srfi 8))`,
+(import (rapid receive))`,
       `;; values returns 19 and 23 together. receive names them a and b
 ;; so we can add them. The result is 42.
 (receive (a b) (values 19 23) (+ a b))`,

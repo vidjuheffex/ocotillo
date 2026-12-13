@@ -203,7 +203,7 @@ print("Chain released")
     const { steps } = [...demos.values()].find((demo) => demo.title === title);
     assert.deepEqual(await transcript.locator(".command").allTextContents(), steps.map((step) => `scm> ${step}\n`));
     if (title === "Scheme packages with Akku") {
-      assert.match(await transcript.textContent(), /\(srfi 8\)\)\nInstalling \(srfi 8\)…\nscm> ;; Then import it\./);
+      assert.match(await transcript.textContent(), /\(rapid receive\)\)\nInstalling \(rapid receive\)…\nscm> ;; Then import it\./);
     }
     await runButton.click();
     await waitForStatus("Ready");
@@ -228,29 +228,29 @@ print("Chain released")
     assert.equal(await page.getByRole("tab").count(), 1);
   }
 
-  await enter('(if (member "(srfi 8)" (available-scheme-packages)) #t #f)');
+  await enter('(if (member "(rapid receive)" (available-scheme-packages)) #t #f)');
   assert.match(await transcript.textContent(), /\n#t\n$/);
-  await enter("(scheme-package-libraries '(srfi 8))");
-  assert.match(await transcript.textContent(), /\(\(srfi 8\)\)\n$/);
-  await enter("(cond-expand ((library (srfi 8)) #t) (else #f))");
+  await enter("(scheme-package-libraries '(rapid receive))");
+  assert.match(await transcript.textContent(), /\(\(rapid receive\)\)\n$/);
+  await enter("(cond-expand ((library (rapid receive)) #t) (else #f))");
   assert.match(await transcript.textContent(), /\n#f\n$/);
   await enter("(install-scheme-package '(missing package))\n(+ 43200 1)");
   assert.match(await transcript.textContent(), /outside the tested catalog/);
   assert.doesNotMatch(await transcript.textContent(), /\n43201\n/);
   const registry = await (await page.request.get(new URL("akku/catalog.json", process.argv[2]).href)).json();
-  const releaseUrl = new URL(`akku/${registry["(srfi 8)"].sha256}.tgz`, process.argv[2]).href;
+  const releaseUrl = new URL(`akku/${registry["(rapid receive)"].sha256}.tgz`, process.argv[2]).href;
   await page.context().route(releaseUrl, route => route.fulfill({ body: "corrupted" }), { times: 1 });
-  await enter("(install-scheme-package '(srfi 8))");
+  await enter("(install-scheme-package '(rapid receive))");
   assert.match(await transcript.textContent(), /checksum/);
-  await enter('(install-scheme-package "(srfi 8)")\n(import (srfi 8))\n(receive (a b) (values 40 2) (+ a b))');
+  await enter('(install-scheme-package "(rapid receive)")\n(import (rapid receive))\n(receive (a b) (values 40 2) (+ a b))');
   assert.match(await transcript.textContent(), /\n42\n$/);
   await page.context().route(releaseUrl, route => route.abort());
-  await enter("(install-scheme-package '(srfi 8))\n(+ 30 7)");
+  await enter("(install-scheme-package '(rapid receive))\n(+ 30 7)");
   assert.match(await transcript.textContent(), /\n37\n$/);
   // A demo stops at a failed step instead of entering the ones that depend on it.
   await page.getByRole("link", { name: /Scheme packages/ }).click();
   await waitForStatus("Ready");
-  assert.match((await transcript.locator(".error").allTextContents()).join(""), /Could not install \(srfi 8\)/);
+  assert.match((await transcript.locator(".error").allTextContents()).join(""), /Could not install \(rapid receive\)/);
   assert.equal(await transcript.locator(".command").count(), 1);
   await page.getByRole("button", { name: /^Close Scheme packages/ }).click();
   const queueUrl = new URL(`akku/${registry["(pfds queue)"].sha256}.tgz`, process.argv[2]).href;
@@ -420,7 +420,7 @@ log`);
   await waitForStatus("Ready");
   await enter("(+ 20 22)");
   assert.match(await transcript.textContent(), /\n42\n$/);
-  await enter("(cond-expand ((library (srfi 8)) #t) (else #f))");
+  await enter("(cond-expand ((library (rapid receive)) #t) (else #f))");
   assert.match(await transcript.textContent(), /\n#f\n$/);
 
   // Another session gets its own interpreter and leaves this one's transcript alone.

@@ -25,7 +25,8 @@ the qualifications below still apply.
 See the [API reference](https://vidjuheffex.github.io/ocotillo/docs/reference/) for library interfaces and notes.
 
 Yellow macro/syntax features have partial existing support through identifier
-syntax and syntax parameters, but the adopted feature set is incomplete; full
+syntax and syntax parameters. SRFI 8, 26, 31, 61 and 219 are available under their
+SRFI library names; the adopted feature set is incomplete and full
 `syntax-case` is absent.
 
 ## Implemented or usable
@@ -330,8 +331,8 @@ syntax and syntax parameters, but the adopted feature set is incomplete; full
   formatting, pretty printing, and streaming column generators. The
   Tangerine facade follows SRFI 159. Upstream suites and additional
   desktop/browser regression tests exercise both interfaces; see [formatting notes](libraries.md#srfi-159-and-srfi-166-formatting).
-- Bundled SRFIs include 1, 14, 18, 27, 28, 41, 48, 64, 69, 101, 113, 115, 116, 124, 125, 127, 128, 132, 133, 134, 135, 139, 143, 144, 146, 151, 152, 158, 159,
-  160, 166, 170, 177, 180, 190, 192 and 215, five libraries from SRFI 211, and
+- Bundled SRFIs include 1, 8, 14, 18, 26, 27, 28, 31, 41, 48, 61, 64, 69, 101, 113, 115, 116, 124, 125, 127, 128, 132, 133, 134, 135, 139, 143, 144, 146, 151, 152, 158, 159,
+  160, 166, 170, 177, 180, 190, 192, 215 and 219, five libraries from SRFI 211, and
   the five public libraries from SRFI 275.
 
 ## Partial or intentionally explicit errors
