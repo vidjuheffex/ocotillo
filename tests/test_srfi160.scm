@@ -69,6 +69,16 @@
     (test-error "unfold rejects out-of-range integer" TypeError
                 (unfold (lambda (i seed) (values outside-high seed)) 1 #f))
     (test-error "ref rejects index at length" IndexError (ref vec 2))
+    (test-error "set rejects index at length" IndexError (set vec 2 low))
+    (test-error "ref rejects negative index" ValueError (ref vec -1))
+    (test-error "set rejects negative index" ValueError (set vec -1 low))
+    (test-error "ref rejects boolean index" ValueError (ref vec #t))
+    (test-error "set rejects inexact index" ValueError (set vec 1.0 low))
+    (test-error "ref rejects huge exact index" IndexError (ref vec (expt 2 100)))
+    (test-error "ref rejects heterogeneous vector" TypeError (ref #(1 2) 0))
+    (test-error "set rejects boolean element" TypeError (set vec 0 #t))
+    (test-equal "invalid writes leave vector intact" low (ref vec 0))
+    (test-equal high (ref vec 1))
     (test-error "copy rejects end beyond length" IndexError (copy vec 0 3))
     (test-error "copy! rejects destination range beyond length" IndexError
                 (copy-into vec 1 duplicate 0 2))))
@@ -138,6 +148,35 @@
                    (hi (c128vector 16777216.0+0.0i 16777217.0+0.0i)))
                (or (= (c64vector-ref lo 0) (c64vector-ref lo 1))
                    (not (= (c128vector-ref hi 0) (c128vector-ref hi 1))))))
+
+;; The optimized constructors must still validate every element and return
+;; fresh storage. Floating-point and complex accessors check logical indices.
+(let* ((source (vector 1.0 -2.5 3.75))
+       (packed (vector->f64vector source 1 3)))
+  (test-equal 2 (f64vector-length packed))
+  (test-equal -2.5 (f64vector-ref packed 0))
+  (f64vector-set! packed 0 5.0)
+  (test-equal -2.5 (vector-ref source 1))
+  (test-equal 5.0 (f64vector-ref packed 0)))
+(test-equal 0 (f32vector-length (vector->f32vector #())))
+(test-error TypeError (vector->f64vector #(1.0 2)))
+(test-error TypeError (vector->u32vector #(0 #t)))
+(test-error TypeError (vector->s8vector #(0 128)))
+(test-error TypeError (vector->u8vector #(0 -1)))
+(test-error TypeError (f64vector 1.0 #t))
+(test-error ValueError (f64vector-ref (f64vector 1.0) -1))
+(test-error ValueError (f32vector-ref (f32vector 1.0) #t))
+(test-error IndexError (f64vector-set! (f64vector 1.0) 1 2.0))
+(test-error TypeError (f64vector-ref (f32vector 1.0) 0))
+(let ((z (c128vector 1.0+2.0i 3.0+4.0i)))
+  (test-equal 2 (c128vector-length z))
+  (test-equal 3.0+4.0i (c128vector-ref z 1))
+  (test-error IndexError (c128vector-ref z 2))
+  (test-error IndexError (c128vector-set! z 2 5.0+6.0i))
+  (test-error ValueError (c128vector-ref z -1))
+  (c128vector-set! z 1 5.0+6.0i)
+  (test-equal 1.0+2.0i (c128vector-ref z 0))
+  (test-equal 5.0+6.0i (c128vector-ref z 1)))
 
 ;; Shared signatures: [start,end) ranges, shortest-vector iteration, and
 ;; overlap-safe copy! behavior are inherited by all type-specific operations.

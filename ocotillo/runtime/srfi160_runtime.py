@@ -25,17 +25,15 @@ class VectorType:
         return self.tag.startswith("c")
 
     def accepts(self, item):
-        if self.is_complex:
+        category = self.tag[0]
+        if category == "c":
             return isinstance(item, (float, complex))
-        if self.tag.startswith("f"):
+        if category == "f":
             return isinstance(item, float)
         if type(item) is not int:
             return False
-        bits = int(self.tag[1:])
-        limit = 1 << bits
-        if self.tag.startswith("s"):
-            return -(limit // 2) <= item < limit // 2
-        return 0 <= item < limit
+        low, high = _INTEGER_RANGES[self.tag]
+        return low <= item < high
 
     def check_element(self, item):
         if not self.accepts(item):
@@ -52,12 +50,41 @@ class VectorType:
             raise TypeError(f"expected a {self.tag}vector, got {vector!r}")
         return vector
 
-    def pack(self, elements):
-        checked = map(self.check_element, elements)
+    def pack(self, elements, *, stable=False):
+        """Validate elements and pack them without repeated type dispatch.
+
+        Only pass stable=True for an immutable argument tuple or an owned
+        sequence snapshot. Validate that sequence before letting the native
+        constructor consume it directly. Other iterables are checked in one
+        pass, without assuming they can be traversed twice.
+        """
+        category = self.tag[0]
+        if category == "c":
+            checked = (
+                part for item in map(self.check_element, elements)
+                for part in (item.real, item.imag)
+            )
+        elif stable:
+            if category == "f":
+                valid = all(isinstance(item, float) for item in elements)
+            else:
+                low, high = _INTEGER_RANGES[self.tag]
+                valid = all(type(item) is int and low <= item < high for item in elements)
+            # Use the existing checked path to report the first bad element.
+            checked = elements if valid else map(self.check_element, elements)
+        elif category == "f":
+            checked = (
+                item if isinstance(item, float) else self.check_element(item)
+                for item in elements
+            )
+        else:
+            low, high = _INTEGER_RANGES[self.tag]
+            checked = (
+                item if type(item) is int and low <= item < high
+                else self.check_element(item) for item in elements
+            )
         if self.tag == "u8":
             return bytearray(checked)
-        if self.is_complex:
-            checked = (part for item in checked for part in (item.real, item.imag))
         return NumericVector(self, array(self.code, checked))
 
 
@@ -80,6 +107,16 @@ _TYPES = {
         ("c64", "f"),
         ("c128", "d"),
     )
+}
+def _integer_bounds(tag):
+    bits = int(tag[1:])
+    if tag[0] == "s":
+        return -(1 << (bits - 1)), 1 << (bits - 1)
+    return 0, 1 << bits
+
+
+_INTEGER_RANGES = {
+    tag: _integer_bounds(tag) for tag in _TYPES if tag[0] in "su"
 }
 _UNSPECIFIED = object()
 
@@ -210,16 +247,51 @@ class VectorLibrary:
         return NumericVector(self.kind, unit._data * size)
 
     def vector(self, *elements):
-        return self.kind.pack(elements)
+        return self.kind.pack(elements, stable=True)
 
     def length(self, vector):
-        return len(self.kind.check(vector))
+        kind = self.kind
+        if type(vector) is NumericVector and vector.kind is kind and kind.tag != "u8":
+            size = len(vector._data)
+            return size // 2 if kind.tag[0] == "c" else size
+        if type(vector) is bytearray and kind.tag == "u8":
+            return len(vector)
+        return len(kind.check(vector))
 
     def ref(self, vector, index):
-        return self.kind.check(vector)[_index(vector, index)]
+        kind = self.kind
+        # For the actual runtime storage, the native subscript already
+        # checks the upper bound. Check the Scheme type and exact nonnegative
+        # index before reaching it. Preserve the checked fallback for
+        # foreign objects and subclasses with their own indexing behavior.
+        if type(index) is int and index >= 0:
+            if type(vector) is NumericVector and vector.kind is kind and kind.tag != "u8":
+                data = vector._data
+                if kind.tag[0] == "c":
+                    at = index * 2
+                    return complex(data[at], data[at + 1])
+                return data[index]
+            if type(vector) is bytearray and kind.tag == "u8":
+                return vector[index]
+        return kind.check(vector)[_index(vector, index)]
 
     def set(self, vector, index, value):
-        self.kind.check(vector)[_index(vector, index)] = self.kind.check_element(value)
+        kind = self.kind
+        value = kind.check_element(value)
+        if type(index) is int and index >= 0:
+            if type(vector) is NumericVector and vector.kind is kind and kind.tag != "u8":
+                data = vector._data
+                if kind.tag[0] == "c":
+                    at = index * 2
+                    data[at] = value.real
+                    data[at + 1] = value.imag
+                else:
+                    data[index] = value
+                return
+            if type(vector) is bytearray and kind.tag == "u8":
+                vector[index] = value
+                return
+        kind.check(vector)[_index(vector, index)] = value
 
     def copy(self, vector, start=0, end=None, *, reverse=False):
         start, end = _bounds(self.kind.check(vector), start, end)
@@ -388,7 +460,9 @@ class VectorLibrary:
         if not isinstance(vector, list):
             raise TypeError("expected a heterogeneous vector")
         start, end = _bounds(vector, start, end)
-        return self.kind.pack(vector[start:end])
+        # An exact list slice is a new, privately owned snapshot. A list
+        # subclass could return a different kind of iterable from slicing.
+        return self.kind.pack(vector[start:end], stable=type(vector) is list)
 
     def generator(self, vector):
         items = iter(self.kind.check(vector))

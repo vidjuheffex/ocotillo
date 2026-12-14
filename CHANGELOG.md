@@ -9,6 +9,12 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Changed
+
+- Reduce overhead in SRFI 160 packed numeric vector reads, writes, length
+  queries and construction. Keep the existing packed representation, element
+  validation, exact nonnegative index checks and disjoint vector types.
+
 ### Fixed
 
 - Preserve SRFI 160 homogeneous vector types through Python pickle and

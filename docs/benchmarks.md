@@ -146,3 +146,24 @@ The client does not request push diagnostics, so these are query latencies
 rather than background diagnostic timings. The corresponding transport test
 also checks diagnostics and changes to the included source on disk and in an
 unsaved buffer. Use `--trials 1 --edits 3` for a quick smoke run.
+
+## Packed numeric vector benchmarks
+
+The opt-in runtime benchmark measures the public SRFI 160 procedures for
+reads, writes and conversion from a heterogeneous vector, with direct
+Python packed-array operations as a reference for non-complex types. It uses
+median CPU time after a warmup; it does not measure compiled Scheme loops
+or complete applications, and has no timing-based CI assertions.
+
+```sh
+uv run --locked python benchmarks/numeric_vectors.py
+uv run --locked python benchmarks/numeric_vectors.py --types f64 u32 --size 326700 --trials 5
+git worktree add --detach ../ocotillo-vector-baseline v0.11.4
+uv run --locked python benchmarks/numeric_vectors.py --checkout ../ocotillo-vector-baseline
+```
+
+Run both checkouts on the same interpreter and machine. The benchmark
+selects the requested checkout before importing Ocotillo and reports the
+actual module path, Python version and platform. The baseline must use
+compatible dependencies; otherwise run the benchmark with its own
+environment. All twelve types are available via `--types`.
