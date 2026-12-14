@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.11.5] - 2026-12-14
+
 ### Changed
 
 - Reduce overhead in SRFI 160 packed numeric vector reads, writes, length
@@ -658,7 +660,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.4...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.5...HEAD
+[0.11.5]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.4...v0.11.5
 [0.11.4]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.3...v0.11.4
 [0.11.3]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.2...v0.11.3
 [0.11.2]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.1...v0.11.2
