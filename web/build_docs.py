@@ -100,6 +100,11 @@ def reference_module(library):
     return f"srfi{parts[1]}" if parts[0] == "srfi" else library["module"]
 
 
+def reference_label(parts):
+    """Name a reference page, not necessarily an importable library."""
+    return f"SRFI {parts[1]}" if parts[0] == "srfi" else library_name(parts)
+
+
 def read_guides():
     """Optional long-form tutorials, not per-binding implementation metadata."""
     guides = {}
@@ -159,11 +164,11 @@ def render_reference(libraries_in_page, specs, parse, coverage, guides, srfi_pag
     parts = first["library"]
     module = reference_module(first)
     multi = len(libraries_in_page) > 1
-    label = f"SRFI {parts[1]}" if multi else library_name(parts)
+    label = reference_label(parts)
     spec_key, url = standard(parts)
-    lines = [f"# {label if multi else code(label)}", ""]
+    lines = [f"# {label if parts[0] == 'srfi' else code(label)}", ""]
     if not multi:
-        lines.extend([block(f"(import {label})"),
+        lines.extend([block(f"(import {library_name(parts)})"),
                       f"[Library source]({BLOB}{first['source']})", ""])
     if url:
         lines.extend([f"[Official specification]({url})", ""])
@@ -243,7 +248,7 @@ def prepare(directory):
         for module, members in by_page.items():
             first = members[0]
             parts = first["library"]
-            label = f"SRFI {parts[1]}" if len(members) > 1 else library_name(parts)
+            label = reference_label(parts)
             filename = module + ".md"
             (reference / filename).write_text(
                 render_reference(members, specs, parse, coverage, guides, srfi_pages),
