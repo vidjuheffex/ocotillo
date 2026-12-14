@@ -1,11 +1,21 @@
-# Scheme Fetch
+# Fetch & Futures
+
+Ocotillo provides two independent, nonstandard Scheme libraries:
+
+- `(net fetch)` for HTTP requests, responses and streaming bodies.
+- `(concurrency futures)` for concurrent Scheme computations, including
+  operations unrelated to HTTP.
+
+[Fetch](#fetch) · [Futures](#futures) · [Using them together](#using-them-together)
+
+## Fetch
 
 `(net fetch)` provides synchronous HTTP(S) requests for Scheme. Its
 request, redirect, and response semantics use the
 [WHATWG Fetch snapshot of 30 November 2026](https://fetch.spec.whatwg.org/commit-snapshots/d6b1dec85d149401525a3b0f16fe1022a8733218/)
 as the comparison baseline.
 
-## Send JSON
+### Send JSON
 
 ```scheme
 (import (scheme base) (net fetch) (srfi 180))
@@ -25,7 +35,7 @@ as the comparison baseline.
 `response-json` is included with `(net fetch)`. This example imports
 `(srfi 180)` to write the outgoing JSON.
 
-## Requests and responses
+### Requests and responses
 
 - `(fetch url-or-request [options])` takes an absolute HTTP(S) URL string or a request
   record. It returns a response record as soon as the final headers arrive.
@@ -70,7 +80,7 @@ as the comparison baseline.
   request blocks until the whole body has arrived. Live cancellation and
   nonzero timed signals are not supported by this browser adapter.
 
-## Request options
+### Request options
 
 Both constructors take a proper association list with symbol keys.
 
@@ -89,7 +99,7 @@ parameter defaults at fetch time. Headers and bodies are replaced rather
 than merged. An inherited body retains its one-shot state; replacing it
 does not consume the original. The original request's metadata is unchanged.
 
-## URL syntax and origins
+### URL syntax and origins
 
 Fetch follows the [WHATWG URL Standard, December 8, 2026 revision](https://github.com/whatwg/url/blob/a08ef586d5425254f5555838ab91ef80445b5843/url.bs)
 for parsing, serialization, international hostnames, origins and relative
@@ -117,7 +127,7 @@ when urllib3's encoding step leaves the serialized request target unchanged;
 otherwise a direct connection avoids its additional normalization.
 Browser networking remains subject to the page's restrictions described above.
 
-## Consuming a body
+### Consuming a body
 
 `request-body` and `response-body` expose a binary port or `#f`. Sending
 a request with a body claims it for that send. To repeat a POST, clone it
@@ -145,7 +155,7 @@ does not gate parsing. Standalone `json-read` deliberately leaves subsequent
 input on its port. To send JSON, serialize a Scheme value with `json-write`
 and set the request Content-Type to `application/json`.
 
-## Cloning and cancellation
+### Cloning and cancellation
 
 `(request-clone r)` and `(response-clone r)` preserve metadata and give each
 copy an independently readable body. Request headers are copied. Stream
@@ -201,7 +211,7 @@ determines the cause; if several are already aborted, the first in list
 order wins. Cancelling one does not cancel the other inputs. An empty
 list produces a signal that never aborts.
 
-## Form data
+### Form data
 
 ```scheme
 (define form (make-form-data))
@@ -236,7 +246,9 @@ the parts. As with HTML multipart encoding, literal percent sequences
 escaped quotes and line endings. The decoder interprets these as escapes;
 use manually encoded bytes when exact handling of such names is needed.
 
-## Transport and concurrency
+<a id="transport-and-concurrency"></a>
+
+### Transport
 
 The adapter uses urllib3 with TLS certificate verification, streaming
 gzip/deflate decoding, and explicit handling of redirects and connection
@@ -278,48 +290,76 @@ behaviors, including credential removal when the origin changes.
 [urllib3 streaming](https://urllib3.readthedocs.io/en/stable/advanced-usage.html#streaming-and-i-o) ·
 [Fetch conformance tests](https://github.com/web-platform-tests/wpt/tree/master/fetch)
 
-The call and subsequent port reads are synchronous. With `(concurrency futures)`,
-`(async (response-json (fetch url)))` runs both on a new SRFI 18 thread.
-Use `await` to retrieve the result; polling with `future-ready?` is optional
-and useful in frame callbacks or GUI event loops.
+## Futures
+
+`(concurrency futures)` is a general-purpose facility for concurrent Scheme
+computations on desktop Python. It uses one SRFI 18 thread per future, not
+a worker pool. It does not require Fetch.
+
+### Creating and awaiting futures
 
 ```scheme
-(import (scheme base) (net fetch) (concurrency futures))
+(import (scheme base) (concurrency futures))
 
-(define job (future (response-json (fetch url))))
-(define data (await job))
+(define calculation (async (* 6 7)))
+(await calculation) ; 42
 
-;; Optionally limit how long to wait for a result:
-(define loading (future (response-json (fetch url))))
-(define status (await loading 0.1 'pending))
+(define deferred (future (+ 20 22) 'lazy))
+(future-ready? deferred) ; #f
+(touch deferred)         ; 42
+```
 
-;; Defer the request until its result is needed:
-(define deferred (future (response-json (fetch url)) 'lazy))
-(define deferred-data (await deferred))
+| Operation | Purpose |
+| --- | --- |
+| `async` | Evaluate a body asynchronously and return an eager future. |
+| `future` | Evaluate an expression, with optional `'eager` or `'lazy` scheduling. |
+| `spawn`, `make-future` | Create a future from a thunk, with optional scheduling. |
+| `await`, `touch` | Return the future's values or raise its exception; optionally time out. |
+| `await-all` | Start all lazy futures in a list, then collect one value from each in list order. |
+| `future-ready?` | Check completion without waiting or starting a lazy future. |
+| `future?` | Test whether an object is a future. |
+
+Futures are eager by default. Lazy futures start when demanded by
+`await`, `touch` or `await-all`. Both policies inherit parameter bindings at
+creation time. Completed outcomes are retained for subsequent waits.
+
+### Timeouts and failures
+
+```scheme
+(define job (async (* 6 7)))
+(await job 0.1 'pending)
 ```
 
 A timeout returns the supplied fallback (default `#f`) without cancelling
-an HTTP request. A later wait can still retrieve the result. The timeout
-can be a relative number of seconds, an absolute SRFI 18 time object, or
-`#f` to wait indefinitely. Use an abort controller to cancel the request.
+the computation. A later wait can retrieve the result. The timeout may be
+a relative number of seconds, an absolute SRFI 18 time object, or `#f` to
+wait indefinitely. Even a zero-timeout wait starts a lazy future; polling
+with `future-ready?` does not.
 
-Futures are eager by default. A lazy future does not initiate the request until
-`await`, `touch`, or `await-all` demands it. Both scheduling policies inherit
-parameter bindings at creation time, so per-request settings can surround the
-creation of the future.
+Worker exceptions are raised by `await`. If a task fails, `await-all` raises
+its error when it reaches that task; other tasks continue running.
+
+The current futures backend requires desktop thread support; it is not
+available in the browser REPL. See the
+[full API reference](https://vidjuheffex.github.io/ocotillo/docs/reference/concurrency_futures/)
+for signatures and binding details.
+
+## Using them together
+
+Fetch and response-body reads are synchronous. On desktop, wrap the request
+and its body consumer in `async` to run both on a separate thread.
 
 ```scheme
 (import (scheme base) (net fetch) (concurrency futures))
 
 (define (fetch-three url-a url-b url-c)
-  (await-all (list (async (fetch url-a))
-                   (async (fetch url-b))
-                   (async (fetch url-c)))))
+  (await-all (list (async (response-json (fetch url-a)))
+                   (async (response-json (fetch url-b)))
+                   (async (response-json (fetch url-c))))))
 ```
 
-The result is a list of responses in URL order. At this point each request
-has its response headers. To read the bodies concurrently too, put the body
-reader inside each `async`. If a task fails, `await-all` raises its error
-when it reaches that task. The other tasks continue running. If the list
-contains lazy futures, `await-all` starts all of them before waiting for the
-results in order.
+Results are returned in URL order. If only `fetch` runs inside each future,
+the results are responses whose bodies have not necessarily been read.
+Use an abort controller to cancel an HTTP request; an `await` timeout alone
+does not cancel it. In the browser, Fetch is subject to the browser adapter's
+CORS, redirect, buffering and cancellation restrictions described above.

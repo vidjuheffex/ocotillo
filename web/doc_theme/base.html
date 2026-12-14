@@ -30,7 +30,7 @@
         {% for item in nav recursive %}
           <li>
           {% if item.children %}
-            <details {% if item.active %}open{% endif %}>
+            <details {% if item.active or item.title in ("Using Ocotillo", "Reference", "Development", "Libraries & Packages") %}open{% endif %}>
               <summary>{{ item.title }}</summary>
               <ul>{{ loop(item.children) }}</ul>
             </details>

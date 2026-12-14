@@ -169,13 +169,17 @@ and [Tangerine Edition](https://github.com/johnwcowan/r7rs-work/blob/master/Tang
 ballots, using the [Scheme portability guide](https://docs.scheme.org/guide/r7rs-portable/)
 as a cross-reference. R7RS-large is still under development; these are
 edition-level compatibility targets, not a claim of conformance to a final
-R7RS-large report. See [R7RS status](docs/r7rs.md) for implementation limitations.
+R7RS-large report. See [Standards & Compatibility](docs/r7rs.md) for implementation limitations.
+
+<!-- BEGIN R7RS-LARGE MATRIX -->
 
 | Edition | Available / partial | Not yet implemented |
 | --- | --- | --- |
 | Red libraries | ✓ `(scheme box)`, `(scheme charset)`, `(scheme comparator)`, `(scheme hash-table)`, `(scheme list)`, `(scheme list-queue)`, `(scheme set)`, `(scheme sort)`, `(scheme text)`, `(scheme generator)` (Tangerine/SRFI 158), ordinary `(scheme vector)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)`, `(scheme ideque)`, `(scheme ephemeron)` | None |
 | Tangerine libraries | ✓ `(scheme bitwise)`, `(scheme bytevector)`, `(scheme division)`, `(scheme generator)` (SRFI 158), and all 13 typed numeric-vector libraries: `(scheme vector base)` plus `(scheme vector TAG)` for `s8/u8/s16/u16/s32/u32/s64/u64/f32/f64/c64/c128`  and `(scheme fixnum)`, `(scheme regex)`, `(scheme flonum)`, `(scheme mapping)`, `(scheme mapping hash)`, `(scheme show)` | None |
 | Yellow features | ◐ Partial support: `identifier-syntax`, syntax parameters, base and generalized `cond` (SRFI 61), `receive` (SRFI 8), `rec` (SRFI 31), `cut`/`cute` (SRFI 26), higher-order `define` (SRFI 219), and multiple-value operations (SRFI 195 and 210) | `syntax-case`, splicing binding forms, identifier aliases/properties |
+
+<!-- END R7RS-LARGE MATRIX -->
 
 Tangerine replaces the Red generator specification with SRFI 158; it does
 not add another library name. The original `(srfi 121)` interface is also available. Its string-library ballot did not reach a
@@ -192,12 +196,12 @@ number of arguments. See [complexity notes](docs/libraries.md#srfi-101-complexit
 
 SRFI 124 ephemerons use conditional key-owned storage for native pairs,
 records, mutable strings and ephemerons; other key types use the permitted
-nonbreaking fallback. See [R7RS status](docs/r7rs.md).
+nonbreaking fallback. See [Standards & Compatibility](docs/r7rs.md).
 
 For ordinary Scheme vectors, `(scheme vector)` is distinct from the thirteen
 specialized numeric-vector libraries. `(scheme hash-table)` (SRFI 125) and
 `(scheme set)` (SRFI 113) provide comparator-based hash tables, sets and
-multiplicity-counted bags. See [R7RS status](docs/r7rs.md) for their supported
+multiplicity-counted bags. See [Standards & Compatibility](docs/r7rs.md) for their supported
 operations and limitations.
 
 ## Compared with Calysto Scheme
@@ -223,7 +227,7 @@ Python, and Ocotillo compiles each program to Python.
 | SRFIs | None documented | 50 bundled SRFI families, with partial support; others from Akku |
 | Compiled user modules | In memory, by its JIT | Yes, as Python modules |
 | Python interoperability | Yes | Yes, and Python imports Scheme libraries |
-| Proper tail calls | Yes | Tail-call optimization with [known gaps](docs/r7rs.md#partial-or-intentionally-explicit-errors) |
+| Proper tail calls | Yes | Tail-call optimization with [known gaps](docs/r7rs.md#known-limitations) |
 | First-class continuations | Yes, re-entrant | Escape-only |
 | Backtracking with `choose` and `fail` | Yes | No |
 | Jupyter kernel | Yes | No |
@@ -247,8 +251,8 @@ from a hundred to over a thousand times slower than Python.
 - [The command and the REPL](docs/repl.md): running programs, projects and the library cache, and the native and browser REPLs
 - [Libraries](docs/libraries.md): imports, `load`, `eval`, and library resolution
 - [API reference](https://vidjuheffex.github.io/ocotillo/docs/reference/): exports, implementation notes and examples
-- [Scheme Fetch](docs/fetch.md): HTTP requests and futures
-- [R7RS status](docs/r7rs.md): what is implemented and where it differs, such as escape-only `call/cc`
+- [Fetch & Futures](docs/fetch.md): HTTP requests and concurrent Scheme computations
+- [Standards & Compatibility](docs/r7rs.md): what is implemented and where it differs, such as escape-only `call/cc`
 - [Internals](docs/internals.md): the compiler pipeline, the Python it emits, and the repository layout
 - [Benchmarks](docs/benchmarks.md): timings against hand-written Python and Calysto Scheme
 - [Development](docs/development.md): tests, releases, and building the browser REPL

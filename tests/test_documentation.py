@@ -46,7 +46,8 @@ class DocumentationTests(unittest.TestCase):
         )
         self.assertIn(f"{len(adopted)} names selected", guide)
         status = (ROOT / "docs" / "r7rs.md").read_text(encoding="utf-8")
-        self.assertIn(f"{len(adopted)} library names", status)
+        self.assertEqual(status.count("<!-- R7RS-LARGE MATRIX -->"), 1)
+        self.assertEqual(status.count("<!-- SRFI COUNTS -->"), 1)
 
     def test_upstream_snapshots(self):
         verify_sources()
@@ -99,6 +100,20 @@ class DocumentationTests(unittest.TestCase):
             )
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertTrue((output / "coverage.md").exists())
+            status = (output / "r7rs.md").read_text()
+            readme = (ROOT / "README.md").read_text()
+            matrix = readme.split("<!-- BEGIN R7RS-LARGE MATRIX -->", 1)[1].split(
+                "<!-- END R7RS-LARGE MATRIX -->", 1)[0].strip()
+            self.assertIn(matrix, status)
+            self.assertIn("# Standards & Compatibility", status)
+            self.assertIn("## Known limitations", status)
+            self.assertIn('id="partial-or-intentionally-explicit-errors"', status)
+            self.assertNotIn("<!-- R7RS-LARGE MATRIX -->", status)
+            self.assertNotIn("<!-- SRFI COUNTS -->", status)
+            fetch = (output / "fetch.md").read_text()
+            self.assertIn("# Fetch & Futures", fetch)
+            self.assertIn("## Futures", fetch)
+            self.assertIn("## Using them together", fetch)
             packaging = (output / "packaging.md").read_text()
             self.assertIn("ocotillo.library_sources", packaging)
             self.assertIn("](packaging.md)", (output / "index.md").read_text())
@@ -154,6 +169,9 @@ class DocumentationTests(unittest.TestCase):
             self.assertIn("Upstream specification excerpt", base)
             self.assertTrue((output / "credits.md").exists())
             inventory = json.loads((output / "inventory.json").read_text())
+            srfi_libs = [lib for lib in inventory["libraries"] if lib["library"][0] == "srfi"]
+            self.assertIn(f"**{len({lib['library'][1] for lib in srfi_libs})} bundled SRFI families**", status)
+            self.assertIn(f"**{len(srfi_libs)} import names**", status)
             counts = {}
             reference_index = (output / "reference" / "index.md").read_text()
             from ocotillo import libraries
