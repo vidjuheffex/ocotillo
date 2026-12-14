@@ -171,7 +171,7 @@ class DocumentationTests(unittest.TestCase):
                 self.assertIn(f"{public}.md", reference_index)
             # Public facades retain the metadata of their private definitions.
             for module, name, origin in (
-                ("srfi166_base", "numeric", "ocotillo_show_core"),
+                ("srfi166_base", "show", "ocotillo_show_core"),
                 ("srfi166_columnar", "columnar", "ocotillo_show_columns"),
             ):
                 lib = next(lib for lib in inventory["libraries"] if lib["module"] == module)
