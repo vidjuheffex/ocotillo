@@ -46,6 +46,54 @@ facades.
 See the [API reference](https://vidjuheffex.github.io/ocotillo/docs/reference/) for individual libraries, signatures,
 examples and implementation notes, and [R7RS status](r7rs.md) for language status.
 
+## Yellow syntax and multiple values
+
+These libraries are opt-in SRFI interfaces, not a claim of complete Yellow
+Edition conformance. Import replacement syntax explicitly: exclude `cond`
+from `(scheme base)` when importing SRFI 61 unprefixed, and exclude `define`
+when importing SRFI 219 unprefixed, or use renamed imports.
+
+| Library | Interface |
+| --- | --- |
+| [(srfi 8)](https://srfi.schemers.org/srfi-8/) | `receive` binds multiple values to lambda-style formals. |
+| [(srfi 26)](https://srfi.schemers.org/srfi-26/) | `cut` and `cute` specialize arguments; `cute` evaluates fixed expressions at construction. |
+| [(srfi 31)](https://srfi.schemers.org/srfi-31/) | `rec` creates recursive expressions and procedures. |
+| [(srfi 61)](https://srfi.schemers.org/srfi-61/) | `cond` adds producer/guard/receiver clauses. |
+| [(srfi 219)](https://srfi.schemers.org/srfi-219/) | `define` supports nested procedure headers. |
+| [(srfi 195)](https://srfi.schemers.org/srfi-195/) | Mutable boxes of zero or more values, with fixed arity and indexed access. |
+| [(srfi 210)](https://srfi.schemers.org/srfi-210/) | Multiple-value application, collection, assignment and composition. |
+
+```scheme
+(import (scheme base) (srfi 8) (srfi 26) (srfi 31)
+        (srfi 195) (srfi 210)
+        (rename (srfi 61) (cond cond61))
+        (rename (srfi 219) (define define219)))
+
+(receive (a b) (values 40 2) (+ a b)) ; 42
+((cut + <> 2) 40)                    ; 42
+(define219 ((adder x) y) (+ x y))
+((adder 40) 2)                       ; 42
+(define b (box 40 2))
+(box-arity b)                        ; 2
+(apply/mv + (unbox b))               ; 42
+(list/mv 1 (values 2 3))             ; (1 2 3)
+```
+
+The four common box procedures are identical across SRFI 111, SRFI 195
+and `(scheme box)`. The latter two original four-procedure interfaces do
+not export the new introspection procedures; import SRFI 195 for those.
+The box uses a record containing mutable vector storage. Whole-box updates
+require the original arity, and unboxing returns the stored values using
+existing multiple-value machinery. No reader extension or specialized
+zero-allocation multiple-value representation is promised.
+
+The historical `(srfi 121)` interface exposes the earlier generator
+procedure subset; SRFI 158 remains the canonical implementation and adds
+later operations and accumulators. The new syntax and box suites exercise
+specification examples and regression cases, not exhaustive upstream
+conformance certification. Existing tail-call and macro-expansion
+limitations still apply.
+
 ## Imports
 
 Consumer projects depend on this Python package, but Scheme imports stay clean:
