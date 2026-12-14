@@ -308,6 +308,17 @@ print("Chain released")
               (= (pv64:f64vector-ref original 1) 20.0)))))`);
   assert.match(await transcript.textContent(), /\n#t\n$/);
 
+  // Native bulk operations run on the same packed arrays in Pyodide.
+  await enter(`(let ((v (pv64:f64vector 1.0 2.0 3.0 4.0))
+       (z (pvc:c128vector 1.0+2.0i 3.0+4.0i 5.0+6.0i)))
+  (pv64:f64vector-fill! v 9.0 1 3)
+  (pv64:f64vector-reverse-copy! v 1 v 0 3)
+  (pvc:c128vector-reverse! z)
+  (and (equal? (pv64:f64vector->list v) '(1.0 9.0 9.0 1.0))
+       (equal? (pvc:c128vector->list z) '(5.0+6.0i 3.0+4.0i 1.0+2.0i))
+       (= (pvc:c128vector-length (pvc:c128vector-append z z)) 6)))`);
+  assert.match(await transcript.textContent(), /\n#t\n$/);
+
   // The browser's Python has no threads. The procedure of a coroutine
   // generator has a WebAssembly stack of its own here instead.
   await enter(`(import (srfi 158))

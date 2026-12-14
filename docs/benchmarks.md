@@ -167,3 +167,16 @@ selects the requested checkout before importing Ocotillo and reports the
 actual module path, Python version and platform. The baseline must use
 compatible dependencies; otherwise run the benchmark with its own
 environment. All twelve types are available via `--types`.
+
+Use `--bulk` to measure full-vector fill, copy!, reverse!, reverse-copy and
+append separately from scalar access. The append workload combines two
+vectors of the selected size; the other operations process one vector.
+Results are checked before timing.
+
+```sh
+uv run --locked python benchmarks/numeric_vectors.py --bulk --types f64 u32 u8 c128
+uv run --locked python benchmarks/numeric_vectors.py --bulk --checkout ../ocotillo-vector-baseline
+```
+
+All bulk measurements use the real public SRFI 160 bindings, so a baseline
+checkout includes its own validation and storage overhead.
