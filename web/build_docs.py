@@ -222,6 +222,35 @@ def group(library):
     return "Ocotillo extensions"
 
 
+def compatibility_matrix():
+    """The README owns the detailed R7RS-large compatibility matrix."""
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    _, start, remainder = readme.partition("<!-- BEGIN R7RS-LARGE MATRIX -->")
+    matrix, end, _ = remainder.partition("<!-- END R7RS-LARGE MATRIX -->")
+    if not start or not end or not matrix.strip().startswith("| Edition |"):
+        raise ValueError("Missing R7RS-large matrix in README")
+    return matrix.strip()
+
+
+def render_compatibility(directory, inventory):
+    path = directory / "compatibility.md"
+    text = path.read_text(encoding="utf-8")
+    srfi_libraries = [lib for lib in inventory if lib["library"][0] == "srfi"]
+    families = {lib["library"][1] for lib in srfi_libraries}
+    inserts = {
+        "<!-- R7RS-LARGE MATRIX -->": compatibility_matrix(),
+        "<!-- SRFI COUNTS -->": (
+            f"**{len(families)} bundled SRFI families** · "
+            f"**{len(srfi_libraries)} import names**"
+        ),
+    }
+    for marker, content in inserts.items():
+        if text.count(marker) != 1:
+            raise ValueError(f"Missing or repeated compatibility marker: {marker}")
+        text = text.replace(marker, content)
+    path.write_text(text, encoding="utf-8")
+
+
 def prepare(directory):
     verify_sources()
     specs = load_specs()
@@ -257,6 +286,7 @@ def prepare(directory):
             pages[group(parts)].append({label: "reference/" + filename})
         # SRFI identifiers are numbers, not lexicographically sorted strings.
         pages["SRFIs"].sort(key=lambda page: int(next(iter(page.values())).removeprefix("reference/srfi").removesuffix(".md")))
+    render_compatibility(directory, inventory)
     (reference / "index.md").write_text(
         "# Library reference\n\n"
         "Browse the bundled libraries, implementation notes and exported identifiers. "
@@ -274,7 +304,7 @@ def prepare(directory):
         "Start with the [REPL guide](repl.md), "
         "[Python interoperability](python.md), [editor support](lsp.md), [debugging](debugger.md), "
         "[libraries](libraries.md), or [packaging Scheme libraries](packaging.md). "
-        "See [R7RS status](r7rs.md) for known limitations.\n\n"
+        "See [Standards & Compatibility](compatibility.md) for known limitations.\n\n"
         "R7RS-small excerpts come from the pinned report. SRFI pages include local implementation notes and links to their official specifications. See "
         "[credits](credits.md) and [documentation coverage](coverage.md).\n",
         encoding="utf-8",
@@ -318,15 +348,25 @@ def prepare(directory):
         "plugins": [{"search": {"min_search_length": 1}}],
         "markdown_extensions": ["fenced_code", "attr_list", "tables"],
         "nav": [
-            {"Home": "index.md"}, {"Search": "search.md"}, {"REPL": "repl.md"},
-            {"Editor support": "lsp.md"}, {"Debugger": "debugger.md"}, {"Python interop": "python.md"},
-            {"Using libraries": "libraries.md"}, {"Packaging": "packaging.md"},
-            {"Fetch": "fetch.md"}, {"R7RS status": "r7rs.md"},
-            {"API reference": [{"Library index": "reference/index.md"},
-                               *[{title: entries} for title, entries in pages.items() if entries]]},
-            {"Internals": "internals.md"}, {"Benchmarks": "benchmarks.md"},
-            {"Development": "development.md"}, {"Coverage": "coverage.md"},
-            {"Credits": "credits.md"},
+            {"Home": "index.md"}, {"Search": "search.md"},
+            {"Using Ocotillo": [
+                {"REPL": "repl.md"}, {"Editor Support": "lsp.md"},
+                {"Debugger": "debugger.md"}, {"Python Interoperability": "python.md"},
+                {"Libraries & Packages": [
+                    {"Using libraries": "libraries.md"}, {"Packaging": "packaging.md"},
+                ]},
+                {"Fetch & Futures": "fetch-futures.md"},
+            ]},
+            {"Reference": [
+                {"Standards & Compatibility": "compatibility.md"},
+                {"API Reference": [{"Library index": "reference/index.md"},
+                                   *[{title: entries} for title, entries in pages.items() if entries]]},
+            ]},
+            {"Development": [
+                {"Internals": "internals.md"}, {"Benchmarks": "benchmarks.md"},
+                {"Contributing": "development.md"}, {"Documentation Coverage": "coverage.md"},
+                {"Credits": "credits.md"},
+            ]},
         ],
     }
     print(f"Documentation: {len(inventory)} libraries; {dict(coverage)}")

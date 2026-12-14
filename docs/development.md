@@ -1,6 +1,7 @@
 # Development
 
-Run these commands from the repository root.
+Run these commands from the repository root. See [AGENTS.md](../AGENTS.md)
+for the repository's implementation and contribution workflow.
 
 ## Running tests
 
@@ -15,7 +16,7 @@ Chibi suites, use
 The [Chibi exclusion guide](../tests/chibi/README.md#why-some-upstream-cases-are-excluded)
 explains which upstream cases are omitted and why.
 
-To run the focused [Fetch and futures](fetch.md) suites, transport tests, and 100%
+To run the focused [Fetch and futures](fetch-futures.md) suites, transport tests, and 100%
 coverage check for both libraries and the Fetch runtime, run
 `uv run --with coverage python tests/cover_fetch_futures.py`.
 
@@ -123,6 +124,10 @@ notes immediately above `define-library`; place binding-specific notes above
 the relevant definition. Optional long-form worked examples and guides live in
 `docs/library-guides/` and are embedded into the corresponding reference page.
 The generated coverage and credits pages track the sources of descriptions.
+Mark internal Scheme libraries in `web/doc_inventory.py` so they remain
+available to public libraries but do not receive public reference pages.
+Maintain the detailed R7RS-large matrix in the README; the documentation
+builder includes that same table on the compatibility page.
 
 For an implementation-specific detail or Ocotillo extension, place a
 Chibi-style documentation comment immediately above the relevant definition:
@@ -148,7 +153,7 @@ The same convention works for procedures, macros, syntax parameters and
 named values. Scheme and Python docstrings provide a fallback.
 
 Example blocks are displayed, not automatically evaluated. Add executable
-examples to the Scheme tests using SRFI 64. All exports are listed, even
+examples to the Scheme tests using SRFI 64. All public library exports are listed, even
 when their description is missing. Conditional and generated definitions,
 complex report markup and browser-specific availability still need more
 coverage. SRFI links require no network access to build. The JSON inventory

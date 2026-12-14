@@ -4,21 +4,11 @@ Ocotillo supports standard Scheme libraries, SRFIs, its own extensions,
 and external libraries:
 
 - **R7RS-small:** all sixteen library declarations are present.
-- **R7RS-large edition libraries:** 39 names selected by the published
-  Red and Tangerine ballots are available: `(scheme
-  list)`, `(scheme comparator)`, `(scheme hash-table)`, `(scheme set)`, `(scheme sort)`, `(scheme bitwise)`, `(scheme
-  box)`, `(scheme division)`, `(scheme generator)`, `(scheme list-queue)`,
-  `(scheme bytevector)`, `(scheme vector)`, `(scheme charset)`, `(scheme text)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)`, `(scheme ideque)`, `(scheme ephemeron)`, `(scheme fixnum)`, `(scheme regex)`, `(scheme flonum)`, `(scheme mapping)`, `(scheme mapping hash)`, `(scheme show)`, and the thirteen individual
-  `(scheme vector base/s8/u8/s16/u16/s32/u32/s64/u64/f32/f64/c64/c128)` names.
-  The generator facade re-exports SRFI 158; the historical SRFI 121 interface is also available.
-  The list-queue facade re-exports SRFI 117 over mutable pairs; the bytevector facade extends the
-  canonical base bytearray procedures with R6RS numeric/encoding operations
-  and R7RS-small `bytevector-copy!` order. The box and division interfaces
-  re-export SRFI 111 and 141; other facades re-export SRFI 1, 14, 41, 101, 113, 115, 116, 124, 125, 127, 128, 132, 134, 151,
-  133, 135, 143, 144, 146, 159, and 160. Ordinary vectors hold arbitrary Scheme values; typed numeric
-  vectors have separate libraries and storage. `(scheme division)` covers
-  exact integers and finite inexact integral floats. Other adopted targets
-  are not yet implemented at their standard library names.
+- **R7RS-large edition libraries:** 39 names selected by the published Red
+  and Tangerine ballots are available. The
+  [compatibility matrix](compatibility.md#r7rs-large-progress) tracks them and the
+  outstanding Yellow features. Standard facades share their backing SRFI
+  bindings where the standards specify the same interface.
 - **Other bundled SRFIs:** available under their declared `(srfi ...)` names,
   with some partial implementations; bundling does not imply WG2 adoption.
 - **Ocotillo extensions:** `(scheme python)`, `(ocotillo keywords)`,
@@ -44,7 +34,7 @@ ordinary-vector SRFI 133, not an aggregate of the thirteen SRFI-160 numeric
 facades.
 
 See the [API reference](https://vidjuheffex.github.io/ocotillo/docs/reference/) for individual libraries, signatures,
-examples and implementation notes, and [R7RS status](r7rs.md) for language status.
+examples and implementation notes, and [Standards & Compatibility](compatibility.md) for language status.
 
 ## Yellow syntax and multiple values
 
@@ -266,7 +256,7 @@ provided.
 
 ### `(net fetch)` and `(concurrency futures)`
 
-[Scheme Fetch](fetch.md) documents HTTP requests and running them on futures.
+[Fetch & Futures](fetch-futures.md) documents HTTP requests and independent concurrent Scheme computations.
 
 ## Library implementation structure
 

@@ -125,9 +125,23 @@ needs a conversion. `hash-table->dict` accepts either Scheme constructor;
   `class-name`, `is-a?` and `subclass?`.
 - `dot-syntax`, described above.
 
-A vector is a Python list, a bytevector is a `bytearray`, and a string
-literal is a `str`. [R7RS status](r7rs.md) has the details for strings,
-symbols and numbers.
+| Scheme value | Python representation |
+| --- | --- |
+| Ordinary list | Scheme `Pair` chain |
+| Ordinary vector | `list` |
+| Bytevector | `bytearray` |
+| String literal / native Python string | Immutable `str` |
+| Scheme string from constructors / `string-copy` | Mutable Scheme string |
+| Symbol | Interned `Symbol`, a distinct `str` subclass |
+| Exact integer / rational | `int` / `fractions.Fraction` |
+| Inexact real / complex | `float` / `complex` |
+
+Exact complex values retain exact components. Records are Python classes
+with slots for their fields. Use `(string-copy text)` to obtain a mutable
+Scheme string or `(str text)` to pass a native string snapshot to Python.
+Concrete hash codes are not portable across processes. The runtime also
+lifts CPython's integer-to-string digit limit for the whole process.
+See [Standards & Compatibility](compatibility.md) for semantic differences.
 
 ## Names in Python
 

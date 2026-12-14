@@ -38,6 +38,6 @@ compound conditions. Port parsers preserve their stop delimiter using
 peek-char, with positions counted in characters from the start of the call.
 
 This is not an HTTP transport or a network-origin policy. The bundled
-[Fetch library](../fetch.md) builds a restricted HTTP URL profile on these
+[Fetch library](../fetch-futures.md) builds a restricted HTTP URL profile on these
 same parsing, component and resolution operations, with transport-specific
 hostname, port, userinfo and scheme checks.
