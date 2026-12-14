@@ -9,6 +9,38 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.11.4] - 2026-12-14
+
+### Added
+
+- Advertise SRFI 101 and SRFI 133 through `features` and `cond-expand`.
+  Retain the documented SRFI 101 variadic append complexity qualification.
+- Implement SRFI 115 numbered and named backreferences, ordered greedy and
+  non-greedy repetition, and look-around with fixed-length look-behind.
+  Advertise the corresponding optional regex features. Ordinary patterns
+  retain the Thompson NFA; extended matching uses a capture-aware work list.
+  Backreferences may require additional time and memory. Nonstandard list
+  captures are not supported in extended patterns.
+
+### Changed
+
+- Optimize SRFI 144 fused multiply-add through the host's `math.fma` when
+  available, independently of operating system and CPU architecture.
+  Advertise `fl-fast-fl+*` on that path; retain exact-rational fused
+  arithmetic without the speed flag on Python 3.12 and the current browser
+  runtime.
+
+### Fixed
+
+- Reject negative, noninteger and boolean vector indices in the checked
+  procedures and route dynamic and invalid literal indices through those
+  checks rather than unchecked Python indexing.
+- Validate fixed-width look-behind, preserve capture histories when matching
+  backreferences, and retain lexical capture numbering across repetitions.
+- Add the pinned upstream SRFI 133 suite (106 assertions), regex regression
+  and browser tests, and focused cross-platform FMA semantic and timing
+  checks.
+
 ## [0.11.3] - 2026-12-13
 
 ### Added
@@ -612,7 +644,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.3...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.4...HEAD
+[0.11.4]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.3...v0.11.4
 [0.11.3]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.2...v0.11.3
 [0.11.2]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.0...v0.11.1

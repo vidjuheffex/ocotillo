@@ -14,5 +14,5 @@ assertion capture visibility. Browser smoke exercises the same engine.
 
 Backreferences are not guaranteed linear time; the search work list can
 retain multiple histories. Nonstandard list captures are not supported
-in extended patterns. Keep this PR draft until CI and the remaining
-specification edge-case audit are complete.
+in extended patterns. The merged change passed the project CI matrix;
+the tests do not constitute an exhaustive audit of all SRE combinations.
