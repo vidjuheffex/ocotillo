@@ -156,6 +156,29 @@ class DocumentationTests(unittest.TestCase):
             inventory = json.loads((output / "inventory.json").read_text())
             counts = {}
             reference_index = (output / "reference" / "index.md").read_text()
+            from ocotillo import libraries
+
+            private_modules = {"ocotillo_show_core", "ocotillo_show_columns"}
+            public_modules = {lib["module"] for lib in inventory["libraries"]}
+            self.assertTrue(private_modules <= set(libraries.bundled_libraries()))
+            self.assertTrue(private_modules.isdisjoint(public_modules))
+            for module in private_modules:
+                self.assertFalse((output / "reference" / f"{module}.md").exists())
+                self.assertNotIn(f"{module}.md", reference_index)
+            for public in ("scheme_python", "ocotillo_keywords", "net_fetch", "concurrency_futures"):
+                self.assertIn(public, public_modules)
+                self.assertTrue((output / "reference" / f"{public}.md").exists())
+                self.assertIn(f"{public}.md", reference_index)
+            # Public facades retain the metadata of their private definitions.
+            for module, name, origin in (
+                ("srfi166_base", "show", "ocotillo_show_core"),
+                ("srfi166_columnar", "columnar", "ocotillo_show_columns"),
+            ):
+                lib = next(lib for lib in inventory["libraries"] if lib["module"] == module)
+                row = next(row for row in lib["exports"] if row["name"] == name)
+                self.assertEqual(row["origin_module"], origin)
+                self.assertIn("source", row)
+                self.assertTrue(row.get("scheme_formals") or row.get("syntax_patterns"))
             srfi_numbers = sorted({lib["library"][1] for lib in inventory["libraries"]
                                    if lib["library"][0] == "srfi"})
             srfi_section = reference_index.split("## SRFIs\n", 1)[1].split("\n## ", 1)[0]

@@ -12,6 +12,13 @@ from ocotillo.runtime.pairs import Pair
 from ocotillo.runtime.symbols import Symbol
 
 
+# These libraries are importable implementation details, not public APIs.
+PRIVATE_LIBRARIES = frozenset({
+    ("ocotillo", "show", "columns"),
+    ("ocotillo", "show", "core"),
+})
+
+
 def symbol(value):
     return value.name if isinstance(value, Symbol) else None
 
@@ -148,6 +155,10 @@ def extract():
     result = []
     for spec, path in specs:
         lib = [names.demunge(part) if isinstance(part, str) else part for part in spec]
+        # Retain source_defs for private libraries so public re-exports still
+        # get their original signatures, documentation and source links.
+        if tuple(lib) in PRIVATE_LIBRARIES:
+            continue
         module = libraries.load(spec)
         records = []
         for name, value in sorted(module.__scheme_exports__.items()):
