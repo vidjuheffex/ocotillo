@@ -10,7 +10,7 @@ import unittest
 
 from web.doc_inventory import definitions, preceding_comment
 from web.doc_specs import REPORT_ARCHIVE, load_specs, standard, verify_sources
-from web.build_docs import formals, guide_links, reference_module, ROOT, SOURCES
+from web.build_docs import formals, guide_links, reference_label, reference_module, ROOT, SOURCES
 
 
 class DocumentationTests(unittest.TestCase):
@@ -58,6 +58,14 @@ class DocumentationTests(unittest.TestCase):
         self.assertEqual(standard(["srfi", 158]), (158, "https://srfi.schemers.org/srfi-158/"))
         self.assertEqual(standard(["scheme", "generator"]), standard(["srfi", 158]))
         self.assertEqual(standard(["srfi", 999]), (999, "https://srfi.schemers.org/srfi-999/"))
+
+    def test_reference_labels(self):
+        self.assertEqual(reference_label(["srfi", 1]), "SRFI 1")
+        self.assertEqual(reference_label(["srfi", 160, "u8"]), "SRFI 160")
+        self.assertEqual(reference_label(["srfi", 211, "low-level"]), "SRFI 211")
+        self.assertEqual(reference_label(["scheme", "base"]), "(scheme base)")
+        self.assertEqual(reference_label(["scheme", "vector", "u8"]), "(scheme vector u8)")
+        self.assertEqual(reference_label(["net", "fetch"]), "(net fetch)")
 
     def test_source_helpers(self):
         self.assertEqual(preceding_comment([";;> A", "  ;;> B", "(define x 1)"], 3), "A\nB")
@@ -147,6 +155,14 @@ class DocumentationTests(unittest.TestCase):
             self.assertTrue((output / "credits.md").exists())
             inventory = json.loads((output / "inventory.json").read_text())
             counts = {}
+            reference_index = (output / "reference" / "index.md").read_text()
+            srfi_numbers = sorted({lib["library"][1] for lib in inventory["libraries"]
+                                   if lib["library"][0] == "srfi"})
+            srfi_section = reference_index.split("## SRFIs\n", 1)[1].split("\n## ", 1)[0]
+            self.assertEqual(
+                [line for line in srfi_section.splitlines() if line.startswith("- ")],
+                [f"- [SRFI {n}](srfi{n}.md)" for n in srfi_numbers],
+            )
             for lib in inventory["libraries"]:
                 module = reference_module(lib)
                 counts[module] = counts.get(module, 0) + len(lib["exports"])
@@ -154,6 +170,9 @@ class DocumentationTests(unittest.TestCase):
                 parts = lib["library"]
                 if parts[0] == "srfi":
                     number = parts[1]
+                    self.assertEqual(page.splitlines()[0], f"# SRFI {number}")
+                    name = "(" + " ".join(map(str, parts)) + ")"
+                    self.assertIn(f"(import {name})", page)
                     self.assertIn(f"https://srfi.schemers.org/srfi-{number}/", page)
                     self.assertNotIn("Upstream specification excerpt", page)
                     self.assertNotIn("No description extracted yet.", page)
