@@ -491,8 +491,7 @@ symbols. "Changed" below says what to write instead.
   `(srfi 211 variable-transformer)` with `make-variable-transformer`, and
   `(srfi 211 syntax-parameter)`. A keyword can now stand for an expression
   where it's written alone, and say what `set!` of it does.
-  [Libraries](docs/libraries.md#srfis) lists the libraries of the SRFI that
-  aren't provided.
+  [SRFI 211](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi211/) lists the bundled interfaces.
 - `(srfi 211 low-level)` with `identifier->symbol`, which gives the symbol
   an identifier was written as, and `construct-identifier`, which makes a
   name for whoever wrote another identifier. The rest of what the SRFI
@@ -505,8 +504,7 @@ symbols. "Changed" below says what to write instead.
   procedure runs on a WebAssembly stack of its own there, which needs a
   browser with WebAssembly stack switching (JavaScript Promise
   Integration). Before, the first call raised an error, as it still does in
-  a browser without it. [Libraries](docs/libraries.md#srfis) says what
-  differs from the desktop.
+  a browser without it. [SRFI 158](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi158/) describes the browser differences.
 
 ### Changed
 
@@ -567,7 +565,7 @@ symbols. "Changed" below says what to write instead.
 - `(srfi 158)`, generators and accumulators. A procedure given to
   `make-coroutine-generator` can call `yield` from anywhere. It runs on a
   thread of its own, in the dynamic environment of the call it is answering.
-  [Libraries](docs/libraries.md#srfis) says where the thread shows. An
+  [SRFI 158](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi158/) describes the thread behavior. An
   import of `(srfi 158)` now finds this library ahead of one installed by
   Akku.
 

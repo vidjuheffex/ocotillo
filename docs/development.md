@@ -121,7 +121,7 @@ SRFI pages link to the official specifications and include implementation
 notes extracted directly from the Scheme source. Each SRFI family has one
 reference page, including all of its bundled import names. Keep library-wide
 notes immediately above `define-library`; place binding-specific notes above
-the relevant definition. Optional long-form worked examples and guides live in
+the relevant definition. Optional worked examples and longer library-specific implementation notes live in
 `docs/library-guides/` and are embedded into the corresponding reference page.
 The generated coverage and credits pages track the sources of descriptions.
 Mark internal Scheme libraries in `web/doc_inventory.py` so they remain
