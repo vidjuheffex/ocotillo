@@ -196,11 +196,17 @@ def vector_length(value):
 
 
 def vector_ref(value, index):
-    return _require_vector(value, 'vector-ref')[index]
+    vector = _require_vector(value, 'vector-ref')
+    if type(index) is not int or not 0 <= index < len(vector):
+        raise IndexError('vector-ref: index out of range')
+    return vector[index]
 
 
 def vector_set_bang(value, index, item):
-    _require_vector(value, 'vector-set!')[index] = item
+    vector = _require_vector(value, 'vector-set!')
+    if type(index) is not int or not 0 <= index < len(vector):
+        raise IndexError('vector-set!: index out of range')
+    vector[index] = item
     return None
 
 

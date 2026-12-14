@@ -10,7 +10,7 @@ here and in the relevant library notes.
 ballots are available (see the [portability guide](https://docs.scheme.org/guide/r7rs-portable/)): `(scheme list)`,
 `(scheme comparator)`, `(scheme hash-table)`, `(scheme set)`, `(scheme sort)`, `(scheme bitwise)`, `(scheme box)`,
 `(scheme division)`, `(scheme generator)`, `(scheme list-queue)`,
-`(scheme bytevector)`, `(scheme vector)`, `(scheme charset)`, `(scheme text)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)` (partial), `(scheme ideque)`, `(scheme ephemeron)`, `(scheme fixnum)`, `(scheme regex)`, `(scheme flonum)`, `(scheme mapping)`, `(scheme mapping hash)`, `(scheme show)`, and thirteen numeric-vector names,
+`(scheme bytevector)`, `(scheme vector)`, `(scheme charset)`, `(scheme text)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)`, `(scheme ideque)`, `(scheme ephemeron)`, `(scheme fixnum)`, `(scheme regex)`, `(scheme flonum)`, `(scheme mapping)`, `(scheme mapping hash)`, `(scheme show)`, and thirteen numeric-vector names,
 `(scheme vector base)` plus `(scheme vector TAG)` for `s8`, `u8`, `s16`, `u16`,
 `s32`, `u32`, `s64`, `u64`, `f32`, `f64`, `c64`, and `c128`. Generator forwards
 SRFI 158 (the historical SRFI 121 is separately available), list-queue re-exports SRFI 117, and bytevector extends the base
@@ -331,21 +331,18 @@ SRFI library names; the adopted feature set is incomplete and full
   formatting, pretty printing, and streaming column generators. The
   Tangerine facade follows SRFI 159. Upstream suites and additional
   desktop/browser regression tests exercise both interfaces; see [formatting notes](libraries.md#srfi-159-and-srfi-166-formatting).
+- SRFI 101 provides persistent random-access lists, including cyclic quotation,
+  bounded pair operations and logarithmic binary append. The `srfi-101`
+  feature is advertised; the published variadic append bound omits argument
+  count. See [complexity notes](libraries.md#srfi-101-complexity-caveats).
+- SRFI 133 provides ordinary vectors and advertises `srfi-133`, separately
+  from SRFI 160's homogeneous numeric vectors.
 - Bundled SRFIs include 1, 8, 14, 18, 26, 27, 28, 31, 41, 48, 61, 64, 69, 101, 111, 113, 115, 116, 117, 121, 124, 125, 127, 128, 132, 133, 134, 135, 139, 141, 143, 144, 146, 151, 152, 158, 159,
   160, 166, 170, 177, 180, 190, 192, 195, 210, 215 and 219, five libraries from SRFI 211, and
   the five public libraries from SRFI 275.
 
 ## Partial or intentionally explicit errors
 
-- SRFI 101 uses a segmented measured forest with bounded pair operations,
-  logarithmic binary append and index-sensitive tail/access/update bounds
-  for finite chains. Quotation supports shared and cyclic data. Scheme
-  identity uses logical pair locations rather than Python wrapper identity.
-  The published variadic append bound omits argument count; the implementation
-  requires O(m log(n+1)) work for m arguments and n finite pairs. The partial
-  designation and withholding of the `srfi-101` feature identifier reflect
-  this unresolved complexity requirement. Use `cond-expand` library tests
-  for availability. See the [library notes](libraries.md#srfi-101-complexity-caveats).
 - Numeric procedures stay generic over Python operators, so `(+ "a" "b")`
   concatenates and `=` compares any two values with `==` instead of raising
   for non-numbers.

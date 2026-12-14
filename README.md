@@ -173,7 +173,7 @@ R7RS-large report. See [R7RS status](docs/r7rs.md) for implementation limitation
 
 | Edition | Available / partial | Not yet implemented |
 | --- | --- | --- |
-| Red libraries | ✓ `(scheme box)`, `(scheme charset)`, `(scheme comparator)`, `(scheme hash-table)`, `(scheme list)`, `(scheme list-queue)`, `(scheme set)`, `(scheme sort)`, `(scheme text)`, `(scheme generator)` (Tangerine/SRFI 158), ordinary `(scheme vector)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)` (partial), `(scheme ideque)`, `(scheme ephemeron)` | None |
+| Red libraries | ✓ `(scheme box)`, `(scheme charset)`, `(scheme comparator)`, `(scheme hash-table)`, `(scheme list)`, `(scheme list-queue)`, `(scheme set)`, `(scheme sort)`, `(scheme text)`, `(scheme generator)` (Tangerine/SRFI 158), ordinary `(scheme vector)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)`, `(scheme ideque)`, `(scheme ephemeron)` | None |
 | Tangerine libraries | ✓ `(scheme bitwise)`, `(scheme bytevector)`, `(scheme division)`, `(scheme generator)` (SRFI 158), and all 13 typed numeric-vector libraries: `(scheme vector base)` plus `(scheme vector TAG)` for `s8/u8/s16/u16/s32/u32/s64/u64/f32/f64/c64/c128`  and `(scheme fixnum)`, `(scheme regex)`, `(scheme flonum)`, `(scheme mapping)`, `(scheme mapping hash)`, `(scheme show)` | None |
 | Yellow features | ◐ Partial support: `identifier-syntax`, syntax parameters, base and generalized `cond` (SRFI 61), `receive` (SRFI 8), `rec` (SRFI 31), `cut`/`cute` (SRFI 26), higher-order `define` (SRFI 219), and multiple-value operations (SRFI 195 and 210) | `syntax-case`, splicing binding forms, identifier aliases/properties |
 
@@ -187,8 +187,8 @@ The box, list-queue and division facades re-export `(srfi 111)`, `(srfi 117)` an
 
 Random-access lists (SRFI 101) support bounded pair operations, logarithmic
 binary concatenation, index-sensitive access and updates, and cyclic quotation.
-The published variadic append complexity bound remains a conformance caveat.
-See [R7RS status](docs/r7rs.md#partial-or-intentionally-explicit-errors).
+SRFI 101 is advertised; the published variadic append bound omits the
+number of arguments. See [complexity notes](docs/libraries.md#srfi-101-complexity-caveats).
 
 SRFI 124 ephemerons use conditional key-owned storage for native pairs,
 records, mutable strings and ephemerons; other key types use the permitted
