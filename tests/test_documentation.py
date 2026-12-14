@@ -19,7 +19,6 @@ class DocumentationTests(unittest.TestCase):
 
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         bundled = libraries.bundled_libraries()
-        adopted = set()
         for edition in ("Red libraries", "Tangerine libraries"):
             row = next(line for line in readme.splitlines()
                        if line.startswith(f"| {edition} |"))
@@ -28,23 +27,16 @@ class DocumentationTests(unittest.TestCase):
                 for name in re.findall(r"`\(scheme ([^)]+)\)`", cell):
                     if name == "vector TAG":
                         from ocotillo import HOMOGENEOUS_VECTOR_TAGS
-                        if implemented:
-                            adopted.update("vector " + tag for tag in HOMOGENEOUS_VECTOR_TAGS)
+                        for tag in HOMOGENEOUS_VECTOR_TAGS:
+                            with self.subTest(edition=edition, library=f"vector {tag}"):
+                                self.assertEqual(f"scheme_vector_{tag}" in bundled, implemented)
                         continue  # Placeholder for the typed vector family.
-                    if implemented:
-                        adopted.add(name)
                     with self.subTest(edition=edition, library=name):
                         module = "scheme_" + name.replace("-", "_").replace(" ", "_")
                         self.assertEqual(module in bundled, implemented)
         srfi_files = list((ROOT / "ocotillo" / "srfi").glob("srfi*.sld"))
         families = {re.match(r"srfi\d+", path.name)[0] for path in srfi_files}
         self.assertIn(f"{len(families)} bundled SRFI families", readme)
-        guide = (ROOT / "docs" / "libraries.md").read_text(encoding="utf-8")
-        self.assertIn(
-            f"{len(families)} bundled SRFI families expose {len(srfi_files)} import names",
-            guide,
-        )
-        self.assertIn(f"{len(adopted)} names selected", guide)
         status = (ROOT / "docs" / "compatibility.md").read_text(encoding="utf-8")
         self.assertEqual(status.count("<!-- R7RS-LARGE MATRIX -->"), 1)
         self.assertEqual(status.count("<!-- SRFI COUNTS -->"), 1)
@@ -238,8 +230,32 @@ class DocumentationTests(unittest.TestCase):
                                                        if row["name"] == "thread-terminate!")["scribble"])
             self.assertFalse((ROOT / "docs" / "library-notes").exists())
             guide = (output / "libraries.md").read_text()
-            self.assertNotIn("### SRFI 158", guide)
+            self.assertIn("# Using libraries", guide)
+            self.assertIn("## Import a library", guide)
+            self.assertIn("## Find and install libraries", guide)
+            self.assertIn("## Create your own library", guide)
             self.assertIn("reference/index.md", guide)
+            self.assertNotIn("## Library implementation structure", guide)
+            self.assertNotIn("## Yellow syntax and multiple values", guide)
+            for module, snippet in (
+                ("srfi101", "logical location"),
+                ("srfi124", "Dead ephemerons"),
+                ("srfi115", "Unicode 17 data"),
+                ("srfi144", "85-digit reference"),
+                ("srfi146", "bitmap-indexed persistent"),
+                ("srfi159", "legacy symbol-based state interface"),
+                ("srfi166", "Columns stream through"),
+                ("srfi195", "Whole-box updates"),
+                ("srfi210", "(apply/mv + (unbox b))"),
+                ("scheme_load", "(load (string-append"),
+                ("scheme_eval", "(environment import-set ...)"),
+                ("scheme_r5rs", "transcript-off"),
+            ):
+                with self.subTest(reference=module):
+                    page = (output / "reference" / f"{module}.md").read_text()
+                    self.assertIn("## Guide", page)
+                    self.assertIn(snippet, page)
+                    self.assertNotIn(snippet, guide)
 
 
 if __name__ == "__main__":

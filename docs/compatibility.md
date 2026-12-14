@@ -34,8 +34,7 @@ Tangerine supersedes SRFI 121 with SRFI 158 for `(scheme generator)`.
 Its string-library ballot did not reach a final result: SRFI 152 is available,
 but there is no adopted `(scheme string)` facade. The `(scheme show)` facade
 follows the adopted SRFI 159; SRFI 166 is separately available.
-See [Yellow syntax and multiple values](libraries.md#yellow-syntax-and-multiple-values)
-for opt-in SRFI imports.
+See [Using libraries](libraries.md#import-a-library) for opt-in SRFI imports.
 
 ## Known limitations
 
@@ -50,8 +49,8 @@ for opt-in SRFI imports.
 | Threads (SRFI 18) | Forced termination of a running thread is unsupported. |
 | SRFI 64 | Source-file and source-line result properties are not yet supplied. |
 | Hash tables (SRFI 125) | Capacity hints are ignored; weak, ephemeral and thread-safe table options raise errors. |
-| Random-access lists (SRFI 101) | Binary append is logarithmic; the published unrestricted variadic bound omits the number of arguments. [Complexity notes](libraries.md#srfi-101-complexity-caveats). |
-| Ephemerons (SRFI 124) | Eligible native objects support GC-owned conditional associations; other keys use the specification's permitted nonbreaking fallback. SRFI 254 guardians are not implemented. [Ephemeron notes](libraries.md#srfi-124-ephemerons). |
+| Random-access lists (SRFI 101) | Binary append is logarithmic; the published unrestricted variadic bound omits the number of arguments. [Complexity notes](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi101/). |
+| Ephemerons (SRFI 124) | Eligible native objects support GC-owned conditional associations; other keys use the specification's permitted nonbreaking fallback. SRFI 254 guardians are not implemented. [Ephemeron notes](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi124/). |
 
 For additional library-specific behavior, see the corresponding
 [API reference](https://vidjuheffex.github.io/ocotillo/docs/reference/) page.

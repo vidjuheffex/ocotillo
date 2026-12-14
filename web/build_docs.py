@@ -106,7 +106,7 @@ def reference_label(parts):
 
 
 def read_guides():
-    """Optional long-form tutorials, not per-binding implementation metadata."""
+    """Optional examples and longer library notes, not per-binding metadata."""
     guides = {}
     for path in (ROOT / "docs" / "library-guides").glob("*.md"):
         text = path.read_text(encoding="utf-8")

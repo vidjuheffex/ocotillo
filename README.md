@@ -187,12 +187,12 @@ final result. SRFI 152 is available as `(srfi 152)`, not as an adopted
 `(scheme string)` facade. SRFI 159, the Tangerine formatting selection,
 was withdrawn in favor of SRFI 166; `(scheme show)` re-exports SRFI 159, and SRFI 166 is available separately.
 
-The box, list-queue and division facades re-export `(srfi 111)`, `(srfi 117)` and `(srfi 141)` respectively, sharing their bindings. SRFI 195 extends the same box type to multiple values; SRFI 210 provides multiple-value syntax and procedures. See [Yellow syntax and multiple values](docs/libraries.md#yellow-syntax-and-multiple-values) for examples and import conventions.
+The box, list-queue and division facades re-export `(srfi 111)`, `(srfi 117)` and `(srfi 141)` respectively, sharing their bindings. SRFI 195 extends the same box type to multiple values; SRFI 210 provides multiple-value syntax and procedures. See [SRFI 195](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi195/) and [SRFI 210](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi210/) for examples.
 
 Random-access lists (SRFI 101) support bounded pair operations, logarithmic
 binary concatenation, index-sensitive access and updates, and cyclic quotation.
 SRFI 101 is advertised; the published variadic append bound omits the
-number of arguments. See [complexity notes](docs/libraries.md#srfi-101-complexity-caveats).
+number of arguments. See [complexity notes](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi101/).
 
 SRFI 124 ephemerons use conditional key-owned storage for native pairs,
 records, mutable strings and ephemerons; other key types use the permitted
@@ -249,7 +249,7 @@ from a hundred to over a thousand times slower than Python.
 
 - [Scheme and Python](docs/python.md): imports, the dot syntax, names, and embedding
 - [The command and the REPL](docs/repl.md): running programs, projects and the library cache, and the native and browser REPLs
-- [Libraries](docs/libraries.md): imports, `load`, `eval`, and library resolution
+- [Using libraries](docs/libraries.md): imports, local libraries and packages
 - [API reference](https://vidjuheffex.github.io/ocotillo/docs/reference/): exports, implementation notes and examples
 - [Fetch & Futures](docs/fetch-futures.md): HTTP requests and concurrent Scheme computations
 - [Standards & Compatibility](docs/compatibility.md): what is implemented and where it differs, such as escape-only `call/cc`
