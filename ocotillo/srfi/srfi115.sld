@@ -2,22 +2,22 @@
 ;;> The core handles SREs and numbered/named captures without depending
 ;;> on Python re. Character-set expressions use SRFI 14, with simple
 ;;> Unicode 17 case folds and UAX #29 grapheme boundary data.
-;;> Optional backreferences are not supported. The audit exercises capture
-;;> indexes, repeated names, full vs non-greedy matching, and assertion
-;;> contexts. Unicode character sets use the host character database.
+;;> Optional patterns use a capture-aware work list, with numbered/named
+;;> backreferences, ordered lazy forks, and fixed-width look-behind. Unicode character sets use the host character database.
 (define-library (srfi 115)
   (export regexp regexp? valid-sre? rx regexp->sre char-set->sre regexp-matches regexp-matches? regexp-search regexp-replace regexp-replace-all regexp-match->list regexp-fold regexp-extract regexp-split regexp-partition regexp-match? regexp-match-count regexp-match-submatch regexp-match-submatch-start regexp-match-submatch-end)
   (import (scheme base) (scheme cxr) (scheme char)
           (srfi 14) (srfi 69) (srfi 151) (only (srfi 1) any)
           (rename (only ocotillo.runtime.regexp_support
-                        snapshot check_bounds validate_tree ci_set charset_sre grapheme_boundary unicode_control)
+                        snapshot check_bounds validate_tree ci_set charset_sre grapheme_boundary unicode_control backref_end)
                   (snapshot regexp-snapshot)
                   (check_bounds check-regexp-bounds)
                   (validate_tree validate-regexp-tree)
                   (ci_set regexp-ci-set)
                   (charset_sre regexp-charset-sre)
                   (grapheme_boundary regexp-grapheme-boundary)
-                  (unicode_control regexp-unicode-control)))
+                  (unicode_control regexp-unicode-control)
+                  (backref_end regexp-backref-end)))
   (begin
     (define %char-set:letter (char-set-intersection char-set:ascii char-set:letter))
     (define %char-set:lower-case (char-set-intersection char-set:ascii char-set:lower-case))

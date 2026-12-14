@@ -313,9 +313,9 @@ SRFI library names; the adopted feature set is incomplete and full
   and bit-field operations use exact integer arithmetic.
 - SRFI 115 and `(scheme regex)` provide SRE compilation, matching, and
   string operations using a portable Thompson NFA. Unicode boundary data
-  follows UAX #29; optional backreferences are not implemented. Base and
-  Unicode features are advertised; non-greedy and look-around optional
-  identifiers remain qualified (see library notes).
+  follows UAX #29. Numbered/named backreferences, lazy repetitions and
+  fixed-width look-around use a capture-aware work list. See library notes
+  for performance qualifications.
 - SRFI 144 and `(scheme flonum)` provide binary64 flonums, IEEE special
   values, single-rounding fused multiply-add, and portable Bessel functions.
   Independent high-precision oracle regressions cover difficult numerical

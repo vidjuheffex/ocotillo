@@ -6,7 +6,7 @@
 ;;; and names of submatches.
 (define-record-type Rx
   (make-rx start-state num-matches num-save-indexes non-greedy-indexes
-           match-rules match-names sre)
+           match-rules match-names sre extended? ordered? backrefs?)
   regexp?
   (start-state rx-start-state rx-start-state-set!)
   (num-matches rx-num-matches rx-num-matches-set!)
@@ -14,7 +14,10 @@
   (non-greedy-indexes rx-non-greedy-indexes rx-non-greedy-indexes-set!)
   (match-rules rx-rules rx-rules-set!)
   (match-names rx-names rx-names-set!)
-  (sre regexp->sre))
+  (sre regexp->sre)
+  (extended? rx-extended?)
+  (ordered? rx-ordered?)
+  (backrefs? rx-backrefs?))
 
 ;; Syntactic sugar.
 (define-syntax rx
@@ -54,6 +57,21 @@
   (if (and next2 (not (state? next2)))
       (error "expected a state" next2))
   (%make-state accept? chars match match-rule next1 next2 id))
+
+;; Extended transitions can consume multiple scalars, or inspect captures
+;; in an assertion without consuming input.
+(define-record-type Backreference
+  (make-backreference field flags)
+  backreference?
+  (field backreference-field)
+  (flags backreference-flags))
+
+(define-record-type Assertion
+  (make-assertion graph kind width)
+  assertion?
+  (graph assertion-graph)
+  (kind assertion-kind)
+  (width assertion-width))
 
 (define ~none 0)
 (define ~ci? 1)
@@ -223,7 +241,10 @@
 ;;> with the full match, using \scheme{#f} for unmatched submatches.
 
 (define (regexp-match->list md)
-  (regexp-match-convert #f md #f))
+  (let lp ((i 0) (result '()))
+    (if (> i (regexp-match-count md))
+        (reverse result)
+        (lp (+ i 1) (cons (regexp-match-submatch md i) result)))))
 
 ;;> Convert an regexp-match result to a forest of submatches, beginning
 ;;> with the full match, using \scheme{#f} for unmatched submatches.
@@ -505,10 +526,107 @@
 
 ;; Run so long as there is more to match.
 
+
+;; Optional patterns use a work list rather than the core NFA's state-only
+;; merging: two paths with different captures can disagree on a backref.
+;; Keep the ordinary Thompson path for patterns without optional forms.
+(define (extended-path rx graph str start end pos limit require-end? initial)
+  (let ((seen (make-hash-table equal?)))
+    (define (push st i md pending)
+      (if st (cons (list st i md) pending) pending))
+    (define (record st i md)
+      (let ((index (state-match st)))
+        (if (not index)
+            md
+            (let ((copy (copy-regexp-match md)))
+              (cond
+               ((pair? index)
+                (error "list submatches are not supported in extended patterns"))
+               (else
+                (regexp-match-set! copy index i)
+                ;; A capture being reopened must not retain an old end.
+                (when (eq? 'left (state-match-rule st))
+                  (regexp-match-set! copy (+ index 1) #f))))
+              copy))))
+    (define (assertion-result a i md)
+      (let* ((kind (assertion-kind a))
+             (behind? (memq kind '(look-behind neg-look-behind)))
+             (negative? (memq kind '(neg-look-ahead neg-look-behind)))
+             (from (if behind? (- i (assertion-width a)) i))
+             (to (if behind? i end))
+             (result (and (>= from start)
+                          (extended-path rx (assertion-graph a) str start end
+                                         from to behind? md))))
+        (if negative? (and (not result) md) (and result (cdr result)))))
+    (let loop ((pending (push graph pos initial '())) (best #f))
+      (if (null? pending)
+          best
+          (let* ((task (car pending))
+                 (rest (cdr pending))
+                 (st (car task))
+                 (i (cadr task))
+                 (md (record st i (caddr task)))
+                 (key (if (rx-backrefs? rx)
+                          (list (state-id st) i (regexp-match-matches md))
+                          (if (rx-ordered? rx)
+                              (cons (state-id st) i)
+                              (list (state-id st) i (regexp-match-matches md)))))
+                 (ch (and (< i end) (string-cursor-ref str i)))
+                 (matcher (state-chars st))
+                 (next (state-next1 st)))
+            (if (hash-table-exists? seen key)
+                (loop rest best)
+                (begin
+                  (hash-table-set! seen key #t)
+                  (cond
+                   ((state-accept? st)
+                    (if (and require-end? (not (= i limit)))
+                        (loop rest best)
+                        (if (rx-ordered? rx)
+                            (cons i md)
+                            (loop rest
+                                  (if (or (not best) (> i (car best))
+                                          (and (= i (car best))
+                                               (regexp-match>=? md (cdr best))))
+                                      (cons i md) best)))))
+                   ((backreference? matcher)
+                    (let* ((span (regexp-match-submatch-start+end md
+                                   (backreference-field matcher)))
+                           (flags (backreference-flags matcher))
+                           (j (and span
+                                   (regexp-backref-end str (car span) (cdr span)
+                                     i limit (flag-set? flags ~ci?)
+                                     (flag-set? flags ~ascii?)))))
+                      (loop (if j (push next j md rest) rest) best)))
+                   ((assertion? matcher)
+                    (let ((result (assertion-result matcher i md)))
+                      (loop (if result (push next i result rest) rest) best)))
+                   ((epsilon-state? st)
+                    (loop (if (state-matches? st str i ch start end md)
+                              (push next i md (push (state-next2 st) i md rest))
+                              rest)
+                          best))
+                   ((and (< i limit)
+                         (state-matches? st str i ch start end md))
+                    (loop (push next (+ i 1) md rest) best))
+                   (else (loop rest best))))))))))
+
+(define (regexp-run-extended search? require-end? rx str start end scan-start scan-end)
+  (let lp ((i scan-start))
+    (let ((result (extended-path rx (rx-start-state rx) str start end
+                                 i scan-end require-end?
+                                 (make-regexp-match-for-rx rx str))))
+      (cond (result (cdr result))
+            ((and search? (< i scan-end)) (lp (+ i 1)))
+            (else #f)))))
+
 (define (regexp-run-mode search? require-end? rx str start end scan-start scan-end)
-  (let ((state (regexp-advance! search? require-end? rx str start end scan-start scan-end)))
-    (and (searcher? (regexp-state-accept state))
-         (searcher-matches (regexp-state-accept state)))))
+  (let ((rx (regexp rx)))
+    (if (rx-extended? rx)
+        (regexp-run-extended search? require-end? rx str start end scan-start scan-end)
+        (let ((state (regexp-advance! search? require-end? rx str start end scan-start scan-end)))
+          (and (searcher? (regexp-state-accept state))
+               (searcher-matches (regexp-state-accept state)))))))
 
 (define (regexp-run-offsets search? rx str start end . o)
   (regexp-run-mode search? (not search?) rx str start end
@@ -807,6 +925,62 @@
                   (lp (+ i 1) (cons `(? ,sre0) res))))))
           (lp (+ i 1) (cons sre0 res)))))))
 
+
+(define (sre-has-operator? sre operators)
+  (and (pair? sre) (list? sre)
+       (or (memq (car sre) operators)
+           (any (lambda (part) (sre-has-operator? part operators)) (cdr sre)))))
+
+;; Return the number of consumed scalars, or #f for variable width.
+(define (sre-fixed-width sre flags capture-width)
+  (define (sum parts flags)
+    (let lp ((parts parts) (total 0))
+      (if (null? parts) total
+          (let ((n (sre-fixed-width (car parts) flags capture-width)))
+            (and n (lp (cdr parts) (+ total n)))))))
+  (define (alternatives parts)
+    (if (null? parts) 0
+        (let ((n (sre-fixed-width (car parts) flags capture-width)))
+          (and n
+               (let lp ((rest (cdr parts)))
+                 (if (null? rest) n
+                     (let ((m (sre-fixed-width (car rest) flags capture-width)))
+                       (and m (= n m) (lp (cdr rest))))))))))
+  (define (repeated from to parts)
+    (if (and to (= from to) (= from 0)) 0
+        (let ((n (sum parts flags)))
+          (and n (cond ((zero? n) 0)
+                       ((and to (= from to)) (* from n))
+                       (else #f))))))
+  (cond
+   ((string? sre) (string-length sre))
+   ((or (char? sre) (char-set? sre)) 1)
+   ((symbol? sre)
+    (cond ((memq sre '(epsilon bos eos bol eol bow eow nwb bog eog)) 0)
+          ((eq? sre 'grapheme) (and (flag-set? flags ~ascii?) 1))
+          ((lookup-char-set sre flags) 1)
+          (else #f)))
+   ((pair? sre)
+    (case (car sre)
+      ((seq : $ submatch w/nocapture word) (sum (cdr sre) flags))
+      ((-> => submatch-named) (sum (cddr sre) flags))
+      ((or |\||) (alternatives (cdr sre)))
+      ((? optional ?? non-greedy-optional) (repeated 0 1 (cdr sre)))
+      ((* zero-or-more *? non-greedy-zero-or-more) (repeated 0 #f (cdr sre)))
+      ((+ one-or-more) (repeated 1 #f (cdr sre)))
+      ((= exactly) (repeated (cadr sre) (cadr sre) (cddr sre)))
+      ((>= at-least) (repeated (cadr sre) #f (cddr sre)))
+      ((** repeated **? non-greedy-repeated)
+       (repeated (cadr sre) (caddr sre) (cdddr sre)))
+      ((look-ahead neg-look-ahead look-behind neg-look-behind) 0)
+      ((backref) (capture-width (cadr sre)))
+      ((w/case) (sum (cdr sre) (flag-clear flags ~ci?)))
+      ((w/nocase) (sum (cdr sre) (flag-join flags ~ci?)))
+      ((w/ascii) (sum (cdr sre) (flag-join flags ~ascii?)))
+      ((w/unicode) (sum (cdr sre) (flag-clear flags ~ascii?)))
+      (else (and (char-set-sre? sre) 1))))
+   (else #f)))
+
 ;;> Compile an \var{sre} into a regexp.
 
 (define (regexp sre . o)
@@ -816,6 +990,10 @@
   (define match-names '())
   (define match-rules (list (cons 0 1)))
   (define non-greedy-indexes '())
+  (define extended? #f)
+  (define ordered? #f)
+  (define backrefs? #f)
+  (define match-widths '())
   (define (next-id)
     (let ((res current-id)) (set! current-id (+ current-id 1)) res))
   (define (make-submatch-state sre flags next index)
@@ -830,6 +1008,57 @@
       (if non-greedy?
           (set! non-greedy-indexes (cons (+ index 1) non-greedy-indexes)))
       n1))
+
+  ;; Clone graph topology, not capture slots. Compile each repeated
+  ;; subexpression just once so numbering stays lexical.
+  (define (clone-until graph stop continuation)
+    (let ((memo (make-hash-table eq?)))
+      (let copy ((st graph))
+        (cond ((not st) #f)
+              ((eq? st stop) continuation)
+              ((hash-table-ref/default memo st #f))
+              (else
+               (let ((new (make-state (state-accept? st) (state-chars st)
+                                      (state-match st) (state-match-rule st)
+                                      #f #f (next-id))))
+                 (hash-table-set! memo st new)
+                 (state-next1-set! new (copy (state-next1 st)))
+                 (state-next2-set! new (copy (state-next2 st)))
+                 new))))))
+  (define (extended-repeat from to sre flags next lazy?)
+    (unless (and (exact-integer? from) (>= from 0)
+                 (or (not to) (and (exact-integer? to) (>= to from))))
+      (error "invalid repetition bounds" from to))
+    (let* ((stop (make-accept-state (next-id)))
+           (body (->rx sre flags stop)))
+      (define (clone next) (clone-until body stop next))
+      (define (fork body next)
+        (if lazy? (make-fork-state next body (next-id))
+            (make-fork-state body next (next-id))))
+      (let* ((tail (if to
+                       (let lp ((n (- to from)) (out next))
+                         (if (zero? n) out
+                             (lp (- n 1) (fork (clone out) next))))
+                       (let* ((loop (make-fork-state #f #f (next-id)))
+                              (body (clone loop)))
+                         (state-next1-set! loop (if lazy? next body))
+                         (state-next2-set! loop (if lazy? body next))
+                         loop))))
+        (let lp ((n from) (out tail))
+          (if (zero? n) out (lp (- n 1) (clone out)))))))
+  (define (backref-width field)
+    (let* ((n (if (symbol? field)
+                  (let ((entry (assq field match-names))) (and entry (cdr entry)))
+                  field))
+           (entry (and n (assv n match-widths))))
+      (and entry (cdr entry))))
+  (define (compile-assertion kind body flags next)
+    (let* ((graph (->rx (cons 'seq body) flags (make-accept-state (next-id))))
+           (behind? (memq kind '(look-behind neg-look-behind)))
+           (width (and behind? (sre-fixed-width (cons 'seq body) flags backref-width))))
+      (when (and behind? (not width))
+        (error "look-behind requires a fixed-length SRE" body))
+      (make-state #f (make-assertion graph kind width) #f #f next #f (next-id))))
   (define (compile-repeat from to sre flags next)
     (let ((expanded (sre-expand-reps from to sre)))
       (if (and to (zero? to))
@@ -903,39 +1132,47 @@
                   (n2 (->rx (cons 'or (cddr sre)) flags next)))
              (make-fork-state n1 n2 (next-id))))))
         ((? optional ?? non-greedy-optional)
-         ;; Optionality.  Either match the body or fork to the next
-         ;; state directly.
-         (make-fork-state (->rx (cons 'seq (cdr sre)) flags next)
-                          next (next-id)))
+         (if extended?
+             (extended-repeat 0 1 (cons 'seq (cdr sre)) flags next
+                              (memq (car sre) '(?? non-greedy-optional)))
+             (make-fork-state (->rx (cons 'seq (cdr sre)) flags next)
+                              next (next-id))))
         ((* zero-or-more *? non-greedy-zero-or-more)
-         ;; Repetition.  Introduce two fork states which can jump from
-         ;; the end of the loop to the beginning and from the
-         ;; beginning to the end (to skip the first iteration).
-         (let* ((n2 (make-fork-state next #f (next-id)))
-                (n1 (make-fork-state (->rx (cons 'seq (cdr sre)) flags n2)
-                                     n2 (next-id))))
-           (state-next2-set! n2 n1)
-           n1))
+         (if extended?
+             (extended-repeat 0 #f (cons 'seq (cdr sre)) flags next
+                              (memq (car sre) '(*? non-greedy-zero-or-more)))
+             (let* ((n2 (make-fork-state next #f (next-id)))
+                    (n1 (make-fork-state (->rx (cons 'seq (cdr sre)) flags n2)
+                                         n2 (next-id))))
+               (state-next2-set! n2 n1)
+               n1)))
         ((+ one-or-more)
-         ;; One-or-more repetition.  Same as above but the first
-         ;; transition is required so the rx is simpler - we only
-         ;; need one fork from the end of the loop to the beginning.
-         (let* ((n2 (make-fork-state next #f (next-id)))
-                (n1 (->rx (cons 'seq (cdr sre)) flags n2)))
-           (state-next2-set! n2 n1)
-           n1))
+         (if extended?
+             (extended-repeat 1 #f (cons 'seq (cdr sre)) flags next #f)
+             (let* ((n2 (make-fork-state next #f (next-id)))
+                    (n1 (->rx (cons 'seq (cdr sre)) flags n2)))
+               (state-next2-set! n2 n1)
+               n1)))
         ((= exactly)
-         ;; Exact repetition.
-         (compile-repeat (cadr sre) (cadr sre) (cons 'seq (cddr sre))
-                         flags next))
+         (if extended?
+             (extended-repeat (cadr sre) (cadr sre) (cons 'seq (cddr sre)) flags next #f)
+             (compile-repeat (cadr sre) (cadr sre) (cons 'seq (cddr sre)) flags next)))
         ((>= at-least)
-         ;; n-or-more repetition.
-         (compile-repeat (cadr sre) #f (cons 'seq (cddr sre))
-                         flags next))
+         (if extended?
+             (extended-repeat (cadr sre) #f (cons 'seq (cddr sre)) flags next #f)
+             (compile-repeat (cadr sre) #f (cons 'seq (cddr sre)) flags next)))
         ((** repeated **? non-greedy-repeated)
-         ;; n-to-m repetition.
-         (compile-repeat (cadr sre) (car (cddr sre))
-                         (cons 'seq (cdr (cddr sre))) flags next))
+         (if extended?
+             (extended-repeat (cadr sre) (caddr sre) (cons 'seq (cdddr sre)) flags next
+                              (memq (car sre) '(**? non-greedy-repeated)))
+             (compile-repeat (cadr sre) (caddr sre) (cons 'seq (cdddr sre)) flags next)))
+        ((backref)
+         (unless (and (= (length sre) 2)
+                      (let ((field (cadr sre)))
+                        (or (and (exact-integer? field) (<= 1 field current-match))
+                            (and (symbol? field) (assq field match-names)))))
+           (error "invalid backreference" sre))
+         (make-state #f (make-backreference (cadr sre) flags) #f #f next #f (next-id)))
         ((-> => submatch-named)
          (unless (and (pair? (cdr sre)) (symbol? (cadr sre)))
            (error "named submatch requires a symbol" sre))
@@ -968,7 +1205,13 @@
              (set! current-match (+ current-match 1))
              (set! current-index (+ current-index 2))
              (set! match-rules `((,index . ,(+ index 1)) ,@match-rules))
-             (make-submatch-state (cons 'seq (cdr sre)) flags next index)))))
+             (let ((state (make-submatch-state (cons 'seq (cdr sre)) flags next index)))
+               (when extended?
+                 (set! match-widths
+                       (cons (cons (+ num 1)
+                                   (sre-fixed-width (cons 'seq (cdr sre)) flags backref-width))
+                             match-widths)))
+               state)))))
         ((*$ submatch-list)
          ;; A submatch-list wraps a range of submatch results into a
          ;; single match value.
@@ -998,24 +1241,8 @@
                                (sre->char-set `(or ,@(cdr sre)) flags)))))
                flags
                next))
-        ;; TODO: The look-around assertions are O(n^d) where d is the
-        ;; nesting depth of the assertions, i.e. quadratic for one
-        ;; look-ahead, cubic for a look-behind inside a look-ahead,
-        ;; etc.  We could consider instead advancing the look-aheads
-        ;; together from the current position (and advancing the
-        ;; look-behinds from the beginning) and checking if the
-        ;; corresponding state matches.  The trick is the look-aheads
-        ;; don't necessarily have the same length - we have to keep
-        ;; advancing until they resolve and keep or prune the
-        ;; corresponding non-look-ahead states accordingly.
-        ((look-ahead)
-         (make-char-state (match/look-ahead (cdr sre) flags) flags next (next-id)))
-        ((look-behind)
-         (make-char-state (match/look-behind (cdr sre) flags) flags next (next-id)))
-        ((neg-look-ahead)
-         (make-char-state (match/neg-look-ahead (cdr sre) flags) flags next (next-id)))
-        ((neg-look-behind)
-         (make-char-state (match/neg-look-behind (cdr sre) flags) flags next (next-id)))
+        ((look-ahead neg-look-ahead look-behind neg-look-behind)
+         (compile-assertion (car sre) (cdr sre) flags next))
         ((w/case)
          (->rx `(: ,@(cdr sre)) (flag-clear flags ~ci?) next))
         ((w/nocase)
@@ -1034,6 +1261,17 @@
     (if (regexp? sre)
         sre
         (let* ((checked (validate-regexp-tree sre))
+               (mode (begin
+                       (set! ordered? (sre-has-operator? sre
+                                         '(?? *? **? non-greedy-optional
+                                           non-greedy-zero-or-more non-greedy-repeated)))
+                       (set! backrefs? (sre-has-operator? sre '(backref)))
+                       (set! extended? (or ordered? backrefs?
+                                           (sre-has-operator? sre
+                                             '(look-ahead neg-look-ahead look-behind neg-look-behind))))
+                       (when (and extended? (sre-has-operator? sre
+                                             '(*$ *-> *=> submatch-list submatch-named-list)))
+                         (error "list submatches are not supported in extended patterns"))))
                (start (make-submatch-state
                       sre flags (make-accept-state (next-id)) 0)))
           ;; (define (state->list st)
@@ -1073,7 +1311,7 @@
           ;;              (append next2 next1 (cons this res))))))))))
           ;;(for-each (lambda (x) (write x) (newline)) (state->list start))
           (make-rx start current-match current-index non-greedy-indexes
-                   (list->vector (reverse match-rules)) (reverse match-names) sre)))))
+                   (list->vector (reverse match-rules)) (reverse match-names) sre extended? ordered? backrefs?)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Utilities
