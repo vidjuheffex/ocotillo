@@ -183,8 +183,7 @@
                (cond-expand ((and srfi-115 regexp-unicode srfi-144 srfi-159 srfi-166
                                   (not regexp-backrefs)
                                   (not regexp-look-around)
-                                  (not regexp-non-greedy)
-                                  (not fl-fast-fl+*)) #t)
+                                  (not regexp-non-greedy)) #t)
                             (else #f)))
   (test-assert "SRFI 101 and 133 features"
                (and (memq 'srfi-101 (features)) (memq 'srfi-133 (features))))

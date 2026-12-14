@@ -7,6 +7,7 @@ import platform
 import sys
 
 from ocotillo import __version__
+from ocotillo.runtime.flonum_capabilities import FL_FAST_FMA
 
 _IMPLEMENTATION = (
     "r7rs",
@@ -44,7 +45,8 @@ def _platform_features():
     return found
 
 
-FEATURES = tuple(dict.fromkeys((*_IMPLEMENTATION, *_SRFIS, "regexp-unicode", *_platform_features())))
+_FMA_FEATURES = ("fl-fast-fl+*",) if FL_FAST_FMA else ()
+FEATURES = tuple(dict.fromkeys((*_IMPLEMENTATION, *_SRFIS, "regexp-unicode", *_FMA_FEATURES, *_platform_features())))
 
 
 def feature_q(name):
