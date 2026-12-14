@@ -1,0 +1,1 @@
+Upstream `vectors/vectors-test.scm` from https://github.com/scheme-requests-for-implementation/srfi-133, Git blob `47690fb917a6d0466672a3ea7b7cde017a4f8a98`, retained verbatim under the accompanying license. The Python runner adapts only the imports, test-group harness and exit hook to run every assertion under SRFI 64 in an isolated process.

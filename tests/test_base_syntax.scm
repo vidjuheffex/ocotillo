@@ -186,9 +186,12 @@
                                   (not regexp-non-greedy)
                                   (not fl-fast-fl+*)) #t)
                             (else #f)))
-  (test-assert "partial SRFI 101 is available without full feature claim"
-               (cond-expand ((and (library (srfi 101)) (library (scheme rlist))
-                                  (not srfi-101)) #t)
+  (test-assert "SRFI 101 and 133 features"
+               (and (memq 'srfi-101 (features)) (memq 'srfi-133 (features))))
+  (test-assert "SRFI 101 and 133 feature and library discovery"
+               (cond-expand ((and srfi-101 srfi-133
+                                  (library (srfi 101)) (library (scheme rlist))
+                                  (library (srfi 133)) (library (scheme vector))) #t)
                             (else #f))))
 
 (include-ci "include_ci_value.scm")

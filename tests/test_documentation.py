@@ -130,6 +130,7 @@ class DocumentationTests(unittest.TestCase):
             self.assertIn("logarithmic binary concatenation", rlist)
             self.assertIn("shared and cyclic data", rlist)
             self.assertIn("argument count", rlist)
+            self.assertNotIn("feature is not advertised", rlist)
             self.assertNotIn("skew-binary forest", rlist)
             self.assertNotIn("cyclic quoted random-access pairs are unsupported", rlist)
             logging = (output / "reference" / "srfi215.md").read_text()

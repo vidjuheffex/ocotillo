@@ -109,10 +109,11 @@ plain Python where it can (see `ocotillo/lang/emit.py`):
 - `+`, `-`, and `*` with two or more arguments (and `(- x)`) are Python
   operators, as are `=`, `<`, `>`, `<=`, and `>=` with two arguments, or
   more when every argument is a variable or number. `vector-ref` and
-  `vector-set!` are Python indexing. None of this applies once the name is
-  rebound. Inline vector access skips the vector type check, so
-  it also indexes other Python sequences and accepts negative indices;
-  passing `vector-ref` as a value gets the checked procedure.
+  `vector-set!` use Python indexing only for literal nonnegative exact
+  integer indices; dynamic indices and other literals use the checked
+  procedures. None of this applies once the name is rebound. Inline
+  vector access skips the vector type check, so it also indexes other
+  Python sequences; passing `vector-ref` as a value gets the checked procedure.
 - A `syntax-rules` template that names one of those procedures compiles
   the same way wherever the macro is used, including a module that binds
   the name to something else, so a macro such as
