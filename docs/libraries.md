@@ -343,7 +343,11 @@ turning points, the series/asymptotic transition, orders through 1000,
 subnormals, overflow and arguments through 1e308 against 85-digit reference
 values. They use a relative tolerance of 1e-10, not an exhaustive proof of
 correct rounding. Very large orders comparable to their arguments can
-require long recurrence evaluations. `fl-fast-fl+*` remains false.
+require long recurrence evaluations. `fl-fast-fl+*` is advertised only on
+CPython with native `math.fma` on Linux x86-64 and FMA-capable CPUs. The
+constant and feature share one target capability decision; other targets
+retain fused semantics but not the speed claim. See the Scheme timing probe
+in `tests/test_fma_performance.py`.
 
 ### SRFI 146 mappings
 
