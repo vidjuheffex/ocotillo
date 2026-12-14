@@ -2069,11 +2069,15 @@ def _primitive(kind, operator, arguments):
         # chain.
         if count == 2 or (count > 2 and all(map(_atom_q, arguments))):
             return ir.Primitive(operator, arguments)
-    elif kind == "index":
-        if count == 2:
+    elif kind in {"index", "store"}:
+        # Inline only a statically known nonnegative integer index.
+        # Dynamic and invalid literal indices must pass through the checked
+        # procedure, rather than inherit Python's negative indexing.
+        if (count == (2 if kind == "index" else 3)
+                and isinstance(arguments[1], ir.Const)
+                and type(arguments[1].value) is int
+                and arguments[1].value >= 0):
             return ir.Primitive(operator, arguments)
-    elif count == 3:
-        return ir.Primitive(operator, arguments)
     return None
 
 

@@ -136,4 +136,13 @@
   ((eval 'vector-unfold (environment '(scheme vector))) values 3))
 (test-assert "facade binding identity"
   (eq? (eval 'vector-fold (environment '(scheme vector))) vector-fold))
+;; Both compiler-inlined and first-class accesses must reject negative indices.
+(define (v133-at v i) (vector-ref v i))
+(define (v133-set v i x) (vector-set! v i x))
+(test-error (vector-ref '#(1 2 3) -1))
+(test-error (v133-at '#(1 2 3) -1))
+(test-error (vector-set! (vector 1 2 3) -1 99))
+(test-error (v133-set (vector 1 2 3) -1 99))
+(test-error (v133-at '#(1 2 3) #t))
+(test-equal 2 (v133-at '#(1 2 3) 1))
 (test-end "srfi-133 ordinary vectors")

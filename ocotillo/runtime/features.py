@@ -7,6 +7,7 @@ import platform
 import sys
 
 from ocotillo import __version__
+from ocotillo.runtime.flonum_capabilities import FL_FAST_FMA
 
 _IMPLEMENTATION = (
     "r7rs",
@@ -24,8 +25,7 @@ _IMPLEMENTATION = (
 )
 
 _SRFIS = tuple(f"srfi-{n}" for n in (
-    # SRFI 101 is available; its unrestricted variadic bound remains qualified.
-    1, 8, 14, 18, 26, 27, 28, 31, 41, 48, 61, 64, 69, 111, 113, 115, 116, 117, 121, 124, 125, 127, 128, 132,
+    1, 8, 14, 18, 26, 27, 28, 31, 41, 48, 61, 64, 69, 101, 111, 113, 115, 116, 117, 121, 124, 125, 127, 128, 132, 133,
     134, 135, 139, 141, 143, 144, 146, 151, 152, 158, 159, 160, 166, 170, 177, 180, 190, 192, 195, 210, 215, 219, 275,
 ))
 
@@ -48,7 +48,8 @@ def _platform_features():
     return found
 
 
-FEATURES = tuple(dict.fromkeys((*_IMPLEMENTATION, *_SRFIS, "regexp-unicode", *_platform_features())))
+_FMA_FEATURES = ("fl-fast-fl+*",) if FL_FAST_FMA else ()
+FEATURES = tuple(dict.fromkeys((*_IMPLEMENTATION, *_SRFIS, "regexp-unicode", *_FMA_FEATURES, *_platform_features())))
 
 
 def feature_q(name):

@@ -12,15 +12,16 @@ import sys
 
 from ocotillo.runtime.control_runtime import values
 from ocotillo.runtime import bessel
+from ocotillo.runtime.flonum_capabilities import FL_FAST_FMA
 
 FL_GREATEST = sys.float_info.max
 FL_LEAST = math.ulp(0.0)
 FL_EPSILON = sys.float_info.epsilon
-FL_FAST_FMA = False  # Do not claim platform-dependent instruction timings.
 FL_EXP_ZERO = -(1 << 31)
 FL_EXP_NAN = -(1 << 31)
 _INF = math.inf
 _NAN = math.nan
+_NATIVE_FMA = getattr(math, "fma", None)
 
 
 def flonum_q(x):
@@ -229,19 +230,24 @@ def fldiv(x, *rest):
     return reduce(_div, args) if rest else _div(1.0, args[0])
 
 
-@_checked
 def flfma(x, y, z):
-    # Deal explicitly with non-finite products and signed zeros. For a
-    # finite nonzero product plus infinity, no intermediate overflow occurs.
+    # Avoid two variadic flonum dispatches, and give the host FMA a direct
+    # path for common finite inputs. Python converts IEEE invalid and overflow
+    # results into exceptions; restore the Scheme/IEEE results.
+    if type(x) is not float or type(y) is not float or type(z) is not float:
+        raise TypeError("expected flonum")
+    if _NATIVE_FMA is not None:
+        try:
+            return _NATIVE_FMA(x, y, z)
+        except ValueError:
+            return _NAN
+        except OverflowError:
+            return math.copysign(_INF, x * y)
+    # Exact-rational fallback, including Python 3.12 and the browser.
     if not (math.isfinite(x) and math.isfinite(y)) or x == 0.0 or y == 0.0:
         return x * y + z
     if not math.isfinite(z):
         return z
-    if hasattr(math, "fma"):
-        try:
-            return math.fma(x, y, z)
-        except OverflowError:
-            pass
     return _float(Fraction(x) * Fraction(y) + Fraction(z))
 
 
