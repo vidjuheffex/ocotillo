@@ -1,7 +1,9 @@
 (import (scheme base) (srfi 64) (srfi 128)
         (srfi 160 base) (srfi 160 s8) (srfi 160 u8) (srfi 160 s16) (srfi 160 u16)
         (srfi 160 s32) (srfi 160 u32) (srfi 160 s64) (srfi 160 u64)
-        (srfi 160 f32) (srfi 160 f64) (srfi 160 c64) (srfi 160 c128))
+        (srfi 160 f32) (srfi 160 f64) (srfi 160 c64) (srfi 160 c128)
+        (prefix (only pickle dumps loads) pickle:)
+        (prefix (only (scheme vector f64) f64vector? f64vector-ref) facade:))
 
 (test-begin "SRFI 160 homogeneous numeric vectors")
 (define (check-integer-range pred construct element-ref low high)
@@ -205,4 +207,22 @@
 (test-equal 1.0+2.0i (gen160))
 (test-assert (eof-object? (gen160)))
 (test-assert (eof-object? (gen160)))
+;; Host interoperability, not a portable SRFI requirement. A pickle round
+;; trip must restore the canonical type, not a new descriptor object.
+(let* ((original (f64vector 10.0 20.0))
+       (restored (pickle:loads (pickle:dumps original))))
+  (test-assert "restored vector satisfies SRFI predicate" (f64vector? restored))
+  (test-assert "restored vector satisfies facade predicate" (facade:f64vector? restored))
+  (test-equal 20.0 (facade:f64vector-ref restored 1))
+  (f64vector-set! restored 1 30.0)
+  (test-equal 30.0 (f64vector-ref restored 1))
+  (test-equal "original storage is independent" 20.0 (f64vector-ref original 1))
+  (test-error "restored type remains disjoint" TypeError
+              (f32vector-ref restored 0)))
+(let ((restored (pickle:loads (pickle:dumps (c128vector 1.0+2.0i)))))
+  (test-assert (c128vector? restored))
+  (test-equal 1.0+2.0i (c128vector-ref restored 0)))
+(let ((restored (pickle:loads (pickle:dumps (bytevector 1 2)))))
+  (test-assert (and (u8vector? restored) (bytevector? restored)))
+  (test-equal 2 (u8vector-ref restored 1)))
 (test-end "SRFI 160 homogeneous numeric vectors")
