@@ -37,8 +37,6 @@ follows the adopted SRFI 159; SRFI 166 is separately available.
 See [Yellow syntax and multiple values](libraries.md#yellow-syntax-and-multiple-values)
 for opt-in SRFI imports.
 
-<a id="partial-or-intentionally-explicit-errors"></a>
-
 ## Known limitations
 
 | Area | Compatibility or portability caveat |
@@ -58,5 +56,5 @@ for opt-in SRFI imports.
 For additional library-specific behavior, see the corresponding
 [API reference](https://vidjuheffex.github.io/ocotillo/docs/reference/) page.
 [Python interoperability](python.md) explains host data representations and
-extensions. [Fetch & Futures](fetch.md) covers networking and concurrency,
+extensions. [Fetch & Futures](fetch-futures.md) covers networking and concurrency,
 including browser restrictions.

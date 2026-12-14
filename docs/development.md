@@ -16,7 +16,7 @@ Chibi suites, use
 The [Chibi exclusion guide](../tests/chibi/README.md#why-some-upstream-cases-are-excluded)
 explains which upstream cases are omitted and why.
 
-To run the focused [Fetch and futures](fetch.md) suites, transport tests, and 100%
+To run the focused [Fetch and futures](fetch-futures.md) suites, transport tests, and 100%
 coverage check for both libraries and the Fetch runtime, run
 `uv run --with coverage python tests/cover_fetch_futures.py`.
 

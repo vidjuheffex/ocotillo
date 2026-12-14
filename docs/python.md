@@ -141,7 +141,7 @@ with slots for their fields. Use `(string-copy text)` to obtain a mutable
 Scheme string or `(str text)` to pass a native string snapshot to Python.
 Concrete hash codes are not portable across processes. The runtime also
 lifts CPython's integer-to-string digit limit for the whole process.
-See [Standards & Compatibility](r7rs.md) for semantic differences.
+See [Standards & Compatibility](compatibility.md) for semantic differences.
 
 ## Names in Python
 

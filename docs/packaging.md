@@ -254,4 +254,4 @@ group alone.
 
 For libraries shared with other Scheme implementations, keep the Scheme
 source portable where possible. [Using libraries](libraries.md) and
-[the R7RS status guide](r7rs.md) describe Ocotillo's compatibility limits.
+[the compatibility guide](compatibility.md) describe Ocotillo's compatibility limits.

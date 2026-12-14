@@ -246,8 +246,6 @@ the parts. As with HTML multipart encoding, literal percent sequences
 escaped quotes and line endings. The decoder interprets these as escapes;
 use manually encoded bytes when exact handling of such names is needed.
 
-<a id="transport-and-concurrency"></a>
-
 ### Transport
 
 The adapter uses urllib3 with TLS certificate verification, streaming

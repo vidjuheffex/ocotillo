@@ -6,7 +6,7 @@ and external libraries:
 - **R7RS-small:** all sixteen library declarations are present.
 - **R7RS-large edition libraries:** 39 names selected by the published Red
   and Tangerine ballots are available. The
-  [compatibility matrix](r7rs.md#r7rs-large-progress) tracks them and the
+  [compatibility matrix](compatibility.md#r7rs-large-progress) tracks them and the
   outstanding Yellow features. Standard facades share their backing SRFI
   bindings where the standards specify the same interface.
 - **Other bundled SRFIs:** available under their declared `(srfi ...)` names,
@@ -34,7 +34,7 @@ ordinary-vector SRFI 133, not an aggregate of the thirteen SRFI-160 numeric
 facades.
 
 See the [API reference](https://vidjuheffex.github.io/ocotillo/docs/reference/) for individual libraries, signatures,
-examples and implementation notes, and [R7RS status](r7rs.md) for language status.
+examples and implementation notes, and [Standards & Compatibility](compatibility.md) for language status.
 
 ## Yellow syntax and multiple values
 
@@ -256,7 +256,7 @@ provided.
 
 ### `(net fetch)` and `(concurrency futures)`
 
-[Fetch & Futures](fetch.md) documents HTTP requests and independent concurrent Scheme computations.
+[Fetch & Futures](fetch-futures.md) documents HTTP requests and independent concurrent Scheme computations.
 
 ## Library implementation structure
 

@@ -38,7 +38,7 @@ changing a library or compiler behavior.
   browser or language server when affected. Report what actually ran and
   any failures or remaining conformance gaps.
 - Keep the README's compatibility matrix and library counts accurate.
-  Document real limitations in [Standards & Compatibility](docs/r7rs.md),
+  Document real limitations in [Standards & Compatibility](docs/compatibility.md),
   library-specific details in source `;;>` annotations or reference guides,
   and usage in the relevant guide. Avoid repeating the standard or dumping
   test cases into prose. Update the changelog for user-visible package changes.

@@ -155,7 +155,7 @@ ocotillo
 Ocotillo finds the project through `AKKU_ENV` or the nearest `.akku/lib`
 in or above the program's directory, or the working directory for the REPL.
 `--library-path DIR` and `R7RS_PATH` add other directories. Libraries need
-R7RS source and imports Ocotillo supports; [semantic gaps](docs/r7rs.md) can
+R7RS source and imports Ocotillo supports; [semantic gaps](docs/compatibility.md) can
 still require changes. R6RS libraries and FFI extensions need a port.
 
 The browser REPL installs Akku packages with
@@ -169,7 +169,7 @@ and [Tangerine Edition](https://github.com/johnwcowan/r7rs-work/blob/master/Tang
 ballots, using the [Scheme portability guide](https://docs.scheme.org/guide/r7rs-portable/)
 as a cross-reference. R7RS-large is still under development; these are
 edition-level compatibility targets, not a claim of conformance to a final
-R7RS-large report. See [Standards & Compatibility](docs/r7rs.md) for implementation limitations.
+R7RS-large report. See [Standards & Compatibility](docs/compatibility.md) for implementation limitations.
 
 <!-- BEGIN R7RS-LARGE MATRIX -->
 
@@ -196,12 +196,12 @@ number of arguments. See [complexity notes](docs/libraries.md#srfi-101-complexit
 
 SRFI 124 ephemerons use conditional key-owned storage for native pairs,
 records, mutable strings and ephemerons; other key types use the permitted
-nonbreaking fallback. See [Standards & Compatibility](docs/r7rs.md).
+nonbreaking fallback. See [Standards & Compatibility](docs/compatibility.md).
 
 For ordinary Scheme vectors, `(scheme vector)` is distinct from the thirteen
 specialized numeric-vector libraries. `(scheme hash-table)` (SRFI 125) and
 `(scheme set)` (SRFI 113) provide comparator-based hash tables, sets and
-multiplicity-counted bags. See [Standards & Compatibility](docs/r7rs.md) for their supported
+multiplicity-counted bags. See [Standards & Compatibility](docs/compatibility.md) for their supported
 operations and limitations.
 
 ## Compared with Calysto Scheme
@@ -227,7 +227,7 @@ Python, and Ocotillo compiles each program to Python.
 | SRFIs | None documented | 50 bundled SRFI families, with partial support; others from Akku |
 | Compiled user modules | In memory, by its JIT | Yes, as Python modules |
 | Python interoperability | Yes | Yes, and Python imports Scheme libraries |
-| Proper tail calls | Yes | Tail-call optimization with [known gaps](docs/r7rs.md#known-limitations) |
+| Proper tail calls | Yes | Tail-call optimization with [known gaps](docs/compatibility.md#known-limitations) |
 | First-class continuations | Yes, re-entrant | Escape-only |
 | Backtracking with `choose` and `fail` | Yes | No |
 | Jupyter kernel | Yes | No |
@@ -251,8 +251,8 @@ from a hundred to over a thousand times slower than Python.
 - [The command and the REPL](docs/repl.md): running programs, projects and the library cache, and the native and browser REPLs
 - [Libraries](docs/libraries.md): imports, `load`, `eval`, and library resolution
 - [API reference](https://vidjuheffex.github.io/ocotillo/docs/reference/): exports, implementation notes and examples
-- [Fetch & Futures](docs/fetch.md): HTTP requests and concurrent Scheme computations
-- [Standards & Compatibility](docs/r7rs.md): what is implemented and where it differs, such as escape-only `call/cc`
+- [Fetch & Futures](docs/fetch-futures.md): HTTP requests and concurrent Scheme computations
+- [Standards & Compatibility](docs/compatibility.md): what is implemented and where it differs, such as escape-only `call/cc`
 - [Internals](docs/internals.md): the compiler pipeline, the Python it emits, and the repository layout
 - [Benchmarks](docs/benchmarks.md): timings against hand-written Python and Calysto Scheme
 - [Development](docs/development.md): tests, releases, and building the browser REPL

@@ -233,7 +233,7 @@ def compatibility_matrix():
 
 
 def render_compatibility(directory, inventory):
-    path = directory / "r7rs.md"
+    path = directory / "compatibility.md"
     text = path.read_text(encoding="utf-8")
     srfi_libraries = [lib for lib in inventory if lib["library"][0] == "srfi"]
     families = {lib["library"][1] for lib in srfi_libraries}
@@ -304,7 +304,7 @@ def prepare(directory):
         "Start with the [REPL guide](repl.md), "
         "[Python interoperability](python.md), [editor support](lsp.md), [debugging](debugger.md), "
         "[libraries](libraries.md), or [packaging Scheme libraries](packaging.md). "
-        "See [Standards & Compatibility](r7rs.md) for known limitations.\n\n"
+        "See [Standards & Compatibility](compatibility.md) for known limitations.\n\n"
         "R7RS-small excerpts come from the pinned report. SRFI pages include local implementation notes and links to their official specifications. See "
         "[credits](credits.md) and [documentation coverage](coverage.md).\n",
         encoding="utf-8",
@@ -355,10 +355,10 @@ def prepare(directory):
                 {"Libraries & Packages": [
                     {"Using libraries": "libraries.md"}, {"Packaging": "packaging.md"},
                 ]},
-                {"Fetch & Futures": "fetch.md"},
+                {"Fetch & Futures": "fetch-futures.md"},
             ]},
             {"Reference": [
-                {"Standards & Compatibility": "r7rs.md"},
+                {"Standards & Compatibility": "compatibility.md"},
                 {"API Reference": [{"Library index": "reference/index.md"},
                                    *[{title: entries} for title, entries in pages.items() if entries]]},
             ]},

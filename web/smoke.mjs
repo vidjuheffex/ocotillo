@@ -53,9 +53,11 @@ try {
   ));
   const nav = docs.locator(".manual-sidebar");
   await nav.getByRole("link", { name: "Standards & Compatibility", exact: true }).click();
+  assert.ok(docs.url().endsWith("/compatibility/"));
   await docs.getByRole("heading", { name: "Standards & Compatibility", level: 1 }).waitFor();
   await docs.locator(".manual-content").getByRole("cell", { name: "Tangerine libraries", exact: true }).waitFor();
   await nav.getByRole("link", { name: "Fetch & Futures", exact: true }).click();
+  assert.ok(docs.url().endsWith("/fetch-futures/"));
   await docs.getByRole("heading", { name: "Futures", exact: true }).waitFor();
   await nav.getByRole("link", { name: "Home", exact: true }).click();
   await docs.getByRole("link", { name: "Browse API Reference" }).click();
