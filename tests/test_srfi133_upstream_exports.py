@@ -20,9 +20,14 @@ class SRFI133UpstreamTests(unittest.TestCase):
         # definitions and SRFI 64 for reporting.
         source = source[source.index('(test-group "vectors"'):]
         source = re.sub(r'\(test-group "[^"]+"', '(let ()', source)
+        # The upstream harness treats any non-false value as success.
+        # SRFI 64's test-assert uses an equality assertion in Ocotillo.
+        source = source.replace("(test-assert ", "(upstream-assert ")
         source = source.replace("(test-exit)", '(test-end "srfi-133 upstream")')
         source = (
             "(import (scheme base) (srfi 133) (rename (srfi 64) (test-equal test)))\n"
+            '(define-syntax upstream-assert (syntax-rules () '
+            '((_ expr) (test-assert (if expr #t #f)))))\n'
             '(test-begin "srfi-133 upstream")\n' + source
         )
         with TemporaryDirectory() as directory:
