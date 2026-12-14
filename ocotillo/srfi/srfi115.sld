@@ -3,7 +3,9 @@
 ;;> on Python re. Character-set expressions use SRFI 14, with simple
 ;;> Unicode 17 case folds and UAX #29 grapheme boundary data.
 ;;> Optional patterns use a capture-aware work list, with numbered/named
-;;> backreferences, ordered lazy forks, and fixed-width look-behind. Unicode character sets use the host character database.
+;;> backreferences, ordered lazy forks, and fixed-width look-behind.
+;;> Nonstandard list captures are not supported in extended patterns.
+;;> Unicode character sets use the host character database.
 (define-library (srfi 115)
   (export regexp regexp? valid-sre? rx regexp->sre char-set->sre regexp-matches regexp-matches? regexp-search regexp-replace regexp-replace-all regexp-match->list regexp-fold regexp-extract regexp-split regexp-partition regexp-match? regexp-match-count regexp-match-submatch regexp-match-submatch-start regexp-match-submatch-end)
   (import (scheme base) (scheme cxr) (scheme char)

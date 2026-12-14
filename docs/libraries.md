@@ -324,7 +324,8 @@ histories, support numbered and named backreferences, prioritize greedy
 and lazy forks, and validate fixed-width look-behind. Ordinary patterns
 retain the Thompson NFA. Backreferences can require substantially more
 time and memory than regular matching; deeply nested patterns remain
-subject to Python's recursion limit. The three optional feature identifiers
+subject to Python's recursion limit. Nonstandard list captures are not
+supported in extended patterns. The three optional feature identifiers
 are advertised. As in the published
 examples and upstream suite, whitespace includes tab and newline (the
 Unicode category description alone would exclude them). Character set
