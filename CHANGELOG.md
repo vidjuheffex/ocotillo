@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.11.3] - 2026-12-13
+
 ### Added
 
 - Add SRFI 8 (`receive`), SRFI 26 (`cut` and `cute`), SRFI 31 (`rec`),
@@ -610,7 +612,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.2...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.3...HEAD
+[0.11.3]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.2...v0.11.3
 [0.11.2]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/vidjuheffex/ocotillo/compare/v0.10.3...v0.11.0
