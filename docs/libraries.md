@@ -342,11 +342,15 @@ turning points, the series/asymptotic transition, orders through 1000,
 subnormals, overflow and arguments through 1e308 against 85-digit reference
 values. They use a relative tolerance of 1e-10, not an exhaustive proof of
 correct rounding. Very large orders comparable to their arguments can
-require long recurrence evaluations. `fl-fast-fl+*` is advertised only on
-CPython with native `math.fma` on Linux x86-64 and FMA-capable CPUs. The
-constant and feature share one target capability decision; other targets
-retain fused semantics but not the speed claim. See the Scheme timing probe
-in `tests/test_fma_performance.py`.
+require long recurrence evaluations. When the host provides `math.fma`,
+Ocotillo uses it and advertises `fl-fast-fl+*` on any operating system or
+architecture. The runtime constant and compile-time feature share the same
+capability decision. This is a policy about the relative cost of Scheme
+procedure calls, not a guarantee of a hardware instruction or identical
+timings for every input and host library. Without `math.fma` (including
+Python 3.12 and the current browser runtime), exact-rational fused
+arithmetic is retained without the speed flag. The focused portability CI
+measures compiled Scheme calls; see `tests/test_fma_performance.py`.
 
 ### SRFI 146 mappings
 

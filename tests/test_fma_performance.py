@@ -1,5 +1,6 @@
 """SRFI 144 fused semantics and an informational compiled-Scheme speed probe."""
 import math
+import os
 import platform
 import statistics
 import sys
@@ -14,7 +15,19 @@ from ocotillo.runtime.features import FEATURES
 
 class FmaTests(unittest.TestCase):
     def test_feature_and_fallback(self):
+        native = getattr(math, "fma", None)
+        self.assertIs(flonums._NATIVE_FMA, native)
+        self.assertIs(flonums.FL_FAST_FMA, native is not None)
         self.assertEqual("fl-fast-fl+*" in FEATURES, flonums.FL_FAST_FMA)
+        session = Session({"__name__": "fma_capability_test"})
+        session.run("""
+          (import (scheme base) (scheme flonum))
+          (define flag fl-fast-fl+*)
+          (define expanded (cond-expand (fl-fast-fl+* #t) (else #f)))
+          (define listed (if (memq 'fl-fast-fl+* (features)) #t #f))
+        """)
+        for name in ("flag", "expanded", "listed"):
+            self.assertIs(session.env[name], flonums.FL_FAST_FMA)
         # Compare both paths where native FMA is available; special IEEE
         # results are checked independently, including the sign of zero.
         cases = [
@@ -51,16 +64,33 @@ class FmaTests(unittest.TestCase):
         """)
         fused, split = session.env["fused"], session.env["split"]
         self.assertEqual(fused(2.0, 3.0, 4.0), split(2.0, 3.0, 4.0))
-        args = (1.2345, 6.789, -3.2)
-        samples = [[], []]
-        # Alternate measurement order to reduce warm-up and scheduling bias.
-        for turn in range(7):
-            for i in (range(2) if turn % 2 == 0 else reversed(range(2))):
-                proc = (fused, split)[i]
-                samples[i].append(timeit.timeit(lambda: proc(*args), number=30000))
-        fused_time, split_time = map(statistics.median, samples)
-        print(f"FMA probe: {platform.platform()} {sys.version.split()[0]} "
-              f"fused/split={fused_time / split_time:.3f}; "
-              f"advertised={flonums.FL_FAST_FMA}", flush=True)
-        # Wall-clock assertions are intentionally not CI gates. Review the
-        # reported ratio before expanding or accepting an advertised target.
+        workloads = {
+            "ordinary": (1.2345, 6.789, -3.2),
+            "cancellation": (1e11, 1e12, -1e23),
+            "subnormal": (sys.float_info.min, 0.125, math.ulp(0.0)),
+        }
+        for name, args in workloads.items():
+            with self.subTest(workload=name):
+                samples = [[], []]
+                procs = (fused, split)
+                # Alternate order to reduce scheduling and warm-up bias.
+                for turn in range(7):
+                    for i in (range(2) if turn % 2 == 0 else reversed(range(2))):
+                        proc = procs[i]
+                        samples[i].append(
+                            timeit.timeit(lambda: proc(*args), number=30000)
+                        )
+                fused_time, split_time = map(statistics.median, samples)
+                ratio = fused_time / split_time
+                print(
+                    f"FMA probe: {platform.platform()} {sys.version.split()[0]} "
+                    f"{name} fused/split={ratio:.3f}; "
+                    f"advertised={flonums.FL_FAST_FMA}",
+                    flush=True,
+                )
+                # Only the focused portability workflow gates on speed.
+                # A 20% margin accommodates timing noise and the SRFI's
+                # "about as fast" criterion. No startup calibration.
+                if (os.environ.get("OCOTILLO_CHECK_FMA_SPEED") == "1"
+                        and flonums.FL_FAST_FMA):
+                    self.assertLessEqual(ratio, 1.2, name)

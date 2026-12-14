@@ -12,7 +12,7 @@ import sys
 
 from ocotillo.runtime.control_runtime import values
 from ocotillo.runtime import bessel
-from ocotillo.runtime.flonum_capabilities import FL_FAST_FMA
+from ocotillo.runtime.flonum_capabilities import FL_FAST_FMA, NATIVE_FMA
 
 FL_GREATEST = sys.float_info.max
 FL_LEAST = math.ulp(0.0)
@@ -21,7 +21,7 @@ FL_EXP_ZERO = -(1 << 31)
 FL_EXP_NAN = -(1 << 31)
 _INF = math.inf
 _NAN = math.nan
-_NATIVE_FMA = getattr(math, "fma", None)
+_NATIVE_FMA = NATIVE_FMA
 
 
 def flonum_q(x):
