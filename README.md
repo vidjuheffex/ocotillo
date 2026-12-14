@@ -183,7 +183,7 @@ final result. SRFI 152 is available as `(srfi 152)`, not as an adopted
 `(scheme string)` facade. SRFI 159, the Tangerine formatting selection,
 was withdrawn in favor of SRFI 166; `(scheme show)` re-exports SRFI 159, and SRFI 166 is available separately.
 
-The box, list-queue and division facades re-export `(srfi 111)`, `(srfi 117)` and `(srfi 141)` respectively, sharing their bindings. SRFI 195 extends the same box type to multiple values; SRFI 210 provides multiple-value syntax and procedures.
+The box, list-queue and division facades re-export `(srfi 111)`, `(srfi 117)` and `(srfi 141)` respectively, sharing their bindings. SRFI 195 extends the same box type to multiple values; SRFI 210 provides multiple-value syntax and procedures. See [Yellow syntax and multiple values](docs/libraries.md#yellow-syntax-and-multiple-values) for examples and import conventions.
 
 Random-access lists (SRFI 101) support bounded pair operations, logarithmic
 binary concatenation, index-sensitive access and updates, and cyclic quotation.

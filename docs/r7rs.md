@@ -27,7 +27,7 @@ See the [API reference](https://vidjuheffex.github.io/ocotillo/docs/reference/) 
 Yellow macro/syntax features have partial existing support through identifier
 syntax and syntax parameters. SRFI 8, 26, 31, 61, 195, 210 and 219 are available under their
 SRFI library names; the adopted feature set is incomplete and full
-`syntax-case` is absent.
+`syntax-case` is absent. See [Yellow syntax and multiple values](libraries.md#yellow-syntax-and-multiple-values) for the new interfaces and their import conventions.
 
 ## Implemented or usable
 

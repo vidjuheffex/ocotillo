@@ -9,6 +9,27 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Add SRFI 8 (`receive`), SRFI 26 (`cut` and `cute`), SRFI 31 (`rec`),
+  SRFI 61 (generalized `cond`), and SRFI 219 (higher-order `define`)
+  as opt-in syntax libraries, without provisional Yellow library names.
+- Expose SRFI 111 boxes, SRFI 117 list queues, SRFI 121 historical
+  generators, and SRFI 141 integer division under their own SRFI import
+  names. The corresponding Scheme facades share the canonical bindings;
+  `(scheme generator)` continues to follow SRFI 158.
+- Implement SRFI 195 fixed-arity multiple-value boxes, sharing the four
+  original box bindings with SRFI 111 and `(scheme box)`. Add SRFI 210
+  multiple-value application, collection, assignment and composition.
+
+### Fixed
+
+- Register the new Scheme suites and feature identifiers, test shared
+  facade binding identity, and keep the browser Akku installation demo
+  independent of newly bundled SRFI 8 by using `(rapid receive)`.
+- Synchronize the README, R7RS status and library guide with the current
+  inventory: 50 bundled SRFI families and 81 import names.
+
 ## [0.11.2] - 2026-12-13
 
 ### Added
