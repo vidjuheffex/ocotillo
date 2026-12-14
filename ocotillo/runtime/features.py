@@ -18,6 +18,9 @@ _IMPLEMENTATION = (
     "ocotillo",
     f"ocotillo-{__version__}",
     "python",
+    "regexp-backrefs",
+    "regexp-non-greedy",
+    "regexp-look-around",
 )
 
 _SRFIS = tuple(f"srfi-{n}" for n in (

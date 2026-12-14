@@ -148,3 +148,28 @@ def unicode_control():
     import unicodedata
     from ocotillo.runtime.srfi14_runtime import _from_sorted, _codes
     return _from_sorted(n for n in _codes(FULL) if unicodedata.category(chr(n)).startswith("C"))
+
+
+_FOLD_REP = {cp: group[0] for group in FOLD_CLASSES for cp in group}
+
+
+def backref_end(text, captured_start, captured_end, position, limit, insensitive, ascii_only):
+    """Return the end of a matching captured slice, or Scheme false."""
+    if captured_start > captured_end:
+        return False
+    end = position + captured_end - captured_start
+    if end > limit:
+        return False
+    if not insensitive:
+        return end if text.startswith(text[captured_start:captured_end], position, limit) else False
+
+    def folded(char):
+        cp = ord(char)
+        if ascii_only and cp >= 128:
+            return cp
+        return _FOLD_REP.get(cp, cp)
+
+    return end if all(
+        folded(a) == folded(b)
+        for a, b in zip(text[captured_start:captured_end], text[position:end])
+    ) else False

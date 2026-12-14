@@ -384,6 +384,8 @@ log`);
 (and (rx:regexp-matches? '(*? "a") "aaa")
      (equal? (rx:regexp-extract 'grapheme "🇺🇸a") '("🇺🇸" "a"))
      (rx:regexp-matches? '(w/nocase (: "a" (look-ahead "B") "b")) "ab")
+      (rx:regexp-matches? '(: ($ (+ alpha)) "-" (backref 1)) "abc-abc")
+      (rx:regexp-matches? '(: "ab" (look-behind "ab") "c") "abc")
      (= (fl:flquotient 0.5 0.1) 4.0)
      (< (abs (- (fl:flfirst-bessel 0 1.0) 0.7651976865579666)) 1e-12)
      (equal? (old:show #f (old:with ((width 3)) (old:wrapped/char "ab" "cd")))
