@@ -9,6 +9,13 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve SRFI 160 homogeneous vector types through Python pickle and
+  multiprocessing round trips, including vectors serialized by earlier
+  versions. Restore the canonical type descriptor without unpacking the
+  numeric storage.
+
 ## [0.11.4] - 2026-12-14
 
 ### Added

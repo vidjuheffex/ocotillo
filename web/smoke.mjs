@@ -290,6 +290,24 @@ print("Chain released")
         (file-info-directory? (file-info "/tmp" #t)) (read-u8 port)))`);
   assert.match(await transcript.textContent(), /\(0 0 \(-5 7\) #t 43\)\n$/);
 
+  // Packed numeric vectors must retain their Scheme types when pickled in
+  // the browser worker, including the complex interleaved representation.
+  await enter(`(import (prefix (only pickle dumps loads) pv:)
+        (prefix (scheme vector f64) pv64:)
+        (prefix (srfi 160 c128) pvc:))
+(let* ((original (pv64:f64vector 10.0 20.0))
+       (restored (pv:loads (pv:dumps original)))
+       (z (pv:loads (pv:dumps (pvc:c128vector 1.0+2.0i)))))
+  (and (pv64:f64vector? restored)
+       (= (pv64:f64vector-ref restored 1) 20.0)
+       (pvc:c128vector? z)
+       (= (pvc:c128vector-ref z 0) 1.0+2.0i)
+       (begin
+         (pv64:f64vector-set! restored 1 30.0)
+         (and (= (pv64:f64vector-ref restored 1) 30.0)
+              (= (pv64:f64vector-ref original 1) 20.0)))))`);
+  assert.match(await transcript.textContent(), /\n#t\n$/);
+
   // The browser's Python has no threads. The procedure of a coroutine
   // generator has a WebAssembly stack of its own here instead.
   await enter(`(import (srfi 158))

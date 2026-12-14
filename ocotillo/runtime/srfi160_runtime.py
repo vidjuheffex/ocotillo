@@ -93,6 +93,20 @@ class NumericVector:
         self.kind = kind
         self._data = data
 
+    def __getstate__(self):
+        # Descriptors are canonical runtime objects, not serialized values.
+        # Keep the packed array intact, including interleaved complex data.
+        return self.kind.tag, self._data
+
+    def __setstate__(self, state):
+        tag, data = state
+        if tag is None:
+            # Older releases used the default slotted-object pickle state:
+            # (None, {"kind": VectorType(...), "_data": array(...)}).
+            tag, data = data["kind"].tag, data["_data"]
+        self.kind = _TYPES[tag]
+        self._data = data
+
     def __buffer__(self, flags):
         return memoryview(self._data)
 
