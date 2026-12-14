@@ -14,6 +14,9 @@ minor number and anything else raises the patch number.
 - Reduce overhead in SRFI 160 packed numeric vector reads, writes, length
   queries and construction. Keep the existing packed representation, element
   validation, exact nonnegative index checks and disjoint vector types.
+- Use native packed-storage operations for SRFI 160 fill, copy!, reversal,
+  reverse-copy and concatenation. Preserve overlap safety, logical complex
+  pairs, existing buffer views and checked ranges; bound fill temporaries.
 
 ### Fixed
 

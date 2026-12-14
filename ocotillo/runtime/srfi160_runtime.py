@@ -207,6 +207,27 @@ def _index(vector, index):
     return index
 
 
+def _packed_storage(kind, vector):
+    """Return native storage only for canonical, unmodified runtime types."""
+    if kind.tag == "u8":
+        return vector if type(vector) is bytearray else None
+    if type(vector) is NumericVector and vector.kind is kind:
+        data = vector._data
+        if (type(data) is array and data.typecode == kind.code
+                and (not kind.is_complex or len(data) % 2 == 0)):
+            return data
+    return None
+
+
+def _reverse_storage(data, width):
+    if width == 1:
+        data.reverse()
+    else:
+        # Reverse logical pairs, not the individual real/imaginary components.
+        # Both right-hand slices are made before either assignment.
+        data[::2], data[1::2] = data[-2::-2], data[-1::-2]
+
+
 def _list_items(sequence):
     from ocotillo.runtime.pairs import list_to_py
 
@@ -296,7 +317,13 @@ class VectorLibrary:
     def copy(self, vector, start=0, end=None, *, reverse=False):
         start, end = _bounds(self.kind.check(vector), start, end)
         part = vector[start:end]
-        return part[::-1] if reverse else part
+        if not reverse:
+            return part
+        data = _packed_storage(self.kind, part)
+        if _packed_storage(self.kind, vector) is not None and data is not None:
+            _reverse_storage(data, 2 if self.kind.is_complex else 1)
+            return part
+        return part[::-1]
 
     def unfold(self, proc, size, seed, *, right=False):
         return _unfold(self.kind, proc, self.make(size), 0, size, seed, right)
@@ -307,7 +334,14 @@ class VectorLibrary:
         )
 
     def append(self, *vectors):
-        return self.kind.pack(chain.from_iterable(map(self.kind.check, vectors)))
+        kind = self.kind
+        parts = [_packed_storage(kind, vector) for vector in vectors]
+        if all(part is not None for part in parts):
+            result = bytearray() if kind.tag == "u8" else array(kind.code)
+            for part in parts:
+                result.extend(part)
+            return result if kind.tag == "u8" else NumericVector(kind, result)
+        return kind.pack(chain.from_iterable(map(kind.check, vectors)))
 
     def concatenate(self, vectors):
         return self.append(*_list_items(vectors))
@@ -428,20 +462,61 @@ class VectorLibrary:
         vector[i], vector[j] = vector[j], vector[i]
 
     def fill(self, vector, fill, start=0, end=None):
-        self.kind.check_element(fill)
-        start, end = _bounds(self.kind.check(vector), start, end)
+        kind = self.kind
+        kind.check_element(fill)
+        start, end = _bounds(kind.check(vector), start, end)
+        if start == end:
+            return
+        data = _packed_storage(kind, vector)
+        if data is not None and type(fill) in (int, float, complex):
+            width = 2 if kind.is_complex else 1
+            unit = _packed_storage(kind, kind.pack((fill,)))
+            # Bound the temporary allocation independently of vector length.
+            block = unit * min(end - start, 65536)
+            stop = end * width
+            for offset in range(start * width, stop, len(block)):
+                count = min(len(block), stop - offset)
+                memoryview(data)[offset:offset + count] = (
+                    block if count == len(block) else block[:count]
+                )
+            return
         for index in range(start, end):
             vector[index] = fill
 
     def reverse(self, vector, start=0, end=None):
-        start, end = _bounds(self.kind.check(vector), start, end)
+        kind = self.kind
+        start, end = _bounds(kind.check(vector), start, end)
+        if end - start < 2:
+            return
+        data = _packed_storage(kind, vector)
+        if data is not None:
+            width = 2 if kind.is_complex else 1
+            if start == 0 and end * width == len(data):
+                _reverse_storage(data, width)
+            else:
+                first, last = start * width, end * width
+                part = data[first:last]
+                _reverse_storage(part, width)
+                memoryview(data)[first:last] = part
+            return
         for i in range((end - start) // 2):
             left, right = start + i, end - i - 1
             vector[left], vector[right] = vector[right], vector[left]
 
     def copy_into(self, target, at, source, start=0, end=None, *, reverse=False):
         source = self.copy(source, start, end, reverse=reverse)
-        _bounds(self.kind.check(target), at, _nonnegative(at) + len(source))
+        kind = self.kind
+        _bounds(kind.check(target), at, _nonnegative(at) + len(source))
+        target_data = _packed_storage(kind, target)
+        source_data = _packed_storage(kind, source)
+        if target_data is not None and source_data is not None:
+            # The source is an independent snapshot, so even overlapping
+            # copies are safe. A memoryview assignment cannot resize storage,
+            # including for empty copies while another view is exported.
+            width = 2 if kind.is_complex else 1
+            first = at * width
+            memoryview(target_data)[first:first + len(source_data)] = source_data
+            return
         for index, item in enumerate(source, at):
             target[index] = item
 
