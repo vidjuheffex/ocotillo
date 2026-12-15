@@ -800,21 +800,28 @@ class Emitter:
         # During expansion the live frame contains the compiler's actual local
         # variables. On cache load, rebuild the lexical names and local macros.
         scope = _load(self.syntax_constants[env])
-        alias_names = {key for key, _, recursive in env.definitions or () if recursive is None}
+        from ocotillo.lang.expand import PatternVariable
+
+        aliases = {key for key, _, recursive, _ in env.definitions or () if recursive is None}
+        # Match values are captured by the generated code. The restored
+        # syntax scope only needs their identities for alias lookup.
         variables = [self._literal(key) for key, value in env.bindings.items()
-                     if isinstance(value, ir.Variable) and key not in alias_names]
+                     if isinstance(value, (ir.Variable, PatternVariable)) and key not in aliases]
         definitions = []
         from ocotillo.lang.expand import SyntaxParameter
 
-        for key, spec, recursive in env.definitions or ():
+        for key, spec, recursive, context in env.definitions or ():
             definitions.append(ast.Tuple([
                 self._literal(key), self._literal(spec), ast.Constant(recursive),
-                ast.Constant(recursive is not None and isinstance(env.get(key), SyntaxParameter)),
+                ast.Constant(isinstance(env.get(key), SyntaxParameter)),
+                self._syntax_env(context),
             ], ast.Load()))
         return _call(self._runtime(_EXPAND, "restore_syntax_frame"), scope,
                      ast.Tuple(variables, ast.Load()), ast.Tuple(definitions, ast.Load()))
 
     def _syntax_template(self, node):
+        if node.raw:
+            return ast.Tuple([self._literal(node.datum), self._syntax_env(node.env)], ast.Load())
         return _call(self._runtime(_EXPAND, "syntax_template"), self._literal(node.datum),
                      self._syntax_env(node.env))
 
@@ -1258,12 +1265,15 @@ class Emitter:
             for option in ("identifier", "parameter")
             if getattr(node, option)
         ]
+        if node.env is not None and node.env is not self.module:
+            call.keywords.append(ast.keyword("env", self._syntax_env(node.env)))
         return call
 
     def _define_alias(self, node):
         return _call(
             _python(_EXPAND, ("install_alias",)),
             self._globals(), ast.Constant(node.name), self._literal(node.target),
+            self._syntax_env(node.env),
         )
 
     def _import(self, node):

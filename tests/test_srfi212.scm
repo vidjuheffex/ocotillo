@@ -25,13 +25,15 @@
 (import (scheme base)
         (scheme eval)
         (scheme repl)
-        (srfi 211 low-level)
+        (srfi 211 syntax-case)
+        (srfi 188)
         (srfi 212)
         (srfi 64))
 
 (eval '(import (srfi 212)) (interaction-environment))
 
 (test-begin "SRFI 212")
+(test-assert (cond-expand ((and srfi-212 (library (srfi 212))) #t) (else #f)))
 
 (test-equal '(2 1)
   (let* ()
@@ -79,8 +81,32 @@
           (set! x (* 3 x)))
         y)))
 
-;; The upstream syntax-case pattern-variable example cannot run until
-;; that transformer facility is implemented.
+(test-equal '(a pear)
+  (syntax-case #'pear ()
+    (pvar
+     (let* ()
+       (alias fruit pvar)
+       (syntax->datum #'(a fruit))))))
+
+(test-equal '((1 2) () (3))
+  (syntax-case #'((1 2) () (3)) ()
+    (((x ...) ...)
+     (let ()
+       (alias y x)
+       (alias z y)
+       #'((z ...) ...)))))
+(test-equal '(a pear)
+  (with-syntax ((p #'pear))
+    (splicing-let-syntax () (alias fruit p))
+    (let ((p 1)) (syntax->datum #'(a fruit)))))
+(test-equal 42
+  (let ()
+    (splicing-let-syntax ((local (syntax-rules () ((_) 42))))
+      (alias public local))
+    (public)))
+(splicing-let-syntax ((local (syntax-rules () ((_) 42))))
+  (alias s212-public local))
+(test-equal 42 (s212-public))
 (test-end)
 
 (test-begin "alias bindings")

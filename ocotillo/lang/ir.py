@@ -70,11 +70,16 @@ class Const(Node):
 
 
 class SyntaxTemplate(Node):
-    """A syntax template and the lexical environment of its identifiers."""
+    """A syntax template and the lexical environment of its identifiers.
 
-    __slots__ = ("datum", "env")
+    Raw descriptors keep the datum and frame separate until matching or
+    substitution so input identifiers retain their original marks.
+    """
 
-    def __init__(self, datum, env):
+    __slots__ = ("datum", "env", "raw")
+
+    def __init__(self, datum, env, raw=False):
+        self.raw = raw
         self.datum = datum
         self.env = env
         self.pos = None
@@ -356,23 +361,25 @@ class DefineSyntax(Node):
     `define-syntax-parameter`.
     """
 
-    __slots__ = ("name", "rules", "transformer", "identifier", "parameter")
+    __slots__ = ("name", "rules", "transformer", "identifier", "parameter", "env")
 
-    def __init__(self, name, rules=None, transformer=None, identifier=False, parameter=False):
+    def __init__(self, name, rules=None, transformer=None, identifier=False, parameter=False, env=None):
         self.name = name
         self.rules = rules
         self.transformer = transformer
         self.identifier = identifier
         self.parameter = parameter
+        self.env = env
         self.pos = None
 
 
 class DefineAlias(Node):
     """Install an alias at module scope without allocating a new location."""
 
-    __slots__ = ("name", "target", "binding")
+    __slots__ = ("name", "target", "binding", "env")
 
-    def __init__(self, name, target, binding):
+    def __init__(self, name, target, binding, env):
+        self.env = env
         self.name = name
         self.target = target
         self.binding = binding

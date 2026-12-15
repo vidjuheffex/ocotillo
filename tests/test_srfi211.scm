@@ -43,15 +43,15 @@
 ;; ---------------------------------------------------------------------------
 
 (test-group "libraries"
-  (test-equal "the four that are here" '(#t #t #t #t)
+  (test-equal "the five that are here" '(#t #t #t #t #t)
               (list (cond-expand ((library (srfi 211 explicit-renaming)) #t) (else #f))
                     (cond-expand ((library (srfi 211 identifier-syntax)) #t) (else #f))
                     (cond-expand ((library (srfi 211 variable-transformer)) #t) (else #f))
+                    (cond-expand ((library (srfi 211 syntax-case)) #t) (else #f))
                     (cond-expand ((library (srfi 211 syntax-parameter)) #t) (else #f))))
-  (test-equal "the ones that aren't" '(#f #f #f #f #f #f #f #f)
+  (test-equal "the ones that aren't" '(#f #f #f #f #f #f #f)
               (list (cond-expand ((library (srfi 211)) #t) (else #f))
                     (cond-expand ((library (srfi 211 implicit-renaming)) #t) (else #f))
-                    (cond-expand ((library (srfi 211 syntax-case)) #t) (else #f))
                     (cond-expand ((library (srfi 211 with-ellipsis)) #t) (else #f))
                     (cond-expand ((library (srfi 211 define-macro)) #t) (else #f))
                     (cond-expand ((library (srfi 211 syntactic-closures)) #t) (else #f))

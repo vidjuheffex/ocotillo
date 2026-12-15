@@ -481,18 +481,18 @@ class Env:
         self.parameters = None
         self.definitions = None
 
-    def define_macro(self, identifier, macro, spec, recursive):
+    def define_macro(self, identifier, macro, spec, recursive, context=None):
         self.bind(identifier, macro)
         if self.definitions is None:
             self.definitions = []
-        self.definitions.append((identifier, spec, recursive))
+        self.definitions.append((identifier, spec, recursive, context if context is not self else None))
 
-    def define_alias(self, identifier, target, binding):
+    def define_alias(self, identifier, target, binding, context=None):
         self.bind(identifier, binding)
         if self.definitions is None:
             self.definitions = []
         # A None recursion flag distinguishes an alias from a macro definition.
-        self.definitions.append((identifier, target, None))
+        self.definitions.append((identifier, target, None, context if context is not self else None))
 
     def get(self, identifier):
         return self.bindings.get(identifier)

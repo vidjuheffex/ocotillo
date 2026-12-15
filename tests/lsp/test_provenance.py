@@ -121,8 +121,8 @@ class Provenance(Declarations):
                 self.record(form.car, ("python-method", binding[1]), "reference")
             return binding
 
-        def trace_syntax_definition(expander, form, keyword):
-            result = syntax_def(expander, form, keyword)
+        def trace_syntax_definition(expander, form, keyword, env):
+            result = syntax_def(expander, form, keyword, env)
             self.syntax_definitions[id(result)] = (result, form.cdr.car)
             return result
 

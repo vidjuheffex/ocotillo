@@ -345,6 +345,73 @@ class MacroLibraryTests(unittest.TestCase):
         """, "singletons")
         self.assertEqual(result, "(42)#t#f(10 10)")
 
+    def test_syntax_case_cached_transformer(self):
+        (self.lib / "scmacros.sld").write_text("""
+            (define-library (scmacros)
+              (export collect choose)
+              (import (scheme base) (srfi 211 syntax-case))
+              (begin
+                (define private 40)
+                (define-syntax collect
+                  (lambda (stx)
+                    (syntax-case stx ()
+                      ((_ x ...)
+                       (with-syntax ((y #'private))
+                         #`(list y #,@#'(x ...)))))))
+                (define-syntax choose
+                  (lambda (stx)
+                    (syntax-case stx (else)
+                      ((_ else) #'1)
+                      ((_ x) (identifier? #'x) #'2)
+                      (_ #'3))))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (scmacros))
+            (write (let ((private #f) (list #f) (x 2)) (collect x (+ x 1))))
+            (write (choose else))
+            (write (let ((else 0)) (choose else)))
+            (write (choose 10))
+        """, "scmacros"), "(40 2 3)123")
+
+    def test_splicing_syntax_scope_survives_cache(self):
+        (self.lib / "spliced.sld").write_text("""
+            (define-library (spliced)
+              (export answer exported)
+              (import (scheme base) (srfi 188))
+              (begin
+                (splicing-let-syntax
+                    ((private (syntax-rules () ((_) 42))))
+                  (define answer (private))
+                  (define-syntax exported
+                    (syntax-rules () ((_) (private)))))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (spliced))
+            (write (list answer (exported)))
+        """, "spliced"), "(42 42)")
+
+    def test_pattern_and_spliced_aliases_survive_cache_reload(self):
+        (self.lib / "patterns.sld").write_text("""
+            (define-library (patterns)
+              (export collect answer)
+              (import (scheme base) (srfi 188) (srfi 211 syntax-case) (srfi 212))
+              (begin
+                (splicing-let-syntax ((hidden (syntax-rules () ((_) 42))))
+                  (alias answer hidden))
+                (define-syntax collect
+                  (lambda (form)
+                    (syntax-case form ()
+                      ((_ x ...)
+                       (let ()
+                         (alias item x)
+                         #'(list item ...))))))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (patterns))
+            (write (let ((item 2) (list #f)) (collect (answer) item)))
+            (write (collect))
+        """, "patterns"), "(42 2)()")
+
     def test_aliases_share_exported_binding_after_cache_load(self):
         (self.lib / "aliased.sld").write_text("""
             (define-library (aliased)

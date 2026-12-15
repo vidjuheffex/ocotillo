@@ -11,6 +11,10 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- Add `(srfi 211 syntax-case)` with hygienic pattern matching, clause guards,
+  `with-syntax`, quasisyntax abbreviations and syntax object conversions.
+- SRFI 188 splicing syntax bindings, with lexical macro scopes preserved
+  across definitions in the enclosing body or library.
 - SRFI 212 identifier aliases share the original variable or syntactic
   binding instead of copying its value.
 

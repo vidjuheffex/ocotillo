@@ -12,8 +12,8 @@ symbols are interned `Symbol`s, vectors are Python lists, bytevectors are
 `False`. A string is a `MutableString` from `read`, as R7RS asks of a fresh
 datum, and an immutable `str` from source, where it's a literal.
 
-Supported syntax beyond plain data: the `#'`, `'`, `` ` ``, `,`, and `,@`
-abbreviations, `;` and nested `#| |#` comments, `#;` datum comments, `|...|`
+Supported syntax beyond plain data includes quote, quasiquote, syntax and
+quasisyntax abbreviations, `;` and nested `#| |#` comments, `#;` datum comments, `|...|`
 symbols, datum labels (`#0=` and `#0#`), and the `#!fold-case` and
 `#!no-fold-case` directives, which apply to the port or text for later reads.
 
@@ -425,9 +425,13 @@ class _Reader:
 
         start = self.source.offset()
         char = self.expect("# syntax")
-        if char == "'":
+        if char in ("'", "`", ","):
+            name = {"'": "syntax", "`": "quasisyntax", ",": "unsyntax"}[char]
+            if char == "," and self.peek() == "@":
+                self.next()
+                name = "unsyntax-splicing"
             datum = self.required_datum("syntax abbreviation")
-            return self.located(Pair(string_to_symbol("syntax"), Pair(datum, ())), start)
+            return self.located(Pair(string_to_symbol(name), Pair(datum, ())), start)
         if char == "|":
             self.skip_block_comment()
             return None

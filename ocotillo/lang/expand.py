@@ -205,7 +205,7 @@ class SyntaxRules:
         return encode(datum, module)
 
     def _load(self):
-        ellipsis, literals, *rules = list_items(decode(self.data, self.env))
+        ellipsis, literals, *rules = list_items(decode(self.data, module_of(self.env)))
         self.ellipsis = None if ellipsis is False else ellipsis
         self.written_literals = tuple(list_items(literals))
         self.literals = frozenset(self.written_literals)
@@ -279,6 +279,9 @@ class SyntaxRules:
             for item in pattern:
                 self._collect_variables(item, found)
 
+    def _literal_matches(self, pattern, form, use_env):
+        return identifier_q(form) and same_binding(form, use_env, pattern, self.env)
+
     def _match(self, pattern, form, bindings, use_env):
         work = macro_work.get()
         while True:
@@ -298,9 +301,7 @@ class SyntaxRules:
                 continue
             if identifier_q(pattern):
                 if pattern in self.literals:
-                    return identifier_q(form) and same_binding(
-                        form, use_env, pattern, self.env
-                    )
+                    return self._literal_matches(pattern, form, use_env)
                 if not self._underscore_q(pattern):
                     bindings[pattern] = form
                 return True
@@ -421,7 +422,11 @@ class SyntaxRules:
             if depth:
                 items.extend(self._repeat(item, bindings, alias, depth))
             else:
-                items.append(self._instantiate(item, bindings, alias))
+                value = self._instantiate(item, bindings, alias)
+                if type(value) is _Splice:
+                    items.extend(value)
+                else:
+                    items.append(value)
         tail = () if null_q(template) else self._instantiate(template, bindings, alias)
         return scheme_list(items, tail)
 
@@ -854,15 +859,15 @@ def restore_syntax_frame(frame, variables, definitions):
         module = module_of(frame)
         session = Session(module.globals)
         expander = Expander(module, evaluate=lambda node: session._value(node, "<syntax>"))
-        for identifier, spec, recursive, parameter in definitions:
+        for identifier, spec, recursive, parameter, context in definitions:
             if recursive is None:
-                frame.define_alias(identifier, spec, alias_binding(spec, frame))
+                frame.define_alias(identifier, spec, alias_binding(spec, context or frame), context)
                 continue
             name = source(identifier)
-            macro = expander.transformer(spec, frame if recursive else frame.parent, name)
+            macro = expander.transformer(spec, context or (frame if recursive else frame.parent), name)
             if parameter:
                 macro = SyntaxParameter(name, macro)
-            frame.define_macro(identifier, macro, spec, recursive)
+            frame.define_macro(identifier, macro, spec, recursive, context=context)
 
 
 def syntax_template(template, env):
@@ -997,7 +1002,7 @@ class SyntaxParameter:
 _MACROS = (SyntaxRules, IdentifierSyntax, Transformer, SyntaxParameter)
 
 
-def define_syntax(globals, name, data, identifier=False, parameter=False):
+def define_syntax(globals, name, data, identifier=False, parameter=False, env=None):
     """Give the module a macro from its encoded rules.
 
     Generated Python calls this for a top-level `define-syntax` or
@@ -1006,7 +1011,7 @@ def define_syntax(globals, name, data, identifier=False, parameter=False):
     """
     module = ModuleEnv.of(globals)
     kind = IdentifierSyntax if identifier else SyntaxRules
-    macro = kind(names.demunge(name), module, data=data)
+    macro = kind(names.demunge(name), env or module, data=data)
     module.binding_aliases.pop(name, None)
     module.macros[name] = SyntaxParameter(macro.name, macro) if parameter else macro
 
@@ -1023,14 +1028,14 @@ def _macro_of(name, env, transformer):
     return Transformer(name, env, transformer.procedure, transformer.variable, transformer.low_level)
 
 
-def define_transformer(globals, name, transformer, parameter=False):
+def define_transformer(globals, name, transformer, parameter=False, env=None):
     """Give the module a macro whose transformer is the value `transformer`.
 
     Generated Python calls this for a top-level `define-syntax` or
     `define-syntax-parameter` whose transformer is an expression.
     """
     module = ModuleEnv.of(globals)
-    macro = _macro_of(names.demunge(name), module, transformer)
+    macro = _macro_of(names.demunge(name), env or module, transformer)
     module.binding_aliases.pop(name, None)
     module.macros[name] = SyntaxParameter(macro.name, macro) if parameter else macro
 
@@ -1056,10 +1061,10 @@ def alias_binding(target, env):
     return binding
 
 
-def install_alias(globals, name, target):
+def install_alias(globals, name, target, env):
     """Install a top-level alias, also when loading generated Python."""
     module = ModuleEnv.of(globals)
-    install_alias_binding(module, name, alias_binding(target, module))
+    install_alias_binding(module, name, alias_binding(target, env))
 
 
 def install_alias_binding(module, name, binding):
@@ -1169,12 +1174,12 @@ class Expander:
         return read_source(source_text(path), str(path), fold_case=fold_case,
                            keep_case=keep_case)
 
-    def syntax_declaration(self, identifier, name, macro, node, parameter):
+    def syntax_declaration(self, identifier, name, macro, node, parameter, env=None):
         if macro is None:
-            return ir.DefineSyntax(name, transformer=node, parameter=parameter)
+            return ir.DefineSyntax(name, transformer=node, parameter=parameter, env=env)
         return ir.DefineSyntax(
             name, rules=macro.encoded(self.module),
-            identifier=macro.__class__ is IdentifierSyntax, parameter=parameter,
+            identifier=macro.__class__ is IdentifierSyntax, parameter=parameter, env=env,
         )
 
     def toplevel(self, form):
@@ -1184,26 +1189,37 @@ class Expander:
         definitions and macros of one form are there for the forms after it.
         """
         module = self.module
-        pending = [form]
+        pending = [(form, module)]
         # The ids of the forms whose `begin` is being spliced.
         splicing = set()
         while pending:
-            written = pending.pop()
+            written, use_env = pending.pop()
             if written.__class__ is _Spliced:
                 splicing.discard(written.key)
                 continue
             module.form += 1
-            form, binding = self.head_expand(written, module)
+            form, binding = self.head_expand(written, use_env)
             if binding is BEGIN:
                 forms = list_items(form.cdr, "begin")
-                self._introduce_definitions(forms)
+                self._introduce_definitions(forms, use_env)
                 mark = _splice(written, splicing)
                 if mark is not None:
-                    pending.append(mark)
-                pending.extend(reversed(forms))
+                    pending.append((mark, use_env))
+                pending.extend((item, use_env) for item in reversed(forms))
+            elif binding in SPLICING_SYNTAX:
+                scope, forms = _syntax_bindings(
+                    self, form, use_env, binding is SPLICING_LETREC_SYNTAX, binding.name, splicing=True
+                )
+                self._introduce_definitions(forms, scope)
+                mark = _splice(written, splicing)
+                if mark is not None:
+                    pending.append((mark, use_env))
+                pending.extend((item, scope) for item in reversed(forms))
             elif binding is INCLUDE or binding is INCLUDE_CI:
                 pending.extend(
-                    reversed(self.include_forms(form, fold_case=binding is INCLUDE_CI))
+                    (item, use_env) for item in reversed(
+                        self.include_forms(form, fold_case=binding is INCLUDE_CI)
+                    )
                 )
             elif binding is DEFINE_LIBRARY:
                 yield from self._library(form)
@@ -1211,39 +1227,59 @@ class Expander:
                 identifier, value = self._parse_define(form)
                 how = self.access(identifier)
                 if how is not None:
-                    yield self._at(form, self._define_python(identifier, how, value, module))
+                    yield self._at(form, self._define_python(identifier, how, value, use_env))
                     continue
                 name, options = self._define_global(identifier)
-                yield self._at(form, ir.Define(name, value(module, name), **options))
+                yield self._at(form, ir.Define(name, value(use_env, name), **options))
             elif binding is DEFINE_SYNTAX or binding is DEFINE_SYNTAX_PARAMETER:
-                yield self._at(form, self._define_syntax_global(form, binding))
+                yield self._at(form, self._define_syntax_global(form, binding, use_env))
             elif binding is DEFINE_ALIAS:
-                identifier, target, meaning = self._alias_definition(form, module)
+                identifier, target, meaning = self._alias_definition(form, use_env)
                 name = module.introduce(identifier) if identifier.__class__ is Alias else _python_name(identifier)
-                yield self._at(form, ir.DefineAlias(name, target, meaning))
+                yield self._at(form, ir.DefineAlias(name, target, meaning, use_env))
             else:
                 yield self.expand(
-                    form, module, written=written if written.__class__ is Pair else None
+                    form, use_env, written=written if written.__class__ is Pair else None
                 )
 
-    def _introduce_definitions(self, forms):
+    def _introduce_definitions(self, forms, env):
         """Name the variables that the forms of a macro's `begin` define.
 
         That's done before any of them is expanded, so that one of the
         definitions can refer to a later one.
         """
+        if not module_level(env):
+            return
         module = self.module
-        for form in forms:
-            if (
-                form.__class__ is Pair
-                and form.cdr.__class__ is Pair
-                and self.head_binding(form, module) is DEFINE
-            ):
+        pending = [(form, env) for form in reversed(forms)]
+        seen = set()
+        while pending:
+            form, scope = pending.pop()
+            if form.__class__ is not Pair or form.cdr.__class__ is not Pair:
+                continue
+            if id(form) in seen:
+                continue
+            seen.add(id(form))
+            binding = self.head_binding(form, scope)
+            if binding is DEFINE:
                 target = form.cdr.car
                 if target.__class__ is Pair:
                     target = target.car
                 if target.__class__ is Alias and self.access(target) is None:
                     module.introduce(target)
+            elif binding is BEGIN:
+                pending.extend((item, scope) for item in reversed(list_items(form.cdr, "begin")))
+            elif binding in SPLICING_SYNTAX:
+                # Reserve names for directly written nested definitions before
+                # compiling an earlier procedure that refers to them. Do not
+                # run transformers twice: only shadow their keyword names.
+                shadow = Env(scope, local=False)
+                for entry in list_items(form.cdr.car, binding.name):
+                    if entry.__class__ is Pair and identifier_q(entry.car):
+                        shadow.bind(entry.car, ir.Variable(root(entry.car)))
+                pending.extend((item, shadow) for item in reversed(
+                    list_items(form.cdr.cdr, binding.name)
+                ))
 
     def _library(self, form):
         """Yield the nodes of `(define-library name declaration ...)`."""
@@ -1496,6 +1532,8 @@ class Expander:
             if self.observer is not None:
                 self.observer(identifier, binding, "reference", env)
             return self._global(identifier, binding, env)
+        if kind is PatternVariable:
+            raise SyntaxError(f"pattern variable outside syntax template: {source(identifier)}")
         # A syntax keyword where a variable is expected. A module can have a
         # variable of the same name.
         if self._variable_instead(identifier, binding, env):
@@ -1636,31 +1674,42 @@ class Expander:
         frame = Env(env, local=not toplevel)
         items = []
         variables = []
-        aliases = []
+        aliases = {}
         # Whether the body's expressions have begun.
         expressions = False
-        pending = list(reversed(forms))
+        pending = [(form, frame) for form in reversed(forms)]
         # The ids of the forms whose `begin` is being spliced.
         splicing = set()
         while pending:
-            written = pending.pop()
+            written, use_env = pending.pop()
             if written.__class__ is _Spliced:
                 splicing.discard(written.key)
                 continue
-            form, binding = self.head_expand(written, frame)
+            form, binding = self.head_expand(written, use_env)
             if binding is BEGIN:
                 forms = list_items(form.cdr, "begin")
                 # An empty `begin` is for where definitions go.
                 if not forms and (expressions or sequence is not None):
                     raise SyntaxError("begin needs an expression")
-                self._introduce_definitions(forms)
+                self._introduce_definitions(forms, use_env)
                 mark = _splice(written, splicing)
                 if mark is not None:
-                    pending.append(mark)
-                pending.extend(reversed(forms))
+                    pending.append((mark, use_env))
+                pending.extend((item, use_env) for item in reversed(forms))
+            elif binding in SPLICING_SYNTAX and sequence is None:
+                scope, forms = _syntax_bindings(
+                    self, form, use_env, binding is SPLICING_LETREC_SYNTAX, binding.name, splicing=True
+                )
+                self._introduce_definitions(forms, scope)
+                mark = _splice(written, splicing)
+                if mark is not None:
+                    pending.append((mark, use_env))
+                pending.extend((item, scope) for item in reversed(forms))
             elif binding is INCLUDE or binding is INCLUDE_CI:
                 pending.extend(
-                    reversed(self.include_forms(form, fold_case=binding is INCLUDE_CI))
+                    (item, use_env) for item in reversed(
+                        self.include_forms(form, fold_case=binding is INCLUDE_CI)
+                    )
                 )
             elif (
                 binding in (DEFINE, DEFINE_SYNTAX, DEFINE_SYNTAX_PARAMETER, DEFINE_ALIAS)
@@ -1674,12 +1723,12 @@ class Expander:
                 identifier, value = self._parse_define(form)
                 how = self.access(identifier)
                 if how is not None:
-                    items.append((form, _PYTHON, (identifier, how, value), False, None))
+                    items.append((form, _PYTHON, (identifier, how, value), False, None, use_env))
                 elif toplevel:
                     name, options = self._define_global(identifier)
-                    items.append((form, name, value, options, None))
+                    items.append((form, name, value, options, None, use_env))
                 else:
-                    if frame.get(identifier).__class__ is ir.Variable or any(identifier == key for key, _, _ in aliases):
+                    if frame.get(identifier).__class__ is ir.Variable or identifier in aliases:
                         raise SyntaxError(
                             f"duplicate internal define name: {source(identifier)}"
                         )
@@ -1688,32 +1737,32 @@ class Expander:
                     if self.observer is not None:
                         self.observer(identifier, variable, "definition", frame)
                     variables.append(variable)
-                    items.append((form, variable, value, False, None))
+                    items.append((form, variable, value, False, None, use_env))
             elif binding is DEFINE_ALIAS:
-                identifier, target, meaning = self._alias_definition(form, frame)
+                identifier, target, meaning = self._alias_definition(form, use_env)
                 if frame.get(identifier) is not None:
                     raise SyntaxError(f"duplicate internal definition: {source(identifier)}")
-                frame.define_alias(identifier, target, meaning)
-                aliases.append((identifier, target, meaning))
+                frame.define_alias(identifier, target, meaning, use_env)
+                aliases[identifier] = (target, meaning, use_env)
             elif binding is DEFINE_SYNTAX or binding is DEFINE_SYNTAX_PARAMETER:
                 identifier, spec = self._syntax_definition(form, binding)
-                if any(identifier == key for key, _, _ in aliases):
+                if identifier in aliases:
                     raise SyntaxError(f"duplicate internal definition: {source(identifier)}")
-                macro = self.transformer(spec, frame, source(identifier))
+                macro = self.transformer(spec, use_env, source(identifier))
                 if binding is DEFINE_SYNTAX_PARAMETER:
                     macro = SyntaxParameter(macro.name, macro)
-                frame.define_macro(identifier, macro, spec, True)
+                frame.define_macro(identifier, macro, spec, True, context=use_env)
                 if self.observer is not None:
                     self.observer(identifier, macro, "definition", frame)
             else:
                 expressions = True
                 items.append(
-                    (form, None, None, False, written if written.__class__ is Pair else None)
+                    (form, None, None, False, written if written.__class__ is Pair else None, use_env)
                 )
         # An alias depends on the target's binding during definition scanning.
         # Later internal definitions cannot change that meaning.
-        for _, target, meaning in aliases:
-            final = alias_binding(target, frame)
+        for target, meaning, context in aliases.values():
+            final = alias_binding(target, context)
             if final is not meaning and not (
                 final.__class__ is Global and meaning.__class__ is Global
                 and final.module is meaning.module and final.name == meaning.name
@@ -1725,19 +1774,19 @@ class Expander:
             return ir.Const(())
         nodes = []
         last = len(items) - 1
-        for index, (form, target, value, options, written) in enumerate(items):
+        for index, (form, target, value, options, written, use_env) in enumerate(items):
             if target is None:
                 final = index == last
                 node = self.expand(
-                    form, frame, tail and final, loop if final else None, written
+                    form, use_env, tail and final, loop if final else None, written
                 )
             elif target is _PYTHON:
-                node = self._at(form, self._define_python(*value, frame))
+                node = self._at(form, self._define_python(*value, use_env))
                 target = None
             elif toplevel:
-                node = self._at(form, ir.Define(target, value(frame, target), **options))
+                node = self._at(form, ir.Define(target, value(use_env, target), **options))
             else:
-                node = value(frame, _python_name(target.name))
+                node = value(use_env, _python_name(target.name))
             nodes.append((target if not toplevel else None, node))
         if items[-1][1] is not None:
             nodes.append((None, ir.Const(None)))
@@ -1875,19 +1924,19 @@ class Expander:
                 )
         return None, node
 
-    def _define_syntax_global(self, form, keyword):
+    def _define_syntax_global(self, form, keyword, env):
         module = self.module
         identifier, spec = self._syntax_definition(form, keyword)
         if identifier.__class__ is Alias:
             name = module.introduce(identifier)
         else:
             name = names.rename_keyword(str(identifier))
-        macro, node = self._transformer_parts(spec, module, source(identifier))
+        macro, node = self._transformer_parts(spec, env, source(identifier))
         parameter = keyword is DEFINE_SYNTAX_PARAMETER
         if macro is not None:
             # A template's assignment is made where the macro is used.
             module.assigned |= _written_assignments(spec)
-        return self.syntax_declaration(identifier, name, macro, node, parameter)
+        return self.syntax_declaration(identifier, name, macro, node, parameter, env)
 
     # -- Procedures and binding forms ---------------------------------------
 
@@ -2237,13 +2286,230 @@ def _rlist_quote(x, form, env, tail, loop):
         "ocotillo.runtime.random_access_lists", "literal_to_rlist"))
 
 
+class _Splice(list):
+    """One evaluated unsyntax-splicing result in a list or vector template."""
+
+    __slots__ = ()
+
+
+class PatternVariable:
+    """A syntax binding backed by one column of a clause's match."""
+
+    __slots__ = ("match", "index", "depth")
+
+    def __init__(self, match, index, depth):
+        self.match = match
+        self.index = index
+        self.depth = depth
+
+
+def syntax_to_datum(value):
+    return strip(value)
+
+
+def datum_to_syntax(identifier, datum):
+    if not syntax_identifier_q(identifier):
+        raise TypeError("datum->syntax expected a syntax identifier")
+    return copy_graph(datum, lambda item: construct_identifier(identifier, item)
+                      if type(item) is Symbol else item)
+
+
+def generate_temporaries(items):
+    return scheme_list([generate_identifier() for _ in list_items(items, "generate-temporaries")])
+
+
+def syntax_violation(who, message, form, subform=MISSING):
+    if who is not False and not isinstance(who, (Symbol, str, MutableString)):
+        raise TypeError("syntax-violation expected a name or #f")
+    if not isinstance(message, (str, MutableString)):
+        raise TypeError("syntax-violation expected a message string")
+    prefix = "" if who is False else f"{source(who) if type(who) is Symbol else who}: "
+    detail = "" if subform is MISSING else f" at {source(subform)}"
+    raise SyntaxError(f"{prefix}{message}{detail} in {source(form)}")
+
+
+def _pattern_depths(rules, pattern, depth=0):
+    if type(pattern) is list:
+        pattern = scheme_list(pattern)
+    while type(pattern) is Pair:
+        item, pattern = pattern.car, pattern.cdr
+        repeated = type(pattern) is Pair and rules._ellipsis_q(pattern.car)
+        if repeated:
+            pattern = pattern.cdr
+        yield from _pattern_depths(rules, item, depth + repeated)
+    if identifier_q(pattern) and pattern not in rules.literals:
+        if rules._ellipsis_q(pattern):
+            raise SyntaxError("misplaced ellipsis in syntax-case pattern")
+        if not rules._underscore_q(pattern):
+            yield pattern, depth
+
+
+class _CaseRules(SyntaxRules):
+    """Only syntax identifiers can match a literal in a computed input."""
+
+    __slots__ = ()
+
+    def _literal_matches(self, pattern, form, use_env):
+        return syntax_identifier_q(form) and same_binding(form, use_env, pattern, self.env)
+
+
+def syntax_match(descriptor, value):
+    """Run at transformer invocation, with identifiers from the sealed input."""
+    datum, env = descriptor
+    rules = _CaseRules("syntax-case", env, literals=list_items(datum.car))
+    bindings = {}
+    if not rules._match(datum.cdr, value, bindings, _transformer_use_env.get()):
+        return False
+    return tuple(bindings[key] for key in rules._pattern_variables(datum.cdr))
+
+
+def syntax_no_match(value):
+    syntax_violation("syntax-case", "no matching clause", value)
+
+
+def _syntax_call(name, *args):
+    return ir.Call(runtime(__name__, name), list(args))
+
+
+def _local_read(variable):
+    variable.references += 1
+    return ir.LocalRef(variable)
+
+
+def _syntax_case(x, form, env, tail, loop):
+    parts = list_items(form.cdr, "syntax-case")
+    if len(parts) < 2 or cyclic_q(form):
+        raise SyntaxError("syntax-case requires an input and a list of literals")
+    expression, literal_list, *clauses = parts
+    literals = list_items(literal_list, "syntax-case literals")
+    if not all(identifier_q(item) for item in literals):
+        raise SyntaxError("syntax-case literals must be identifiers")
+    value = ir.Variable(intern("input"))
+    input_node = x.expand(expression, env)
+    branches = []
+    for clause in clauses:
+        fields = list_items(clause, "syntax-case clause")
+        if len(fields) not in (2, 3):
+            raise SyntaxError("syntax-case requires (pattern [fender] output) clauses")
+        pattern = fields[0]
+        rules = SyntaxRules("syntax-case", env, literals=literals)
+        rules._check_pattern(pattern)
+        frame = Env(env)
+        match = ir.Variable(intern("match"))
+        for index, (name, depth) in enumerate(_pattern_depths(rules, pattern)):
+            if frame.get(name) is not None:
+                raise SyntaxError(f"duplicate syntax-case pattern variable: {source(name)}")
+            binding = PatternVariable(match, index, depth)
+            frame.bind(name, binding)
+            if x.observer is not None:
+                x.observer(name, binding, "definition", frame)
+        descriptor = ir.SyntaxTemplate(Pair(literal_list, pattern), env, raw=True)
+        attempt = _syntax_call("syntax_match", descriptor, _local_read(value))
+        test = _local_read(match)
+        if len(fields) == 3:
+            test = ir.If(test, x.expand(fields[1], frame), ir.Const(False))
+        branches.append((match, attempt, test, x.expand(fields[-1], frame, tail, loop)))
+    result = _syntax_call("syntax_no_match", _local_read(value))
+    for match, attempt, test, output in reversed(branches):
+        result = ir.Let([match], [attempt], ir.If(test, output, result))
+    return ir.Let([value], [input_node], result)
+
+
+def syntax_substitute(descriptor, *values):
+    datum, env = descriptor
+    keys = list_items(datum.car)
+    mark = Mark(env, _expansion_color.get())
+    return SyntaxRules("syntax", env)._instantiate(
+        datum.cdr, dict(zip(keys, values)), lambda name: Alias(name, mark)
+    )
+
+
+def syntax_splice(value):
+    return _Splice(list_items(value, "unsyntax-splicing"))
+
+
+def _template_node(x, template, env, holes):
+    rules = SyntaxRules("syntax", env)
+    samples = {}
+    arguments = []
+    # Check ellipsis depth even for a clause that never matches. At execution
+    # the same template walker checks actual repetition lengths.
+    for key in rules._pattern_variables(template):
+        if key in holes:
+            node, depth = holes[key]
+        else:
+            binding = lookup(key, env)
+            if type(binding) is not PatternVariable:
+                continue
+            if x.observer is not None:
+                x.observer(key, binding, "reference", env)
+            if key in samples:
+                continue
+            node = ir.Call(runtime("operator", "getitem"),
+                           [_local_read(binding.match), ir.Const(binding.index)])
+            depth = binding.depth
+        sample = False
+        for _ in range(depth):
+            sample = _Repeated([sample])
+        samples[key] = sample
+        arguments.append(node)
+    checked = rules._instantiate(template, samples, lambda identifier: identifier)
+    if not arguments:
+        return ir.SyntaxTemplate(checked, env)
+    descriptor = Pair(scheme_list(list(samples)), template)
+    return _syntax_call("syntax_substitute", ir.SyntaxTemplate(descriptor, env, raw=True),
+                        *arguments)
+
+
 def _syntax(x, form, env, tail, loop):
     (template,) = _arguments(form, "syntax", 1, 1)
     if cyclic_q(template):
         raise SyntaxError("a syntax template cannot contain a cycle")
-    rules = SyntaxRules("syntax", env)
-    template = rules._instantiate(template, {}, lambda identifier: identifier)
-    return ir.SyntaxTemplate(template, env)
+    return _template_node(x, template, env, {})
+
+
+def _quasisyntax(x, form, env, tail, loop):
+    (template,) = _arguments(form, "quasisyntax", 1, 1)
+    if cyclic_q(template):
+        raise SyntaxError("a quasisyntax template cannot contain a cycle")
+    holes = {}
+
+    def hole(expr, splice):
+        key = generate_identifier()
+        node = x.expand(expr, env)
+        holes[key] = (_syntax_call("syntax_splice", node) if splice else node, 0)
+        return key
+
+    def keyword(item):
+        if type(item) is Pair and identifier_q(item.car):
+            return lookup(item.car, env)
+        return None
+
+    def walk(item, depth):
+        if type(item) is list:
+            return list_items(walk(scheme_list(item), depth))
+        if type(item) is not Pair:
+            return item
+        head = keyword(item)
+        if head is QUASISYNTAX:
+            (inner,) = _arguments(item, "quasisyntax", 1, 1)
+            return scheme_list([item.car, walk(inner, depth + 1)])
+        if head in (UNSYNTAX, UNSYNTAX_SPLICING):
+            if depth == 1:
+                if head is UNSYNTAX_SPLICING:
+                    raise SyntaxError("unsyntax-splicing requires a list or vector context")
+                (expr,) = _arguments(item, "unsyntax", 1, 1)
+                return hole(expr, False)
+            return Pair(item.car, walk(item.cdr, depth - 1))
+        first = keyword(item.car)
+        if depth == 1 and first in (UNSYNTAX, UNSYNTAX_SPLICING):
+            parts = []
+            for expr in list_items(item.car.cdr, first.name):
+                parts.append(hole(expr, first is UNSYNTAX_SPLICING))
+            return scheme_list(parts, walk(item.cdr, depth))
+        return Pair(walk(item.car, depth), walk(item.cdr, depth))
+
+    return _template_node(x, walk(template, 1), env, holes)
 
 
 def _quasiquote(x, form, env, tail, loop):
@@ -2569,39 +2835,47 @@ def _define_syntax(x, form, env, tail, loop):
     )
 
 
-def _local_syntax(recursive):
+def _syntax_bindings(x, form, env, recursive, name, *, splicing=False):
+    parts = form.cdr
+    if parts.__class__ is not Pair:
+        raise SyntaxError(f"{name} requires bindings")
+    try:
+        bindings = list_items(parts.car)
+    except SyntaxError:
+        raise SyntaxError(f"{name} bindings must be a list") from None
+    # A splicing frame introduces keywords but no definition scope.
+    frame = Env(env, local=not splicing)
+    macros = []
+    for binding in bindings:
+        try:
+            identifier, spec = list_items(binding)
+        except (SyntaxError, ValueError):
+            raise SyntaxError(
+                f"{name} bindings must be (name transformer) pairs"
+            ) from None
+        if not identifier_q(identifier):
+            raise SyntaxError(f"{name} binding names must be symbols")
+        if any(identifier == other for other, _ in macros):
+            raise SyntaxError(f"duplicate {name} binding: {source(identifier)}")
+        macros.append(
+            (identifier, x.transformer(spec, frame if recursive else env, source(identifier)))
+        )
+    for binding, (identifier, macro) in zip(bindings, macros):
+        frame.define_macro(identifier, macro, binding.cdr.car, recursive)
+        if x.observer is not None:
+            x.observer(identifier, macro, "definition", frame)
+    return frame, list_items(parts.cdr, f"{name} body")
+
+
+def _local_syntax(recursive, splicing=False):
     name = "letrec-syntax" if recursive else "let-syntax"
+    if splicing:
+        name = "splicing-" + name
 
     def handler(x, form, env, tail, loop):
-        parts = form.cdr
-        if parts.__class__ is not Pair:
-            raise SyntaxError(f"{name} requires bindings")
-        try:
-            bindings = list_items(parts.car)
-        except SyntaxError:
-            raise SyntaxError(f"{name} bindings must be a list") from None
-        # The body is a scope of its own, as a `let` body is.
-        frame = Env(env)
-        macros = []
-        for binding in bindings:
-            try:
-                identifier, spec = list_items(binding)
-            except (SyntaxError, ValueError):
-                raise SyntaxError(
-                    f"{name} bindings must be (name transformer) pairs"
-                ) from None
-            if not identifier_q(identifier):
-                raise SyntaxError(f"{name} binding names must be symbols")
-            if any(identifier == other for other, _ in macros):
-                raise SyntaxError(f"duplicate {name} binding: {source(identifier)}")
-            macros.append(
-                (identifier, x.transformer(spec, frame if recursive else env, source(identifier)))
-            )
-        for binding, (identifier, macro) in zip(bindings, macros):
-            frame.define_macro(identifier, macro, binding.cdr.car, recursive)
-            if x.observer is not None:
-                x.observer(identifier, macro, "definition", frame)
-        return x.body(list_items(parts.cdr, f"{name} body"), frame, tail, loop)
+        frame, forms = _syntax_bindings(x, form, env, recursive, name)
+        # In an expression context both versions have their own body scope.
+        return x.body(forms, frame, tail, loop)
 
     return handler
 
@@ -2810,7 +3084,19 @@ IDENTIFIER_SYNTAX = Special("identifier-syntax", _transformer_spec("identifier-s
 _NAMED_LAMBDA_KW = Special("lambda/kw", _named_lambda_kw)
 
 # The core forms by the names that `ocotillo.lang.core` exports them under.
+SPLICING_LET_SYNTAX = Special("splicing-let-syntax", _local_syntax(False, True))
+SPLICING_LETREC_SYNTAX = Special("splicing-letrec-syntax", _local_syntax(True, True))
+SPLICING_SYNTAX = (SPLICING_LET_SYNTAX, SPLICING_LETREC_SYNTAX)
+
+QUASISYNTAX = Special("quasisyntax", _quasisyntax)
+UNSYNTAX = Special("unsyntax", _auxiliary("unsyntax", "in quasisyntax"))
+UNSYNTAX_SPLICING = Special("unsyntax-splicing", _auxiliary("unsyntax-splicing", "in quasisyntax"))
+
 CORE = {
+    "syntax-case": Special("syntax-case", _syntax_case),
+    "quasisyntax": QUASISYNTAX,
+    "unsyntax": UNSYNTAX,
+    "unsyntax-splicing": UNSYNTAX_SPLICING,
     "syntax": Special("syntax", _syntax),
     "quote": Special("quote", _quote),
     "rlist-quote": Special("rlist-quote", _rlist_quote),
@@ -2833,6 +3119,8 @@ CORE = {
     "do": Special("do", _do),
     "case": Special("case", _case),
     "define-syntax": DEFINE_SYNTAX,
+    "splicing-let-syntax": SPLICING_LET_SYNTAX,
+    "splicing-letrec-syntax": SPLICING_LETREC_SYNTAX,
     "alias": DEFINE_ALIAS,
     "let-syntax": Special("let-syntax", _local_syntax(False)),
     "letrec-syntax": Special("letrec-syntax", _local_syntax(True)),
