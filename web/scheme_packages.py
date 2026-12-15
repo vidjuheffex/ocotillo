@@ -98,6 +98,17 @@ class PackageSession:
         )
         self.cache = Path("/tmp/ocotillo-packages")
         self.installed = {}
+        self.archives = {}
+
+    def mount(self, archives):
+        """Publish a complete set of pinned packages, also for child workers."""
+        added = {
+            name: mount_package(self.cache, self.catalog[name], blob)
+            for name, blob in archives.items()
+        }
+        self.installed.update(added)
+        self.archives.update(archives)
+        libraries.configure(package_path=self.installed.values())
 
     async def install(self, name):
         from pyodide.http import pyfetch
@@ -110,6 +121,5 @@ class PackageSession:
             digest = record["sha256"]
             response = await pyfetch(f"../akku/{digest}.tgz")
             response.raise_for_status()
-            added[package] = mount_package(self.cache, record, await response.bytes())
-        self.installed.update(added)
-        libraries.configure(package_path=self.installed.values())
+            added[package] = await response.bytes()
+        self.mount(added)

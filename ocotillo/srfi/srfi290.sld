@@ -1,4 +1,4 @@
-;;> Futures for concurrent computation on desktop Python. The proposed
+;;> Futures for desktop threads and cooperative browser tasks. The proposed
 ;;> SRFI 290 revision separates eager and lazy creation. Both capture
 ;;> the parameter bindings at creation. Timed retrieval raises on expiry
 ;;> unless a timeout thunk is supplied.

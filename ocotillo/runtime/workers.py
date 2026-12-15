@@ -18,6 +18,7 @@ from .executors import _deadline, _wait
 from .numeric_syntax import Rational
 from .pairs import Pair, list_to_py
 from .srfi160_runtime import NumericVector
+from .srfi18_runtime import Condition, browser_tasks
 from .symbols import Symbol
 from .text import Character, MutableString
 
@@ -93,7 +94,11 @@ def _invoke(spec, export, payload):
 
 
 def _backend(size):
-    if sys.platform in ("emscripten", "wasi"):
+    if browser_tasks:
+        from browser_workers import WebWorkers
+
+        return WebWorkers()
+    if sys.platform == "wasi":
         raise RuntimeError("isolated workers require desktop Python")
     from concurrent import futures
 
@@ -125,9 +130,12 @@ class _Dispatcher:
         self.closed = False
         self.active = 0
         self.queue = deque()
-        self.changed = threading.Condition()
+        self.changed = Condition()
         self.backend = _backend(size)
-        threading.Thread(target=self.run, name="ocotillo-workers", daemon=True).start()
+        if browser_tasks:
+            browser_tasks.start(self.run)
+        else:
+            threading.Thread(target=self.run, name="ocotillo-workers", daemon=True).start()
 
     def close(self):
         with self.changed:
@@ -187,9 +195,16 @@ def _state(pool):
     return pool.state
 
 
-def _wait_result(result, timeout):
+def _wait_result(result, changed, timeout):
     from .srfi18_runtime import _seconds_until
 
+    if browser_tasks:
+        deadline = _deadline(timeout)
+        while not result.done():
+            if deadline is not None and monotonic() >= deadline:
+                return False
+            _wait(changed, deadline)
+        return result.result()
     try:
         return result.result(_seconds_until(timeout))
     except TimeoutError:
@@ -210,7 +225,7 @@ def submit(handle, library, export, args, wrap, timeout):
     name = names.munge(export.name)
     payload = _pack(tuple(list_to_py(args)[0]))
     result = Future()
-    future = wrap(partial(_wait_result, result))
+    future = wrap(partial(_wait_result, result, pool.changed))
     with pool.changed:
         waited = False
         while True:

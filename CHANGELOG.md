@@ -9,6 +9,14 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Run SRFI 18 tasks, futures and bounded executors cooperatively in the
+  browser REPL using WebAssembly JavaScript Promise Integration (JSPI).
+  Fetch requests can overlap while waiting for network I/O.
+- Run isolated Scheme exports in reusable Web Workers with
+  `(ocotillo workers)`. Each child has a private Pyodide interpreter.
+
 ## [0.14.1] - 2026-12-15
 
 ### Added

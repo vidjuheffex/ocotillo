@@ -46,9 +46,9 @@ See [Using libraries](libraries.md#import-a-library) for opt-in SRFI imports.
 | Numeric operations | Arithmetic and equality can accept nonnumeric Python operands instead of rejecting them. Integer division accepts exact integers and finite inexact integral floats, not the full numeric tower. |
 | Ports | Direct Python reads bypass the buffer used by Scheme's `peek-char` and `peek-u8`. `read-line` also accepts a nonstandard prompt argument. |
 | Time | `current-second` approximates TAI with Unix time plus 37 seconds when the host lacks a TAI clock; that offset must track leap seconds. |
-| Threads (SRFI 18) | Forced termination of a running thread is unsupported. |
-| Isolated workers (`(ocotillo workers)`) | Experimental desktop support. CPython 3.14 uses subinterpreters and 3.12–3.13 use spawned processes. Only named exports and transferable data are supported. |
-| Futures (proposed SRFI 290 revision) and `(ocotillo executors)` | Desktop threads only. Continuation escape is supported within a job or scope. Re-entry after return is unsupported. |
+| Threads (SRFI 18) | Desktop threads and cooperative tasks in JSPI-capable browsers. Forced termination of a running thread is unsupported. |
+| Isolated workers (`(ocotillo workers)`) | Experimental. CPython 3.14 uses subinterpreters and 3.12–3.13 use spawned processes. The browser REPL requires JSPI and nested Web Workers. Only named exports and transferable data are supported. |
+| Futures (proposed SRFI 290 revision) and `(ocotillo executors)` | Desktop threads or [cooperative browser tasks](fetch-futures.md#browser-scheduling) with JSPI. Continuation escape is supported within a job or scope. Re-entry after return is unsupported. |
 | Macro facilities (SRFI 211, 213) | Import `(srfi 211)` or any of its eleven sublibraries. The `srfi-211` feature is available. SRFI 213 supports lookup across all transformer protocols, including syntactic closures. |
 | SRFI 64 | Source-file and source-line result properties are not yet supplied. |
 | Hash tables (SRFI 125) | Capacity hints are ignored; weak, ephemeral and thread-safe table options raise errors. |

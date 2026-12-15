@@ -542,6 +542,59 @@ log`);
   assert.ok(cost, await transcript.textContent());
   console.log(`A value of a coroutine generator took ${cost[1]} µs.`);
 
+  // Run each desktop suite in the console. Some files print several
+  // independent SRFI 64 summaries, all of which must succeed.
+  for (const suite of ["test_srfi18.scm", "test_futures.scm", "test_executors.scm", "browser/workers.scm"]) {
+    const source = await readFile(new URL(`../tests/${suite}`, import.meta.url), "utf8");
+    const before = (await transcript.textContent()).length;
+    await enter(source);
+    const output = (await transcript.textContent()).slice(before);
+    const summaries = output.match(/^%%%% Summary: .*$/gm) ?? [];
+    assert.ok(summaries.length, output.slice(-1500));
+    for (const summary of summaries) {
+      assert.match(summary, /^%%%% Summary: [1-9]\d* passed, 0 failed, 0 skipped, 0 expected failed, 0 unexpected passed$/, output.slice(-1500));
+    }
+    assert.equal(await transcript.locator(".error").count(), stderr.length, output.slice(-1500));
+    console.log(`Browser ${suite} passed.`);
+  }
+
+  // The parent installed these libraries earlier. A fresh Web Worker
+  // must be able to use them even after the download route is blocked.
+  await page.context().route(queueUrl, route => route.abort());
+  await enter(`(call-with-worker-pool (make-worker-pool 2)
+  (lambda (pool)
+    (let* ((a (worker-submit! pool '(pfds queue) 'queue? '(1)))
+           (b (worker-submit! pool '(scheme base) '* '(6 7))))
+      (await-all (list a b)))))`);
+  assert.match(await transcript.textContent(), /\n\(#f 42\)\n$/);
+  await page.context().unroute(queueUrl);
+  console.log("Browser worker package snapshot passed.");
+
+  // Hold each response until both requests arrive. Serial, blocking Fetch
+  // would deadlock here even if both requests eventually returned 200.
+  const concurrentURL = fetchURL + "?concurrent=";
+  const both = Promise.withResolvers();
+  const requests = new Set();
+  const pattern = (url) => url.href.startsWith(concurrentURL);
+  await page.context().route(pattern, async (route) => {
+    const url = route.request().url();
+    requests.add(url);
+    if (requests.size === 2) both.resolve();
+    await both.promise;
+    await route.fulfill({ contentType: "text/plain", body: url.slice(-1) });
+  });
+  try {
+    await enter(`(import (ocotillo fetch) (ocotillo futures))
+(await-all (list (async (response-text (fetch ${JSON.stringify(concurrentURL + "a")})))
+                 (async (response-text (fetch ${JSON.stringify(concurrentURL + "b")})))))`);
+    assert.equal(requests.size, 2);
+    assert.match(await transcript.textContent(), /\n\("a" "b"\)\n$/);
+  } finally {
+    both.resolve();
+    await page.context().unroute(pattern);
+  }
+  console.log("Concurrent browser Fetch passed.");
+
   // Restart must also work while Scheme owns the worker's event loop.
   await input.fill("(let loop () (loop))");
   await input.press("Enter");
@@ -571,6 +624,18 @@ log`);
   await page.getByRole("button", { name: "Close Console 2" }).click();
   assert.equal(await page.getByRole("tab").count(), 1);
   assert.equal(await page.getByRole("button", { name: /^Close/ }).count(), 0);
+  // Simulate a host without JSPI before Pyodide feature detection.
+  await page.context().route("**/worker.js", async (route) => {
+    const response = await route.fetch();
+    const disable = "delete WebAssembly.Suspending; delete WebAssembly.promising;\n";
+    await route.fulfill({ response, body: disable + await response.text() });
+  });
+  await page.getByRole("button", { name: "Restart" }).click();
+  await waitForStatus("Ready");
+  await enter(`(import (scheme base) (ocotillo futures))
+(guard (e (else 'unavailable)) (await (async 42)))
+(+ 40 2)`);
+  assert.match(await transcript.textContent(), /\nunavailable\n42\n$/);
   assert.deepEqual(errors, []);
   console.log("Browser REPL passed.");
 } finally {

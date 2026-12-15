@@ -294,7 +294,8 @@ behaviors, including credential removal when the origin changes.
 
 `(ocotillo futures)` re-exports the bindings of `(srfi 290)` following the
 [proposed revision](https://srfi-email.schemers.org/srfi-290/msg/45823341/).
-It uses one SRFI 18 thread per computation on desktop Python.
+It uses one SRFI 18 thread per computation on desktop Python and one
+cooperative task per computation in the browser REPL.
 
 ### Creating and awaiting futures
 
@@ -341,14 +342,32 @@ with `future-ready?` does not.
 Worker exceptions are raised by `await`. If a task fails, `await-all` raises
 its error when it reaches that task; other tasks continue running.
 
-The current futures backend requires desktop thread support; it is not
-available in the browser REPL. See the
+See the
 [full API reference](https://vidjuheffex.github.io/ocotillo/docs/reference/ocotillo_futures/)
 for signatures and binding details.
 
+### Browser scheduling
+
+The browser REPL uses WebAssembly JavaScript Promise Integration (JSPI).
+Each task runs on its own stack in the session's interpreter. A task gives
+other tasks a turn when it waits for a future, yields, sleeps, waits for a
+mutex or suspends for network I/O. Scheme closures share mutable objects.
+Tasks inherit parameter bindings at creation and have their own exception
+handlers.
+
+Use `(thread-yield!)` from `(srfi 18)` in a long loop if other tasks need
+a turn. A loop that repeatedly checks `future-ready?` without yielding can
+prevent completion. Timers also need a turn, so a timeout cannot interrupt
+a CPU-bound loop. Use [workers](#workers) for parallel computation.
+
+The browser must support JSPI and the host must enter Pyodide on a
+suspendable stack. The REPL does this for you. Starting a task or trying
+to suspend from an unsupported call raises an error.
+
 ## Executors
 
-Use `(ocotillo executors)` to limit concurrent jobs. This example reserves
+Use `(ocotillo executors)` to limit concurrent jobs. A suspended browser
+task keeps its slot until it finishes. This example reserves
 two execution slots and allows up to four more jobs to wait in FIFO order.
 
 ```scheme
@@ -372,8 +391,8 @@ A queued future stays queued even if you demand it. For example,
 `(await job 0 (lambda () 'pending))` returns `pending` while it waits for a
 slot. Admission and termination still return `#f` on timeout.
 
-Each submission captures the caller's parameter bindings. Python starts
-a fresh thread only when a slot opens. A blocked job keeps its slot, so
+Each submission captures the caller's parameter bindings. The executor starts
+a fresh task only when a slot opens. A blocked job keeps its slot, so
 awaiting a child queued behind it can deadlock a single-slot executor.
 
 `executor-shutdown!` closes admission and lets accepted jobs finish.
@@ -386,8 +405,9 @@ when their futures are retrieved.
 
 The experimental `(ocotillo workers)` library runs named Scheme exports in
 reusable, isolated workers. Desktop CPython 3.14 uses subinterpreters.
-Python 3.12 and 3.13 use spawned processes. The browser REPL cannot create
-a worker pool.
+Desktop Python 3.12 and 3.13 use spawned processes. The browser REPL
+uses JSPI and nested Web Workers. Each child loads Pyodide on first use,
+so allow for startup time and memory per active worker.
 
 ```scheme
 (import (scheme base) (ocotillo workers) (ocotillo futures))
@@ -401,7 +421,13 @@ a worker pool.
 ```
 
 Pass a library name, an exported procedure name and a proper argument list.
-Each worker loads its own libraries using the pool creator's library paths.
+Desktop workers use the pool creator's library paths. Browser workers load
+the bundled Scheme libraries and a snapshot of the verified Scheme
+packages installed when the pool was created. Each has its own virtual filesystem.
+Console definitions, session files and Python packages installed with
+micropip stay in the parent. A custom browser host must provide the worker
+bootstrap and transport used by the REPL.
+
 Library state persists between jobs in that worker. A job can run on any
 worker. Pass all inputs explicitly, including values that would otherwise
 come from caller parameters. Create a fresh pool to pick up source changes.
@@ -412,7 +438,7 @@ data includes booleans, numbers, characters, strings, symbols, pairs, lists,
 vectors, bytevectors and SRFI 160 numeric vectors. Sharing and cycles within
 a snapshot are preserved, subject to serialization limits. Procedures, ports
 and arbitrary records cannot cross the boundary. Use trusted libraries only.
-Workers share external resources such as the filesystem.
+Desktop workers share external resources such as the filesystem.
 
 A successful submission returns an ordinary future. Poll with
 `future-ready?` or retrieve with `await`. Repeated retrieval returns the same
@@ -438,8 +464,9 @@ under the usual `if __name__ == "__main__":` guard in an importable script.
 
 ## Using them together
 
-Fetch and response-body reads are synchronous. On desktop, wrap the request
-and its body consumer in `async` to run both on a separate thread.
+Wrap each request and its body consumer in `async`. Desktop Python uses
+separate threads. In the browser REPL, urllib3 uses JSPI to suspend for
+JavaScript Fetch and body reads. Other tasks can run during these waits.
 
 ```scheme
 (import (scheme base) (ocotillo fetch) (ocotillo futures))

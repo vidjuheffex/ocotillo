@@ -1,15 +1,14 @@
 """Runtime substrate for the Scheme `(srfi 18)` library.
 
-SRFI-18 describes a portable Scheme thread system. This module maps the parts
-that can be represented honestly onto CPython's `threading` primitives. The
-public Scheme library in `srfi18.sld` owns the Scheme names and optional
-argument conventions; this file owns the actual OS-thread, mutex, condition,
-time, and exception objects.
+Desktop threads use CPython's threading primitives. Pyodide uses cooperative
+tasks with their own Wasm stacks. Both share the same Scheme thread state,
+dynamic environment, exception handling and timeout conventions.
 """
 
 from __future__ import annotations
 
 import itertools
+import sys
 import threading
 import time as _time
 from dataclasses import dataclass
@@ -17,6 +16,14 @@ from typing import Any, Callable
 
 
 from ocotillo.runtime import control_runtime, symbols
+
+if sys.platform == "emscripten":
+    from . import browser_tasks
+    from .browser_tasks import Condition, Lock
+else:
+    from threading import Condition, Lock
+
+    browser_tasks = None
 
 _UNSPECIFIED = object()
 _thread_ids = itertools.count(1)
@@ -56,7 +63,7 @@ class SchemeTime:
 
 
 class SchemeThread:
-    """SRFI-18 thread object backed by one Python `threading.Thread`."""
+    """SRFI-18 thread object backed by a desktop thread or a browser task."""
 
     def __init__(self, thunk: Callable[[], Any], name=_UNSPECIFIED):
         self.thunk = thunk
@@ -66,13 +73,22 @@ class SchemeThread:
         self.exception = None
         self.state = "new"
         self.identifier = next(_thread_ids)
-        self._done = threading.Condition()
+        self._done = Condition()
         self._parameters = control_runtime.capture_parameter_bindings()
-        self._thread = threading.Thread(
+        self._thread = None if browser_tasks else threading.Thread(
             target=self._run,
             name=None if name is _UNSPECIFIED else str(name),
             daemon=True,
         )
+
+    def _run_browser(self):
+        # Pyodide recycles thread states when a suspended stack finishes.
+        control_runtime.mark_stack(self)
+        try:
+            self._run()
+        finally:
+            control_runtime.mark_stack(None)
+            _thread_local.current = _primordial_thread
 
     def _run(self):
         _thread_local.current = self
@@ -121,17 +137,17 @@ class SchemeMutex:
         self.owner = None
         self.locked_not_owned = False
         self.abandoned = False
-        self._lock = threading.Lock()
+        self._lock = Lock()
         self._meta = threading.Lock()
 
 
 class SchemeConditionVariable:
-    """SRFI-18 condition variable over `threading.Condition`."""
+    """SRFI-18 condition variable over the host scheduler."""
 
     def __init__(self, name=_UNSPECIFIED):
         self.name = name
         self.specific = _UNSPECIFIED
-        self._condition = threading.Condition()
+        self._condition = Condition()
 
 
 _primordial_thread = PrimordialThread()
@@ -181,13 +197,16 @@ def thread_start_bang(thread):
     with thread._done:
         if thread.state != "new":
             raise RuntimeError("thread-start! expected a new thread")
-        thread._thread.start()
+        if browser_tasks:
+            browser_tasks.start(thread._run_browser)
+            thread.state = "scheduled"
+        else:
+            thread._thread.start()
     return thread
 
 
 def thread_yield_bang():
-    _time.sleep(0)
-    return None
+    return thread_sleep_bang(0)
 
 
 def _seconds_until(timeout):
@@ -203,7 +222,8 @@ def _seconds_until(timeout):
 def thread_sleep_bang(timeout):
     if timeout is False:
         raise ValueError("thread-sleep! requires a timeout")
-    _time.sleep(_seconds_until(timeout))
+    sleep = browser_tasks.sleep if browser_tasks else _time.sleep
+    sleep(_seconds_until(timeout))
     return None
 
 
