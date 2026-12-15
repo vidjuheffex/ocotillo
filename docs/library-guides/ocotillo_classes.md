@@ -119,7 +119,55 @@ Export a method alongside the class to let other libraries override it.
 Renaming that import preserves its identity. A method with the same name as
 a hidden parent method introduces a separate procedure.
 
+### Interfaces
+
+An interface lets unrelated classes share a method procedure. Each signature
+lists a method name and its parameters, without a body or receiver.
+
+```scheme
+(import (scheme base) (ocotillo classes))
+
+(define-interface labeled
+  (label-text ()))
+
+(define-interface editable-label labeled
+  (rename! (text)))
+
+(define-class (project name) (<root>)
+  (implements editable-label)
+  (ivars (title name))
+  (methods
+    (label-text () title)
+    (rename! (text) (set! title text))))
+
+(define-class (separator) (<root>)
+  (implements labeled)
+  (methods (label-text () "---")))
+
+(define p (make-project "Working title"))
+(rename! p "Final title")
+(map label-text (list p (make-separator)))  ; ("Final title" "---")
+```
+
+An interface can extend one parent, which defaults to `<root-interface>`.
+It inherits all parent signatures and can add new method names.
+A class can implement several interfaces in one `(implements a b ...)`
+clause. Methods inherited from a superclass count toward the requirements.
+A subclass inherits the implementation and can override individual clauses
+with the usual `super` behavior.
+
+The expander checks that every required signature has an implementation.
+Parameter names may differ. The number of required arguments and the
+presence of a rest argument must match. When signatures overlap, the first
+matching declaration in the interface wins, even if a class lists the bodies
+in another order.
+
+Interface names are syntax bindings. Export the interface and its method
+procedures together. Renaming or prefixing those imports preserves dispatch.
+Declaring an unrelated method with the same spelling does not implement the
+interface.
+
 This extension follows the declaration conventions of
 [Chez SOOP](https://github.com/cisco/ChezScheme/blob/main/mats/oop.ss)
 by Oscar Waddell and R. Kent Dybvig. It adds first-class class values.
-Interfaces and foreign superclasses are unsupported.
+Foreign superclasses are unsupported.

@@ -1,6 +1,7 @@
 ;;> SOOP-style single inheritance with first-class class values.
 (define-library (ocotillo classes)
-  (export define-class <root> class? object-class class-name is-a? subclass?)
+  (export define-class <root> define-interface <root-interface>
+          class? object-class class-name is-a? subclass?)
   (import (scheme base) (srfi 211 syntax-case) (srfi 211 identifier-syntax) (srfi 213)
           (prefix ocotillo.runtime.classes rt-))
   (begin
@@ -17,18 +18,20 @@
     ;;> Test whether the first class is the second or derives from it.
     (define subclass? rt-subclass-q)
 
-    ;; Class bindings carry the lexical identifiers of their generic procedures.
+    ;; SRFI 213 keeps signatures on the lexical binding, including across
+    ;; renamed imports. A signature is (encoded-arity generic-identifier).
+    (define interface-key #f)
+    ;;> The implicit parent of an interface with no declared base.
+    (define-syntax <root-interface> (syntax-rules ()))
+    (define-property <root-interface> interface-key '())
+
     (define method-key #f)
     (define-property <root> method-key '())
 
-    ;;> Define a class with a constructor, predicate, field procedures and
-    ;;> methods. Methods and \code{init} clauses receive the instance as
-    ;;> \code{self}. In an override,
-    ;;> \code{super} is the inherited method bound to that same instance.
-    (define-syntax define-class
+    (define (declaration-transformer who)
       (lambda (form)
         (define (reject message part)
-          (syntax-violation 'define-class message form part))
+          (syntax-violation who message form part))
 
         (define (check-names ids)
           (let loop ((rest ids) (seen '()))
@@ -36,7 +39,7 @@
               (let ((id (car rest)))
                 (unless (identifier? id) (reject "expected an identifier" id))
                 (when (memq (syntax->datum id) seen)
-                  (reject "duplicate name in class definition" id))
+                  (reject "duplicate name in declaration" id))
                 (loop (cdr rest) (cons (syntax->datum id) seen))))))
 
         (define (parse-clauses clauses)
@@ -49,7 +52,7 @@
                   (when (assq key seen) (reject "duplicate class clause" clause))
                   (unless (and args
                                (case key
-                                 ((ivars methods init) #t)
+                                 ((ivars methods init implements) #t)
                                  ((constructor predicate)
                                   (and (= 1 (length args)) (identifier? (car args))))
                                  ((prefix) (and (= 1 (length args)) (string? (car args))))
@@ -96,17 +99,67 @@
                (or (free-identifier=? id (car names))
                    (inherited? id (cdr names)))))
 
-        (define (new-generics methods inherited)
+        (define (find-method entry methods)
+          (and (pair? methods)
+               (let ((candidate (car methods)))
+                 (if (and (= (car entry) (car candidate))
+                          (free-identifier=? (cadr entry) (cadr candidate)))
+                     candidate
+                     (find-method entry (cdr methods))))))
+
+        ;; A parent or interface fixes the order of overlapping clauses.
+        ;; Multiple interfaces may share a common ancestor.
+        (define (signatures-of entries)
+          (let loop ((rest entries) (seen '()))
+            (cond ((null? rest) (reverse seen))
+                  ((find-method (car rest) seen) (loop (cdr rest) seen))
+                  (else
+                   (let ((entry (car rest)))
+                     (loop (cdr rest) (cons (list (car entry) (cadr entry)) seen)))))))
+
+        (define (new-generics methods existing)
+          (define names (map cadr existing))
           (let loop ((rest methods) (seen '()) (new '()))
             (if (null? rest)
                 (reverse new)
-                (let* ((entry (car rest))
-                       (id (cadr entry))
-                       (key (cons (syntax->datum id) (car entry))))
-                  (when (member key seen) (reject "duplicate method arity" id))
-                  (loop (cdr rest) (cons key seen)
-                        (if (or (inherited? id inherited) (inherited? id new))
+                (let* ((entry (car rest)) (id (cadr entry))
+                       (known? (inherited? id names)))
+                  (when (find-method entry seen) (reject "duplicate method arity" id))
+                  (when (and known? (not (find-method entry existing)))
+                    (reject "unsupported method arity" id))
+                  (loop (cdr rest) (cons entry seen)
+                        (if (or known? (inherited? id new))
                             new (cons id new)))))))
+
+        (define (requirements lookup id)
+          (unless (identifier? id) (reject "expected an interface name" id))
+          (or (lookup id #'interface-key) (reject "expected an interface" id)))
+
+        (define (expand-interface lookup)
+          (syntax-case form ()
+            ((_ name item ...)
+             (identifier? #'name)
+             (let* ((items #'(item ...))
+                    (parent? (and (pair? items) (identifier? (car items))))
+                    (base (if parent? (requirements lookup (car items)) '()))
+                    (specs (if parent? (cdr items) items))
+                    (own (map (lambda (spec)
+                                (unless (and (list? spec) (= 2 (length spec))
+                                             (identifier? (car spec)))
+                                  (reject "expected (method formals)" spec))
+                                (when (inherited? (car spec) (map cadr base))
+                                  (reject "inherited interface method" spec))
+                                (list (method-arity (cadr spec)) (car spec)))
+                              specs))
+                    (new (new-generics own '())))
+               (check-names (cons #'name new))
+               (with-syntax (((generic ...) new)
+                             ((all ...) (append base own)))
+                 #'(begin
+                     (define generic (rt-make-generic 'generic)) ...
+                     (define-syntax name (syntax-rules ()))
+                     (define-property name interface-key (syntax (all ...)))))))
+            (_ (reject "invalid interface definition" form))))
 
         (define (field-bindings fields storage)
           (let loop ((rest fields) (i 0))
@@ -125,10 +178,15 @@
             ((_ (name arg ...) (base actual ...) clause ...)
              (and (identifier? #'name) (identifier? #'base))
              (let* ((options (parse-clauses #'(clause ...)))
-                    (inherited (or (lookup #'base #'method-key) '()))
+                    (parent-methods (or (lookup #'base #'method-key) '()))
+                    (inherited (map cadr parent-methods))
+                    (interfaces (cond ((assq 'implements options) => cdr) (else '())))
+                    (required (apply append (map (lambda (id) (requirements lookup id))
+                                                 interfaces)))
                     (methods (map parse-method (cond ((assq 'methods options) => cdr)
                                                      (else '()))))
-                    (new (new-generics methods inherited))
+                    (new (new-generics methods (append parent-methods required)))
+                    (signatures (signatures-of (append parent-methods required methods)))
                     (spelling (symbol->string (syntax->datum #'name)))
                     (fields (map parse-field (cond ((assq 'ivars options) => cdr)
                                                    (else '())))))
@@ -189,15 +247,22 @@
                                       #'(let-syntax ((next parent-method))
                                           (lambda formals body ...)))))
                        #'(vector method arity bind)))))
+               (define (implementations specs)
+                 (if (null? specs)
+                     '()
+                     (let* ((spec (car specs)) (entry (find-method spec methods)))
+                       (cond (entry (cons (implementation entry) (implementations (cdr specs))))
+                             ((find-method spec parent-methods) (implementations (cdr specs)))
+                             (else (reject "missing interface method" (cadr spec)))))))
                (check-names #'(arg ...))
                (check-names (map car fields))
                (with-syntax
                  ((maker (option 'constructor (generated (string-append "make-" spelling))))
                   (pred (option 'predicate (generated (string-append spelling "?"))))
                   ((generic ...) new)
-                  ((all ...) (append new inherited))
+                  ((all ...) signatures)
                   (init-proc (initializer))
-                  ((impl ...) (map implementation methods))
+                  ((impl ...) (implementations signatures))
                   ((param ...) (generate-temporaries #'(arg ...)))
                   ((field ...) (map car fields))
                   ((initial ...) (map cadr fields))
@@ -219,4 +284,15 @@
                      (define (pred obj) (is-a? obj name))
                      definition ...))))
             (_ (syntax-violation 'define-class "invalid class definition" form))))
-        (capture-lookup expand)))))
+        (capture-lookup (if (eq? who 'define-interface) expand-interface expand))))
+
+    ;;> Declare method signatures, optionally extending a single parent
+    ;;> interface. Classes use \code{implements} to share those procedures.
+    (define-syntax define-interface (declaration-transformer 'define-interface))
+
+    ;;> Define a class with a constructor, predicate, field procedures and
+    ;;> methods. Methods and \code{init} clauses receive the instance as
+    ;;> \code{self}. In an override,
+    ;;> \code{super} is the inherited method bound to that same instance.
+    (define-syntax define-class
+      (declaration-transformer 'define-class))))

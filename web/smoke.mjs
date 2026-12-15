@@ -131,7 +131,9 @@ try {
   assert.match(await transcript.textContent(), /\n#t\n$/);
 
   await enter(`(import (ocotillo classes) (ocotillo python))
+(define-interface located (location ()))
 (define-class (position x) (<root>)
+  (implements located)
   (ivars (public x x))
   (methods (coordinate () x) (location () (coordinate self))))
 (define-class (marker n) (position n)

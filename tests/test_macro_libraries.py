@@ -362,6 +362,32 @@ class MacroLibraryTests(unittest.TestCase):
                          (eq? point (object-class (make-point 0)))))
         """, "points", "ocotillo_classes"), "(#t 42 #t #t)")
 
+    def test_interface_signatures_follow_renamed_imports(self):
+        (self.lib / "metrics.sld").write_text("""
+            (define-library (metrics)
+              (export measurable measure)
+              (import (scheme base) (ocotillo classes))
+              (begin (define-interface measurable (measure ()))))
+        """, "utf8")
+        (self.lib / "units.sld").write_text("""
+            (define-library (units)
+              (export named-metric label make-unit)
+              (import (scheme base) (ocotillo classes) (metrics))
+              (begin
+                (define-interface named-metric measurable (label ()))
+                (define-class (unit) (<root>)
+                  (implements measurable) (methods (measure () 1)))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (ocotillo classes)
+                    (rename (metrics) (measure size)) (prefix (units) u:))
+            (define-class (pair-size) (<root>)
+              (implements u:named-metric)
+              (methods (size () 2) (u:label () 'pair)))
+            (write (list (size (u:make-unit)) (size (make-pair-size))
+                         (u:label (make-pair-size))))
+        """, "metrics", "units", "ocotillo_classes"), "(1 2 pair)")
+
     def test_method_identity_on_import_and_reload(self):
         (self.lib / "meters.sld").write_text("""
             (define-library (meters)

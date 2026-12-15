@@ -130,8 +130,9 @@ helpers for Python lists, tuples and dictionaries, and keyword arguments.
 
 ## Scheme classes
 
-[Classes](docs/library-guides/ocotillo_classes.md) support single inheritance
-and first-class class values. Constructors and methods are separate procedures.
+[Classes](docs/library-guides/ocotillo_classes.md) support single inheritance,
+interfaces and first-class class values. Constructors and methods are separate
+procedures.
 
 ```scheme
 (import (scheme base) (ocotillo classes))
