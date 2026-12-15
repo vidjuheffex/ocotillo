@@ -166,18 +166,18 @@ has the details.
 
 The table tracks library names selected by the published [Red Edition](https://small.r7rs.org/wiki/RedEdition/)
 and [Tangerine Edition](https://github.com/johnwcowan/r7rs-work/blob/master/TangerineEdition.md)
-ballots, using the [Scheme portability guide](https://docs.scheme.org/guide/r7rs-portable/)
-as a cross-reference. R7RS-large is still under development; these are
-edition-level compatibility targets, not a claim of conformance to a final
-R7RS-large report. See [Standards & Compatibility](docs/compatibility.md) for implementation limitations.
+ballots and the Yellow features listed in the
+[Scheme portability guide](https://docs.scheme.org/guide/r7rs-portable/).
+R7RS-large is still under development. See [Standards & Compatibility](docs/compatibility.md)
+for implementation limitations.
 
 <!-- BEGIN R7RS-LARGE MATRIX -->
 
-| Edition | Available / partial | Not yet implemented |
+| Edition | Available | Not yet implemented |
 | --- | --- | --- |
 | Red libraries | ✓ `(scheme box)`, `(scheme charset)`, `(scheme comparator)`, `(scheme hash-table)`, `(scheme list)`, `(scheme list-queue)`, `(scheme set)`, `(scheme sort)`, `(scheme text)`, `(scheme generator)` (Tangerine/SRFI 158), ordinary `(scheme vector)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)`, `(scheme ideque)`, `(scheme ephemeron)` | None |
 | Tangerine libraries | ✓ `(scheme bitwise)`, `(scheme bytevector)`, `(scheme division)`, `(scheme generator)` (SRFI 158), and all 13 typed numeric-vector libraries: `(scheme vector base)` plus `(scheme vector TAG)` for `s8/u8/s16/u16/s32/u32/s64/u64/f32/f64/c64/c128`  and `(scheme fixnum)`, `(scheme regex)`, `(scheme flonum)`, `(scheme mapping)`, `(scheme mapping hash)`, `(scheme show)` | None |
-| Yellow features | ◐ Partial support: procedural macros and `syntax-case` (SRFI 211), `identifier-syntax`, syntax parameters (SRFI 139), base and generalized `cond` (SRFI 61), `receive` (SRFI 8), `rec` (SRFI 31), `cut`/`cute` (SRFI 26), higher-order `define` (SRFI 219), multiple-value operations (SRFI 195 and 210), splicing binding forms (SRFI 188), identifier aliases (SRFI 212), and identifier properties (SRFI 213) | Yellow Edition still in development |
+| Yellow features | ✓ Procedural macros and `syntax-case` (SRFI 211), `identifier-syntax`, syntax parameters (SRFI 139), base and generalized `cond` (SRFI 61), `receive` (SRFI 8), `rec` (SRFI 31), `cut`/`cute` (SRFI 26), higher-order `define` (SRFI 219), multiple-value operations (SRFI 195 and 210), splicing binding forms (SRFI 188), identifier aliases (SRFI 212), and identifier properties (SRFI 213) | None |
 
 <!-- END R7RS-LARGE MATRIX -->
 
