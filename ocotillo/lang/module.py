@@ -60,6 +60,9 @@ DEFAULT_FILENAME = "<scheme>"
 def main_module():
     """Replace `__main__` with a fresh module for Scheme top-level code."""
     module = ModuleType("__main__")
+    # Spawned Python workers must not try to run a Scheme __file__ as
+    # Python source. Package entry points are skipped by multiprocessing.
+    module.__spec__ = importlib.util.find_spec("ocotillo.__main__")
     sys.modules["__main__"] = module
     sys.path.insert(0, "")
     return module

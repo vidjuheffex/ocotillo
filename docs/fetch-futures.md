@@ -6,8 +6,9 @@ Ocotillo provides these networking and concurrency libraries:
 - `(ocotillo futures)` for concurrent Scheme computations, including
   operations unrelated to HTTP.
 - `(ocotillo executors)` for bounded concurrency and graceful shutdown.
+- `(ocotillo workers)` for isolated calls to named Scheme procedures.
 
-[Fetch](#fetch) · [Futures](#futures) · [Executors](#executors) · [Using them together](#using-them-together)
+[Fetch](#fetch) · [Futures](#futures) · [Executors](#executors) · [Workers](#workers) · [Using them together](#using-them-together)
 
 ## Fetch
 
@@ -380,6 +381,60 @@ Further submissions raise. `executor-await-termination!` waits for closure
 and publication of every result. `call-with-executor` does both on exit,
 including on an exception or continuation escape. Job failures are raised
 when their futures are retrieved.
+
+## Workers
+
+The experimental `(ocotillo workers)` library runs named Scheme exports in
+reusable, isolated workers. Desktop CPython 3.14 uses subinterpreters.
+Python 3.12 and 3.13 use spawned processes. The browser REPL cannot create
+a worker pool.
+
+```scheme
+(import (scheme base) (ocotillo workers) (ocotillo futures))
+
+(call-with-worker-pool (make-worker-pool 2 4)
+  (lambda (pool)
+    (let* ((a (worker-submit! pool '(scheme base) '* '(6 7)))
+           (b (worker-submit! pool '(scheme base) '+ '(20 5))))
+      (await-all (list a b)))))
+;; => (42 25)
+```
+
+Pass a library name, an exported procedure name and a proper argument list.
+Each worker loads its own libraries using the pool creator's library paths.
+Library state persists between jobs in that worker. A job can run on any
+worker. Pass all inputs explicitly, including values that would otherwise
+come from caller parameters. Create a fresh pool to pick up source changes.
+
+A submission copies its arguments before returning. Do not mutate them
+during submission. Use `worker-transferable?` to check a value. Supported
+data includes booleans, numbers, characters, strings, symbols, pairs, lists,
+vectors, bytevectors and SRFI 160 numeric vectors. Sharing and cycles within
+a snapshot are preserved, subject to serialization limits. Procedures, ports
+and arbitrary records cannot cross the boundary. Use trusted libraries only.
+Workers share external resources such as the filesystem.
+
+A successful submission returns an ordinary future. Poll with
+`future-ready?` or retrieve with `await`. Repeated retrieval returns the same
+local objects. Invalid arguments fail in the submitter. Library lookup,
+worker exceptions and unsupported results produce failed futures with local
+diagnostics.
+
+The optional second constructor argument bounds the backlog. The default
+is unlimited. With two slots and four waiting places, six jobs can be
+outstanding. An optional final submission timeout limits the wait for space.
+Zero returns `#f` if full. A closed pool rejects submissions with an exception.
+
+`worker-shutdown!` closes admission and lets accepted jobs drain.
+`worker-cancel-pending!` removes still-queued jobs and returns the count.
+Their futures raise on retrieval. Already dispatched work continues. When
+replacing a pool, close it, cancel pending jobs and ignore stale results.
+`worker-await-termination!` waits for closure and publication of every
+outcome. It accepts seconds, an SRFI 18 deadline or `#f` and returns `#f`
+on timeout. `call-with-worker-pool` closes and drains on dynamic exit.
+
+When embedding Ocotillo in Python with the process backend, create pools
+under the usual `if __name__ == "__main__":` guard in an importable script.
 
 ## Using them together
 

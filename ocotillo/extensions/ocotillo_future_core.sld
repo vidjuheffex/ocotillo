@@ -1,14 +1,19 @@
 (define-library (ocotillo future core)
-  (export wrap-future future? future-worker future-lock future-started?
+  (export make-pending-future future-wait wrap-future future? future-worker future-lock future-started?
           future-started-set! future-runner)
-  (import (scheme base))
+  (import (scheme base) (only (srfi 18) thread-join!))
   (begin
     (define-record-type <future>
-      (wrap-future worker lock started?)
+      (make-pending-future worker lock started? wait)
       future?
+      (wait future-wait)
       (worker future-worker)
       (lock future-lock)
       (started? future-started? future-started-set!))
+
+    (define (wrap-future worker lock started?)
+      (make-pending-future worker lock started?
+        (lambda (timeout) (thread-join! worker timeout #f))))
 
     (define (future-runner thunk)
       ;; The worker returns a procedure for either outcome. Polling can then
