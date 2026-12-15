@@ -173,11 +173,11 @@ for implementation limitations.
 
 <!-- BEGIN R7RS-LARGE MATRIX -->
 
-| Edition | Available | Not yet implemented |
-| --- | --- | --- |
-| Red libraries | ✓ `(scheme box)`, `(scheme charset)`, `(scheme comparator)`, `(scheme hash-table)`, `(scheme list)`, `(scheme list-queue)`, `(scheme set)`, `(scheme sort)`, `(scheme text)`, `(scheme generator)` (Tangerine/SRFI 158), ordinary `(scheme vector)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)`, `(scheme ideque)`, `(scheme ephemeron)` | None |
-| Tangerine libraries | ✓ `(scheme bitwise)`, `(scheme bytevector)`, `(scheme division)`, `(scheme generator)` (SRFI 158), and all 13 typed numeric-vector libraries: `(scheme vector base)` plus `(scheme vector TAG)` for `s8/u8/s16/u16/s32/u32/s64/u64/f32/f64/c64/c128`  and `(scheme fixnum)`, `(scheme regex)`, `(scheme flonum)`, `(scheme mapping)`, `(scheme mapping hash)`, `(scheme show)` | None |
-| Yellow features | ✓ Procedural macros and `syntax-case` (SRFI 211), `identifier-syntax`, syntax parameters (SRFI 139), base and generalized `cond` (SRFI 61), `receive` (SRFI 8), `rec` (SRFI 31), `cut`/`cute` (SRFI 26), higher-order `define` (SRFI 219), multiple-value operations (SRFI 195 and 210), splicing binding forms (SRFI 188), identifier aliases (SRFI 212), and identifier properties (SRFI 213) | None |
+| Edition | Available |
+| --- | --- |
+| Red libraries | ✓ `(scheme box)`, `(scheme charset)`, `(scheme comparator)`, `(scheme hash-table)`, `(scheme list)`, `(scheme list-queue)`, `(scheme set)`, `(scheme sort)`, `(scheme text)`, `(scheme generator)` (Tangerine/SRFI 158), ordinary `(scheme vector)`, `(scheme lseq)`, `(scheme stream)`, `(scheme ilist)`, `(scheme rlist)`, `(scheme ideque)`, `(scheme ephemeron)` |
+| Tangerine libraries | ✓ `(scheme bitwise)`, `(scheme bytevector)`, `(scheme division)`, `(scheme generator)` (SRFI 158), `(scheme fixnum)`, `(scheme regex)`, `(scheme flonum)`, `(scheme mapping)`, `(scheme mapping hash)`, `(scheme show)`. Typed vectors include `(scheme vector base)` and `(scheme vector TAG)` for `s8`, `u8`, `s16`, `u16`, `s32`, `u32`, `s64`, `u64`, `f32`, `f64`, `c64` and `c128`. |
+| Yellow features | ✓ Procedural macros and `syntax-case` (SRFI 211), `identifier-syntax`, syntax parameters (SRFI 139), base and generalized `cond` (SRFI 61), `receive` (SRFI 8), `rec` (SRFI 31), `cut`/`cute` (SRFI 26), higher-order `define` (SRFI 219), multiple-value operations (SRFI 195 and 210), splicing binding forms (SRFI 188), identifier aliases (SRFI 212), and identifier properties (SRFI 213) |
 
 <!-- END R7RS-LARGE MATRIX -->
 
