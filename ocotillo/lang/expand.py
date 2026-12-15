@@ -1197,18 +1197,38 @@ class Expander:
         That's done before any of them is expanded, so that one of the
         definitions can refer to a later one.
         """
+        if not module_level(env):
+            return
         module = self.module
-        for form in forms:
-            if (
-                form.__class__ is Pair
-                and form.cdr.__class__ is Pair
-                and self.head_binding(form, env) is DEFINE
-            ):
+        pending = [(form, env) for form in reversed(forms)]
+        seen = set()
+        while pending:
+            form, scope = pending.pop()
+            if form.__class__ is not Pair or form.cdr.__class__ is not Pair:
+                continue
+            if id(form) in seen:
+                continue
+            seen.add(id(form))
+            binding = self.head_binding(form, scope)
+            if binding is DEFINE:
                 target = form.cdr.car
                 if target.__class__ is Pair:
                     target = target.car
                 if target.__class__ is Alias and self.access(target) is None:
                     module.introduce(target)
+            elif binding is BEGIN:
+                pending.extend((item, scope) for item in reversed(list_items(form.cdr, "begin")))
+            elif binding in SPLICING_SYNTAX:
+                # Reserve names for directly written nested definitions before
+                # compiling an earlier procedure that refers to them. Do not
+                # run transformers twice: only shadow their keyword names.
+                shadow = Env(scope, local=False)
+                for entry in list_items(form.cdr.car, binding.name):
+                    if entry.__class__ is Pair and identifier_q(entry.car):
+                        shadow.bind(entry.car, ir.Variable(root(entry.car)))
+                pending.extend((item, shadow) for item in reversed(
+                    list_items(form.cdr.cdr, binding.name)
+                ))
 
     def _library(self, form):
         """Yield the nodes of `(define-library name declaration ...)`."""

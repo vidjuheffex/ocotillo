@@ -144,4 +144,12 @@
         (define (f) (g))))
     (define (g) 42)
     (f)))
+(define-syntax s188-make
+  (syntax-rules ()
+    ((_ public)
+     (splicing-let-syntax ()
+       (define (public) private)
+       (splicing-let-syntax () (define private 42))))))
+(s188-make s188-get)
+(test-equal 42 (s188-get))
 (test-end)
