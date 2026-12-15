@@ -16,8 +16,12 @@ minor number and anything else raises the patch number.
   `(ocotillo fetch)`. The old names have no aliases. See the
   [migration guide](docs/compatibility.md#extension-imports).
 
+## [0.12.4] - 2026-12-15
+
 ### Added
 
+- Complete SRFI 211 with the combined `(srfi 211)` library and the
+  `srfi-211` feature for `features` and `cond-expand`.
 - Add `(srfi 211 presyntax)` for macro input containing both syntax identifiers
   and ordinary symbols.
 - Add `(srfi 211 with-ellipsis)` to choose the repetition identifier in
@@ -26,6 +30,8 @@ minor number and anything else raises the patch number.
   Lisp-style macros, including SRFI 213 property lookup.
 - Add `(srfi 211 implicit-renaming)` with hygienic output, explicit injection
   and definition-site lookup for SRFI 213.
+- Add `(srfi 211 syntactic-closures)` with SC and RSC transformers, lexical
+  environment capture and four-argument SRFI 213 property lookup.
 
 ## [0.12.3] - 2026-12-15
 
@@ -746,7 +752,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.12.3...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.12.4...HEAD
+[0.12.4]: https://github.com/vidjuheffex/ocotillo/compare/v0.12.3...v0.12.4
 [0.12.3]: https://github.com/vidjuheffex/ocotillo/compare/v0.12.2...v0.12.3
 [0.12.2]: https://github.com/vidjuheffex/ocotillo/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/vidjuheffex/ocotillo/compare/v0.12.0...v0.12.1

@@ -373,6 +373,23 @@ class MacroLibraryTests(unittest.TestCase):
             (write (choose 10))
         """, "scmacros"), "(40 2 3)123")
 
+    def test_srfi_211_composite_library(self):
+        (self.lib / "combined.sld").write_text("""
+            (define-library (combined)
+              (export collect)
+              (import (scheme base) (srfi 211))
+              (begin
+                (with-ellipsis :::
+                  (define-syntax collect
+                    (lambda (form)
+                      (syntax-case form ()
+                        ((_ x :::) #'(list x :::))))))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (combined))
+            (write (let ((list #f) (x 2)) (collect 1 x 3)))
+        """, "combined"), "(1 2 3)")
+
     def test_implicit_renaming_survives_cache(self):
         (self.lib / "implicit.sld").write_text("""
             (define-library (implicit)
@@ -389,6 +406,30 @@ class MacroLibraryTests(unittest.TestCase):
             (import (scheme base) (scheme write) (implicit))
             (write (let ((list #f) (private 42)) (read-both (+ private 1))))
         """, "implicit"), "(7 42 43)")
+
+    def test_syntactic_closures_survive_cache(self):
+        (self.lib / "closures.sld").write_text("""
+            (define-library (closures)
+              (export read-both reversed-read)
+              (import (scheme base) (srfi 211 syntactic-closures))
+              (begin
+                (define private 7)
+                (define-syntax read-both
+                  (sc-macro-transformer
+                    (lambda (form use)
+                      (list 'list 'private (close-syntax (cadr form) use)))))
+                (define-syntax reversed-read
+                  (rsc-macro-transformer
+                    (lambda (form definition)
+                      (list (close-syntax 'list definition)
+                            (close-syntax 'private definition) (cadr form)))))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (closures))
+            (let ((list #f) (private 42))
+              (write (read-both private))
+              (write (reversed-read private)))
+        """, "closures"), "(7 42)(7 42)")
 
     def test_with_ellipsis_survives_cache(self):
         (self.lib / "marked.sld").write_text("""

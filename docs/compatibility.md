@@ -64,7 +64,7 @@ See [Using libraries](libraries.md#import-a-library) for opt-in SRFI imports.
 | Ports | Direct Python reads bypass the buffer used by Scheme's `peek-char` and `peek-u8`. `read-line` also accepts a nonstandard prompt argument. |
 | Time | `current-second` approximates TAI with Unix time plus 37 seconds when the host lacks a TAI clock; that offset must track leap seconds. |
 | Threads (SRFI 18) | Forced termination of a running thread is unsupported. |
-| Macro facilities (SRFI 211, 213) | SRFI 211 is partial: ten sublibraries are available, but the complete `srfi-211` feature is not advertised. SRFI 213 lookup supports low-level, syntax-case, explicit-renaming, implicit-renaming and Lisp transformers. Syntactic closures remain unavailable. |
+| Macro facilities (SRFI 211, 213) | Import `(srfi 211)` or any of its eleven sublibraries. The `srfi-211` feature is available. SRFI 213 supports lookup across all transformer protocols, including syntactic closures. |
 | SRFI 64 | Source-file and source-line result properties are not yet supplied. |
 | Hash tables (SRFI 125) | Capacity hints are ignored; weak, ephemeral and thread-safe table options raise errors. |
 | Random-access lists (SRFI 101) | Binary append is logarithmic; the published unrestricted variadic bound omits the number of arguments. [Complexity notes](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi101/). |
