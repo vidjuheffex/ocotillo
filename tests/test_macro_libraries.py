@@ -388,6 +388,26 @@ class MacroLibraryTests(unittest.TestCase):
                          (u:label (make-pair-size))))
         """, "metrics", "units", "ocotillo_classes"), "(1 2 pair)")
 
+    def test_python_super_across_library_boundaries(self):
+        (self.lib / "buffers.sld").write_text("""
+            (define-library (buffers)
+              (export buffer insert)
+              (import (scheme base) (ocotillo classes) (only collections UserList))
+              (begin
+                (define-class (buffer) (UserList)
+                  (methods (insert (i x) (super i (+ x 1)))))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (ocotillo classes) (ocotillo python)
+                    (rename (buffers) (insert put)))
+            (define-class (scaled) (buffer)
+              (methods (put (i x) (super i (* 2 x)))
+                       (pop (i) (+ 1 (super i)))))
+            (define b (make-scaled))
+            (.insert b 0 20)
+            (write (.pop b 0))
+        """, "buffers", "ocotillo_classes"), "42")
+
     def test_method_identity_on_import_and_reload(self):
         (self.lib / "meters.sld").write_text("""
             (define-library (meters)

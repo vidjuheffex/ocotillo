@@ -144,6 +144,14 @@ try {
      (eq? (object-class mark) marker) (not (procedure? marker)))`);
   assert.match(await transcript.textContent(), /\n#t\n$/);
 
+  await enter(`(import (only collections UserList))
+(define-class (doubled-list) (UserList)
+  (methods (insert (index value) (super index (* 2 value)))))
+(define doubled (make-doubled-list))
+(.insert doubled 0 21)
+(and (is-a? doubled UserList) (= (item-ref doubled 0) 42))`);
+  assert.match(await transcript.textContent(), /\n#t\n$/);
+
   // Fetch must use the same URL profile in the browser build, too.
   await enter('(import (scheme base) (ocotillo fetch))\n(request-url (make-request "HTTPS://FAß.example:443/a/../caf%C3%A9/%FF%GG?#fragment"))');
   assert.match(await transcript.textContent(), /\n"https:\/\/xn--fa-hia\.example\/caf%C3%A9\/%FF%GG\?#fragment"\n$/);
