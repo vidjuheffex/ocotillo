@@ -9,6 +9,13 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Changed
+
+- Accelerate binary division of built-in inexact real numbers (including
+  mixed integer/float operands) and conversion of integral floats to exact
+  integers. Retain exact rational and complex arithmetic, signed-zero and
+  nonfinite behavior, and the checked paths for foreign numeric types.
+
 ## [0.12.0] - 2026-12-14
 
 ### Changed

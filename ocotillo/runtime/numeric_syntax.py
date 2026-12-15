@@ -79,6 +79,10 @@ def exact(value):
     if isinstance(value, float):
         if not math.isfinite(value):
             raise ValueError(f"exact: no exact representation of {value!r}")
+        # Integral built-in floats convert exactly to an arbitrary-precision
+        # int. Leave fractional values and foreign subclasses to Fraction.
+        if type(value) is float and value.is_integer():
+            return int(value)
         return _normalize(Fraction(value))
     raise TypeError(f"exact: not a real number: {value!r}")
 

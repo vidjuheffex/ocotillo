@@ -48,7 +48,16 @@ def _divide(first, second):
         if first % second == 0:
             return first // second
         return _normalize(Fraction(first, second))
-    if isinstance(first, _EXACT_TYPES) and isinstance(second, _EXACT_TYPES):
+    # Built-in inexact operands cannot both be exact. Skip the generic
+    # exactness dispatch for these native pairs, but still handle division
+    # by zero in the common checked path below. Foreign numeric types retain
+    # the original isinstance checks and operator dispatch.
+    first_type, second_type = type(first), type(second)
+    native_inexact = (
+        first_type is float and (second_type is float or second_type is int)
+        or first_type is int and second_type is float
+    )
+    if not native_inexact and isinstance(first, _EXACT_TYPES) and isinstance(second, _EXACT_TYPES):
         if second == 0:
             raise ZeroDivisionError("/: division by exact zero")
         return _normalize(Fraction(first) / Fraction(second))
@@ -64,6 +73,8 @@ def _divide(first, second):
 
 
 def div(first, *rest):
+    if len(rest) == 1:
+        return _divide(first, rest[0])
     if not rest:
         return _divide(1, first)
     result = first
