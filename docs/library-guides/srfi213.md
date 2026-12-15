@@ -32,7 +32,7 @@ have its own properties, while aliases of the key select the same entry.
 Importing the same property through two paths is valid. Independent
 definitions of the same property conflict even if their values are equal.
 
-Ocotillo supports lookup in low-level (including syntax-case) and explicit-renaming transformers.
-For explicit renaming, a symbol argument refers to the macro use site.
+Ocotillo supports lookup in low-level (including syntax-case), explicit-renaming and Lisp transformers.
+For explicit renaming and Lisp macros, symbol arguments refer to the macro use site.
 The other transformer families described in SRFI 213 are unavailable
 until their corresponding SRFI 211 facilities are implemented.
