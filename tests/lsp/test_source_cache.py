@@ -40,7 +40,7 @@ class SourceCacheTests(unittest.TestCase):
       (syntax-rules () ((_ name value body)
                         (let ((name value)) body))))))
 """, encoding="utf-8")
-            text = "(import (scheme base) (helper) (concurrency futures))\n(scoped x 1 (+ x 2))\n(touch 1)\n"
+            text = "(import (scheme base) (helper) (ocotillo futures))\n(scoped x 1 (+ x 2))\n(touch 1)\n"
             cache = SourceCache()
             first = ProjectAnalysis(path, text=text, source_cache=cache)
             self.assertTrue(first.complete, first.diagnostics)

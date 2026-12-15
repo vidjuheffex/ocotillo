@@ -28,13 +28,13 @@ in a module that has the dot syntax.
 
 ## Keyword arguments
 
-`(scheme python)` re-exports the three keyword forms from the withdrawn
+`(ocotillo python)` re-exports the three keyword forms from the withdrawn
 [SRFI 177](https://srfi.schemers.org/srfi-177/) and the first-class
 `apply/kw` procedure from
 [`(ocotillo keywords)`](https://vidjuheffex.github.io/ocotillo/docs/reference/ocotillo_keywords/).
 
 ```scheme
-(import (scheme base) (scheme python) (only json dumps))
+(import (scheme base) (ocotillo python) (only json dumps))
 
 (define data (make-dict "level" 4))
 (call/kw dumps data (indent 2 sort-keys #t))
@@ -57,7 +57,7 @@ after translation) raise an error.
 For Scheme keyword procedures, association list symbols and mapping strings
 name keywords by their Scheme source spelling, including distinct names such
 as `wave-height` and `wave_height`. The extension can be used without importing
-`(scheme python)`.
+`(ocotillo python)`.
 
 The old `(call/kw proc arg ... (** options))` unpacking syntax has been
 replaced by `(apply/kw proc arg ... options)`. In SRFI 177, `**` is now
@@ -69,11 +69,11 @@ An identifier with a dot in it is an identifier like any other, as R7RS has
 it: `(define point.x 1)` defines a variable, and `.x`, `a..b` and `a...` are
 names too.
 
-`(scheme python)` exports `dot-syntax`. A program or library that imports it
+`(ocotillo python)` exports `dot-syntax`. A program or library that imports it
 writes Python access with dots:
 
 ```scheme
-(import (scheme base) (scheme python))
+(import (scheme base) (ocotillo python))
 
 port.name             ; the attribute `name` of `port`
 (.upper "abc")        ; the method `upper` of "abc"
@@ -81,8 +81,8 @@ port.name             ; the attribute `name` of `port`
 math..floor.__name__  ; an attribute of it
 ```
 
-`(import (only (scheme python) dot-syntax))` brings the syntax alone, and
-`(import (except (scheme python) dot-syntax))` brings the library without it.
+`(import (only (ocotillo python) dot-syntax))` brings the syntax alone, and
+`(import (except (ocotillo python) dot-syntax))` brings the library without it.
 
 - It belongs to the module that imports it. A library with the dot syntax
   can be used from one without, and the other way round. A macro's template
@@ -93,7 +93,7 @@ math..floor.__name__  ; an attribute of it
 - A quoted name is the same symbol either way: `'a.b` is
   `(string->symbol "a.b")`.
 - `eval` reads its expression with the syntax when the environment has the
-  binding, as with `(environment '(scheme base) '(scheme python))`.
+  binding, as with `(environment '(scheme base) '(ocotillo python))`.
 - In a `syntax-rules` template, only what comes before the first dot is an
   identifier. With a pattern variable `object`, `object.name` is the
   attribute `name` of what `object` matched.
@@ -102,13 +102,13 @@ This is an extension, and R7RS programs don't see it. R7RS has no form that
 changes how identifiers are read, so `dot-syntax` isn't a macro a library
 could write. It is a binding the compiler looks for, like `else`.
 
-## The `(scheme python)` library
+## The `(ocotillo python)` library
 
 Scheme lists are pairs, and Scheme hash tables use a shared representation
 for SRFI 69 and SRFI 125. A Python API that wants a `list`, `tuple` or `dict`
 needs a conversion. `hash-table->dict` accepts either Scheme constructor;
 `dict->hash-table` uses the SRFI 69 default.
-`(scheme python)` exports:
+`(ocotillo python)` exports:
 
 - Keyword arguments: `call/kw`, `lambda/kw`, `define/kw`, and `apply/kw`.
 - Conversions: `list->python-list`, `python-list->list`, `vector->python-list`,

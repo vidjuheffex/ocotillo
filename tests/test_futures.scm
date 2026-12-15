@@ -1,11 +1,11 @@
-(import (scheme base) (concurrency futures) (srfi 64)
+(import (scheme base) (ocotillo futures) (srfi 64)
         (only (srfi 18) current-thread make-mutex mutex-lock! mutex-unlock!
                         make-thread thread-start! thread-join!
                         current-time time->seconds seconds->time))
 
-(test-group "concurrency futures"
+(test-group "ocotillo futures"
   (test-assert "library discovery"
-    (cond-expand ((library (concurrency futures)) #t) (else #f)))
+    (cond-expand ((library (ocotillo futures)) #t) (else #f)))
   (test-assert "raw threads are distinct from futures" (not (future? (current-thread))))
   (let ((job (make-future (lambda () (touch (future (values 2 3)))))))
     (test-assert "make-future returns a future" (future? job))

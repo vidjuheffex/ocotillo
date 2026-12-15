@@ -1,5 +1,5 @@
 (import (scheme base)
-        (scheme python)
+        (ocotillo python)
         (srfi 64)
         (srfi 69)
         (only builtins bool int)
@@ -8,7 +8,7 @@
         (only builtins dict)
         (prefix (only (ocotillo keywords) apply/kw) extension-))
 
-(test-begin "scheme python")
+(test-begin "ocotillo python")
 (define dictionary (make-dict "name" "terrain" "height" 120))
 (test-assert "dict?" (dict? dictionary))
 (test-equal "dict-ref" "terrain" (dict-ref dictionary "name"))
@@ -103,7 +103,7 @@
             TypeError
             (method-ref constructed 'name))
 
-;; Importing `(scheme python)` brings its `dot-syntax`: a name with a dot in
+;; Importing `(ocotillo python)` brings its `dot-syntax`: a name with a dot in
 ;; it reaches into Python.
 (define dotted-target (SimpleNamespace))
 (attribute-set! dotted-target 'name "terrain")
@@ -178,4 +178,4 @@
               (apply/kw dict (make-dict 1 2)))
   (test-assert "re-export preserves apply/kw binding"
                (eq? extension-apply/kw apply/kw)))
-(test-end "scheme python")
+(test-end "ocotillo python")

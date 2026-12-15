@@ -1,4 +1,4 @@
-"""Ordered FormData entries and HTTP body encoding for (net fetch)."""
+"""Ordered FormData entries and HTTP body encoding for (ocotillo fetch)."""
 
 from __future__ import annotations
 

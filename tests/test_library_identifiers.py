@@ -29,7 +29,7 @@ DOTTED = """
 (define-library (dotted user)
   (export shout upper-of lower-of renamed-point)
   (import (scheme base)
-          (only (scheme python) dot-syntax)
+          (only (ocotillo python) dot-syntax)
           (only ocotillo.lang.core er-macro-transformer)
           (rename (only (plain names) point.x) (point.x renamed-point)))
   (begin
@@ -123,7 +123,7 @@ class DotSyntaxTests(unittest.TestCase):
             "(import (scheme base))\n"
             "(define text.value 1)\n"
             "text.value\n"
-            "(import (scheme python))\n"
+            "(import (ocotillo python))\n"
             '(.upper "ab")\n'
             "math..pi\n",
         )

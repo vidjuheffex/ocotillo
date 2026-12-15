@@ -1,4 +1,4 @@
-(define-library (net fetch)
+(define-library (ocotillo fetch)
   (export fetch make-request request? request-url request-method request-headers
           request-clone request-body request-body-used? request-bytevector
           request-text request-json request-form-data request-signal

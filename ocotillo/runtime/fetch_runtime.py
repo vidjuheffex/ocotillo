@@ -1,4 +1,4 @@
-"""HTTP transport and binary response ports for (net fetch)."""
+"""HTTP transport and binary response ports for (ocotillo fetch)."""
 
 from __future__ import annotations
 

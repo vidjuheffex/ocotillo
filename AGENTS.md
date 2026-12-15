@@ -6,6 +6,10 @@ changing a library or compiler behavior.
 
 ## Libraries and standards
 
+- Use `(ocotillo ...)` for implementation-specific extensions bundled with
+  the interpreter. Reserve `(scheme ...)` for standard libraries and
+  `(srfi ...)` for SRFI implementations. Separately distributed packages
+  choose their own namespaces.
 - **SRFI first.** Implement the canonical public `(srfi N ...)` library under
   `ocotillo/srfi/`. When R7RS-large adopts it, expose the corresponding
   `(scheme ...)` library as a thin import/re-export facade. Do not ship an

@@ -2,15 +2,15 @@
 
 Ocotillo provides two independent, nonstandard Scheme libraries:
 
-- `(net fetch)` for HTTP requests, responses and streaming bodies.
-- `(concurrency futures)` for concurrent Scheme computations, including
+- `(ocotillo fetch)` for HTTP requests, responses and streaming bodies.
+- `(ocotillo futures)` for concurrent Scheme computations, including
   operations unrelated to HTTP.
 
 [Fetch](#fetch) · [Futures](#futures) · [Using them together](#using-them-together)
 
 ## Fetch
 
-`(net fetch)` provides synchronous HTTP(S) requests for Scheme. Its
+`(ocotillo fetch)` provides synchronous HTTP(S) requests for Scheme. Its
 request, redirect, and response semantics use the
 [WHATWG Fetch snapshot of 30 November 2026](https://fetch.spec.whatwg.org/commit-snapshots/d6b1dec85d149401525a3b0f16fe1022a8733218/)
 as the comparison baseline.
@@ -18,7 +18,7 @@ as the comparison baseline.
 ### Send JSON
 
 ```scheme
-(import (scheme base) (net fetch) (srfi 180))
+(import (scheme base) (ocotillo fetch) (srfi 180))
 
 (define (save-score url score)
   (let ((out (open-output-string)))
@@ -32,7 +32,7 @@ as the comparison baseline.
           (error "Score upload failed" (response-status r) (response-text r))))))
 ```
 
-`response-json` is included with `(net fetch)`. This example imports
+`response-json` is included with `(ocotillo fetch)`. This example imports
 `(srfi 180)` to write the outgoing JSON.
 
 ### Requests and responses
@@ -147,7 +147,7 @@ an empty bytevector or string. A JSON parse error satisfies SRFI 180's
 `json-error?`. Network, redirect-policy, decoded-size, and consumed-body
 failures satisfy `fetch-error?`.
 
-`response-json` is available with the single `(net fetch)` import. It consumes
+`response-json` is available with the single `(ocotillo fetch)` import. It consumes
 the complete decoded body, applies Fetch UTF-8 decoding (including initial BOM
 handling), and returns the SRFI 180 representation. Empty input, a second
 top-level value, or trailing non-whitespace raises a JSON error. Content-Type
@@ -165,7 +165,7 @@ an unused branch to release its buffer. Cloning a used or closed body raises
 a Fetch error. [Fetch body cloning](https://fetch.spec.whatwg.org/#concept-body-clone)
 
 ```scheme
-(import (scheme base) (net fetch) (concurrency futures))
+(import (scheme base) (ocotillo fetch) (ocotillo futures))
 
 (define controller (make-abort-controller))
 (define download
@@ -290,14 +290,14 @@ behaviors, including credential removal when the origin changes.
 
 ## Futures
 
-`(concurrency futures)` is a general-purpose facility for concurrent Scheme
+`(ocotillo futures)` is a general-purpose facility for concurrent Scheme
 computations on desktop Python. It uses one SRFI 18 thread per future, not
 a worker pool. It does not require Fetch.
 
 ### Creating and awaiting futures
 
 ```scheme
-(import (scheme base) (concurrency futures))
+(import (scheme base) (ocotillo futures))
 
 (define calculation (async (* 6 7)))
 (await calculation) ; 42
@@ -339,7 +339,7 @@ its error when it reaches that task; other tasks continue running.
 
 The current futures backend requires desktop thread support; it is not
 available in the browser REPL. See the
-[full API reference](https://vidjuheffex.github.io/ocotillo/docs/reference/concurrency_futures/)
+[full API reference](https://vidjuheffex.github.io/ocotillo/docs/reference/ocotillo_futures/)
 for signatures and binding details.
 
 ## Using them together
@@ -348,7 +348,7 @@ Fetch and response-body reads are synchronous. On desktop, wrap the request
 and its body consumer in `async` to run both on a separate thread.
 
 ```scheme
-(import (scheme base) (net fetch) (concurrency futures))
+(import (scheme base) (ocotillo fetch) (ocotillo futures))
 
 (define (fetch-three url-a url-b url-c)
   (await-all (list (async (response-json (fetch url-a)))

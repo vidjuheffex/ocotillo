@@ -1,5 +1,5 @@
 (import (scheme base)
-        (only (scheme python) dot-syntax)
+        (only (ocotillo python) dot-syntax)
         (scheme write)
         (srfi 64)
         (only io StringIO))

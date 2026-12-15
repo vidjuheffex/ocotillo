@@ -9,6 +9,13 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking change.** Replace `(scheme python)` with `(ocotillo python)`,
+  `(concurrency futures)` with `(ocotillo futures)`, and `(net fetch)` with
+  `(ocotillo fetch)`. The old names have no aliases. See the
+  [migration guide](docs/compatibility.md#extension-imports).
+
 ## [0.12.4] - 2026-12-15
 
 ### Added

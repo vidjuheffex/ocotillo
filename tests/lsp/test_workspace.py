@@ -191,8 +191,8 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(len(result["documentChanges"][0]["edits"]), 3)
 
     def test_unknown_python_receivers_do_not_merge_by_method_spelling(self):
-        self.write("other.scm", "(import (scheme base) (scheme python))\n(define (f obj) (.unknown obj))")
-        source = "(import (scheme base) (scheme python))\n(define (g obj) (.unknown obj))"
+        self.write("other.scm", "(import (scheme base) (ocotillo python))\n(define (f obj) (.unknown obj))")
+        source = "(import (scheme base) (ocotillo python))\n(define (g obj) (.unknown obj))"
         self.change(self.entry, source)
         refs = self.refs(source=source, anchor="(.unknown obj)", token=".unknown")
         self.assertEqual({item["uri"] for item in refs}, {self.entry.as_uri()})

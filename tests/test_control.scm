@@ -1,5 +1,5 @@
 (import (scheme base)
-        (only (scheme python) dot-syntax)
+        (only (ocotillo python) dot-syntax)
         (srfi 64)
         (srfi 177)
         (only (srfi 18) current-exception-handler)

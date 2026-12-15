@@ -24,7 +24,7 @@ from incremental_fixture import checked_query, transitive_fixture
 
 
 def fixture(root, large):
-    prefix = "(import (scheme base) (concurrency futures) (net fetch))"
+    prefix = "(import (scheme base) (ocotillo futures) (ocotillo fetch))"
     extra = ""
     if large:
         libraries = []
@@ -70,7 +70,7 @@ def trial(python, root, source, *, method=None, edits=10):
             "position": cursor(text, "(touch x)", "touch"),
         })
         value = response["contents"]["value"]
-        if "concurrency futures" not in value or "Partial analysis" in value:
+        if "ocotillo futures" not in value or "Partial analysis" in value:
             raise AssertionError(response)
 
     try:

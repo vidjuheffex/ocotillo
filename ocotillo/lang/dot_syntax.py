@@ -1,9 +1,9 @@
-"""The binding `(scheme python)` exports as `dot-syntax`.
+"""The binding `(ocotillo python)` exports as `dot-syntax`.
 
     (import ocotillo.lang.dot_syntax)
 
 A library imports this module to write Python access with dots without
-importing `(scheme python)`, which is how the bundled libraries have it.
+importing `(ocotillo python)`, which is how the bundled libraries have it.
 See `ocotillo.lang.expand.DOT_SYNTAX`.
 """
 

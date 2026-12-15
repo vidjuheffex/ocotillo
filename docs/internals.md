@@ -85,7 +85,7 @@ exports the core syntax, defines the derived syntax (`and`, `or`, `cond`,
 `when`, `unless` with `syntax-rules`), and binds the base procedures to the
 runtime.
 
-`ocotillo/scheme/scheme_python.sld` is the explicit `(scheme python)`
+`ocotillo/extensions/ocotillo_python.sld` is the explicit `(ocotillo python)`
 interop library. It owns conversion helpers for Python-native dictionaries,
 tuples, Python lists, and runtime attribute access, and exports the
 [dot syntax](python.md#the-dot-syntax). It is not a Python prelude and it does not
@@ -203,8 +203,7 @@ ocotillo/
   lsp/               language-server protocol and analysis worker
   scheme/            bundled `(scheme ...)` source libraries
   srfi/              bundled `(srfi ...)` source libraries
-  net/               bundled `(net ...)` source libraries
-  concurrency/       bundled `(concurrency ...)` source libraries
+  extensions/        bundled `(ocotillo ...)` source libraries
   runtime/           Python runtime used by compiled code and the libraries
   names.py           how Scheme names are spelled in Python
   libraries.py       finding, compiling, and caching libraries

@@ -9,7 +9,7 @@
 ;; dot in it reaches into Python: `object.attribute`, `(.method object)` and
 ;; `module..name`. Without it such a name is an identifier like any other.
 
-(define-library (scheme python)
+(define-library (ocotillo python)
   (export call/kw lambda/kw define/kw apply/kw
           dict->hash-table
           hash-table->dict

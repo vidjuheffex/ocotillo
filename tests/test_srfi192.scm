@@ -1,4 +1,4 @@
-(import (scheme base) (only (scheme python) dot-syntax) (scheme file) (scheme read) (srfi 64) (srfi 192)
+(import (scheme base) (only (ocotillo python) dot-syntax) (scheme file) (scheme read) (srfi 64) (srfi 192)
         (only tempfile TemporaryDirectory))
 
 (test-group "SRFI 192 port positioning"

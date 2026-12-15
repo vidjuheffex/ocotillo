@@ -3191,7 +3191,7 @@ def _attribute(x, form, env, tail, loop):
 # What a template's `variable.attribute` expands to under the dot syntax:
 # (ATTRIBUTE expression name ...), with the names as strings.
 ATTRIBUTE = Special("attribute", _attribute)
-# What `(scheme python)` exports as `dot-syntax`. In a module that imports
+# What `(ocotillo python)` exports as `dot-syntax`. In a module that imports
 # it, under any name, an identifier with a dot in it reaches into Python (see
 # `Expander.access`). It's a binding the expander looks for, like `else`: no
 # macro could do it, since it's what a name means that changes and not a form.

@@ -77,7 +77,7 @@ class LSPTests(unittest.TestCase):
         })
 
     def test_actual_library_hover_definition_references_and_import_highlight(self):
-        source = """(import (scheme base) (concurrency futures))
+        source = """(import (scheme base) (ocotillo futures))
 (define job (future (+ 1 2)))
 (touch job)
 (touch 42)
@@ -89,10 +89,10 @@ class LSPTests(unittest.TestCase):
         self.assertTrue(self.capabilities["implementationProvider"])
         self.open(source)
         hover = self.query("hover", source, "(touch job)", "touch")
-        self.assertIn("concurrency futures", hover["contents"]["value"])
+        self.assertIn("ocotillo futures", hover["contents"]["value"])
         self.assertIn("Alias of", hover["contents"]["value"])
         definition, = self.query("definition", source, "(touch job)", "touch")
-        self.assertTrue(definition["uri"].endswith("concurrency_futures.sld"))
+        self.assertTrue(definition["uri"].endswith("ocotillo_futures.sld"))
         self.assertEqual(definition["range"]["end"]["character"] -
                          definition["range"]["start"]["character"], 5)
         refs = self.query("references", source, "(touch job)", "touch",
@@ -113,7 +113,7 @@ def add_one(value: int) -> int:
     \"\"\"Add one.\"\"\"
     return value + 1
 """)
-        source = """(import (scheme base) (only danger add-one) (net fetch))
+        source = """(import (scheme base) (only danger add-one) (ocotillo fetch))
 (define increment add-one)
 (increment 42)
 (abort-signal-timeout 1)

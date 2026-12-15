@@ -82,10 +82,10 @@ and the supported scope.
 
 ## Using Python
 
-Import `(scheme python)` to reach into Python with dots:
+Import `(ocotillo python)` to reach into Python with dots:
 
 ```scheme
-(import (scheme base) (scheme python))
+(import (scheme base) (ocotillo python))
 
 (.upper "abc")                          ; a method            => "ABC"
 (math..floor 3.5)                       ; a name in a module  => 3

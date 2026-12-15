@@ -1,4 +1,4 @@
-(import (scheme base) (only (scheme python) dot-syntax) (srfi 180) (srfi 64))
+(import (scheme base) (only (ocotillo python) dot-syntax) (srfi 180) (srfi 64))
 
 (define (json-from text) (json-read (open-input-string text)))
 (define (json-to value)

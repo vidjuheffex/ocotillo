@@ -32,7 +32,7 @@ class CompletionTests(unittest.TestCase):
 
     def test_actual_imports_and_incomplete_application(self):
         items = self.candidates(
-            "(import (scheme base) (concurrency futures))\n(tou¦"
+            "(import (scheme base) (ocotillo futures))\n(tou¦"
         )
         self.assertEqual(set(items), {"touch"})
         self.assertEqual(items["touch"]["kind"], 3)
@@ -47,7 +47,7 @@ class CompletionTests(unittest.TestCase):
     def test_only_except_prefix_rename_reexports_actual_names(self):
         self.root.joinpath("helper.sld").write_text(
             "(define-library (helper) (export (rename touch wait-now)) "
-            "(import (only (concurrency futures) touch)))",
+            "(import (only (ocotillo futures) touch)))",
             encoding="utf-8",
         )
         items = self.candidates(
@@ -56,11 +56,11 @@ class CompletionTests(unittest.TestCase):
         self.assertEqual(set(items), {"f:wait-now"})
         self.assertEqual(items["f:wait-now"]["kind"], 3)
         self.assertEqual(set(self.candidates(
-            "(import (scheme base) (rename (except (concurrency futures) touch) "
+            "(import (scheme base) (rename (except (ocotillo futures) touch) "
             "(await wait-for)))\n(wai¦"
         )), {"wait-for"})
         self.assertFalse(self.candidates(
-            "(import (scheme base) (only (concurrency futures) future))\n(tou¦"
+            "(import (scheme base) (only (ocotillo futures) future))\n(tou¦"
         ))
 
     def test_parallel_and_sequential_let_have_different_initializer_scope(self):
@@ -95,7 +95,7 @@ class CompletionTests(unittest.TestCase):
 
     def test_shadowing_keeps_only_the_innermost_binding(self):
         items = self.candidates(
-            "(import (scheme base) (concurrency futures))\n"
+            "(import (scheme base) (ocotillo futures))\n"
             "(let ((touch 42)) (tou¦"
         )
         self.assertEqual(set(items), {"touch"})
@@ -168,7 +168,7 @@ class CompletionTests(unittest.TestCase):
         self.assertEqual(items["py-list"]["kind"], 7)
 
     def test_implicit_builtin_receiver_methods(self):
-        prefix = "(import (scheme base) (scheme python))\n"
+        prefix = "(import (scheme base) (ocotillo python))\n"
         for expression, expected in (
             ('(.upp¦ (str 42))', ".upper"),
             ('(.bit_l¦ (int 42))', ".bit_length"),
@@ -234,12 +234,12 @@ class CompletionTests(unittest.TestCase):
         self.assertEqual(items["py-add-one"]["detail"], "add_one(value: int) -> int")
         self.assertIn("Adds one.", items["py-add-one"]["documentation"]["value"])
         items = self.candidates(
-            "(import (scheme base) (scheme python))\n(helper..add_¦"
+            "(import (scheme base) (ocotillo python))\n(helper..add_¦"
         )
         self.assertEqual(set(items), {"helper..add_one"})
         self.assertFalse(self.root.joinpath("helper.ran").exists())
         self.assertIn("math..floor", self.candidates(
-            "(import (scheme base) (scheme python))\n(math..fl¦"
+            "(import (scheme base) (ocotillo python))\n(math..fl¦"
         ))
         self.assertFalse(self.candidates("(import (scheme base))\n(math..fl¦"))
 
@@ -286,7 +286,7 @@ __all__ = ["Widget"]
         self.root.joinpath("explicit.py").write_text(
             "from helper import Widget as Public\n", encoding="utf-8",
         )
-        prefix = "(import (scheme base) (scheme python))\n"
+        prefix = "(import (scheme base) (ocotillo python))\n"
         items = self.candidates(prefix + "(api..Widget.bu¦")
         self.assertEqual(set(items), {"api..Widget.build"})
         self.assertEqual(items["api..Widget.build"]["detail"], "Widget.build(value: int)")
@@ -325,19 +325,19 @@ __all__ = ["Widget"]
         )
         self.root.joinpath("left.py").write_text("from right import Loop\n", encoding="utf-8")
         self.root.joinpath("right.py").write_text("from left import Loop\n", encoding="utf-8")
-        prefix = "(import (scheme base) (scheme python))\n"
+        prefix = "(import (scheme base) (ocotillo python))\n"
         self.assertIn("helper..Unknown.direct", self.candidates(prefix + "(helper..Unknown.di¦"))
         self.assertFalse(self.candidates(prefix + "(helper..Unknown.inh¦"))
         self.assertFalse(self.candidates(prefix + "(left..Loop.x¦"))
 
     def test_pathlib_classmethod(self):
-        prefix = "(import (scheme base) (scheme python))\n"
+        prefix = "(import (scheme base) (ocotillo python))\n"
         items = self.candidates(prefix + "(pathlib..Path.cw¦")
         self.assertIn("pathlib..Path.cwd", items)
         self.assertTrue(items["pathlib..Path.cwd"]["detail"].endswith("cwd()"))
 
     def test_literal_receiver_methods(self):
-        prefix = "(import (scheme base) (scheme python))\n"
+        prefix = "(import (scheme base) (ocotillo python))\n"
         items = self.candidates(prefix + '(.upp¦ "hello")')
         self.assertEqual(set(items), {".upper"})
         self.assertEqual(items[".upper"]["detail"], "str.upper()")
@@ -373,7 +373,7 @@ __all__ = ["Widget"]
         self.root.joinpath("api.py").write_text(
             "from helper import Widget as Public\n", encoding="utf-8",
         )
-        prefix = "(import (scheme base) (scheme python))\n"
+        prefix = "(import (scheme base) (ocotillo python))\n"
         items = self.candidates(prefix + "(.read_t¦ (api..Public))")
         self.assertEqual(set(items), {".read_text"})
         self.assertEqual(items[".read_text"]["detail"],
@@ -396,7 +396,7 @@ __all__ = ["Widget"]
         self.assertFalse(module.with_suffix(".ran").exists())
 
     def test_receiver_inference_for_globals_and_lexical_bindings(self):
-        prefix = "(import (scheme base) (scheme python))\n"
+        prefix = "(import (scheme base) (ocotillo python))\n"
         self.assertIn(".read_text", self.candidates(prefix +
             '(define path (pathlib..Path "README.md"))\n(.read_t¦ path)'))
         self.assertIn(".upper", self.candidates(prefix +
@@ -431,7 +431,7 @@ __all__ = ["Widget"]
         self.assertIsNotNone(binding["definition"])
 
     def test_receiver_inference_invalidates_mutated_and_redefined_bindings(self):
-        prefix = "(import (scheme base) (scheme python))\n"
+        prefix = "(import (scheme base) (ocotillo python))\n"
         for body in (
             '(define text "hello")\n(.upp¦ text)\n(set! text 1)',
             '(define text "hello")\n(.upp¦ text)\n(define text 1)',
@@ -452,7 +452,7 @@ __all__ = ["Widget"]
             '(let ((text "hello")) (let ((text 1)) (set! text 2)) (.upp¦ text))'))
 
     def test_no_completion_in_non_expression_data_and_binding_names(self):
-        prefix = "(import (scheme base) (concurrency futures))\n"
+        prefix = "(import (scheme base) (ocotillo futures))\n"
         for expression in (
             "; tou¦", "#| tou¦ |#", '"tou¦"', "'tou¦", "'(tou¦)",
             "#; (tou¦)", "(let ((tou¦ 1)) 2)", "(define tou¦ 1)",
@@ -464,7 +464,7 @@ __all__ = ["Widget"]
 
     def test_original_token_range_includes_suffix_and_utf16_offsets(self):
         items = self.candidates(
-            '(import (scheme base) (concurrency futures))\n(list "😀" tou¦ch)'
+            '(import (scheme base) (ocotillo futures))\n(list "😀" tou¦ch)'
         )
         self.assertEqual(set(items), {"touch"})
         self.assertEqual(items["touch"]["textEdit"], {
@@ -496,7 +496,7 @@ class LSPCompletionTests(unittest.TestCase):
                 self.assertIn("completionProvider", response["capabilities"])
                 client.notify("initialized", {})
                 source, position = marked(
-                    "(import (scheme base) (concurrency futures))\n(tou¦"
+                    "(import (scheme base) (ocotillo futures))\n(tou¦"
                 )
                 client.notify("textDocument/didOpen", {"textDocument": {
                     "uri": uri, "languageId": "scheme", "version": 1, "text": source,
@@ -526,7 +526,7 @@ class LSPCompletionTests(unittest.TestCase):
             try:
                 client.request("initialize", {"rootUri": root.as_uri(), "capabilities": {}})
                 client.notify("initialized", {})
-                prefix = "(import (scheme base) (scheme python))\n"
+                prefix = "(import (scheme base) (ocotillo python))\n"
                 source, position = marked(prefix + "(dic¦)")
                 client.notify("textDocument/didOpen", {"textDocument": {
                     "uri": uri, "languageId": "scheme", "version": 1, "text": source,
@@ -586,7 +586,7 @@ class LSPCompletionTests(unittest.TestCase):
             uri = Path(path).as_uri()
             server = Server()
             self.addCleanup(server.close)
-            prefix = "(import (scheme base) (concurrency futures))\n"
+            prefix = "(import (scheme base) (ocotillo futures))\n"
             source, pos = marked(prefix + "(to¦")
             server.put(path, uri, source, 1)
             self.assertTrue(server.completion(path, pos)["isIncomplete"])
@@ -603,7 +603,7 @@ class LSPCompletionTests(unittest.TestCase):
             server = Server()
             try:
                 uri = Path(path).as_uri()
-                source, position = marked("(import (scheme base) (concurrency futures))\n(tou¦")
+                source, position = marked("(import (scheme base) (ocotillo futures))\n(tou¦")
                 server.put(path, uri, source, 1)
                 result = server.completion(path, position)
                 requests = server.worker.requests

@@ -18,7 +18,7 @@ from ocotillo.lsp.server import Server
 from ocotillo.lsp.worker import analyze
 
 
-PREFIX = "(import (scheme base) (scheme python))\n"
+PREFIX = "(import (scheme base) (ocotillo python))\n"
 STUB = """from typing import overload as ov, Final
 from pathlib import Path
 Path(__file__).with_suffix(".ran").touch()
