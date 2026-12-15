@@ -24,7 +24,7 @@ constructor to `map` or keep the class in a table for later comparison.
 ```
 
 The first list in `define-class` gives the class name and fixed constructor
-parameters. The second names a single parent and supplies arguments
+parameters. The second selects a single parent and supplies arguments
 for it. Use `(<root>)` for a base class. Parent fields initialize first.
 Each instance evaluates its field expressions in order, like `let*`, so
 later expressions can use earlier fields.
@@ -118,6 +118,55 @@ count to an inherited method. `super` accepts all the parent's clauses.
 Export a method alongside the class to let other libraries override it.
 Renaming that import preserves its identity. A method with the same name as
 a hidden parent method introduces a separate procedure.
+
+### Choosing a parent at run time
+
+The first expression in the parent list runs once when the class is
+defined. The remaining expressions supply parent arguments each time
+you construct an instance. For example, `(base title)` uses the value
+of a parameter. You can also write `((if draft? draft document) title)`.
+
+```scheme
+(import (scheme base) (ocotillo classes))
+
+(define-class (document title) (<root>)
+  (ivars (name title))
+  (methods (caption () name)))
+
+(define (decorate base)
+  (define-class (fancy title) (base title)
+    (methods (caption () (string-append "*" (super)))))
+  (values fancy make-fancy))
+
+(let-values (((cls build) (decorate document)))
+  (caption (build "Notes")))     ; "*Notes"
+```
+
+Here `caption` is visible where `decorate` is defined. If the selected
+parent implements that same method procedure, the new body overrides it.
+This works through renamed imports and further subclasses. If the parent
+has an unrelated method with the same spelling, the declaration introduces
+a separate procedure. In that case calling `super` would fail.
+
+Use `overrides` when the parent **must** support an operation or when
+you want to pass the operation itself as an argument. It also avoids
+introducing a second local binding if a computed parent and its method
+are declared in the same definition group.
+
+```scheme
+(define (with-prefix base operation prefix)
+  (define-class (prefixed title) (base title)
+    (overrides (operation () (string-append prefix (super)))))
+  (values prefixed make-prefixed))
+
+(let-values (((cls build) (with-prefix document caption "1. ")))
+  (caption (build "Notes")))     ; "1. Notes"
+```
+
+The class captures the procedure when defined and checks that the parent
+implements that exact signature, including any rest parameter. An error
+here occurs before you build an instance. Use `methods` for Python methods.
+The `overrides` clause targets Scheme method procedures.
 
 ### Subclassing Python types
 
@@ -223,5 +272,6 @@ This extension follows the declaration conventions of
 [Chez SOOP](https://github.com/cisco/ChezScheme/blob/main/mats/oop.ss)
 by Oscar Waddell and R. Kent Dybvig. Class names are first-class values in
 Ocotillo. Each evaluation of a class definition creates a distinct class,
-even when it has no fields or methods. The expander checks the number of
-arguments passed to a Scheme superclass when it expands the subclass definition.
+even when it has no fields or methods. The expander checks constructor arity
+for a known Scheme parent. For a computed Scheme parent the check happens
+when the class definition runs.
