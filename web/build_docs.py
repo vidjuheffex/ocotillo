@@ -354,7 +354,7 @@ def prepare(directory):
                 {"Libraries & Packages": [
                     {"Using libraries": "libraries.md"}, {"Packaging": "packaging.md"},
                 ]},
-                {"Fetch & Futures": "fetch-futures.md"},
+                {"Fetch, Futures & Executors": "fetch-futures.md"},
             ]},
             {"Reference": [
                 {"Standards & Compatibility": "compatibility.md"},

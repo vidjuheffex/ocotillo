@@ -270,7 +270,7 @@ from a hundred to over a thousand times slower than Python.
 - [The command and the REPL](docs/repl.md): running programs, projects and the library cache, and the native and browser REPLs
 - [Using libraries](docs/libraries.md): imports, local libraries and packages
 - [API reference](https://vidjuheffex.github.io/ocotillo/docs/reference/): exports, implementation notes and examples
-- [Fetch & Futures](docs/fetch-futures.md): HTTP requests, futures and bounded executors
+- [Fetch, Futures & Executors](docs/fetch-futures.md)
 - [Standards & Compatibility](docs/compatibility.md): what is implemented and where it differs, such as escape-only `call/cc`
 - [Internals](docs/internals.md): the compiler pipeline, the Python it emits, and the repository layout
 - [Benchmarks](docs/benchmarks.md): timings against hand-written Python and Calysto Scheme

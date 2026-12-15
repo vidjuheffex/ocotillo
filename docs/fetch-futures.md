@@ -1,4 +1,4 @@
-# Fetch & Futures
+# Fetch, Futures & Executors
 
 Ocotillo provides these networking and concurrency libraries:
 
@@ -170,7 +170,7 @@ a Fetch error. [Fetch body cloning](https://fetch.spec.whatwg.org/#concept-body-
 
 (define controller (make-abort-controller))
 (define download
-  (future
+  (async
     (response-text (fetch level-url `((signal . ,(abort-controller-signal controller)))))))
 
 ;; When the player leaves the loading screen:

@@ -57,5 +57,5 @@ See [Using libraries](libraries.md#import-a-library) for opt-in SRFI imports.
 For additional library-specific behavior, see the corresponding
 [API reference](https://vidjuheffex.github.io/ocotillo/docs/reference/) page.
 [Python interoperability](python.md) explains host data representations and
-extensions. [Fetch & Futures](fetch-futures.md) covers networking and concurrency,
+extensions. [Fetch, Futures & Executors](fetch-futures.md) covers networking and concurrency,
 including browser restrictions.
