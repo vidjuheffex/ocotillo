@@ -169,5 +169,8 @@ interface.
 
 This extension follows the declaration conventions of
 [Chez SOOP](https://github.com/cisco/ChezScheme/blob/main/mats/oop.ss)
-by Oscar Waddell and R. Kent Dybvig. It adds first-class class values.
+by Oscar Waddell and R. Kent Dybvig. Class names are first-class values in
+Ocotillo. Each evaluation of a class definition creates a distinct class,
+even when it has no fields or methods. The expander checks the number of
+arguments passed to the superclass when it expands the subclass definition.
 Foreign superclasses are unsupported.

@@ -52,6 +52,14 @@
 
 (define (class-eval expr)
   (eval expr (environment '(scheme base) '(ocotillo classes))))
+(test-error (class-eval '(define-class (bad) (<root> 1))))
+(test-equal "later method name does not capture an earlier override" 2
+  (let ()
+    (define-class (parent) (<root>) (methods (value () 0)))
+    (let ()
+      (define-class (child) (parent) (methods (value () 1)))
+      (define-class (other) (<root>) (methods (value () 2)))
+      (value (make-other)))))
 (test-error (class-eval '(define-class (bad) (<root>) (ivars (a 1) (a 2)))))
 (test-error (class-eval '(define-class (bad) (<root>) (ivars (public private a 1)))))
 (test-error (class-eval '(define-class (bad) (<root>) (ivars (unknown a 1)))))

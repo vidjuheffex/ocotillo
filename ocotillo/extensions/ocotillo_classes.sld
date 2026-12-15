@@ -25,6 +25,8 @@
     (define-syntax <root-interface> (syntax-rules ()))
     (define-property <root-interface> interface-key '())
 
+    (define constructor-arity-key #f)
+    (define-property <root> constructor-arity-key 0)
     (define method-key #f)
     (define-property <root> method-key '())
 
@@ -178,6 +180,7 @@
             ((_ (name arg ...) (base actual ...) clause ...)
              (and (identifier? #'name) (identifier? #'base))
              (let* ((options (parse-clauses #'(clause ...)))
+                    (parent-arity (lookup #'base #'constructor-arity-key))
                     (parent-methods (or (lookup #'base #'method-key) '()))
                     (inherited (map cadr parent-methods))
                     (interfaces (cond ((assq 'implements options) => cdr) (else '())))
@@ -233,8 +236,11 @@
                          (bind-instance (car (generate-temporaries #'(self)))
                                         #'(let () expr ...)))
                        #f)))
-               (define (implementation entry)
-                 (with-syntax (((arity method formals body ...) entry)
+               ;; The declaration that introduced the generic fixes its
+               ;; binding even when a later local definition shadows it.
+               (define (implementation spec entry)
+                 (with-syntax (((arity method) spec)
+                               ((formals body ...) (cddr entry))
                                (next (generated "super"))
                                ((receiver) (generate-temporaries #'(self))))
                    (with-syntax ((parent-method
@@ -251,14 +257,17 @@
                  (if (null? specs)
                      '()
                      (let* ((spec (car specs)) (entry (find-method spec methods)))
-                       (cond (entry (cons (implementation entry) (implementations (cdr specs))))
+                       (cond (entry (cons (implementation spec entry) (implementations (cdr specs))))
                              ((find-method spec parent-methods) (implementations (cdr specs)))
                              (else (reject "missing interface method" (cadr spec)))))))
+               (when (and parent-arity (not (= parent-arity (length #'(actual ...)))))
+                 (reject "wrong number of superclass arguments" #'(base actual ...)))
                (check-names #'(arg ...))
                (check-names (map car fields))
                (with-syntax
                  ((maker (option 'constructor (generated (string-append "make-" spelling))))
                   (pred (option 'predicate (generated (string-append spelling "?"))))
+                  (arity (length #'(arg ...)))
                   ((generic ...) new)
                   ((all ...) signatures)
                   (init-proc (initializer))
@@ -279,6 +288,7 @@
                            (parent actual ...)
                            (let* ((field initial) ...) (vector field ...)))
                          init-proc impl ...))
+                     (define-property name constructor-arity-key arity)
                      (define-property name method-key (syntax (all ...)))
                      (define (maker param ...) (rt-construct name param ...))
                      (define (pred obj) (is-a? obj name))
