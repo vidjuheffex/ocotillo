@@ -1,4 +1,4 @@
-;;> SOOP-style single inheritance with first-class class values.
+;;> Python-backed classes with single inheritance, interfaces and first-class class values.
 (define-library (ocotillo classes)
   (export define-class <root> define-interface <root-interface>
           class? object-class class-name is-a? subclass?)

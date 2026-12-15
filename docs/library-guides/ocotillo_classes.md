@@ -1,7 +1,12 @@
 # Classes
 
-A class describes a type. Its constructor creates instances. Pass the
-constructor to `map` or keep the class in a table for later comparison.
+`(ocotillo classes)` is Ocotillo’s Python-backed class system. A class
+describes a type. Its constructor creates instances. Pass the constructor
+to `map` or keep the class in a table for later comparison.
+
+Class names are values. For example, `point` below names the class and
+`make-point` creates a point. You can also subclass a Python type and
+override methods that Python calls.
 
 ```scheme
 (import (scheme base) (ocotillo classes))
@@ -268,7 +273,9 @@ procedures together. Renaming or prefixing those imports preserves dispatch.
 Declaring an unrelated method with the same spelling does not implement the
 interface.
 
-This extension follows the declaration conventions of
+## Design and compatibility
+
+Ocotillo borrows its declaration syntax from
 [Chez SOOP](https://github.com/cisco/ChezScheme/blob/main/mats/oop.ss)
 by Oscar Waddell and R. Kent Dybvig. Class names are first-class values in
 Ocotillo. Each evaluation of a class definition creates a distinct class,
