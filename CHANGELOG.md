@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-14
+
 ### Changed
 
 - Prove nonnegative exact integer induction variables in simple named-let
@@ -24,7 +26,9 @@ minor number and anything else raises the patch number.
 ### Fixed
 
 - Check the receiver type of ordinary vector accesses with literal indices,
-  consistently with dynamic indices and first-class procedure calls.
+  consistently with dynamic indices and first-class procedure calls. Code
+  that used the previous shortcut to index non-vector Python objects must
+  use explicit Python interoperability instead.
 
 ## [0.11.5] - 2026-12-14
 
@@ -677,7 +681,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.5...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.5...v0.12.0
 [0.11.5]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.4...v0.11.5
 [0.11.4]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.3...v0.11.4
 [0.11.3]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.2...v0.11.3
