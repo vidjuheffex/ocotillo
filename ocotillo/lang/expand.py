@@ -847,11 +847,60 @@ def generate_identifier(symbol=intern("tmp")):
     return Alias(symbol, Mark(FreshEnv()))
 
 
+def capture_lookup(proc):
+    """A transformer can return a unary procedure to request property lookup."""
+    if not _unary_transformer(proc):
+        raise TypeError("capture-lookup expects a procedure accepting one argument")
+    return proc
+
+
+def _property_binding(identifier, env):
+    if not identifier_q(identifier):
+        raise TypeError("property lookup requires identifiers")
+    binding = lookup(identifier, env)
+    if type(binding) is Global:
+        module, name = binding.module, binding.name
+        if binding.value() is MISSING and name not in module.defined:
+            raise SyntaxError(f"unbound property identifier: {source(identifier)}")
+        return module.origins.get(name, (module, name))
+    return binding
+
+
+def _property_lookup(identifier, key, env):
+    """Property targets follow lexical identifiers. Keys follow binding identity."""
+    _property_binding(identifier, env)
+    meaning = _property_binding(key, env)
+    while True:
+        frame = env
+        while frame is not None:
+            entries = frame.properties.get(identifier)
+            if entries and meaning in entries:
+                return entries[meaning][0]
+            if frame.get(identifier) is not None:
+                return False
+            frame = frame.parent
+        # A template's free name belongs to its definition environment.
+        env = identifier.mark.env
+        identifier = identifier.symbol
+
+
+def _attach_property(frame, identifier, key, env, value):
+    _property_binding(identifier, env)
+    meaning = _property_binding(key, env)
+    # The wrapper identifies a single expansion even for equal property values.
+    frame.properties.setdefault(identifier, {})[meaning] = (value,)
+
+
+def install_property(descriptor, value):
+    pair, env = descriptor
+    _attach_property(module_of(env), pair.car, pair.cdr, env, value)
+
+
 def restore_syntax_frame(frame, variables, definitions):
     """Recreate a compiled template's lexical bindings when loading its library."""
     from ocotillo.lang.module import Session
 
-    if frame.bindings:
+    if frame.bindings or frame.properties:
         return
     for identifier in variables:
         frame.bind(identifier, ir.Variable(root(identifier)))
@@ -860,6 +909,10 @@ def restore_syntax_frame(frame, variables, definitions):
         session = Session(module.globals)
         expander = Expander(module, evaluate=lambda node: session._value(node, "<syntax>"))
         for identifier, spec, recursive, parameter, context in definitions:
+            if recursive == "property":
+                key, expr = spec.car, spec.cdr
+                expander._local_property(frame, identifier, key, expr, context or frame)
+                continue
             if recursive is None:
                 frame.define_alias(identifier, spec, alias_binding(spec, context or frame), context)
                 continue
@@ -957,6 +1010,21 @@ class Transformer:
                 result = self.procedure(sealed)
             else:
                 result = self.procedure(sealed, rename, compare)
+            # SRFI 213 allows capture-lookup to be the identity. Re-enter
+            # the transformer before removing its lexical marks.
+            if _unary_transformer(result):
+                def properties(identifier, key):
+                    if self.low_level:
+                        if not (syntax_identifier_q(identifier) and syntax_identifier_q(key)):
+                            raise TypeError("lookup requires two syntax identifiers")
+                    else:
+                        if plain_identifier_q(identifier):
+                            identifier = seal.inject(identifier)
+                        if plain_identifier_q(key):
+                            key = seal.inject(key)
+                    return _property_lookup(identifier, key, use_env)
+
+                result = result(properties)
         finally:
             _expansion_color.reset(color)
             _transformer_use_env.reset(token)
@@ -1233,6 +1301,11 @@ class Expander:
                 yield self._at(form, ir.Define(name, value(use_env, name), **options))
             elif binding is DEFINE_SYNTAX or binding is DEFINE_SYNTAX_PARAMETER:
                 yield self._at(form, self._define_syntax_global(form, binding, use_env))
+            elif binding is DEFINE_PROPERTY:
+                identifier, key, expression = self._property_parts(form, use_env)
+                descriptor = ir.SyntaxTemplate(Pair(identifier, key), use_env, raw=True)
+                node = self._phase_expression(expression, use_env, "define-property")
+                yield self._at(form, _syntax_call("install_property", descriptor, node))
             elif binding is DEFINE_ALIAS:
                 identifier, target, meaning = self._alias_definition(form, use_env)
                 name = module.introduce(identifier) if identifier.__class__ is Alias else _python_name(identifier)
@@ -1712,7 +1785,7 @@ class Expander:
                     )
                 )
             elif (
-                binding in (DEFINE, DEFINE_SYNTAX, DEFINE_SYNTAX_PARAMETER, DEFINE_ALIAS)
+                binding in (DEFINE, DEFINE_SYNTAX, DEFINE_SYNTAX_PARAMETER, DEFINE_ALIAS, DEFINE_PROPERTY)
                 and expressions
                 and sequence is None
             ):
@@ -1738,6 +1811,9 @@ class Expander:
                         self.observer(identifier, variable, "definition", frame)
                     variables.append(variable)
                     items.append((form, variable, value, False, None, use_env))
+            elif binding is DEFINE_PROPERTY:
+                identifier, key, expression = self._property_parts(form, use_env)
+                self._local_property(frame, identifier, key, expression, use_env)
             elif binding is DEFINE_ALIAS:
                 identifier, target, meaning = self._alias_definition(form, use_env)
                 if frame.get(identifier) is not None:
@@ -1860,6 +1936,26 @@ class Expander:
             self.observer(identifier, Global(module, name), "definition", module)
         return name, options
 
+    def _property_parts(self, form, env):
+        identifier, key, expression = _arguments(form, "define-property", 3, 3)
+        for item in (identifier, key):
+            self._variable_name(item, "a property identifier")
+            _property_binding(item, env)
+            if self.observer is not None:
+                self.observer(item, lookup(item, env), "reference", env)
+        return identifier, key, expression
+
+    def _local_property(self, frame, identifier, key, expression, env):
+        node = self._phase_expression(expression, env, "define-property")
+        # Source-only analysis expands the expression but never executes it.
+        if self.evaluate is None:
+            return
+        _attach_property(frame, identifier, key, env, self.evaluate(node))
+        if frame.definitions is None:
+            frame.definitions = []
+        frame.definitions.append((identifier, Pair(key, expression), "property",
+                                  None if frame is env else env))
+
     def _alias_definition(self, form, env):
         identifier, target = _arguments(form, "alias", 2, 2)
         self._variable_name(identifier, "an alias")
@@ -1905,6 +2001,9 @@ class Expander:
             return SyntaxRules.parse(spec, env, name), None
         if binding is IDENTIFIER_SYNTAX:
             return IdentifierSyntax.parse(spec, env, name), None
+        return None, self._phase_expression(spec, env, name)
+
+    def _phase_expression(self, spec, env, name):
         # The expression is evaluated as the program is compiled, when a
         # variable of the procedures it's written in has no value. Every use
         # of a local variable is counted, so a count that moved is a use.
@@ -1922,7 +2021,7 @@ class Expander:
                     f"{name}: a transformer is evaluated when the program is "
                     f"compiled, so it can't use the local variable {variable.name}"
                 )
-        return None, node
+        return node
 
     def _define_syntax_global(self, form, keyword, env):
         module = self.module
@@ -3071,6 +3170,7 @@ QUASIQUOTE = Special("quasiquote", _quasiquote)
 BEGIN = Special("begin", _begin)
 DEFINE = Special("define", _define)
 DEFINE_SYNTAX = Special("define-syntax", _define_syntax)
+DEFINE_PROPERTY = Special("define-property", _define_syntax)
 DEFINE_ALIAS = Special("alias", _define_syntax)
 DEFINE_SYNTAX_PARAMETER = Special("define-syntax-parameter", _define_syntax)
 SET = Special("set!", _set)
@@ -3122,6 +3222,7 @@ CORE = {
     "splicing-let-syntax": SPLICING_LET_SYNTAX,
     "splicing-letrec-syntax": SPLICING_LETREC_SYNTAX,
     "alias": DEFINE_ALIAS,
+    "define-property": DEFINE_PROPERTY,
     "let-syntax": Special("let-syntax", _local_syntax(False)),
     "letrec-syntax": Special("letrec-syntax", _local_syntax(True)),
     "syntax-rules": SYNTAX_RULES,

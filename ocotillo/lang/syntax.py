@@ -472,7 +472,7 @@ class Env:
     the transformer each syntax parameter it adjusts has there.
     """
 
-    __slots__ = ("parent", "bindings", "local", "parameters", "definitions")
+    __slots__ = ("parent", "bindings", "local", "parameters", "definitions", "properties")
 
     def __init__(self, parent, local=True):
         self.parent = parent
@@ -480,6 +480,7 @@ class Env:
         self.local = local
         self.parameters = None
         self.definitions = None
+        self.properties = {}
 
     def define_macro(self, identifier, macro, spec, recursive, context=None):
         self.bind(identifier, macro)
@@ -616,6 +617,8 @@ class ModuleEnv:
         self.declaring = False
         # Original bindings of imported variables, including renamed imports.
         self.origins = {}
+        self.properties = {}
+        self.exported_properties = {}
         # Top-level definitions of identifiers that a macro introduced. Each
         # has a variable of its own, under a fresh name.
         self.aliases = {}

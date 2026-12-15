@@ -783,7 +783,7 @@ class Emitter:
             return _call(self._runtime("ocotillo.lang.syntax", "module_env"), ast.Constant(env.name))
         # An immediately evaluated transformer can see bindings added later
         # to an empty frame by letrec-syntax or an internal definition.
-        if not self.immediate and not env.bindings:
+        if not self.immediate and not env.bindings and not env.properties:
             return self._syntax_env(env.parent)
         name = self.syntax_constants.get(env)
         initialize = not self.immediate and name not in self.defined and name not in self.new

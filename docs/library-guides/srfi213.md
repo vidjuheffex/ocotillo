@@ -1,0 +1,35 @@
+### Reading a property during expansion
+
+A macro can attach metadata to a name without changing its value.
+Here a transformer reads a number while expanding a call.
+
+```scheme
+(import (scheme base) (srfi 211 syntax-case) (srfi 213))
+
+(define widget 'button)
+(define width #f)
+(define-property widget width 80)
+
+(define-syntax width-of
+  (lambda (stx)
+    (capture-lookup
+      (lambda (lookup)
+        (syntax-case stx ()
+          ((_ id) (lookup #'id #'width)))))))
+
+(width-of widget)  ; => 80
+(let ()
+  (define-property widget width 120)
+  (width-of widget))  ; => 120
+(width-of widget)  ; => 80
+```
+
+A local property shadows the outer property in its body. An alias can
+have its own properties, while aliases of the key select the same entry.
+Importing the same property through two paths is valid. Independent
+definitions of the same property conflict even if their values are equal.
+
+Ocotillo supports lookup in low-level and explicit-renaming transformers.
+For explicit renaming, a symbol argument refers to the macro use site.
+The other transformer families described in SRFI 213 are unavailable
+until their corresponding SRFI 211 facilities are implemented.
