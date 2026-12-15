@@ -9,12 +9,17 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-14
+
 ### Changed
 
 - Accelerate binary division of built-in inexact real numbers (including
   mixed integer/float operands) and conversion of integral floats to exact
   integers. Retain exact rational and complex arithmetic, signed-zero and
   nonfinite behavior, and the checked paths for foreign numeric types.
+  In Walk West's fixed-seed terrain benchmark on CPython 3.14.7t, the
+  paired median cold-generation CPU time fell 5.3–8.9% across six isolated
+  sites; warm gains were smaller and cache-hit timings inconclusive.
 
 ## [0.12.0] - 2026-12-14
 
@@ -688,7 +693,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/vidjuheffex/ocotillo/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.5...v0.12.0
 [0.11.5]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.4...v0.11.5
 [0.11.4]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.3...v0.11.4
