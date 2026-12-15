@@ -1,6 +1,6 @@
 # Working with procedural macros
 
-SRFI 211 is partially implemented. The nine available sublibraries are
+SRFI 211 is partially implemented. The ten available sublibraries are
 listed on this reference page. Test individual library availability with
 `cond-expand` rather than the unadvertised `srfi-211` feature.
 
@@ -141,7 +141,7 @@ invoke the querying macro inside that body to observe its scope.
 ### Variable transformers
 
 `make-variable-transformer` accepts a low-level transformation procedure or
-a transformer made by `er-macro-transformer` or `lisp-transformer` and enables assignment to its keyword.
+a transformer made by `er-macro-transformer`, `ir-macro-transformer` or `lisp-transformer` and enables assignment to its keyword.
 `(set! keyword value)` is then a use of the macro, whose procedure gets the
 whole `set!` form. The transformer it was given is left as it was.
 
@@ -231,3 +231,25 @@ the operands, before evaluation.
 
 Symbols in the result take their meaning at the call site, so a local
 binding can capture even a helper name. SRFI 211 deprecates this interface.
+
+### Implicit renaming
+
+With `(srfi 211 implicit-renaming)`, symbols in the output refer to the
+macro definition site. Use `inject` to give a symbol the context of the
+macro keyword at the call site. Identifiers from the input keep their
+original bindings.
+
+```scheme
+(import (scheme base) (srfi 211 implicit-renaming))
+
+(define x 7)
+(define-syntax read-both
+  (ir-macro-transformer
+    (lambda (form inject compare)
+      (list 'list 'x (inject 'x)))))
+
+(let ((list #f) (x 42)) (read-both))  ; => (7 42)
+```
+
+`compare` tests whether two names refer to the same binding. A symbol
+passed to it has the same meaning as a symbol in the output.
