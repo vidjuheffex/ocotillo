@@ -34,6 +34,11 @@ version; the third imports SRFI 219's higher-order definitions under a
 different name. Import sets work for procedures and macros. See
 [Python interoperability](python.md) for Python imports.
 
+For procedural macros and syntax extensions, see [SRFI 211](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi211/),
+[splicing bindings (SRFI 188)](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi188/),
+[identifier aliases (SRFI 212)](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi212/) and
+[identifier properties (SRFI 213)](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi213/).
+
 ## Find and install libraries
 
 | Source | How to use it |
