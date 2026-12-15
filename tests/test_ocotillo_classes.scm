@@ -1,7 +1,8 @@
 (import (scheme base) (scheme eval) (srfi 64)
         (ocotillo classes) (ocotillo python)
         (prefix (ocotillo python) python:)
-        (only builtins type issubclass int))
+        (only collections UserList)
+        (only builtins type issubclass int object))
 
 (test-begin "ocotillo classes")
 
@@ -49,6 +50,50 @@
 (test-assert "native Python inheritance"
   (issubclass (type class-example) (type (make-class-point 1 2))))
 (test-assert (eq? int (object-class 42)))
+
+(test-group "Python subclasses"
+  (define-class (log-list values) (UserList (list->python-list values))
+    (ivars (public calls 0))
+    (methods
+      (insert (index value)
+        (set! calls (+ calls 1))
+        (super index value))
+      (entry-count () calls)
+      (entry-count (extra) (+ extra calls))))
+  (define-class (scaled-list values) (log-list values)
+    (methods
+      (insert (index value) (super index (* value 2)))
+      (entry-count (extra) (+ 10 (super extra)))))
+  (define entries (make-scaled-list '(5)))
+  (test-assert (subclass? scaled-list UserList))
+  (test-assert (is-a? entries UserList))
+  (test-assert (log-list? entries))
+  (test-assert (eq? (object-class entries) scaled-list))
+  (test-assert (not (procedure? scaled-list)))
+  (.insert entries 0 4)
+  (insert entries 1 6)
+  (test-equal '(8 12 5) (python-list->list entries.data))
+  (test-equal 2 (log-list-calls entries))
+  (test-equal 2 (.entry_count entries))
+  (test-equal 15 (call-method entries 'entry-count 3))
+  (test-error (.entry_count entries 0 1))
+  (test-assert (not (is-a? entries <root>)))
+  (test-equal 42
+    (let ()
+      (define-class (answer) (object) (methods (value () 42)))
+      (.value (make-answer))))
+  (test-error
+    (let ()
+      (define-class (missing) (object) (methods (oops () (super))))
+      (.oops (make-missing))))
+  (test-error
+    (let ()
+      (define-class (bad-name) (object) (methods (__init__ () 0)))
+      (make-bad-name)))
+  (test-error
+    (let ()
+      (define-class (collision) (object) (methods (a-b () 1) (a_b () 2)))
+      (make-collision))))
 
 (define (class-eval expr)
   (eval expr (environment '(scheme base) '(ocotillo classes))))

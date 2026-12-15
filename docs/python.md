@@ -133,6 +133,11 @@ class descriptor and Python's `type` returns its backing type. Construct
 Scheme instances with their generated constructors. `make-object` takes
 a Python class.
 
+Use a Python type as the parent in `define-class` to create a native
+subclass. Python can call its Scheme methods through ordinary attribute
+lookup. See [Subclassing Python types](https://vidjuheffex.github.io/ocotillo/docs/reference/ocotillo_classes/#subclassing-python-types)
+for a complete example and the initialization order.
+
 | Scheme value | Python representation |
 | --- | --- |
 | Ordinary list | Scheme `Pair` chain |

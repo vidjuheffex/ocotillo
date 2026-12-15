@@ -14,7 +14,9 @@ minor number and anything else raises the patch number.
 - Add `(ocotillo classes)` with first-class class values, separate
   constructors, single inheritance, interfaces, instance fields, `init` clauses and
   methods with `self` and `super`. It shares reflection procedures with
-  `(ocotillo python)`.
+  `(ocotillo python)`. Classes derived from Python types expose their
+  methods to Python and can call inherited Python implementations with
+  `super`.
 
 ## [0.13.0] - 2026-12-15
 

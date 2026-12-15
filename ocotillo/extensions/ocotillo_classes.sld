@@ -25,6 +25,7 @@
     (define-syntax <root-interface> (syntax-rules ()))
     (define-property <root-interface> interface-key '())
 
+    (define python-base-key #f)
     (define constructor-arity-key #f)
     (define-property <root> constructor-arity-key 0)
     (define method-key #f)
@@ -181,6 +182,8 @@
              (and (identifier? #'name) (identifier? #'base))
              (let* ((options (parse-clauses #'(clause ...)))
                     (parent-arity (lookup #'base #'constructor-arity-key))
+                    ;; Python ancestors have no expansion-time method signatures.
+                    (python-base? (or (not parent-arity) (lookup #'base #'python-base-key)))
                     (parent-methods (or (lookup #'base #'method-key) '()))
                     (inherited (map cadr parent-methods))
                     (interfaces (cond ((assq 'implements options) => cdr) (else '())))
@@ -244,8 +247,8 @@
                                (next (generated "super"))
                                ((receiver) (generate-temporaries #'(self))))
                    (with-syntax ((parent-method
-                                  (if (inherited? #'method inherited)
-                                      #'(identifier-syntax (rt-super-method base method receiver))
+                                  (if (or python-base? (inherited? #'method inherited))
+                                      #'(identifier-syntax (rt-super-method name method receiver))
                                       #'(identifier-syntax
                                          (syntax-error "no inherited method for super")))))
                      (with-syntax ((bind
@@ -267,6 +270,7 @@
                (with-syntax
                  ((maker (option 'constructor (generated (string-append "make-" spelling))))
                   (pred (option 'predicate (generated (string-append spelling "?"))))
+                  (foreign? python-base?)
                   (arity (length #'(arg ...)))
                   ((generic ...) new)
                   ((all ...) signatures)
@@ -288,6 +292,7 @@
                            (parent actual ...)
                            (let* ((field initial) ...) (vector field ...)))
                          init-proc impl ...))
+                     (define-property name python-base-key foreign?)
                      (define-property name constructor-arity-key arity)
                      (define-property name method-key (syntax (all ...)))
                      (define (maker param ...) (rt-construct name param ...))
@@ -304,5 +309,6 @@
     ;;> methods. Methods and \code{init} clauses receive the instance as
     ;;> \code{self}. In an override,
     ;;> \code{super} is the inherited method bound to that same instance.
+    ;;> With a Python parent, methods are also available to Python callers.
     (define-syntax define-class
       (declaration-transformer 'define-class))))

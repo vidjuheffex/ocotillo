@@ -132,7 +132,8 @@ helpers for Python lists, tuples and dictionaries, and keyword arguments.
 
 [Classes](docs/library-guides/ocotillo_classes.md) support single inheritance,
 interfaces and first-class class values. Constructors and methods are separate
-procedures.
+procedures. A class can also inherit from a Python type. Python callers
+can invoke its Scheme methods directly, including overrides.
 
 ```scheme
 (import (scheme base) (ocotillo classes))

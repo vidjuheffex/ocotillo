@@ -24,7 +24,7 @@ constructor to `map` or keep the class in a table for later comparison.
 ```
 
 The first list in `define-class` gives the class name and fixed constructor
-parameters. The second names a single Scheme parent and supplies arguments
+parameters. The second names a single parent and supplies arguments
 for it. Use `(<root>)` for a base class. Parent fields initialize first.
 Each instance evaluates its field expressions in order, like `let*`, so
 later expressions can use earlier fields.
@@ -119,6 +119,58 @@ Export a method alongside the class to let other libraries override it.
 Renaming that import preserves its identity. A method with the same name as
 a hidden parent method introduces a separate procedure.
 
+### Subclassing Python types
+
+Use an imported Python type as the parent to give Python callers ordinary
+bound methods. Here a Python list operation calls a Scheme override. The
+override counts insertions and passes the work to the original method.
+
+```scheme
+(import (scheme base) (ocotillo classes) (ocotillo python)
+        (only collections UserList))
+
+(define-class (tracked-list items) (UserList (list->python-list items))
+  (ivars (calls 0))
+  (methods
+    (insert (index value)
+      (set! calls (+ calls 1))
+      (super index value))
+    (insert-count () calls)))
+
+(define xs (make-tracked-list '(20)))
+(.insert xs 0 10)                 ; Python method lookup
+(insert xs 2 30)                  ; Scheme procedure
+(.insert_count xs)                ; 2
+(python-list->list xs.data)       ; (10 20 30)
+(is-a? xs UserList)               ; #t
+(eq? (object-class xs) tracked-list)  ; #t
+```
+
+Python sees a real subclass of `UserList`. Use `(object)` with
+`(only builtins object)` when you want Python methods without a more
+specific base. Classes rooted at `<root>` keep their methods in Scheme.
+These are separate inheritance trees.
+
+- Python names preserve case and replace hyphens with underscores.
+  Renaming a Scheme import leaves the original Python name intact.
+  Two methods cannot claim the same Python name. Every method in a
+  Python-derived class is visible to Python, even if its Scheme binding
+  is private to a library.
+- One Python method dispatches the Scheme clauses by positional argument
+  count. Use `super` to call the inherited implementation on the same
+  instance. Python checks the availability and arity of native methods
+  at runtime. Inherited Python methods alone do not satisfy Scheme
+  interface declarations.
+- The parent argument expressions run once. All Scheme fields are ready
+  when Python's `__init__` runs, so it can call overrides. Scheme `init`
+  clauses run afterward, from parent to child. Use `init` for work that
+  needs the initialized Python object.
+- This supports a single subclassable base with ordinary instance
+  initialization. The parent arguments go to `__init__`. Classes needing
+  special `__new__` arguments, keyword callbacks or incompatible slot
+  layouts are outside this model. The runtime owns `__new__`, `__init__`,
+  `__slots__` and its internal storage names.
+
 ### Interfaces
 
 An interface lets unrelated classes share a method procedure. Each signature
@@ -172,5 +224,4 @@ This extension follows the declaration conventions of
 by Oscar Waddell and R. Kent Dybvig. Class names are first-class values in
 Ocotillo. Each evaluation of a class definition creates a distinct class,
 even when it has no fields or methods. The expander checks the number of
-arguments passed to the superclass when it expands the subclass definition.
-Foreign superclasses are unsupported.
+arguments passed to a Scheme superclass when it expands the subclass definition.
