@@ -995,27 +995,53 @@ class Emitter:
     def _vector_access(self, node, arguments, fallback, *, effect):
         """Guard native access, retaining the checked call for every other case.
 
-        Only repeat unassigned lexical names and scalar literals. Everything
-        else (including effectful operands, globals, and mutable bindings)
-        keeps the ordinary call and its argument evaluation semantics.
+        Keep the cheap path for repeatable operands. For computed operands,
+        capture the procedure and all arguments in call evaluation order,
+        before checking any of them. Both branches use those same values.
         """
         tag, operation = node.vector_access
         # In a value position, keep the procedure's unspecified result and
         # any tail-call behavior, rather than synthesizing a setter expression.
         if operation == "set" and not effect:
             return fallback
-        if not all(
+        repeatable = all(
             (type(arg) is ir.LocalRef and not arg.variable.assigned
              and not arg.variable.boxed)
             or (type(arg) is ir.Const and arg.literal_builder is None
                 and type(arg.value) in (int, float, bool))
             for arg in node.arguments
-        ) or type(node.arguments[0]) is not ir.LocalRef:
+        ) and type(node.arguments[0]) is ir.LocalRef
+        # Do not keep new operand temporaries in module globals (where a
+        # reentrant evaluation could overwrite them), or change source-level
+        # debugging's handling of computed expressions.
+        if not repeatable and (self.scope.parent is None or self.debug_names):
             return fallback
         # Complex storage interleaves two scalar components; use the checked
         # runtime for reads and writes until there is a dedicated fast path.
         if tag.startswith("c") and operation != "length":
             return fallback
+
+        if operation != "length":
+            index_node = node.arguments[1]
+            literal_index = type(index_node) is ir.Const and index_node.literal_builder is None
+            if literal_index and (
+                type(index_node.value) is not int or index_node.value < 0
+            ):
+                return fallback
+
+        proc = self._temporary("vector_proc")
+        bound = ast.NamedExpr(self.target(proc), fallback.func)
+        fallback.func = self._reference(proc)
+        captures = []
+        if not repeatable:
+            captures.append(bound)
+            captured = []
+            for stem, argument in zip(("vector_receiver", "vector_index", "vector_value"), arguments):
+                temporary = self._temporary(stem)
+                captures.append(ast.NamedExpr(self.target(temporary), argument))
+                captured.append(self._reference(temporary))
+            arguments = fallback.args = captured
+            bound = self._reference(proc)
 
         vector = arguments[0]
         type_fn = self._runtime("builtins", "type")
@@ -1047,11 +1073,9 @@ class Emitter:
                 result = ast.BinOp(result, ast.FloorDiv(), ast.Constant(2))
         else:
             index = arguments[1]
-            index_node = node.arguments[1]
-            if type(index_node) is ir.Const:
-                if type(index_node.value) is not int or index_node.value < 0:
-                    return fallback
-            elif index_node.variable not in self.nonnegative_indices:
+            if not literal_index and not (
+                type(index_node) is ir.LocalRef and index_node.variable in self.nonnegative_indices
+            ):
                 checks.extend((
                     exact(index, self._runtime("builtins", "int")),
                     ast.Compare(index, [ast.GtE()], [ast.Constant(0)]),
@@ -1093,13 +1117,20 @@ class Emitter:
         # Read the actual procedure first, just as an ordinary call would.
         # Rebinding it in Scheme or loading a different library must stay
         # visible even after this function was compiled.
-        proc = self._temporary("vector_proc")
-        bound = ast.NamedExpr(self.target(proc), fallback.func)
-        fallback.func = self._reference(proc)
         checks.insert(0, ast.Compare(bound, [ast.Is()], [procedure]))
+        if captures and operation != "set":
+            # A nonempty tuple is true regardless of the captured values.
+            # It evaluates every operand before any short-circuiting guard
+            # and keeps the captures inside the original expression context.
+            checks.insert(0, ast.Tuple(captures, ast.Load()))
         test = ast.BoolOp(ast.And(), checks)
         if operation == "set":
-            return ast.If(test, [result], [ast.Expr(fallback)])
+            write = ast.If(test, [result], [ast.Expr(fallback)])
+            if captures:
+                # Effect-position writes can capture into local statements
+                # without constructing a tuple in their guard expression.
+                return [ast.Assign([capture.target], capture.value) for capture in captures] + [write]
+            return write
         return ast.IfExp(test, result, fallback)
 
     def _case_test(self, node):
@@ -1281,12 +1312,14 @@ class Emitter:
             tail.again(self, node, out)
         elif (tail is _EFFECT and kind is ir.Call and node.vector_access is not None
                 and node.vector_access[1] == "set"):
-            expression = self._at(self._call_node(node, effect=True), node)
+            expression = self._call_node(node, effect=True)
             self.flush(out)
-            if type(expression) is ast.If:
-                out.append(expression)
+            if type(expression) is list:
+                out.extend(self._at(statement, node) for statement in expression)
+            elif type(expression) is ast.If:
+                out.append(self._at(expression, node))
             else:
-                tail.value(expression, out)
+                tail.value(self._at(expression, node), out)
         elif tail is _EFFECT and kind is ir.SetLocal and not node.variable.boxed:
             value = self._expression(node.value, out)
             out.append(self._at(ast.Assign([self.target(node.variable)], value), node))

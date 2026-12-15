@@ -9,6 +9,14 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Changed
+
+- Extend guarded native vector indexing, length queries and effect-position
+  writes to calculated operands inside compiled procedures. Capture the
+  procedure and operands once in left-to-right call order before checking
+  receiver, index and element types. Preserve checked fallbacks, rebinding,
+  packed representation checks and source-level debugger behavior.
+
 ## [0.12.1] - 2026-12-14
 
 ### Changed
