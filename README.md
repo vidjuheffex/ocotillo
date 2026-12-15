@@ -242,7 +242,7 @@ Python, and Ocotillo compiles each program to Python.
 | Standard `syntax-rules` | No, a pattern language of its own | Yes |
 | R7RS libraries | No | All R7RS-small declarations |
 | Akku packages | No | Yes |
-| SRFIs | None documented | 53 bundled SRFI families (91 import names), with partial support; others from Akku |
+| SRFIs | None documented | 54 bundled SRFI families (92 import names), with partial support; others from Akku |
 | Compiled user modules | In memory, by its JIT | Yes, as Python modules |
 | Python interoperability | Yes | Yes, and Python imports Scheme libraries |
 | Proper tail calls | Yes | Tail-call optimization with [known gaps](docs/compatibility.md#known-limitations) |
@@ -269,7 +269,7 @@ from a hundred to over a thousand times slower than Python.
 - [The command and the REPL](docs/repl.md): running programs, projects and the library cache, and the native and browser REPLs
 - [Using libraries](docs/libraries.md): imports, local libraries and packages
 - [API reference](https://vidjuheffex.github.io/ocotillo/docs/reference/): exports, implementation notes and examples
-- [Fetch & Futures](docs/fetch-futures.md): HTTP requests and concurrent Scheme computations
+- [Fetch & Futures](docs/fetch-futures.md): HTTP requests, futures and bounded executors
 - [Standards & Compatibility](docs/compatibility.md): what is implemented and where it differs, such as escape-only `call/cc`
 - [Internals](docs/internals.md): the compiler pipeline, the Python it emits, and the repository layout
 - [Benchmarks](docs/benchmarks.md): timings against hand-written Python and Calysto Scheme

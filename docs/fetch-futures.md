@@ -1,12 +1,13 @@
 # Fetch & Futures
 
-Ocotillo provides two independent, nonstandard Scheme libraries:
+Ocotillo provides these networking and concurrency libraries:
 
 - `(ocotillo fetch)` for HTTP requests, responses and streaming bodies.
 - `(ocotillo futures)` for concurrent Scheme computations, including
   operations unrelated to HTTP.
+- `(ocotillo executors)` for bounded concurrency and graceful shutdown.
 
-[Fetch](#fetch) · [Futures](#futures) · [Using them together](#using-them-together)
+[Fetch](#fetch) · [Futures](#futures) · [Executors](#executors) · [Using them together](#using-them-together)
 
 ## Fetch
 
@@ -290,9 +291,8 @@ behaviors, including credential removal when the origin changes.
 
 ## Futures
 
-`(ocotillo futures)` is a general-purpose facility for concurrent Scheme
-computations on desktop Python. It uses one SRFI 18 thread per future, not
-a worker pool. It does not require Fetch.
+`(ocotillo futures)` re-exports the bindings of `(srfi 290)` draft 1.
+It uses one SRFI 18 thread per computation on desktop Python.
 
 ### Creating and awaiting futures
 
@@ -341,6 +341,39 @@ The current futures backend requires desktop thread support; it is not
 available in the browser REPL. See the
 [full API reference](https://vidjuheffex.github.io/ocotillo/docs/reference/ocotillo_futures/)
 for signatures and binding details.
+
+## Executors
+
+Use `(ocotillo executors)` to limit concurrent jobs. This example reserves
+two execution slots and allows up to four more jobs to wait in FIFO order.
+
+```scheme
+(import (scheme base) (ocotillo executors) (ocotillo futures))
+
+(call-with-executor (make-bounded-executor 2 4)
+  (lambda (pool)
+    (await-all
+      (map (lambda (n)
+             (executor-submit! pool (lambda () (* n n))))
+           '(1 2 3 4 5)))))
+;; => (1 4 9 16 25)
+```
+
+Omit the second bound or use `#f` for an unlimited queue. Use zero for
+direct admission only. Pass zero as the third argument of `executor-submit!`
+to return `#f` immediately if full. A successful submission returns a future.
+The timeout limits admission. Use `await` separately to limit retrieval.
+Both waits accept seconds, an absolute SRFI 18 time or `#f` for no deadline.
+
+Each submission captures the caller's parameter bindings. Python starts
+a fresh thread only when a slot opens. A blocked job keeps its slot, so
+awaiting a child queued behind it can deadlock a single-slot executor.
+
+`executor-shutdown!` closes admission and lets accepted jobs finish.
+Further submissions raise. `executor-await-termination!` waits for closure
+and publication of every result. `call-with-executor` does both on exit,
+including on an exception or continuation escape. Job failures are raised
+when their futures are retrieved.
 
 ## Using them together
 

@@ -1,0 +1,63 @@
+;;> Bounded FIFO dispatch for desktop Scheme threads. Retrieve results
+;;> with \code{await} or \code{await-all} from \code{(ocotillo futures)}.
+(define-library (ocotillo executors)
+  (export make-bounded-executor executor? executor-submit! executor-shutdown!
+          executor-shutdown? executor-terminated? executor-await-termination!
+          call-with-executor)
+  (import (scheme base) (only (scheme inexact) finite?)
+          (only (srfi 18) make-mutex time?)
+          (only (ocotillo future core) wrap-future future-runner)
+          (prefix ocotillo.runtime.executors rt-))
+  (begin
+    (define (optional args)
+      (cond ((null? args) #f)
+            ((null? (cdr args)) (car args))
+            (else (error "expected at most one optional argument"))))
+
+    (define (timeout args)
+      (let ((t (optional args)))
+        (unless (or (eq? t #f) (time? t)
+                    (and (real? t) (>= t 0) (or (exact? t) (finite? t))))
+          (error "invalid executor timeout" t))
+        t))
+
+    ;;> Create an executor with n slots. The optional backlog is unlimited
+    ;;> by default. Zero permits admission only when a slot is free.
+    (define (make-bounded-executor n . args)
+      (let ((q (optional args)))
+        (unless (and (exact-integer? n) (positive? n)
+                     (or (eq? q #f) (and (exact-integer? q) (>= q 0))))
+          (error "invalid executor bounds" n q))
+        (rt-make-executor n q)))
+
+    ;;> Recognize an executor in any state.
+    (define (executor? obj) (rt-executor-q obj))
+
+    ;; The executor owns activation even while the job is queued.
+    (define (managed-future worker) (wrap-future worker (make-mutex) #t))
+
+    ;;> Return a future or #f on admission timeout. Closed admission signals.
+    (define (executor-submit! e thunk . args)
+      (unless (procedure? thunk) (error "expected thunk" thunk))
+      (rt-submit e (future-runner thunk) managed-future (timeout args)))
+
+    ;;> Close admission and let accepted work drain.
+    (define (executor-shutdown! e) (rt-shutdown e))
+    ;;> Test whether admission has closed.
+    (define (executor-shutdown? e) (rt-closed e))
+    ;;> Test whether admission has closed and all results are ready.
+    (define (executor-terminated? e) (rt-await-termination e 0))
+    ;;> Wait for termination. Accept seconds, an SRFI 18 deadline or #f.
+    (define (executor-await-termination! e . args)
+      (rt-await-termination e (timeout args)))
+
+    ;;> Call proc with e. Close and drain e on every dynamic exit.
+    (define (call-with-executor e proc)
+      (unless (and (executor? e) (procedure? proc))
+        (error "expected executor and procedure" e proc))
+      (dynamic-wind
+        (lambda () #f)
+        (lambda () (proc e))
+        (lambda ()
+          (executor-shutdown! e)
+          (executor-await-termination! e))))))

@@ -9,6 +9,12 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Add `(ocotillo executors)` for bounded FIFO submission, timed admission and
+  graceful shutdown. Share futures between `(srfi 290)` draft 1 and
+  `(ocotillo futures)`.
+
 ## [0.13.1] - 2026-12-15
 
 ### Added
