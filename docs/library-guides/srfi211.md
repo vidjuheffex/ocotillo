@@ -1,6 +1,6 @@
 # Working with procedural macros
 
-SRFI 211 is partially implemented. The six available sublibraries are
+SRFI 211 is partially implemented. The seven available sublibraries are
 listed on this reference page. Test individual library availability with
 `cond-expand` rather than the unadvertised `srfi-211` feature.
 
@@ -20,6 +20,18 @@ template was written.
     (list #'list (cadr (unwrap-syntax form)))))
 
 (let ((list #f) (x 42)) (singleton x))  ; => (42)
+```
+
+### Mixing identifiers and symbols
+
+Use `(srfi 211 presyntax)` when a transformer mixes identifiers from its
+input with literal symbols. `unwrap-presyntax` preserves lexical context.
+Use `presyntax->datum` when you only need the names.
+
+```scheme
+(import (scheme base) (srfi 211 low-level) (srfi 211 presyntax))
+
+(presyntax->datum (list #'list 'x))  ; => (list x)
 ```
 
 ### Identifier syntax

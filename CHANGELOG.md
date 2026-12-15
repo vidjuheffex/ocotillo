@@ -9,6 +9,11 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Add `(srfi 211 presyntax)` for macro input containing both syntax identifiers
+  and ordinary symbols.
+
 ## [0.12.3] - 2026-12-15
 
 ### Added
