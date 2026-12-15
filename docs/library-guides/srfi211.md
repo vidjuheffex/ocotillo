@@ -1,6 +1,6 @@
 # Working with procedural macros
 
-SRFI 211 is partially implemented. The seven available sublibraries are
+SRFI 211 is partially implemented. The eight available sublibraries are
 listed on this reference page. Test individual library availability with
 `cond-expand` rather than the unadvertised `srfi-211` feature.
 
@@ -191,3 +191,24 @@ uses <code>#`</code> for a template, `#,` to insert a value and `#,@` to
 splice a list of values. The library shares `syntax` and the three
 identifier predicates with `(srfi 211 low-level)`. Both `_` and `...` can
 appear in the literal list, as specified by SRFI 211.
+
+### Choosing a repetition marker
+
+When a macro generates another macro, use a different repetition marker
+for the inner patterns and templates. The marker applies only inside
+`with-ellipsis`. Definitions are visible afterward, just as with `begin`.
+
+```scheme
+(import (scheme base) (srfi 211 with-ellipsis) (srfi 211 syntax-case))
+
+(with-ellipsis :::
+  (define-syntax collect
+    (lambda (form)
+      (syntax-case form ()
+        ((_ item :::) #'(list item :::))))))
+
+(collect 1 2 3)  ; => (1 2 3)
+```
+
+An explicit marker on `syntax-rules` takes precedence over the enclosing
+`with-ellipsis` marker.

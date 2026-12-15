@@ -145,6 +145,12 @@ class SyntaxRules:
     def __init__(self, name, env, ellipsis=None, literals=(), rules=(), data=None):
         self.name = name
         self.env = env
+        # An explicit syntax-rules marker takes precedence over the nearest
+        # with-ellipsis. Compare identifiers by binder identity, not spelling.
+        scope = env
+        while ellipsis is None and type(scope) is Env:
+            ellipsis = scope.ellipsis
+            scope = scope.parent
         self.ellipsis = ellipsis
         self.literals = frozenset(literals)
         self.written_literals = tuple(literals)
@@ -1274,10 +1280,8 @@ class Expander:
                 if mark is not None:
                     pending.append((mark, use_env))
                 pending.extend((item, use_env) for item in reversed(forms))
-            elif binding in SPLICING_SYNTAX:
-                scope, forms = _syntax_bindings(
-                    self, form, use_env, binding is SPLICING_LETREC_SYNTAX, binding.name, splicing=True
-                )
+            elif binding is WITH_ELLIPSIS or binding in SPLICING_SYNTAX:
+                scope, forms = _splicing_scope(self, binding, form, use_env)
                 self._introduce_definitions(forms, scope)
                 mark = _splice(written, splicing)
                 if mark is not None:
@@ -1342,6 +1346,10 @@ class Expander:
                     module.introduce(target)
             elif binding is BEGIN:
                 pending.extend((item, scope) for item in reversed(list_items(form.cdr, "begin")))
+            elif binding is WITH_ELLIPSIS:
+                pending.extend((item, scope) for item in reversed(
+                    list_items(form.cdr.cdr, binding.name)
+                ))
             elif binding in SPLICING_SYNTAX:
                 # Reserve names for directly written nested definitions before
                 # compiling an earlier procedure that refers to them. Do not
@@ -1769,10 +1777,10 @@ class Expander:
                 if mark is not None:
                     pending.append((mark, use_env))
                 pending.extend((item, use_env) for item in reversed(forms))
-            elif binding in SPLICING_SYNTAX and sequence is None:
-                scope, forms = _syntax_bindings(
-                    self, form, use_env, binding is SPLICING_LETREC_SYNTAX, binding.name, splicing=True
-                )
+            elif binding is WITH_ELLIPSIS or (binding in SPLICING_SYNTAX and sequence is None):
+                scope, forms = _splicing_scope(self, binding, form, use_env)
+                if binding is WITH_ELLIPSIS and not forms and (expressions or sequence is not None):
+                    raise SyntaxError("with-ellipsis needs an expression")
                 self._introduce_definitions(forms, scope)
                 mark = _splice(written, splicing)
                 if mark is not None:
@@ -1997,6 +2005,16 @@ class Expander:
         `er-macro-transformer` is: then None and the expression's node.
         """
         spec, binding = self.head_expand(spec, env)
+        # A single wrapped syntax-rules is still a transformer specification.
+        # Multi-form bodies follow the ordinary expression path.
+        while binding is WITH_ELLIPSIS:
+            if cyclic_q(spec):
+                raise SyntaxError("cyclic with-ellipsis transformer")
+            scope, forms = _ellipsis_scope(spec, env)
+            if len(forms) != 1:
+                break
+            env = scope
+            spec, binding = self.head_expand(forms[0], env)
         if binding is SYNTAX_RULES:
             return SyntaxRules.parse(spec, env, name), None
         if binding is IDENTIFIER_SYNTAX:
@@ -2934,6 +2952,26 @@ def _define_syntax(x, form, env, tail, loop):
     )
 
 
+def _ellipsis_scope(form, env):
+    marker, *forms = _arguments(form, "with-ellipsis", 1)
+    if not identifier_q(marker):
+        raise SyntaxError("with-ellipsis requires an identifier")
+    return Env(env, local=False, ellipsis=marker), forms
+
+
+def _with_ellipsis(x, form, env, tail, loop):
+    scope, forms = _ellipsis_scope(form, env)
+    return x.body(forms, scope, tail, loop, "with-ellipsis")
+
+
+def _splicing_scope(x, binding, form, env):
+    if binding is WITH_ELLIPSIS:
+        return _ellipsis_scope(form, env)
+    return _syntax_bindings(
+        x, form, env, binding is SPLICING_LETREC_SYNTAX, binding.name, splicing=True
+    )
+
+
 def _syntax_bindings(x, form, env, recursive, name, *, splicing=False):
     parts = form.cdr
     if parts.__class__ is not Pair:
@@ -3168,6 +3206,7 @@ UNQUOTE_SPLICING_KEYWORD = Special(
 )
 QUASIQUOTE = Special("quasiquote", _quasiquote)
 BEGIN = Special("begin", _begin)
+WITH_ELLIPSIS = Special("with-ellipsis", _with_ellipsis)
 DEFINE = Special("define", _define)
 DEFINE_SYNTAX = Special("define-syntax", _define_syntax)
 DEFINE_PROPERTY = Special("define-property", _define_syntax)
@@ -3211,6 +3250,7 @@ CORE = {
     "define": DEFINE,
     "set!": SET,
     "begin": BEGIN,
+    "with-ellipsis": WITH_ELLIPSIS,
     "if": Special("if", _if),
     "let": Special("let", _let),
     "let*": Special("let*", _let_star),

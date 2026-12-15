@@ -472,12 +472,13 @@ class Env:
     the transformer each syntax parameter it adjusts has there.
     """
 
-    __slots__ = ("parent", "bindings", "local", "parameters", "definitions", "properties")
+    __slots__ = ("parent", "bindings", "local", "parameters", "definitions", "properties", "ellipsis")
 
-    def __init__(self, parent, local=True):
+    def __init__(self, parent, local=True, ellipsis=None):
         self.parent = parent
         self.bindings = {}
         self.local = local
+        self.ellipsis = ellipsis
         self.parameters = None
         self.definitions = None
         self.properties = {}
