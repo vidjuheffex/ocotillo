@@ -92,7 +92,7 @@ class LSPTests(unittest.TestCase):
         self.assertIn("ocotillo futures", hover["contents"]["value"])
         self.assertIn("Alias of", hover["contents"]["value"])
         definition, = self.query("definition", source, "(touch job)", "touch")
-        self.assertTrue(definition["uri"].endswith("ocotillo_futures.sld"))
+        self.assertTrue(definition["uri"].endswith("srfi290.sld"))
         self.assertEqual(definition["range"]["end"]["character"] -
                          definition["range"]["start"]["character"], 5)
         refs = self.query("references", source, "(touch job)", "touch",
