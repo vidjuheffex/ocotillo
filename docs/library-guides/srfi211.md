@@ -148,3 +148,30 @@ place  ; => 5
 
 A keyword whose transformer isn't a variable transformer can't be assigned:
 `(set! when 1)` is a syntax error.
+
+### Pattern matching with syntax-case
+
+Import `(srfi 211 syntax-case)` to match syntax objects and compute the
+expansion in Scheme. A guard after a pattern can reject the match. The
+next clause then gets the same input.
+
+```scheme
+(import (scheme base) (srfi 211 syntax-case))
+
+(define-syntax bind-one
+  (lambda (stx)
+    (syntax-case stx ()
+      ((_ name value body ...)
+       (identifier? #'name)
+       #'(let ((name value)) body ...))
+      (_ (syntax-violation 'bind-one "expected an identifier" stx)))))
+
+(bind-one x 21 (+ x x))  ; => 42
+```
+
+Use `#'name` to access a matched identifier in a guard or expression.
+`with-syntax` binds additional patterns to computed syntax. Quasisyntax
+uses <code>#`</code> for a template, `#,` to insert a value and `#,@` to
+splice a list of values. The library shares `syntax` and the three
+identifier predicates with `(srfi 211 low-level)`. Both `_` and `...` can
+appear in the literal list, as specified by SRFI 211.

@@ -70,11 +70,16 @@ class Const(Node):
 
 
 class SyntaxTemplate(Node):
-    """A syntax template and the lexical environment of its identifiers."""
+    """A syntax template and the lexical environment of its identifiers.
 
-    __slots__ = ("datum", "env")
+    Raw descriptors keep the datum and frame separate until matching or
+    substitution so input identifiers retain their original marks.
+    """
 
-    def __init__(self, datum, env):
+    __slots__ = ("datum", "env", "raw")
+
+    def __init__(self, datum, env, raw=False):
+        self.raw = raw
         self.datum = datum
         self.env = env
         self.pos = None

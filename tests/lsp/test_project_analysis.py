@@ -75,6 +75,18 @@ class ProjectTests(unittest.TestCase):
                 Path(range_["file"]).read_text(encoding="utf-8"))
         return text[range_["start"]:range_["end"]]
 
+    def test_syntax_case_pattern_binding_in_guard_and_template(self):
+        project = self.analyze("""(import (scheme base) (srfi 211 syntax-case))
+(define-syntax twice
+  (lambda (form)
+    (syntax-case form ()
+      ((_ id) (identifier? #'id) #'(+ id id)))))
+""")
+        binder = self.binding(project, "(_ id)", "id")
+        for anchor, occurrence in [("#'id", 0), ("(+ id id)", 0), ("(+ id id)", 1)]:
+            use = self.binding(project, anchor, "id", occurrence=occurrence)
+            self.assertEqual(use["binding"]["definition"], binder["binding"]["definition"])
+
     def test_actual_futures(self):
         project = self.analyze("""(import (scheme base) (concurrency futures))
 (define job (future (+ 1 2)))
