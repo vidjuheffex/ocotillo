@@ -26,6 +26,18 @@ def _scheme_packages():
     return _scheme
 
 
+def package_snapshot():
+    """Copy the session's verified archives once when a pool is created."""
+    from pyodide.ffi import to_js
+
+    return to_js(tuple(_scheme_packages().archives.items()))
+
+
+def mount_snapshot(packages):
+    """Verify the parent snapshot against the child's own pinned catalog."""
+    _scheme_packages().mount({name: bytes(blob) for name, blob in packages.to_py()})
+
+
 def install_python_package(requirement: str) -> None:
     """Request a Python package for the current browser session."""
     if not string_q(requirement) or not requirement.strip():

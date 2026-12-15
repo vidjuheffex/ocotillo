@@ -421,12 +421,11 @@ so allow for startup time and memory per active worker.
 ```
 
 Pass a library name, an exported procedure name and a proper argument list.
-Desktop workers use the pool creator's library paths. Browser workers load
+Desktop workers use the pool creator's library paths. The browser REPL's workers load
 the bundled Scheme libraries and a snapshot of the verified Scheme
 packages installed when the pool was created. Each has its own virtual filesystem.
 Console definitions, session files and Python packages installed with
-micropip stay in the parent. A custom browser host must provide the worker
-bootstrap and transport used by the REPL.
+micropip stay in the parent. Other apps can [register their own loader](#embedding-browser-workers).
 
 Library state persists between jobs in that worker. A job can run on any
 worker. Pass all inputs explicitly, including values that would otherwise
@@ -461,6 +460,93 @@ on timeout. `call-with-worker-pool` closes and drains on dynamic exit.
 
 When embedding Ocotillo in Python with the process backend, create pools
 under the usual `if __name__ == "__main__":` guard in an importable script.
+
+### Embedding browser workers
+
+A Pyodide app supplies a dedicated JavaScript Worker and a loader for each
+child. Ocotillo handles the messages, Scheme export lookup, argument and
+result copies, errors, reuse and termination. The app needs neither the
+REPL nor a top-level Python adapter.
+
+Serve the helper from the same wheel you install in the parent and child.
+For example, copy it into the directory containing your app's scripts.
+
+```sh
+unzip -p ocotillo_scheme-*.whl ocotillo/browser_workers.js > browser_workers.js
+```
+
+Load `browser_workers.js` with a script tag in a page or `importScripts` in
+a classic worker. Register the factory once on the parent's Pyodide instance
+before Scheme creates any pools. Here `appWheelPath` points to the wheel already installed in `py`.
+
+```js
+const wheel = new URL(appWheelPath, location.href).href;
+OcotilloWorkers.registerWorkerFactory(
+  py,
+  size => new Worker("./child.js", { name: `scheme-pool-${size}` }),
+  size => ({ wheel, size }),
+);
+
+const calculate = py.runPython(`
+from ocotillo import Session
+def calculate():
+    session = Session()
+    session.run("""
+      (import (scheme base) (ocotillo workers) (ocotillo futures))
+      (define answer
+        (call-with-worker-pool (make-worker-pool 1)
+          (lambda (pool)
+            (await (worker-submit! pool '(scheme base) '* '(6 7))))))
+    """)
+    return session.env["answer"]
+calculate
+`);
+try {
+  console.log(await calculate.callPromising()); // 42
+} finally {
+  calculate.destroy();
+}
+```
+
+Use a JSPI-capable entry such as `callPromising` so Scheme can suspend
+while waiting. Without registration, `make-worker-pool` raises
+`no browser worker host registered` and names the registration function.
+
+In `child.js`, install the handler synchronously. Do the asynchronous
+bootstrap inside the loader so the first call waits for the interpreter.
+
+```js
+importScripts("./pyodide/pyodide.js", "./browser_workers.js");
+
+OcotilloWorkers.serveWorker(async ({ wheel }) => {
+  const py = await loadPyodide({
+    indexURL: new URL("./pyodide/", self.location.href).href,
+  });
+  await py.loadPackage(wheel);
+  // Mount any compiled libraries and application assets here.
+  return py;
+});
+```
+
+For example, after writing compiled modules to `/app` with `py.FS`, run
+`py.runPython("from ocotillo import libraries; libraries.configure(prebuilt='/app')")`
+before returning the child. Install any dependencies the app needs there too.
+
+- `registerWorkerFactory(py, createWorker, snapshot)` registers a host for
+  new pools in this interpreter. The optional synchronous `snapshot(size)`
+  runs once at pool creation and returns structured-cloneable data.
+- `createWorker(size)` synchronously returns one fresh Worker per requested
+  child. Both callbacks receive the pool's slot count. Ocotillo starts
+  children on demand up to that bound. Each child gets a private copy of
+  the pool snapshot. Replacing the registration leaves existing pools alone.
+- `serveWorker(load)` calls `load(snapshot)` once per child. A loader failure
+  fails the pending future and discards that child. A Scheme error leaves
+  the child available for the next call. Shutdown drains accepted calls.
+- The helper enters `ocotillo.browser_workers.invoke_packed(packet)` through
+  JSPI. This public child entry takes one opaque packet and returns its
+  opaque reply. Use it only on a private, trusted channel between matching
+  adapters. Packets contain pickled values. Never accept them from an
+  untrusted source or share the Worker's message channel with other code.
 
 ## Using them together
 

@@ -1,0 +1,11 @@
+(define-library (embedded fixture)
+  (export day (rename change! set-day!) template finish)
+  (import (scheme base) (scheme file) (scheme read) (only (srfi 18) thread-sleep!))
+  (begin
+    (define current 10)
+    (define (day) current)
+    (define (change! n) (set! current n) current)
+    (define (template) (call-with-input-file "/app/template" read))
+    (define (finish)
+      (thread-sleep! 0.1)
+      (day))))

@@ -72,7 +72,6 @@ def build(*, catalog_dir=WEB / "akku", dist=DIST, documentation=True):
             for module in libraries.build(sources, temporary):
                 archive.write(module, module.name)
         archive.write(WEB / "browser_console.py", "browser_console.py")
-        archive.write(WEB / "browser_workers.py", "browser_workers.py")
         archive.write(WEB / "scheme_packages.py", "scheme_packages.py")
         archive.writestr("akku-catalog.json", catalog)
         archive.write(WEB / "web_repl.sld", "web_repl.sld")
@@ -92,6 +91,7 @@ def build(*, catalog_dir=WEB / "akku", dist=DIST, documentation=True):
     for name in ("favicon.png", "logo.png", "social-card.png", "style.css"):
         copyfile(WEB / name, dist / name)
 
+    copyfile(package_dir() / "browser_workers.js", release / "browser_workers.js")
     for name in ("repl.js", "demos.js", "worker.js"):
         copyfile(WEB / name, release / name)
     html = (WEB / "index.html").read_text().replace("./repl.js", f"./{release.name}/repl.js")

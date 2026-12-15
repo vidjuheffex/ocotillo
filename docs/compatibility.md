@@ -47,7 +47,7 @@ See [Using libraries](libraries.md#import-a-library) for opt-in SRFI imports.
 | Ports | Direct Python reads bypass the buffer used by Scheme's `peek-char` and `peek-u8`. `read-line` also accepts a nonstandard prompt argument. |
 | Time | `current-second` approximates TAI with Unix time plus 37 seconds when the host lacks a TAI clock; that offset must track leap seconds. |
 | Threads (SRFI 18) | Desktop threads and cooperative tasks in JSPI-capable browsers. Forced termination of a running thread is unsupported. |
-| Isolated workers (`(ocotillo workers)`) | Experimental. CPython 3.14 uses subinterpreters and 3.12–3.13 use spawned processes. The browser REPL requires JSPI and nested Web Workers. Only named exports and transferable data are supported. |
+| Isolated workers (`(ocotillo workers)`) | Experimental. CPython 3.14 uses subinterpreters and 3.12–3.13 use spawned processes. The REPL requires JSPI and nested Web Workers. [Embedded Pyodide apps](fetch-futures.md#embedding-browser-workers) register their own Worker factory. Only named exports and transferable data are supported. |
 | Futures (proposed SRFI 290 revision) and `(ocotillo executors)` | Desktop threads or [cooperative browser tasks](fetch-futures.md#browser-scheduling) with JSPI. Continuation escape is supported within a job or scope. Re-entry after return is unsupported. |
 | Macro facilities (SRFI 211, 213) | Import `(srfi 211)` or any of its eleven sublibraries. The `srfi-211` feature is available. SRFI 213 supports lookup across all transformer protocols, including syntactic closures. |
 | SRFI 64 | Source-file and source-line result properties are not yet supplied. |
