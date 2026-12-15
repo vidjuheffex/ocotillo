@@ -11,6 +11,8 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- Complete SRFI 211 with the combined `(srfi 211)` library and the
+  `srfi-211` feature for `features` and `cond-expand`.
 - Add `(srfi 211 presyntax)` for macro input containing both syntax identifiers
   and ordinary symbols.
 - Add `(srfi 211 with-ellipsis)` to choose the repetition identifier in
