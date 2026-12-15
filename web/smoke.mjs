@@ -131,10 +131,13 @@ try {
   assert.match(await transcript.textContent(), /\n#t\n$/);
 
   await enter(`(import (ocotillo classes) (ocotillo python))
-(define-class (position x) (<root>) (ivars (public x x)))
-(define-class (marker n) (position (+ n 1)))
+(define-class (position x) (<root>)
+  (ivars (public x x))
+  (methods (coordinate () x) (location () (coordinate self))))
+(define-class (marker n) (position (+ n 1))
+  (methods (coordinate () (+ 1 (super)))))
 (define mark (make-marker 41))
-(and (position? mark) (= (position-x mark) 42)
+(and (position? mark) (= (position-x mark) 42) (= (location mark) 43)
      (eq? (object-class mark) marker) (not (procedure? marker)))`);
   assert.match(await transcript.textContent(), /\n#t\n$/);
 

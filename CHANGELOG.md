@@ -12,8 +12,8 @@ minor number and anything else raises the patch number.
 ### Added
 
 - Add `(ocotillo classes)` with first-class class values, separate
-  constructors, single inheritance and instance fields. It shares class
-  reflection procedures with `(ocotillo python)`.
+  constructors, single inheritance, instance fields and methods with
+  `self` and `super`. It shares reflection procedures with `(ocotillo python)`.
 
 ## [0.13.0] - 2026-12-15
 

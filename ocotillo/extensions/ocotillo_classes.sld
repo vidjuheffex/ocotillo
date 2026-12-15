@@ -1,7 +1,7 @@
 ;;> SOOP-style single inheritance with first-class class values.
 (define-library (ocotillo classes)
   (export define-class <root> class? object-class class-name is-a? subclass?)
-  (import (scheme base) (srfi 211 syntax-case)
+  (import (scheme base) (srfi 211 syntax-case) (srfi 211 identifier-syntax) (srfi 213)
           (prefix ocotillo.runtime.classes rt-))
   (begin
     ;;> The common ancestor of Scheme classes. It takes no arguments.
@@ -17,7 +17,13 @@
     ;;> Test whether the first class is the second or derives from it.
     (define subclass? rt-subclass-q)
 
-    ;;> Define a class, its constructor, predicate and public field procedures.
+    ;; Class bindings carry the lexical identifiers of their generic procedures.
+    (define method-key #f)
+    (define-property <root> method-key '())
+
+    ;;> Define a class with a constructor, predicate, field procedures and
+    ;;> methods. A method receives the instance as \code{self}. In an override,
+    ;;> \code{super} is the inherited method bound to that same instance.
     (define-syntax define-class
       (lambda (form)
         (define (reject message part)
@@ -42,7 +48,7 @@
                   (when (assq key seen) (reject "duplicate class clause" clause))
                   (unless (and args
                                (case key
-                                 ((ivars) #t)
+                                 ((ivars methods) #t)
                                  ((constructor predicate)
                                   (and (= 1 (length args)) (identifier? (car args))))
                                  ((prefix) (and (= 1 (length args)) (string? (car args))))
@@ -71,56 +77,128 @@
                      (loop (cdr rest) visibility modifier))
                     (else (reject "unknown field modifier" spec)))))))
 
-        (syntax-case form ()
-          ((_ (name arg ...) (base actual ...) clause ...)
-           (and (identifier? #'name) (identifier? #'base))
-           (let* ((options (parse-clauses #'(clause ...)))
-                  (spelling (symbol->string (syntax->datum #'name)))
-                  (fields (map parse-field (cond ((assq 'ivars options) => cdr)
-                                                 (else '())))))
-             (define (option key default)
-               (cond ((assq key options) => cadr) (else default)))
-             (define (generated text)
-               (datum->syntax #'name (string->symbol text)))
-             (define (accessors field index)
-               (if (not (list-ref field 2))
-                   '()
-                   (let ((stem (string-append (option 'prefix (string-append spelling "-"))
-                                              (symbol->string (syntax->datum (car field))))))
-                     (with-syntax ((getter (generated stem))
-                                   (setter (generated (string-append stem "-set!")))
-                                   (offset index))
-                       (cons #'(define (getter obj)
-                                 (vector-ref (rt-class-fields name obj) offset))
-                             (if (list-ref field 3)
-                                 (list #'(define (setter obj value)
-                                           (vector-set! (rt-class-fields name obj) offset value)))
-                                 '()))))))
-             (define (field-definitions rest index)
-               (if (null? rest)
-                   '()
-                   (append (accessors (car rest) index)
-                           (field-definitions (cdr rest) (+ index 1)))))
-             (check-names #'(arg ...))
-             (check-names (map car fields))
-             (with-syntax
-               ((maker (option 'constructor (generated (string-append "make-" spelling))))
-                (pred (option 'predicate (generated (string-append spelling "?"))))
-                ((param ...) (generate-temporaries #'(arg ...)))
-                ((field ...) (map car fields))
-                ((initial ...) (map cadr fields))
-                ((definition ...) (field-definitions fields 0)))
-               ;; Check all generated bindings together. A custom constructor
-               ;; or field prefix must never replace the class itself.
-               (check-names (append #'(name maker pred)
-                                    (map (lambda (def) (car (cadr def))) #'(definition ...))))
-               #'(begin
-                   (define name
-                     (rt-new-class 'name base
-                       (lambda (parent arg ...)
-                         (parent actual ...)
-                         (let* ((field initial) ...) (vector field ...)))))
-                   (define (maker param ...) (rt-construct name param ...))
-                   (define (pred obj) (is-a? obj name))
-                   definition ...))))
-          (_ (syntax-violation 'define-class "invalid class definition" form)))))))
+        ;; Like SOOP, encode a rest argument after n required arguments
+        ;; as -1-n. Distinct arities of a generic share one binding.
+        (define (method-arity formals)
+          (let loop ((rest formals) (args '()))
+            (cond ((pair? rest) (loop (cdr rest) (cons (car rest) args)))
+                  ((null? rest) (check-names args) (length args))
+                  (else (check-names (cons rest args)) (- -1 (length args))))))
+
+        (define (parse-method spec)
+          (unless (and (list? spec) (>= (length spec) 3) (identifier? (car spec)))
+            (reject "expected (method formals body ...)" spec))
+          (cons (method-arity (cadr spec)) spec))
+
+        (define (inherited? id names)
+          (and (pair? names)
+               (or (free-identifier=? id (car names))
+                   (inherited? id (cdr names)))))
+
+        (define (new-generics methods inherited)
+          (let loop ((rest methods) (seen '()) (new '()))
+            (if (null? rest)
+                (reverse new)
+                (let* ((entry (car rest))
+                       (id (cadr entry))
+                       (key (cons (syntax->datum id) (car entry))))
+                  (when (member key seen) (reject "duplicate method arity" id))
+                  (loop (cdr rest) (cons key seen)
+                        (if (or (inherited? id inherited) (inherited? id new))
+                            new (cons id new)))))))
+
+        (define (field-bindings fields storage)
+          (let loop ((rest fields) (i 0))
+            (if (null? rest)
+                '()
+                (with-syntax ((field (caar rest)) (slot i) (data storage))
+                  (cons (if (list-ref (car rest) 3)
+                            #'(field (identifier-syntax
+                                       (_ (vector-ref data slot))
+                                       ((set! _ value) (vector-set! data slot value))))
+                            #'(field (identifier-syntax (vector-ref data slot))))
+                        (loop (cdr rest) (+ i 1)))))))
+
+        (define (expand lookup)
+          (syntax-case form ()
+            ((_ (name arg ...) (base actual ...) clause ...)
+             (and (identifier? #'name) (identifier? #'base))
+             (let* ((options (parse-clauses #'(clause ...)))
+                    (inherited (or (lookup #'base #'method-key) '()))
+                    (methods (map parse-method (cond ((assq 'methods options) => cdr)
+                                                     (else '()))))
+                    (new (new-generics methods inherited))
+                    (spelling (symbol->string (syntax->datum #'name)))
+                    (fields (map parse-field (cond ((assq 'ivars options) => cdr)
+                                                   (else '())))))
+               (define (option key default)
+                 (cond ((assq key options) => cadr) (else default)))
+               (define (generated text)
+                 (datum->syntax #'name (string->symbol text)))
+               (define (accessors field index)
+                 (if (not (list-ref field 2))
+                     '()
+                     (let ((stem (string-append (option 'prefix (string-append spelling "-"))
+                                                (symbol->string (syntax->datum (car field))))))
+                       (with-syntax ((getter (generated stem))
+                                     (setter (generated (string-append stem "-set!")))
+                                     (offset index))
+                         (cons #'(define (getter obj)
+                                   (vector-ref (rt-class-fields name obj) offset))
+                               (if (list-ref field 3)
+                                   (list #'(define (setter obj value)
+                                             (vector-set! (rt-class-fields name obj) offset value)))
+                                   '()))))))
+               (define (field-definitions rest index)
+                 (if (null? rest)
+                     '()
+                     (append (accessors (car rest) index)
+                             (field-definitions (cdr rest) (+ index 1)))))
+               (define (implementation entry)
+                 (with-syntax (((arity method formals body ...) entry)
+                               (this (generated "self"))
+                               (next (generated "super"))
+                               ((storage receiver) (generate-temporaries #'(a b))))
+                   (with-syntax (((binding ...) (field-bindings fields #'storage))
+                                 (parent-method
+                                  (if (inherited? #'method inherited)
+                                      #'(identifier-syntax (rt-super-method base method receiver))
+                                      #'(identifier-syntax
+                                         (syntax-error "no inherited method for super")))))
+                     #'(vector method arity
+                         (lambda (receiver)
+                           (let ((storage (rt-class-fields name receiver)))
+                             (let-syntax ((this (identifier-syntax receiver))
+                                          (next parent-method)
+                                          binding ...)
+                               (lambda formals body ...))))))))
+               (check-names #'(arg ...))
+               (check-names (map car fields))
+               (with-syntax
+                 ((maker (option 'constructor (generated (string-append "make-" spelling))))
+                  (pred (option 'predicate (generated (string-append spelling "?"))))
+                  ((generic ...) new)
+                  ((all ...) (append new inherited))
+                  ((impl ...) (map implementation methods))
+                  ((param ...) (generate-temporaries #'(arg ...)))
+                  ((field ...) (map car fields))
+                  ((initial ...) (map cadr fields))
+                  ((definition ...) (field-definitions fields 0)))
+                 ;; Check all generated bindings together. A custom constructor
+                 ;; or field prefix must never replace the class itself.
+                 (check-names (append #'(name maker pred generic ...)
+                                      (map (lambda (def) (car (cadr def))) #'(definition ...))))
+                 #'(begin
+                     (define generic (rt-make-generic 'generic)) ...
+                     (define name
+                       (rt-new-class 'name base
+                         (lambda (parent arg ...)
+                           (parent actual ...)
+                           (let* ((field initial) ...) (vector field ...)))
+                         impl ...))
+                     (define-property name method-key (syntax (all ...)))
+                     (define (maker param ...) (rt-construct name param ...))
+                     (define (pred obj) (is-a? obj name))
+                     definition ...))))
+            (_ (syntax-violation 'define-class "invalid class definition" form))))
+        (capture-lookup expand)))))

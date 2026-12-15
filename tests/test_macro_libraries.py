@@ -362,6 +362,31 @@ class MacroLibraryTests(unittest.TestCase):
                          (eq? point (object-class (make-point 0)))))
         """, "points", "ocotillo_classes"), "(#t 42 #t #t)")
 
+    def test_method_identity_on_import_and_reload(self):
+        (self.lib / "meters.sld").write_text("""
+            (define-library (meters)
+              (export meter read-meter public-value secret-value)
+              (import (scheme base) (ocotillo classes))
+              (begin
+                (define-class (meter n) (<root>)
+                  (ivars (value n))
+                  (methods (read-meter () value)
+                           (secret () value)
+                           (public-value () (read-meter self))
+                           (secret-value () (secret self))))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (ocotillo classes)
+                    (rename (meters) (read-meter measure)))
+            (define-class (scaled n) (meter n)
+              (methods (measure () (* 2 (super)))
+                       (secret () 'local)))
+            (define-class (biased n) (scaled n)
+              (methods (measure () (+ 1 (super)))))
+            (define m (make-biased 10))
+            (write (list (measure m) (public-value m) (secret-value m) (secret m)))
+        """, "meters", "ocotillo_classes"), "(21 21 10 local)")
+
     def test_syntax_case_cached_transformer(self):
         (self.lib / "scmacros.sld").write_text("""
             (define-library (scmacros)

@@ -131,14 +131,16 @@ helpers for Python lists, tuples and dictionaries, and keyword arguments.
 ## Scheme classes
 
 [Classes](docs/library-guides/ocotillo_classes.md) support single inheritance
-and first-class class values. Constructors are separate procedures.
+and first-class class values. Constructors and methods are separate procedures.
 
 ```scheme
 (import (scheme base) (ocotillo classes))
 (define-class (point x y) (<root>)
-  (ivars (public x x) (public y y)))
+  (ivars (public x x) (public y y))
+  (methods (move! (dx dy) (set! x (+ x dx)) (set! y (+ y dy)))))
 (define p (make-point 10 20))
-(point-x p)                   ; 10
+(move! p 5 0)
+(point-x p)                   ; 15
 (eq? (object-class p) point)   ; #t
 ```
 

@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from types import MemberDescriptorType
 
+from ocotillo.runtime.control_runtime import TailCall, make_procedure
+
 
 @dataclass(frozen=True, slots=True, eq=False)
 class _Class:
@@ -12,10 +14,46 @@ class _Class:
     fields: MemberDescriptorType | None = None
 
 
-def new_class(name, base, fields):
+def _dispatch(cls, generic, receiver, args):
+    # The generic procedure itself is the key. Unrelated classes can have
+    # identically spelled methods without sharing a dispatch table.
+    methods = getattr(cls, "_scheme_methods", {}).get(generic, {})
+    for arity, bind in methods.items():
+        if arity == len(args) or (arity < 0 and len(args) >= -arity - 1):
+            return TailCall(bind(receiver), *args)
+    raise TypeError(f"{generic.__name__}: no applicable method for {len(args)} arguments")
+
+
+def make_generic(name):
+    def dispatch(receiver, *args):
+        return _dispatch(type(receiver), generic, receiver, args)
+
+    generic = make_procedure(dispatch, name.name)
+    return generic
+
+
+def super_method(base, generic, receiver):
+    def dispatch(*args):
+        return _dispatch(base.native, generic, receiver, args)
+
+    return make_procedure(dispatch, "super")
+
+
+def new_class(name, base, fields, *methods):
     if not isinstance(base, _Class):
         raise TypeError("define-class expects a Scheme superclass")
     parent = base.native
+
+    # Copy only the overload sets this class changes. Replacing a method
+    # keeps its original position for overlapping rest-argument clauses.
+    table = parent._scheme_methods.copy()
+    for generic, arity, bind in methods:
+        inherited = parent._scheme_methods.get(generic)
+        if inherited is not None and arity not in inherited:
+            raise TypeError(f"{generic.__name__}: unsupported inherited method arity")
+        if table.get(generic) is inherited:
+            table[generic] = {} if inherited is None else inherited.copy()
+        table[generic][arity] = bind
 
     def initialize(instance, *args):
         def initialize_parent(*actuals):
@@ -31,6 +69,7 @@ def new_class(name, base, fields):
         {
             "__slots__": (key,),
             "__init__": initialize,
+            "_scheme_methods": table,
         },
     )
     slot = vars(native)[key]
@@ -39,7 +78,7 @@ def new_class(name, base, fields):
     return descriptor
 
 
-root = _Class(type("<root>", (), {"__slots__": ()}))
+root = _Class(type("<root>", (), {"__slots__": (), "_scheme_methods": {}}))
 root.native._scheme_class = root
 
 
@@ -86,6 +125,8 @@ def subclass_q(subclass, superclass):
 __all__ = [
     "root",
     "new_class",
+    "make_generic",
+    "super_method",
     "construct",
     "class_fields",
     "class_q",
