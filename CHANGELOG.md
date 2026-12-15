@@ -9,6 +9,11 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- SRFI 188 splicing syntax bindings, with lexical macro scopes preserved
+  across definitions in the enclosing body or library.
+
 ## [0.12.2] - 2026-12-14
 
 ### Changed

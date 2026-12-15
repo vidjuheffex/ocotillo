@@ -174,10 +174,10 @@ class AnalysisExpander(expand.Expander):
         macro, node = self._transformer_parts(spec, env, name)
         return macro or self.project.procedural(name, env, node)
 
-    def syntax_declaration(self, identifier, name, macro, node, parameter):
+    def syntax_declaration(self, identifier, name, macro, node, parameter, env=None):
         # Retain the actual parsed macro object, rather than serializing it
         # through the compiler's execution cache and losing its source spans.
-        macro = macro or self.project.procedural(names.demunge(name), self.module, node)
+        macro = macro or self.project.procedural(names.demunge(name), env or self.module, node)
         if parameter:
             macro = expand.SyntaxParameter(macro.name, macro)
         declaration = ir.DefineSyntax(name, parameter=parameter)

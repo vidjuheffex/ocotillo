@@ -805,10 +805,11 @@ class Emitter:
         definitions = []
         from ocotillo.lang.expand import SyntaxParameter
 
-        for key, spec, recursive in env.definitions or ():
+        for key, spec, recursive, context in env.definitions or ():
             definitions.append(ast.Tuple([
                 self._literal(key), self._literal(spec), ast.Constant(recursive),
                 ast.Constant(isinstance(env.get(key), SyntaxParameter)),
+                self._syntax_env(context),
             ], ast.Load()))
         return _call(self._runtime(_EXPAND, "restore_syntax_frame"), scope,
                      ast.Tuple(variables, ast.Load()), ast.Tuple(definitions, ast.Load()))
@@ -1257,6 +1258,8 @@ class Emitter:
             for option in ("identifier", "parameter")
             if getattr(node, option)
         ]
+        if node.env is not None and node.env is not self.module:
+            call.keywords.append(ast.keyword("env", self._syntax_env(node.env)))
         return call
 
     def _import(self, node):

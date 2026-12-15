@@ -63,6 +63,7 @@ TEST_FILES = (
     TEST_DIR / "test_srfi177.scm",
     TEST_DIR / "test_ocotillo_keywords.scm",
     TEST_DIR / "test_srfi180.scm",
+    TEST_DIR / "test_srfi188.scm",
     TEST_DIR / "test_srfi190.scm",
     TEST_DIR / "test_net_fetch.scm",
     TEST_DIR / "test_srfi192.scm",

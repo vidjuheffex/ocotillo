@@ -345,6 +345,23 @@ class MacroLibraryTests(unittest.TestCase):
         """, "singletons")
         self.assertEqual(result, "(42)#t#f(10 10)")
 
+    def test_splicing_syntax_scope_survives_cache(self):
+        (self.lib / "spliced.sld").write_text("""
+            (define-library (spliced)
+              (export answer exported)
+              (import (scheme base) (srfi 188))
+              (begin
+                (splicing-let-syntax
+                    ((private (syntax-rules () ((_) 42))))
+                  (define answer (private))
+                  (define-syntax exported
+                    (syntax-rules () ((_) (private)))))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (spliced))
+            (write (list answer (exported)))
+        """, "spliced"), "(42 42)")
+
     def test_a_syntax_parameter_across_libraries(self):
         self.assertEqual(
             self.run_twice(LOOPS_PROGRAM, "loops", "loop_tools"),
