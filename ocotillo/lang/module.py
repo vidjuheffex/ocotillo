@@ -341,6 +341,7 @@ def _install_import_plans(env, plans):
     homes = env.setdefault(IMPORTED_HOMES, {})
     constants = env.setdefault(IMPORTED_CONSTANTS, set())
     for name, (value, origin) in values.items():
+        module.binding_aliases.pop(name, None)
         module.origins[name] = origin
         # What an earlier import said of the name no longer holds.
         constant = True
@@ -364,6 +365,8 @@ def _install_import_plans(env, plans):
         # The newest binding of a name is the one it has.
         if name not in macros:
             module_macros.pop(name, None)
+    for name in macros:
+        module.binding_aliases.pop(name, None)
     module_macros.update(macros)
     if libraries_imported:
         import_sets = env.setdefault(IMPORT_SETS, {})
@@ -381,7 +384,8 @@ def install_library_exports(env, specs, assigned=()):
     A module that has exports already is a library being loaded again, so
     the modules that imported it get its new values.
     """
-    module_macros = ModuleEnv.of(env).macros
+    module = ModuleEnv.of(env)
+    module_macros = module.macros
     homes = env.get(IMPORTED_HOMES, {})
     constants = env.get(IMPORTED_CONSTANTS, ())
     before = env.get("__scheme_exports__") if EXPORT_TABLE in env else None
@@ -400,18 +404,38 @@ def install_library_exports(env, specs, assigned=()):
         internal_name = names.munge(internal_source)
         if internal_name in module_macros:
             macro_exports[external_source] = internal_name
+        elif internal_name in module.binding_aliases:
+            target = module.binding_aliases[internal_name]
+            owner = target.module
+            name = target.name
+            binding = owner.home(name)
+            if binding is None:
+                if owner is module:
+                    binding = variables.setdefault(name, Binding(
+                        env, name, assigned=not owner.constant(name),
+                        constant=owner.constant(name),
+                    ))
+                else:
+                    binding = owner.globals.get(EXPORTED_VARIABLES, {}).get(name)
+                    if binding is None or (not binding.assigned and not binding.constant):
+                        # A new alias export must stay live without turning off
+                        # publication to existing importers of a copied export.
+                        binding = Binding(owner.globals, name, assigned=not owner.constant(name),
+                                          constant=owner.constant(name))
+            value_exports[external_source] = binding.value()
+            table[names.munge(external_source)] = binding
         elif internal_name in env:
             value_exports[external_source] = env[internal_name]
             # A variable that an import shares is the other library's.
             binding = homes.get(internal_name)
             if binding is None:
                 shared = internal_name in assigned
-                binding = variables[internal_name] = Binding(
+                binding = variables.setdefault(internal_name, Binding(
                     env,
                     internal_name,
-                    assigned=shared,
+                    assigned=shared or internal_name in module.assigned,
                     constant=internal_name in constants and not shared,
-                )
+                ))
             table[names.munge(external_source)] = binding
         else:
             raise NameError(f"cannot export unbound identifier: {internal_source}")

@@ -855,6 +855,9 @@ def restore_syntax_frame(frame, variables, definitions):
         session = Session(module.globals)
         expander = Expander(module, evaluate=lambda node: session._value(node, "<syntax>"))
         for identifier, spec, recursive, parameter in definitions:
+            if recursive is None:
+                frame.define_alias(identifier, spec, alias_binding(spec, frame))
+                continue
             name = source(identifier)
             macro = expander.transformer(spec, frame if recursive else frame.parent, name)
             if parameter:
@@ -1004,6 +1007,7 @@ def define_syntax(globals, name, data, identifier=False, parameter=False):
     module = ModuleEnv.of(globals)
     kind = IdentifierSyntax if identifier else SyntaxRules
     macro = kind(names.demunge(name), module, data=data)
+    module.binding_aliases.pop(name, None)
     module.macros[name] = SyntaxParameter(macro.name, macro) if parameter else macro
 
 
@@ -1027,7 +1031,45 @@ def define_transformer(globals, name, transformer, parameter=False):
     """
     module = ModuleEnv.of(globals)
     macro = _macro_of(names.demunge(name), module, transformer)
+    module.binding_aliases.pop(name, None)
     module.macros[name] = SyntaxParameter(macro.name, macro) if parameter else macro
+
+
+def alias_binding(target, env):
+    """Resolve a bound identifier, not its current value (SRFI 212)."""
+    binding = lookup(target, env)
+    if binding.__class__ is Global:
+        module, name = binding.module, binding.name
+        if binding.value() is MISSING and name not in module.defined:
+            raise SyntaxError(f"alias: unbound identifier {source(target)}")
+        home = module.home(name)
+        if home is not None:
+            binding = Global(ModuleEnv.of(home.globals), home.name)
+        else:
+            origin = module.origins.get(name)
+            if origin is not None and isinstance(origin[0], ModuleEnv):
+                binding = Global(*origin)
+        # Exports of an aliased location must remain live even when the
+        # assignment occurs through an alias or a macro in another module.
+        if not binding.module.constant(binding.name):
+            binding.module.assigned.add(binding.name)
+    return binding
+
+
+def install_alias(globals, name, target):
+    """Install a top-level alias, also when loading generated Python."""
+    module = ModuleEnv.of(globals)
+    install_alias_binding(module, name, alias_binding(target, module))
+
+
+def install_alias_binding(module, name, binding):
+    if binding.__class__ is Global and binding.module is module and binding.name == name:
+        return
+    module.own(name)
+    if binding.__class__ is Global:
+        module.binding_aliases[name] = binding
+    else:
+        module.macros[name] = binding
 
 
 def forget_macro(globals, name):
@@ -1175,6 +1217,10 @@ class Expander:
                 yield self._at(form, ir.Define(name, value(module, name), **options))
             elif binding is DEFINE_SYNTAX or binding is DEFINE_SYNTAX_PARAMETER:
                 yield self._at(form, self._define_syntax_global(form, binding))
+            elif binding is DEFINE_ALIAS:
+                identifier, target, meaning = self._alias_definition(form, module)
+                name = module.introduce(identifier) if identifier.__class__ is Alias else _python_name(identifier)
+                yield self._at(form, ir.DefineAlias(name, target, meaning))
             else:
                 yield self.expand(
                     form, module, written=written if written.__class__ is Pair else None
@@ -1590,6 +1636,7 @@ class Expander:
         frame = Env(env, local=not toplevel)
         items = []
         variables = []
+        aliases = []
         # Whether the body's expressions have begun.
         expressions = False
         pending = list(reversed(forms))
@@ -1616,7 +1663,7 @@ class Expander:
                     reversed(self.include_forms(form, fold_case=binding is INCLUDE_CI))
                 )
             elif (
-                (binding is DEFINE or binding is DEFINE_SYNTAX or binding is DEFINE_SYNTAX_PARAMETER)
+                binding in (DEFINE, DEFINE_SYNTAX, DEFINE_SYNTAX_PARAMETER, DEFINE_ALIAS)
                 and expressions
                 and sequence is None
             ):
@@ -1632,7 +1679,7 @@ class Expander:
                     name, options = self._define_global(identifier)
                     items.append((form, name, value, options, None))
                 else:
-                    if frame.get(identifier).__class__ is ir.Variable:
+                    if frame.get(identifier).__class__ is ir.Variable or any(identifier == key for key, _, _ in aliases):
                         raise SyntaxError(
                             f"duplicate internal define name: {source(identifier)}"
                         )
@@ -1642,8 +1689,16 @@ class Expander:
                         self.observer(identifier, variable, "definition", frame)
                     variables.append(variable)
                     items.append((form, variable, value, False, None))
+            elif binding is DEFINE_ALIAS:
+                identifier, target, meaning = self._alias_definition(form, frame)
+                if frame.get(identifier) is not None:
+                    raise SyntaxError(f"duplicate internal definition: {source(identifier)}")
+                frame.define_alias(identifier, target, meaning)
+                aliases.append((identifier, target, meaning))
             elif binding is DEFINE_SYNTAX or binding is DEFINE_SYNTAX_PARAMETER:
                 identifier, spec = self._syntax_definition(form, binding)
+                if any(identifier == key for key, _, _ in aliases):
+                    raise SyntaxError(f"duplicate internal definition: {source(identifier)}")
                 macro = self.transformer(spec, frame, source(identifier))
                 if binding is DEFINE_SYNTAX_PARAMETER:
                     macro = SyntaxParameter(macro.name, macro)
@@ -1655,6 +1710,15 @@ class Expander:
                 items.append(
                     (form, None, None, False, written if written.__class__ is Pair else None)
                 )
+        # An alias depends on the target's binding during definition scanning.
+        # Later internal definitions cannot change that meaning.
+        for _, target, meaning in aliases:
+            final = alias_binding(target, frame)
+            if final is not meaning and not (
+                final.__class__ is Global and meaning.__class__ is Global
+                and final.module is meaning.module and final.name == meaning.name
+            ):
+                raise SyntaxError(f"alias: later definition changes binding of {source(target)}")
         if sequence is None and not expressions:
             raise SyntaxError("a body needs an expression after its definitions")
         if not items:
@@ -1746,6 +1810,18 @@ class Expander:
         if self.observer is not None:
             self.observer(identifier, Global(module, name), "definition", module)
         return name, options
+
+    def _alias_definition(self, form, env):
+        identifier, target = _arguments(form, "alias", 2, 2)
+        self._variable_name(identifier, "an alias")
+        self._variable_name(target, "an alias target")
+        binding = alias_binding(target, env)
+        if binding.__class__ is ir.Variable:
+            self._check_local_scope(target, binding, env)
+        if self.observer is not None:
+            self.observer(target, binding, "reference", env)
+            self.observer(identifier, binding, "definition", env)
+        return identifier, target, binding
 
     def _syntax_definition(self, form, keyword):
         """The identifier and the transformer spec of a syntax definition."""
@@ -2721,6 +2797,7 @@ QUASIQUOTE = Special("quasiquote", _quasiquote)
 BEGIN = Special("begin", _begin)
 DEFINE = Special("define", _define)
 DEFINE_SYNTAX = Special("define-syntax", _define_syntax)
+DEFINE_ALIAS = Special("alias", _define_syntax)
 DEFINE_SYNTAX_PARAMETER = Special("define-syntax-parameter", _define_syntax)
 SET = Special("set!", _set)
 DEFINE_LIBRARY = Special("define-library", _define_library)
@@ -2756,6 +2833,7 @@ CORE = {
     "do": Special("do", _do),
     "case": Special("case", _case),
     "define-syntax": DEFINE_SYNTAX,
+    "alias": DEFINE_ALIAS,
     "let-syntax": Special("let-syntax", _local_syntax(False)),
     "letrec-syntax": Special("letrec-syntax", _local_syntax(True)),
     "syntax-rules": SYNTAX_RULES,

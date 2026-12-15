@@ -800,15 +800,16 @@ class Emitter:
         # During expansion the live frame contains the compiler's actual local
         # variables. On cache load, rebuild the lexical names and local macros.
         scope = _load(self.syntax_constants[env])
+        alias_names = {key for key, _, recursive in env.definitions or () if recursive is None}
         variables = [self._literal(key) for key, value in env.bindings.items()
-                     if isinstance(value, ir.Variable)]
+                     if isinstance(value, ir.Variable) and key not in alias_names]
         definitions = []
         from ocotillo.lang.expand import SyntaxParameter
 
         for key, spec, recursive in env.definitions or ():
             definitions.append(ast.Tuple([
                 self._literal(key), self._literal(spec), ast.Constant(recursive),
-                ast.Constant(isinstance(env.get(key), SyntaxParameter)),
+                ast.Constant(recursive is not None and isinstance(env.get(key), SyntaxParameter)),
             ], ast.Load()))
         return _call(self._runtime(_EXPAND, "restore_syntax_frame"), scope,
                      ast.Tuple(variables, ast.Load()), ast.Tuple(definitions, ast.Load()))
@@ -1259,6 +1260,12 @@ class Emitter:
         ]
         return call
 
+    def _define_alias(self, node):
+        return _call(
+            _python(_EXPAND, ("install_alias",)),
+            self._globals(), ast.Constant(node.name), self._literal(node.target),
+        )
+
     def _import(self, node):
         return _call(
             _python(_MODULE, ("install_import",)),
@@ -1660,6 +1667,7 @@ _EMIT = {
     ir.NamedLet: Emitter._named_let,
     ir.Define: Emitter._define,
     ir.DefineSyntax: Emitter._define_syntax,
+    ir.DefineAlias: Emitter._define_alias,
     ir.Import: Emitter._import,
     ir.Exports: Emitter._exports,
 }

@@ -9,6 +9,11 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- SRFI 212 identifier aliases share the original variable or syntactic
+  binding instead of copying its value.
+
 ## [0.12.2] - 2026-12-14
 
 ### Changed

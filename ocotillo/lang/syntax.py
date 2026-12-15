@@ -487,6 +487,13 @@ class Env:
             self.definitions = []
         self.definitions.append((identifier, spec, recursive))
 
+    def define_alias(self, identifier, target, binding):
+        self.bind(identifier, binding)
+        if self.definitions is None:
+            self.definitions = []
+        # A None recursion flag distinguishes an alias from a macro definition.
+        self.definitions.append((identifier, target, None))
+
     def get(self, identifier):
         return self.bindings.get(identifier)
 
@@ -612,6 +619,7 @@ class ModuleEnv:
         # Top-level definitions of identifiers that a macro introduced. Each
         # has a variable of its own, under a fresh name.
         self.aliases = {}
+        self.binding_aliases = {}
         self.introduced = {}
         # How many top-level forms have been compiled, and which of them made
         # each top-level definition.
@@ -645,8 +653,10 @@ class ModuleEnv:
             name = self.aliases.get(identifier)
             if name is None:
                 return None
-            return self.macros.get(name) or Global(self, name)
+            return self.binding_aliases.get(name) or self.macros.get(name) or Global(self, name)
         name = names.rename_keyword(str(identifier))
+        if name in self.binding_aliases:
+            return self.binding_aliases[name]
         macro = self.macros.get(name)
         if macro is not None:
             return macro
@@ -718,7 +728,8 @@ class ModuleEnv:
         """
         globals = self.globals
         self.origins.pop(name, None)
-        found = self.macros.pop(name, None) is not None
+        found = self.binding_aliases.pop(name, None) is not None
+        found = (self.macros.pop(name, None) is not None) or found
         homes = globals.get(IMPORTED_HOMES)
         if homes and homes.pop(name, None) is not None:
             found = True

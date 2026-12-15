@@ -367,6 +367,18 @@ class DefineSyntax(Node):
         self.pos = None
 
 
+class DefineAlias(Node):
+    """Install an alias at module scope without allocating a new location."""
+
+    __slots__ = ("name", "target", "binding")
+
+    def __init__(self, name, target, binding):
+        self.name = name
+        self.target = target
+        self.binding = binding
+        self.pos = None
+
+
 class Import(Node):
     """An `import` declaration. `specs` are import sets as tuples of strings and integers."""
 
