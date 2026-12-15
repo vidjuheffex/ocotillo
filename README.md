@@ -271,6 +271,8 @@ Third-party material retains its existing licenses:
   notices in the bundled sources, including the [SRFI 116 license](ocotillo/srfi/116.LICENSE).
 - The Chibi-derived SRFI [41](tests/srfi41/) and [101](tests/srfi101/)
   test fixtures retain their accompanying notices.
+- The adapted SRFI [188](tests/test_srfi188.scm), [212](tests/test_srfi212.scm)
+  and [213](tests/test_srfi213.scm) test suites retain their upstream MIT notices.
 - The bundled Chibi test suite and Scribble sources retain their BSD license
   notices in [tests/chibi/COPYING](tests/chibi/COPYING) and
   [web/doc_sources/chibi/COPYING](web/doc_sources/chibi/COPYING).
