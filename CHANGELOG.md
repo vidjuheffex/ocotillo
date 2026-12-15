@@ -17,6 +17,8 @@ minor number and anything else raises the patch number.
   a lexical region, including patterns and templates of nested macros.
 - Add the opt-in `(srfi 211 define-macro)` compatibility library for legacy
   Lisp-style macros, including SRFI 213 property lookup.
+- Add `(srfi 211 implicit-renaming)` with hygienic output, explicit injection
+  and definition-site lookup for SRFI 213.
 
 ## [0.12.3] - 2026-12-15
 

@@ -373,6 +373,23 @@ class MacroLibraryTests(unittest.TestCase):
             (write (choose 10))
         """, "scmacros"), "(40 2 3)123")
 
+    def test_implicit_renaming_survives_cache(self):
+        (self.lib / "implicit.sld").write_text("""
+            (define-library (implicit)
+              (export read-both)
+              (import (scheme base) (srfi 211 implicit-renaming))
+              (begin
+                (define private 7)
+                (define-syntax read-both
+                  (ir-macro-transformer
+                    (lambda (form inject compare)
+                      (list 'list 'private (inject 'private) (cadr form)))))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (implicit))
+            (write (let ((list #f) (private 42)) (read-both (+ private 1))))
+        """, "implicit"), "(7 42 43)")
+
     def test_with_ellipsis_survives_cache(self):
         (self.lib / "marked.sld").write_text("""
             (define-library (marked)

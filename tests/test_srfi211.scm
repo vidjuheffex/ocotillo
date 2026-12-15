@@ -3,6 +3,7 @@
         (scheme eval)
         (scheme write)
         (srfi 64)
+        (srfi 211 implicit-renaming)
         (srfi 211 define-macro)
         (srfi 211 presyntax)
         (srfi 211 explicit-renaming)
@@ -51,9 +52,8 @@
                     (cond-expand ((library (srfi 211 variable-transformer)) #t) (else #f))
                     (cond-expand ((library (srfi 211 syntax-case)) #t) (else #f))
                     (cond-expand ((library (srfi 211 syntax-parameter)) #t) (else #f))))
-  (test-equal "the ones that aren't" '(#f #f #f #f)
+  (test-equal "the ones that aren't" '(#f #f #f)
               (list (cond-expand ((library (srfi 211)) #t) (else #f))
-                    (cond-expand ((library (srfi 211 implicit-renaming)) #t) (else #f))
                     (cond-expand ((library (srfi 211 syntactic-closures)) #t) (else #f))
                     (cond-expand ((library (srfi 211 er-macro-transformer)) #t) (else #f))))
   (test-equal "low-level is here" #t
@@ -1179,5 +1179,42 @@ s211-touch
                                         (lambda (form) (if (symbol? form) 7 8)))))
                   read-it))
   (test-equal 5 (let ((cell 0)) (set! s211-slot 5) s211-slot)))
+
+(define-syntax s211-mix
+  (ir-macro-transformer
+    (lambda (form inject compare)
+      (list 'list (cadr form) (inject 'x)
+            (compare 'list (inject 'list))
+            (compare 'list 'list)))))
+(define-syntax s211-assigned
+  (make-variable-transformer
+    (ir-macro-transformer
+      (lambda (form inject compare)
+        (if (pair? form)
+            (list 'set! (inject 'cell) (caddr form))
+            (inject 'cell))))))
+(define-syntax s211-set-cell
+  (syntax-rules () ((_ target) (set! target 9))))
+(define-syntax s211-graph
+  (ir-macro-transformer
+    (lambda (form inject compare)
+      (let* ((pair (cons 'x (cadr form)))
+             (v (vector pair pair #f)))
+        (vector-set! v 2 v)
+        (let ((out (inject v)))
+          (list 'quote
+                (list (eq? out (vector-ref out 2))
+                      (eq? (vector-ref out 0) (vector-ref out 1))
+                      (compare (car (vector-ref out 0)) (cadr form))
+                      (bound-identifier=? (cdr (vector-ref out 0)) (cadr form)))))))))
+(test-group "implicit-renaming"
+  (test-assert (cond-expand ((library (srfi 211 implicit-renaming)) #t) (else #f)))
+  (test-error (ir-macro-transformer #f))
+  (test-equal '(7 42 #f #t)
+    (let ((list #f) (x 42) (local 7)) (s211-mix local)))
+  (test-equal '(7 42 #t #t)
+    (let ((x 42)) (s211-mix 7)))
+  (test-equal 9 (let ((cell 0)) (s211-set-cell s211-assigned) s211-assigned))
+  (test-equal '(#t #t #t #t) (let ((x 0)) (s211-graph x))))
 
 (test-end "srfi-211")
