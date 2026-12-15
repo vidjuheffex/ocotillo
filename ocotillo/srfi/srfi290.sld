@@ -15,7 +15,7 @@
           await-all future? future-ready?)
   (import (scheme base) (ocotillo future core)
           (only (scheme inexact) finite?)
-          (only (srfi 18) make-thread thread-start! thread-join!
+          (only (srfi 18) make-thread thread-start!
                           make-mutex mutex-lock! mutex-unlock! time?))
   (begin
     ;; Serialize activation, not execution or joining. Concurrent demand
@@ -52,7 +52,7 @@
     ;;> Test whether a future has completed (successfully or exceptionally)
     ;;> without waiting. An unstarted lazy future returns #f and is not started.
     (define (future-ready? f)
-      (procedure? (thread-join! (future-worker f) 0 #f)))
+      (procedure? ((future-wait f) 0)))
 
     (define (wait-timeout value)
       (cond ((eq? value #f) #f)
@@ -80,7 +80,7 @@
         (ensure-started! f)
         ;; Worker outcomes are procedures, including a successful #f.
         ;; Select the thunk after joining and invoke it outside all locks.
-        (let ((outcome (thread-join! (future-worker f) timeout #f)))
+        (let ((outcome ((future-wait f) timeout)))
           (if outcome (outcome) (on-timeout)))))
 
     ;;> Alias of \code{touch}, including its optional timeout thunk.

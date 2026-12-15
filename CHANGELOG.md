@@ -9,6 +9,13 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Add experimental `(ocotillo workers)` for isolated calls to Scheme library
+  exports. Reusable workers return ordinary futures, support bounded queues
+  and can cancel pending jobs. Desktop Python 3.12–3.13 use spawned processes
+  and CPython 3.14 uses subinterpreters.
+
 ## [0.14.0] - 2026-12-15
 
 ### Added
