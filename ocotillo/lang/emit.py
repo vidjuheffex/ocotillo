@@ -815,6 +815,8 @@ class Emitter:
                      ast.Tuple(variables, ast.Load()), ast.Tuple(definitions, ast.Load()))
 
     def _syntax_template(self, node):
+        if node.raw:
+            return ast.Tuple([self._literal(node.datum), self._syntax_env(node.env)], ast.Load())
         return _call(self._runtime(_EXPAND, "syntax_template"), self._literal(node.datum),
                      self._syntax_env(node.env))
 

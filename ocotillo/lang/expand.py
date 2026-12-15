@@ -279,6 +279,9 @@ class SyntaxRules:
             for item in pattern:
                 self._collect_variables(item, found)
 
+    def _literal_matches(self, pattern, form, use_env):
+        return identifier_q(form) and same_binding(form, use_env, pattern, self.env)
+
     def _match(self, pattern, form, bindings, use_env):
         work = macro_work.get()
         while True:
@@ -298,9 +301,7 @@ class SyntaxRules:
                 continue
             if identifier_q(pattern):
                 if pattern in self.literals:
-                    return identifier_q(form) and same_binding(
-                        form, use_env, pattern, self.env
-                    )
+                    return self._literal_matches(pattern, form, use_env)
                 if not self._underscore_q(pattern):
                     bindings[pattern] = form
                 return True
@@ -421,7 +422,11 @@ class SyntaxRules:
             if depth:
                 items.extend(self._repeat(item, bindings, alias, depth))
             else:
-                items.append(self._instantiate(item, bindings, alias))
+                value = self._instantiate(item, bindings, alias)
+                if type(value) is _Splice:
+                    items.extend(value)
+                else:
+                    items.append(value)
         tail = () if null_q(template) else self._instantiate(template, bindings, alias)
         return scheme_list(items, tail)
 
@@ -1481,6 +1486,8 @@ class Expander:
             if self.observer is not None:
                 self.observer(identifier, binding, "reference", env)
             return self._global(identifier, binding, env)
+        if kind is PatternVariable:
+            raise SyntaxError(f"pattern variable outside syntax template: {source(identifier)}")
         # A syntax keyword where a variable is expected. A module can have a
         # variable of the same name.
         if self._variable_instead(identifier, binding, env):
@@ -2203,13 +2210,230 @@ def _rlist_quote(x, form, env, tail, loop):
         "ocotillo.runtime.random_access_lists", "literal_to_rlist"))
 
 
+class _Splice(list):
+    """One evaluated unsyntax-splicing result in a list or vector template."""
+
+    __slots__ = ()
+
+
+class PatternVariable:
+    """A syntax binding backed by one column of a clause's match."""
+
+    __slots__ = ("match", "index", "depth")
+
+    def __init__(self, match, index, depth):
+        self.match = match
+        self.index = index
+        self.depth = depth
+
+
+def syntax_to_datum(value):
+    return strip(value)
+
+
+def datum_to_syntax(identifier, datum):
+    if not syntax_identifier_q(identifier):
+        raise TypeError("datum->syntax expected a syntax identifier")
+    return copy_graph(datum, lambda item: construct_identifier(identifier, item)
+                      if type(item) is Symbol else item)
+
+
+def generate_temporaries(items):
+    return scheme_list([generate_identifier() for _ in list_items(items, "generate-temporaries")])
+
+
+def syntax_violation(who, message, form, subform=MISSING):
+    if who is not False and not isinstance(who, (Symbol, str, MutableString)):
+        raise TypeError("syntax-violation expected a name or #f")
+    if not isinstance(message, (str, MutableString)):
+        raise TypeError("syntax-violation expected a message string")
+    prefix = "" if who is False else f"{source(who) if type(who) is Symbol else who}: "
+    detail = "" if subform is MISSING else f" at {source(subform)}"
+    raise SyntaxError(f"{prefix}{message}{detail} in {source(form)}")
+
+
+def _pattern_depths(rules, pattern, depth=0):
+    if type(pattern) is list:
+        pattern = scheme_list(pattern)
+    while type(pattern) is Pair:
+        item, pattern = pattern.car, pattern.cdr
+        repeated = type(pattern) is Pair and rules._ellipsis_q(pattern.car)
+        if repeated:
+            pattern = pattern.cdr
+        yield from _pattern_depths(rules, item, depth + repeated)
+    if identifier_q(pattern) and pattern not in rules.literals:
+        if rules._ellipsis_q(pattern):
+            raise SyntaxError("misplaced ellipsis in syntax-case pattern")
+        if not rules._underscore_q(pattern):
+            yield pattern, depth
+
+
+class _CaseRules(SyntaxRules):
+    """Only syntax identifiers can match a literal in a computed input."""
+
+    __slots__ = ()
+
+    def _literal_matches(self, pattern, form, use_env):
+        return syntax_identifier_q(form) and same_binding(form, use_env, pattern, self.env)
+
+
+def syntax_match(descriptor, value):
+    """Run at transformer invocation, with identifiers from the sealed input."""
+    datum, env = descriptor
+    rules = _CaseRules("syntax-case", env, literals=list_items(datum.car))
+    bindings = {}
+    if not rules._match(datum.cdr, value, bindings, _transformer_use_env.get()):
+        return False
+    return tuple(bindings[key] for key in rules._pattern_variables(datum.cdr))
+
+
+def syntax_no_match(value):
+    syntax_violation("syntax-case", "no matching clause", value)
+
+
+def _syntax_call(name, *args):
+    return ir.Call(runtime(__name__, name), list(args))
+
+
+def _local_read(variable):
+    variable.references += 1
+    return ir.LocalRef(variable)
+
+
+def _syntax_case(x, form, env, tail, loop):
+    parts = list_items(form.cdr, "syntax-case")
+    if len(parts) < 2 or cyclic_q(form):
+        raise SyntaxError("syntax-case requires an input and a list of literals")
+    expression, literal_list, *clauses = parts
+    literals = list_items(literal_list, "syntax-case literals")
+    if not all(identifier_q(item) for item in literals):
+        raise SyntaxError("syntax-case literals must be identifiers")
+    value = ir.Variable(intern("input"))
+    input_node = x.expand(expression, env)
+    branches = []
+    for clause in clauses:
+        fields = list_items(clause, "syntax-case clause")
+        if len(fields) not in (2, 3):
+            raise SyntaxError("syntax-case requires (pattern [fender] output) clauses")
+        pattern = fields[0]
+        rules = SyntaxRules("syntax-case", env, literals=literals)
+        rules._check_pattern(pattern)
+        frame = Env(env)
+        match = ir.Variable(intern("match"))
+        for index, (name, depth) in enumerate(_pattern_depths(rules, pattern)):
+            if frame.get(name) is not None:
+                raise SyntaxError(f"duplicate syntax-case pattern variable: {source(name)}")
+            binding = PatternVariable(match, index, depth)
+            frame.bind(name, binding)
+            if x.observer is not None:
+                x.observer(name, binding, "definition", frame)
+        descriptor = ir.SyntaxTemplate(Pair(literal_list, pattern), env, raw=True)
+        attempt = _syntax_call("syntax_match", descriptor, _local_read(value))
+        test = _local_read(match)
+        if len(fields) == 3:
+            test = ir.If(test, x.expand(fields[1], frame), ir.Const(False))
+        branches.append((match, attempt, test, x.expand(fields[-1], frame, tail, loop)))
+    result = _syntax_call("syntax_no_match", _local_read(value))
+    for match, attempt, test, output in reversed(branches):
+        result = ir.Let([match], [attempt], ir.If(test, output, result))
+    return ir.Let([value], [input_node], result)
+
+
+def syntax_substitute(descriptor, *values):
+    datum, env = descriptor
+    keys = list_items(datum.car)
+    mark = Mark(env, _expansion_color.get())
+    return SyntaxRules("syntax", env)._instantiate(
+        datum.cdr, dict(zip(keys, values)), lambda name: Alias(name, mark)
+    )
+
+
+def syntax_splice(value):
+    return _Splice(list_items(value, "unsyntax-splicing"))
+
+
+def _template_node(x, template, env, holes):
+    rules = SyntaxRules("syntax", env)
+    samples = {}
+    arguments = []
+    # Check ellipsis depth even for a clause that never matches. At execution
+    # the same template walker checks actual repetition lengths.
+    for key in rules._pattern_variables(template):
+        if key in holes:
+            node, depth = holes[key]
+        else:
+            binding = lookup(key, env)
+            if type(binding) is not PatternVariable:
+                continue
+            if x.observer is not None:
+                x.observer(key, binding, "reference", env)
+            if key in samples:
+                continue
+            node = ir.Call(runtime("operator", "getitem"),
+                           [_local_read(binding.match), ir.Const(binding.index)])
+            depth = binding.depth
+        sample = False
+        for _ in range(depth):
+            sample = _Repeated([sample])
+        samples[key] = sample
+        arguments.append(node)
+    checked = rules._instantiate(template, samples, lambda identifier: identifier)
+    if not arguments:
+        return ir.SyntaxTemplate(checked, env)
+    descriptor = Pair(scheme_list(list(samples)), template)
+    return _syntax_call("syntax_substitute", ir.SyntaxTemplate(descriptor, env, raw=True),
+                        *arguments)
+
+
 def _syntax(x, form, env, tail, loop):
     (template,) = _arguments(form, "syntax", 1, 1)
     if cyclic_q(template):
         raise SyntaxError("a syntax template cannot contain a cycle")
-    rules = SyntaxRules("syntax", env)
-    template = rules._instantiate(template, {}, lambda identifier: identifier)
-    return ir.SyntaxTemplate(template, env)
+    return _template_node(x, template, env, {})
+
+
+def _quasisyntax(x, form, env, tail, loop):
+    (template,) = _arguments(form, "quasisyntax", 1, 1)
+    if cyclic_q(template):
+        raise SyntaxError("a quasisyntax template cannot contain a cycle")
+    holes = {}
+
+    def hole(expr, splice):
+        key = generate_identifier()
+        node = x.expand(expr, env)
+        holes[key] = (_syntax_call("syntax_splice", node) if splice else node, 0)
+        return key
+
+    def keyword(item):
+        if type(item) is Pair and identifier_q(item.car):
+            return lookup(item.car, env)
+        return None
+
+    def walk(item, depth):
+        if type(item) is list:
+            return list_items(walk(scheme_list(item), depth))
+        if type(item) is not Pair:
+            return item
+        head = keyword(item)
+        if head is QUASISYNTAX:
+            (inner,) = _arguments(item, "quasisyntax", 1, 1)
+            return scheme_list([item.car, walk(inner, depth + 1)])
+        if head in (UNSYNTAX, UNSYNTAX_SPLICING):
+            if depth == 1:
+                if head is UNSYNTAX_SPLICING:
+                    raise SyntaxError("unsyntax-splicing requires a list or vector context")
+                (expr,) = _arguments(item, "unsyntax", 1, 1)
+                return hole(expr, False)
+            return Pair(item.car, walk(item.cdr, depth - 1))
+        first = keyword(item.car)
+        if depth == 1 and first in (UNSYNTAX, UNSYNTAX_SPLICING):
+            parts = []
+            for expr in list_items(item.car.cdr, first.name):
+                parts.append(hole(expr, first is UNSYNTAX_SPLICING))
+            return scheme_list(parts, walk(item.cdr, depth))
+        return Pair(walk(item.car, depth), walk(item.cdr, depth))
+
+    return _template_node(x, walk(template, 1), env, holes)
 
 
 def _quasiquote(x, form, env, tail, loop):
@@ -2787,7 +3011,15 @@ SPLICING_LET_SYNTAX = Special("splicing-let-syntax", _local_syntax(False, True))
 SPLICING_LETREC_SYNTAX = Special("splicing-letrec-syntax", _local_syntax(True, True))
 SPLICING_SYNTAX = (SPLICING_LET_SYNTAX, SPLICING_LETREC_SYNTAX)
 
+QUASISYNTAX = Special("quasisyntax", _quasisyntax)
+UNSYNTAX = Special("unsyntax", _auxiliary("unsyntax", "in quasisyntax"))
+UNSYNTAX_SPLICING = Special("unsyntax-splicing", _auxiliary("unsyntax-splicing", "in quasisyntax"))
+
 CORE = {
+    "syntax-case": Special("syntax-case", _syntax_case),
+    "quasisyntax": QUASISYNTAX,
+    "unsyntax": UNSYNTAX,
+    "unsyntax-splicing": UNSYNTAX_SPLICING,
     "syntax": Special("syntax", _syntax),
     "quote": Special("quote", _quote),
     "rlist-quote": Special("rlist-quote", _rlist_quote),

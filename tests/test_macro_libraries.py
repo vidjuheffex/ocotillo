@@ -345,6 +345,34 @@ class MacroLibraryTests(unittest.TestCase):
         """, "singletons")
         self.assertEqual(result, "(42)#t#f(10 10)")
 
+    def test_syntax_case_cached_transformer(self):
+        (self.lib / "scmacros.sld").write_text("""
+            (define-library (scmacros)
+              (export collect choose)
+              (import (scheme base) (srfi 211 syntax-case))
+              (begin
+                (define private 40)
+                (define-syntax collect
+                  (lambda (stx)
+                    (syntax-case stx ()
+                      ((_ x ...)
+                       (with-syntax ((y #'private))
+                         #`(list y #,@#'(x ...)))))))
+                (define-syntax choose
+                  (lambda (stx)
+                    (syntax-case stx (else)
+                      ((_ else) #'1)
+                      ((_ x) (identifier? #'x) #'2)
+                      (_ #'3))))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (scmacros))
+            (write (let ((private #f) (list #f) (x 2)) (collect x (+ x 1))))
+            (write (choose else))
+            (write (let ((else 0)) (choose else)))
+            (write (choose 10))
+        """, "scmacros"), "(40 2 3)123")
+
     def test_splicing_syntax_scope_survives_cache(self):
         (self.lib / "spliced.sld").write_text("""
             (define-library (spliced)
