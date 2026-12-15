@@ -17,6 +17,11 @@ minor number and anything else raises the patch number.
   receiver, index and element types. Preserve checked fallbacks, rebinding,
   packed representation checks and source-level debugger behavior.
 
+- Eliminate redundant scalar guards for vector indices and packed setter
+  values whose exact type, nonnegativity or element range is proven from
+  literals, native arithmetic and nonnegative induction variables. Retain
+  per-access procedure, receiver, representation and upper-bound checks.
+
 ## [0.12.1] - 2026-12-14
 
 ### Changed

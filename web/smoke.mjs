@@ -366,6 +366,15 @@ print("Chain released")
        (= (sum-through 0) 0.0)))`);
   assert.match(await transcript.textContent(), /\n#t\n$/);
 
+  // The compiler can prove affine indices and float element expressions
+  // without dropping the runtime receiver, callable or upper-bound checks.
+  await enter(`(let ((v (pv64:f64vector 0.0 0.0 0.0 0.0)))
+  (define (ramp n)
+    (do ((i 0 (+ i 1))) ((= i n) v)
+      (pv64:f64vector-set! v (+ (* i 2) 1) (+ i 0.5))))
+  (equal? (pv64:f64vector->list (ramp 2)) '(0.0 0.5 0.0 1.5)))`);
+  assert.match(await transcript.textContent(), /\n#t\n$/);
+
   // The browser's Python has no threads. The procedure of a coroutine
   // generator has a WebAssembly stack of its own here instead.
   await enter(`(import (srfi 158))
