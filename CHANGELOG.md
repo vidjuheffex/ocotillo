@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-14
+
 ### Changed
 
 - Extend guarded native vector indexing, length queries and effect-position
@@ -706,7 +708,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.12.2...HEAD
+[0.12.2]: https://github.com/vidjuheffex/ocotillo/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/vidjuheffex/ocotillo/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.5...v0.12.0
 [0.11.5]: https://github.com/vidjuheffex/ocotillo/compare/v0.11.4...v0.11.5
