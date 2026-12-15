@@ -373,6 +373,23 @@ class MacroLibraryTests(unittest.TestCase):
             (write (choose 10))
         """, "scmacros"), "(40 2 3)123")
 
+    def test_srfi_211_composite_library(self):
+        (self.lib / "combined.sld").write_text("""
+            (define-library (combined)
+              (export collect)
+              (import (scheme base) (srfi 211))
+              (begin
+                (with-ellipsis :::
+                  (define-syntax collect
+                    (lambda (form)
+                      (syntax-case form ()
+                        ((_ x :::) #'(list x :::))))))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (combined))
+            (write (let ((list #f) (x 2)) (collect 1 x 3)))
+        """, "combined"), "(1 2 3)")
+
     def test_implicit_renaming_survives_cache(self):
         (self.lib / "implicit.sld").write_text("""
             (define-library (implicit)

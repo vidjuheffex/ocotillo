@@ -1,8 +1,23 @@
 # Working with procedural macros
 
-All eleven SRFI 211 sublibraries are available separately and are
-listed on this reference page. Test individual library availability with
-`cond-expand` rather than the unadvertised `srfi-211` feature.
+Import `(srfi 211)` for all eleven facilities or choose individual
+sublibraries. Use `srfi-211` in `cond-expand` to test for the full set.
+
+```scheme
+(import (scheme base) (srfi 211))
+
+(define-syntax collect
+  (lambda (form)
+    (syntax-case form ()
+      ((_ x ...) #'(list x ...)))))
+
+(collect 1 2 3)  ; => (1 2 3)
+```
+
+In the combined library, `identifier?` recognizes syntax identifiers.
+Use `preidentifier?` for the broader predicate called `identifier?` in
+the explicit-renaming and syntactic-closures libraries. The latter's
+`identifier=?` is called `sc-identifier=?` in the combined library.
 
 ### Low-level syntax
 
