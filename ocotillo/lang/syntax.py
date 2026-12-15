@@ -481,11 +481,11 @@ class Env:
         self.parameters = None
         self.definitions = None
 
-    def define_macro(self, identifier, macro, spec, recursive):
+    def define_macro(self, identifier, macro, spec, recursive, context=None):
         self.bind(identifier, macro)
         if self.definitions is None:
             self.definitions = []
-        self.definitions.append((identifier, spec, recursive))
+        self.definitions.append((identifier, spec, recursive, context if context is not self else None))
 
     def get(self, identifier):
         return self.bindings.get(identifier)

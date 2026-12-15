@@ -356,14 +356,15 @@ class DefineSyntax(Node):
     `define-syntax-parameter`.
     """
 
-    __slots__ = ("name", "rules", "transformer", "identifier", "parameter")
+    __slots__ = ("name", "rules", "transformer", "identifier", "parameter", "env")
 
-    def __init__(self, name, rules=None, transformer=None, identifier=False, parameter=False):
+    def __init__(self, name, rules=None, transformer=None, identifier=False, parameter=False, env=None):
         self.name = name
         self.rules = rules
         self.transformer = transformer
         self.identifier = identifier
         self.parameter = parameter
+        self.env = env
         self.pos = None
 
 
