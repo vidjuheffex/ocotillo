@@ -14,6 +14,18 @@ minor number and anything else raises the patch number.
 - Allow any class expression as the parent in `(ocotillo classes)`.
   A visible inherited method keeps its identity even when the parent is
   chosen at run time. Use `overrides` to require a specific method signature.
+- Add `(ocotillo executors)` for bounded FIFO submission, timed admission and
+  graceful shutdown. Share futures between `(srfi 290)` and
+  `(ocotillo futures)`.
+
+### Changed
+
+- **Breaking** — Follow the proposed SRFI 290 revision. Replace `(future expr)`
+  with `(async expr)` and `(future expr 'lazy)` with
+  `(make-lazy-future (lambda () expr))`. Replace `make-future` and policy
+  arguments with `make-eager-future` (also `spawn`) or `make-lazy-future`.
+  Timed `touch` and `await` now raise on expiry unless given a timeout
+  thunk. Use `(await f seconds (lambda () #f))` for the old default.
 
 ## [0.13.1] - 2026-12-15
 

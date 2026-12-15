@@ -93,9 +93,12 @@ class SchemeThread:
         except BaseException as error:
             self.exception = UncaughtException(error)
         finally:
-            with self._done:
-                self.state = "terminated"
-                self._done.notify_all()
+            self._publish()
+
+    def _publish(self):
+        with self._done:
+            self.state = "terminated"
+            self._done.notify_all()
 
 
 class PrimordialThread:

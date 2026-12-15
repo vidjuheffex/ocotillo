@@ -20,7 +20,12 @@ def main():
             [sys.executable, "-c", "import ocotillo, ocotillo_fetch, ocotillo_futures"],
             check=True,
         )
-        compiled = [build / "ocotillo_fetch.py", build / "ocotillo_futures.py"]
+        compiled = [
+            build / "ocotillo_fetch.py",
+            build / "ocotillo_futures.py",
+            build / "srfi290.py",
+            build / "ocotillo_future_core.py",
+        ]
         runtime_files = sorted(
             (test.PROJECT_ROOT / "ocotillo/runtime").glob("fetch*.py")
         )

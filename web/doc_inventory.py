@@ -14,6 +14,7 @@ from ocotillo.runtime.symbols import Symbol
 
 # These libraries are importable implementation details, not public APIs.
 PRIVATE_LIBRARIES = frozenset({
+    ("ocotillo", "future", "core"),
     ("ocotillo", "show", "columns"),
     ("ocotillo", "show", "core"),
 })
