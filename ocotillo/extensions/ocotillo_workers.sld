@@ -1,5 +1,6 @@
-;;> Experimental isolated workers for named Scheme calls on desktop Python.
-;;> Uses subinterpreters on CPython 3.14 and spawned processes on 3.12–3.13.
+;;> Experimental isolated workers for named Scheme calls. Desktop Python
+;;> uses subinterpreters on CPython 3.14 and spawned processes on 3.12–3.13.
+;;> The browser REPL uses JSPI and nested Web Workers.
 ;;> Results are ordinary futures from \code{(ocotillo futures)}.
 (define-library (ocotillo workers)
   (export make-worker-pool worker-pool? worker-submit! worker-transferable?

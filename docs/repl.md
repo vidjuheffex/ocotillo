@@ -149,6 +149,11 @@ The page opens with one session, which prints the Ocotillo version above an
 empty prompt. Each session is a tab with its own interpreter. Press **+** to
 add another, and close a tab to end its session.
 
+In a browser with WebAssembly JavaScript Promise Integration (JSPI),
+[use futures and executors](fetch-futures.md#browser-scheduling) to overlap
+network requests in a session. For parallel CPU work, [worker pools](fetch-futures.md#workers)
+start additional interpreters in nested Web Workers.
+
 The demo strip opens Scheme packages, Python packages, pattern macros, and
 lazy streams as new session tabs. A demo enters its steps one at a time, each
 followed by its output, and then leaves an expression to edit. An error stops

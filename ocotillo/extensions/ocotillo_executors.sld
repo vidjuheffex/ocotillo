@@ -1,4 +1,4 @@
-;;> Bounded FIFO dispatch for desktop Scheme threads. Retrieve results
+;;> Bounded FIFO dispatch for desktop threads or cooperative browser tasks. Retrieve results
 ;;> with \code{await} or \code{await-all} from \code{(ocotillo futures)}.
 (define-library (ocotillo executors)
   (export make-bounded-executor executor? executor-submit! executor-shutdown!

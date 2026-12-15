@@ -6,7 +6,7 @@ from functools import partial
 from time import monotonic
 
 from . import control_runtime
-from .srfi18_runtime import SchemeThread, SchemeTime, thread_start_bang
+from .srfi18_runtime import Condition, SchemeThread, SchemeTime, thread_start_bang
 
 
 def _deadline(timeout):
@@ -50,7 +50,7 @@ class Executor:
     def __init__(self, slots, backlog):
         self.slots = slots
         self.limit = None if backlog is False else slots + backlog
-        self.changed = threading.Condition()
+        self.changed = Condition()
         self.closed = False
         self.outstanding = 0
         self.queue = deque()

@@ -72,6 +72,7 @@ def build(*, catalog_dir=WEB / "akku", dist=DIST, documentation=True):
             for module in libraries.build(sources, temporary):
                 archive.write(module, module.name)
         archive.write(WEB / "browser_console.py", "browser_console.py")
+        archive.write(WEB / "browser_workers.py", "browser_workers.py")
         archive.write(WEB / "scheme_packages.py", "scheme_packages.py")
         archive.writestr("akku-catalog.json", catalog)
         archive.write(WEB / "web_repl.sld", "web_repl.sld")

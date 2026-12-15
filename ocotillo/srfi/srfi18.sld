@@ -1,4 +1,6 @@
-;;> Threads, mutexes, condition variables, time objects and exception records use CPython runtime facilities in \code{ocotillo.runtime.srfi18_runtime}. The Scheme library supplies the public names and optional-argument behavior.
+;;> Threads use CPython threads on desktop and cooperative JSPI tasks in
+;;> the browser REPL. Use \code{thread-yield!} to give another browser task
+;;> a turn during a long computation.
 (define-library (srfi 18)
   (export current-thread
           thread?

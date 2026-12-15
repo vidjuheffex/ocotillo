@@ -130,9 +130,10 @@
          (b (thread-start! (make-thread (lambda () (tile-checksum 31 cells))))))
     (list (thread-join! a) (thread-join! b))))
 
-(test-equal "independent SRFI 18 tile workers"
-            (sequential-tiles 4096)
-            (concurrent-tiles 4096))
+(test-group "SRFI 18 independent work"
+  (test-equal "independent SRFI 18 tile workers"
+              (sequential-tiles 4096)
+              (concurrent-tiles 4096)))
 
 (test-group "SRFI 18 parameter inheritance"
   (let* ((p (make-parameter 'default))
