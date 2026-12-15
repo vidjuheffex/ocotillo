@@ -16,6 +16,7 @@ class _Class:
     populate: Callable = object.__init__
     initializers: tuple[Callable, ...] = ()
     python_base: type | None = None
+    arity: int | None = None
 
 
 def _dispatch(cls, generic, receiver, args):
@@ -36,6 +37,12 @@ def make_generic(name):
     return generic
 
 
+def resolve_method(base, prior, name):
+    if isinstance(base, _Class) and prior in base.native._scheme_methods:
+        return prior
+    return make_generic(name)
+
+
 def _method_name(generic):
     return generic.__name__.replace("-", "_")
 
@@ -43,6 +50,8 @@ def _method_name(generic):
 def super_method(owner, generic, receiver):
     parent = owner.native.__base__
     if generic not in getattr(parent, "_scheme_methods", {}):
+        if owner.python_base is None:
+            raise TypeError(f"{generic.__name__}: no inherited method for super")
         # Start after the defining class even on a more derived receiver.
         return getattr(super(owner.native, receiver), _method_name(generic))
 
@@ -52,26 +61,39 @@ def super_method(owner, generic, receiver):
     return make_procedure(dispatch, "super")
 
 
-def new_class(name, base, fields, init, *methods):
+def new_class(name, base, arity, actual_count, overrides, requirements, fields, init, *methods):
     if isinstance(base, type):
         # Save the evaluated parent arguments until all slots are populated.
         # Python __init__ can immediately call a Scheme override.
         base = _Class(base, populate=lambda instance, *args: args, python_base=base)
     if not isinstance(base, _Class):
         raise TypeError("define-class expects a Scheme or Python superclass")
+    if base.arity is not None and actual_count != base.arity:
+        raise TypeError("define-class: wrong number of superclass arguments")
     parent = base.native
 
     # Copy only the overload sets this class changes. Replacing a method
     # keeps its original position for overlapping rest-argument clauses.
     inherited_methods = getattr(parent, "_scheme_methods", {})
+    for generic, signature in overrides:
+        if signature not in inherited_methods.get(generic, {}):
+            raise TypeError("define-class: no matching method to override")
     table = inherited_methods.copy()
-    for generic, arity, bind in methods:
+    seen = set()
+    for generic, signature, bind in methods:
+        # Distinct parameters can alias the same procedure at runtime.
+        if (generic, signature) in seen:
+            raise TypeError("define-class: duplicate method signature")
+        seen.add((generic, signature))
         inherited = inherited_methods.get(generic)
-        if inherited is not None and arity not in inherited:
+        if inherited is not None and signature not in inherited:
             raise TypeError(f"{generic.__name__}: unsupported inherited method arity")
         if table.get(generic) is inherited:
             table[generic] = {} if inherited is None else inherited.copy()
-        table[generic][arity] = bind
+        table[generic][signature] = bind
+    for generic, signature in requirements:
+        if signature not in table.get(generic, {}):
+            raise TypeError(f"define-class: missing interface method {generic.__name__}")
 
     # A parent initializer may call an override that reads a child field.
     # Finish populating the entire instance before running any init clause.
@@ -119,12 +141,12 @@ def new_class(name, base, fields, init, *methods):
 
     native = type(name.name, (parent,), namespace)
     slot = vars(native)[key]
-    descriptor = _Class(native, slot, populate, initializers, base.python_base)
+    descriptor = _Class(native, slot, populate, initializers, base.python_base, arity)
     native._scheme_class = descriptor
     return descriptor
 
 
-root = _Class(type("<root>", (), {"__slots__": (), "_scheme_methods": {}}))
+root = _Class(type("<root>", (), {"__slots__": (), "_scheme_methods": {}}), arity=0)
 root.native._scheme_class = root
 
 
@@ -172,6 +194,7 @@ __all__ = [
     "root",
     "new_class",
     "make_generic",
+    "resolve_method",
     "super_method",
     "construct",
     "class_fields",

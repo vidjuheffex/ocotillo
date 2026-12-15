@@ -11,6 +11,9 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- Allow any class expression as the parent in `(ocotillo classes)`.
+  A visible inherited method keeps its identity even when the parent is
+  chosen at run time. Use `overrides` to require a specific method signature.
 - Add `(ocotillo executors)` for bounded FIFO submission, timed admission and
   graceful shutdown. Share futures between `(srfi 290)` and
   `(ocotillo futures)`.

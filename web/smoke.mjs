@@ -152,6 +152,13 @@ try {
 (and (is-a? doubled UserList) (= (item-ref doubled 0) 42))`);
   assert.match(await transcript.textContent(), /\n#t\n$/);
 
+  await enter(`(define (decorate-position base)
+  (define-class (decorated n) (base n)
+    (methods (coordinate () (+ 1 (super)))))
+  (location (make-decorated 41)))
+(= (decorate-position position) 42)`);
+  assert.match(await transcript.textContent(), /\n#t\n$/);
+
   // Fetch must use the same URL profile in the browser build, too.
   await enter('(import (scheme base) (ocotillo fetch))\n(request-url (make-request "HTTPS://FAß.example:443/a/../caf%C3%A9/%FF%GG?#fragment"))');
   assert.match(await transcript.textContent(), /\n"https:\/\/xn--fa-hia\.example\/caf%C3%A9\/%FF%GG\?#fragment"\n$/);
