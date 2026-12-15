@@ -197,3 +197,11 @@ uv run --locked python benchmarks/compiled_vectors.py --checkout ../ocotillo-com
 These timings include the loop and accumulation, unlike the runtime
 benchmark above. Complex reads and writes are checked-path controls;
 ordinary literal-index access now performs checks previously omitted.
+
+
+The compiler benchmark also exercises the counted-loop fast path when
+the initial counter and its back edge prove a nonnegative exact integer
+induction variable. To isolate the loop specialization from scalar access
+changes, compare against the commit preceding this optimization rather
+than the 0.11.5 release. Non-integer or changing loop bounds and loops
+with captured counters remain on the checked loop path.

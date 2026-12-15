@@ -2438,6 +2438,7 @@ def _do(x, form, env, tail, loop):
     finish = x.body(results, frame, True, None, "do") if results else ir.Const(False)
     again = ir.Call(ir.LocalRef(tag), [x.expand(step, frame) for step in steps], tail=True)
     again.continues = tag
+    tag.self_calls.append(again)
     if commands:
         again = ir.Seq([*(x.expand(command, frame) for command in commands), again])
     return ir.NamedLet(
