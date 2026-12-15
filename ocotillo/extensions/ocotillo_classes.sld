@@ -22,7 +22,8 @@
     (define-property <root> method-key '())
 
     ;;> Define a class with a constructor, predicate, field procedures and
-    ;;> methods. A method receives the instance as \code{self}. In an override,
+    ;;> methods. Methods and \code{init} clauses receive the instance as
+    ;;> \code{self}. In an override,
     ;;> \code{super} is the inherited method bound to that same instance.
     (define-syntax define-class
       (lambda (form)
@@ -48,7 +49,7 @@
                   (when (assq key seen) (reject "duplicate class clause" clause))
                   (unless (and args
                                (case key
-                                 ((ivars methods) #t)
+                                 ((ivars methods init) #t)
                                  ((constructor predicate)
                                   (and (= 1 (length args)) (identifier? (car args))))
                                  ((prefix) (and (= 1 (length args)) (string? (car args))))
@@ -154,24 +155,40 @@
                      '()
                      (append (accessors (car rest) index)
                              (field-definitions (cdr rest) (+ index 1)))))
+               ;; Init clauses and methods see exactly the same instance
+               ;; bindings. Only an overriding method supplies super.
+               (define (bind-instance receiver-id expr)
+                 (with-syntax ((this (generated "self"))
+                               (receiver receiver-id)
+                               ((storage) (generate-temporaries #'(fields)))
+                               (body expr))
+                   (with-syntax (((binding ...) (field-bindings fields #'storage)))
+                     #'(lambda (receiver)
+                         (let ((storage (rt-class-fields name receiver)))
+                           (let-syntax ((this (identifier-syntax receiver))
+                                        binding ...)
+                             body))))))
+               (define (initializer)
+                 (let ((clause (assq 'init options)))
+                   (if (and clause (pair? (cdr clause)))
+                       (with-syntax (((expr ...) (cdr clause)))
+                         (bind-instance (car (generate-temporaries #'(self)))
+                                        #'(let () expr ...)))
+                       #f)))
                (define (implementation entry)
                  (with-syntax (((arity method formals body ...) entry)
-                               (this (generated "self"))
                                (next (generated "super"))
-                               ((storage receiver) (generate-temporaries #'(a b))))
-                   (with-syntax (((binding ...) (field-bindings fields #'storage))
-                                 (parent-method
+                               ((receiver) (generate-temporaries #'(self))))
+                   (with-syntax ((parent-method
                                   (if (inherited? #'method inherited)
                                       #'(identifier-syntax (rt-super-method base method receiver))
                                       #'(identifier-syntax
                                          (syntax-error "no inherited method for super")))))
-                     #'(vector method arity
-                         (lambda (receiver)
-                           (let ((storage (rt-class-fields name receiver)))
-                             (let-syntax ((this (identifier-syntax receiver))
-                                          (next parent-method)
-                                          binding ...)
-                               (lambda formals body ...))))))))
+                     (with-syntax ((bind
+                                    (bind-instance #'receiver
+                                      #'(let-syntax ((next parent-method))
+                                          (lambda formals body ...)))))
+                       #'(vector method arity bind)))))
                (check-names #'(arg ...))
                (check-names (map car fields))
                (with-syntax
@@ -179,6 +196,7 @@
                   (pred (option 'predicate (generated (string-append spelling "?"))))
                   ((generic ...) new)
                   ((all ...) (append new inherited))
+                  (init-proc (initializer))
                   ((impl ...) (map implementation methods))
                   ((param ...) (generate-temporaries #'(arg ...)))
                   ((field ...) (map car fields))
@@ -195,7 +213,7 @@
                          (lambda (parent arg ...)
                            (parent actual ...)
                            (let* ((field initial) ...) (vector field ...)))
-                         impl ...))
+                         init-proc impl ...))
                      (define-property name method-key (syntax (all ...)))
                      (define (maker param ...) (rt-construct name param ...))
                      (define (pred obj) (is-a? obj name))

@@ -41,6 +41,36 @@ field procedures, such as `pos-x` and `pos-x-set!`. The class value itself
 is never a procedure. A library may export a class and omit its constructor.
 Clients can still derive subclasses and initialize the parent through them.
 
+### Initialization
+
+Use `init` for work that needs the constructed instance. For example, a
+range can put its endpoints in order once during construction.
+
+```scheme
+(import (scheme base) (ocotillo classes))
+
+(define-class (interval a b) (<root>)
+  (ivars (public low a) (public high b))
+  (init
+    (when (> low high)
+      (let ((old-low low))
+        (set! low high)
+        (set! high old-low)))))
+
+(define span (make-interval 10 3))
+(list (interval-low span) (interval-high span))  ; (3 10)
+```
+
+Construction evaluates all fields from parent to child before running any
+`init` expressions. Each class can supply one `init` clause. These clauses
+run automatically from parent to child, once per instance. The constructor
+returns the instance regardless of the last expression's value. An error
+stops construction and skips the remaining clauses.
+
+As in a method, `self` refers to the instance and field names refer to the
+declaring class's storage. A parent initializer calling an overridden method
+can see the child's fields, but the child's initializer has yet to run.
+
 ### Methods and overrides
 
 Call a method as a procedure, passing the instance first. The method's
@@ -92,4 +122,4 @@ a hidden parent method introduces a separate procedure.
 This extension follows the declaration conventions of
 [Chez SOOP](https://github.com/cisco/ChezScheme/blob/main/mats/oop.ss)
 by Oscar Waddell and R. Kent Dybvig. It adds first-class class values.
-Interfaces, `init` clauses and foreign superclasses are unsupported.
+Interfaces and foreign superclasses are unsupported.

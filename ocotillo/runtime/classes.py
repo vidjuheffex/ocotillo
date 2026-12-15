@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from types import MemberDescriptorType
 
@@ -12,6 +13,8 @@ from ocotillo.runtime.control_runtime import TailCall, make_procedure
 class _Class:
     native: type
     fields: MemberDescriptorType | None = None
+    populate: Callable = object.__init__
+    initializers: tuple[Callable, ...] = ()
 
 
 def _dispatch(cls, generic, receiver, args):
@@ -39,7 +42,7 @@ def super_method(base, generic, receiver):
     return make_procedure(dispatch, "super")
 
 
-def new_class(name, base, fields, *methods):
+def new_class(name, base, fields, init, *methods):
     if not isinstance(base, _Class):
         raise TypeError("define-class expects a Scheme superclass")
     parent = base.native
@@ -55,11 +58,20 @@ def new_class(name, base, fields, *methods):
             table[generic] = {} if inherited is None else inherited.copy()
         table[generic][arity] = bind
 
-    def initialize(instance, *args):
+    # A parent initializer may call an override that reads a child field.
+    # Finish populating the entire instance before running any init clause.
+    initializers = base.initializers if init is False else (*base.initializers, init)
+
+    def populate(instance, *args):
         def initialize_parent(*actuals):
-            parent.__init__(instance, *actuals)
+            base.populate(instance, *actuals)
 
         slot.__set__(instance, fields(initialize_parent, *args))
+
+    def initialize(instance, *args):
+        populate(instance, *args)
+        for initializer in initializers:
+            initializer(instance)
 
     # Keep shadowed fields separate without redeclaring an inherited slot.
     key = f"_fields_{len(parent.__mro__)}"
@@ -73,7 +85,7 @@ def new_class(name, base, fields, *methods):
         },
     )
     slot = vars(native)[key]
-    descriptor = _Class(native, slot)
+    descriptor = _Class(native, slot, populate, initializers)
     native._scheme_class = descriptor
     return descriptor
 

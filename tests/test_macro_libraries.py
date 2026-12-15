@@ -370,6 +370,7 @@ class MacroLibraryTests(unittest.TestCase):
               (begin
                 (define-class (meter n) (<root>)
                   (ivars (value n))
+                  (init (set! value (+ 1 value)))
                   (methods (read-meter () value)
                            (secret () value)
                            (public-value () (read-meter self))
@@ -385,7 +386,7 @@ class MacroLibraryTests(unittest.TestCase):
               (methods (measure () (+ 1 (super)))))
             (define m (make-biased 10))
             (write (list (measure m) (public-value m) (secret-value m) (secret m)))
-        """, "meters", "ocotillo_classes"), "(21 21 10 local)")
+        """, "meters", "ocotillo_classes"), "(23 23 11 local)")
 
     def test_syntax_case_cached_transformer(self):
         (self.lib / "scmacros.sld").write_text("""
