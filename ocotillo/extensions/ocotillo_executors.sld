@@ -37,6 +37,8 @@
     (define (managed-future worker) (wrap-future worker (make-mutex) #t))
 
     ;;> Return a future or #f on admission timeout. Closed admission signals.
+    ;;> Timing out while awaiting the returned future raises unless you
+    ;;> supply a timeout thunk. Neither wait can bypass the slot bound.
     (define (executor-submit! e thunk . args)
       (unless (procedure? thunk) (error "expected thunk" thunk))
       (rt-submit e (future-runner thunk) managed-future (timeout args)))
@@ -47,7 +49,8 @@
     (define (executor-shutdown? e) (rt-closed e))
     ;;> Test whether admission has closed and all results are ready.
     (define (executor-terminated? e) (rt-await-termination e 0))
-    ;;> Wait for termination. Accept seconds, an SRFI 18 deadline or #f.
+    ;;> Wait for termination, returning #f on timeout. Accept seconds,
+    ;;> an SRFI 18 deadline or #f.
     (define (executor-await-termination! e . args)
       (rt-await-termination e (timeout args)))
 

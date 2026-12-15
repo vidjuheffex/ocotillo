@@ -36,8 +36,8 @@ class CompletionTests(unittest.TestCase):
         )
         self.assertEqual(set(items), {"touch"})
         self.assertEqual(items["touch"]["kind"], 3)
-        self.assertIn("await", items["touch"]["detail"])
-        self.assertIn("Alias of", items["touch"]["documentation"]["value"])
+        self.assertIn("touch", items["touch"]["detail"])
+        self.assertIn("timeout thunk", items["touch"]["documentation"]["value"])
         self.assertEqual(items["touch"]["textEdit"], {
             "range": {"start": {"line": 1, "character": 1},
                       "end": {"line": 1, "character": 4}},
@@ -60,7 +60,7 @@ class CompletionTests(unittest.TestCase):
             "(await wait-for)))\n(wai¦"
         )), {"wait-for"})
         self.assertFalse(self.candidates(
-            "(import (scheme base) (only (ocotillo futures) future))\n(tou¦"
+            "(import (scheme base) (only (ocotillo futures) async))\n(tou¦"
         ))
 
     def test_parallel_and_sequential_let_have_different_initializer_scope(self):
@@ -513,7 +513,7 @@ class LSPCompletionTests(unittest.TestCase):
                     "textDocument": {"uri": uri},
                     "position": {"line": 1, "character": 2},
                 })
-                self.assertIn("Alias of", hover["contents"]["value"])
+                self.assertIn("timeout thunk", hover["contents"]["value"])
                 self.assertNotIn("ocotillo-completion-probe", hover["contents"]["value"])
             finally:
                 client.close()

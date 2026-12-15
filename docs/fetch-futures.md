@@ -291,7 +291,8 @@ behaviors, including credential removal when the origin changes.
 
 ## Futures
 
-`(ocotillo futures)` re-exports the bindings of `(srfi 290)` draft 1.
+`(ocotillo futures)` re-exports the bindings of `(srfi 290)` following the
+[proposed revision](https://srfi-email.schemers.org/srfi-290/msg/45823341/).
 It uses one SRFI 18 thread per computation on desktop Python.
 
 ### Creating and awaiting futures
@@ -302,7 +303,7 @@ It uses one SRFI 18 thread per computation on desktop Python.
 (define calculation (async (* 6 7)))
 (await calculation) ; 42
 
-(define deferred (future (+ 20 22) 'lazy))
+(define deferred (make-lazy-future (lambda () (+ 20 22))))
 (future-ready? deferred) ; #f
 (touch deferred)         ; 42
 ```
@@ -310,14 +311,14 @@ It uses one SRFI 18 thread per computation on desktop Python.
 | Operation | Purpose |
 | --- | --- |
 | `async` | Evaluate a body asynchronously and return an eager future. |
-| `future` | Evaluate an expression, with optional `'eager` or `'lazy` scheduling. |
-| `spawn`, `make-future` | Create a future from a thunk, with optional scheduling. |
+| `make-lazy-future` | Defer a thunk until the first demand. |
+| `make-eager-future`, `spawn` | Start a thunk eagerly. |
 | `await`, `touch` | Return the future's values or raise its exception; optionally time out. |
 | `await-all` | Start all lazy futures in a list, then collect one value from each in list order. |
 | `future-ready?` | Check completion without waiting or starting a lazy future. |
 | `future?` | Test whether an object is a future. |
 
-Futures are eager by default. Lazy futures start when demanded by
+`spawn` aliases `make-eager-future` and `await` aliases `touch`. Lazy futures start when demanded by
 `await`, `touch` or `await-all`. Both policies inherit parameter bindings at
 creation time. Completed outcomes are retained for subsequent waits.
 
@@ -325,11 +326,13 @@ creation time. Completed outcomes are retained for subsequent waits.
 
 ```scheme
 (define job (async (* 6 7)))
-(await job 0.1 'pending)
+(await job 0.1 (lambda () 'pending))
 ```
 
-A timeout returns the supplied fallback (default `#f`) without cancelling
-the computation. A later wait can retrieve the result. The timeout may be
+On timeout, `touch` and `await` raise an exception by default. If you supply
+a timeout thunk, the waiting caller tail-calls it in its own dynamic
+environment. It can return any number of values or raise. Neither path
+cancels the computation. A later wait can retrieve the result. The timeout may be
 a relative number of seconds, an absolute SRFI 18 time object, or `#f` to
 wait indefinitely. Even a zero-timeout wait starts a lazy future; polling
 with `future-ready?` does not.
@@ -364,6 +367,9 @@ direct admission only. Pass zero as the third argument of `executor-submit!`
 to return `#f` immediately if full. A successful submission returns a future.
 The timeout limits admission. Use `await` separately to limit retrieval.
 Both waits accept seconds, an absolute SRFI 18 time or `#f` for no deadline.
+A queued future stays queued even if you demand it. For example,
+`(await job 0 (lambda () 'pending))` returns `pending` while it waits for a
+slot. Admission and termination still return `#f` on timeout.
 
 Each submission captures the caller's parameter bindings. Python starts
 a fresh thread only when a slot opens. A blocked job keeps its slot, so
