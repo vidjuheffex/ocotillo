@@ -1,4 +1,4 @@
-(import (scheme base) (only (scheme python) dot-syntax) (scheme file) (scheme load) (scheme repl) (srfi 64)
+(import (scheme base) (only (ocotillo python) dot-syntax) (scheme file) (scheme load) (scheme repl) (srfi 64)
         (only pathlib Path) (only tempfile TemporaryDirectory))
 
 (define load-temp-root (TemporaryDirectory))

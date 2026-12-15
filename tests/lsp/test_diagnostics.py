@@ -59,7 +59,7 @@ class RecoveryTests(unittest.TestCase):
         self.assertTrue(any(d["code"] == "syntax-error" for d in project.diagnostics))
 
     def test_opaque_macro_is_information_not_a_proven_syntax_error(self):
-        source = """(import (scheme base) (scheme python) ocotillo.lang.core)
+        source = """(import (scheme base) (ocotillo python) ocotillo.lang.core)
 (define-syntax opaque (er-macro-transformer (lambda (form rename compare) form)))
 (define (foo x) (list (opaque unknown) x))
 (foo 1)
@@ -72,7 +72,7 @@ class RecoveryTests(unittest.TestCase):
         self.assertFalse(project.unresolved_diagnostics())
 
     def test_unresolved_lint_uses_full_module_and_is_conservative(self):
-        project = self.inspect("""(import (scheme base) (scheme python))
+        project = self.inspect("""(import (scheme base) (ocotillo python))
 (define (foo x) (later x))
 (define (later x) x)
 (list foo missing-name math..unverified)

@@ -59,7 +59,7 @@ The debugger and Eglot can be used together; they have separate responsibilities
 ## What the server knows
 
 ```scheme
-(import (scheme base) (scheme python))
+(import (scheme base) (ocotillo python))
 
 (define (greet name)
   (string-append "Hello, " name))

@@ -3,7 +3,7 @@
         (scheme write)
         (srfi 64))
 
-;; This program doesn't import `dot-syntax` from `(scheme python)`, so an
+;; This program doesn't import `dot-syntax` from `(ocotillo python)`, so an
 ;; identifier with a dot in it is an identifier like any other, as in R7RS.
 
 (import (prefix (only (scheme base) car cdr) b.)
@@ -117,16 +117,16 @@
             (eval (string->symbol "p.q") plain))
 (test-equal "evaluated with the dot syntax" "AB"
             (eval '(.upper "ab")
-                  (environment '(scheme base) '(only (scheme python) dot-syntax))))
-(test-equal "evaluated with all of (scheme python)" "AB"
-            (eval '(.upper "ab") (environment '(scheme base) '(scheme python))))
-(test-error "evaluated with (scheme python) less the dot syntax" #t
+                  (environment '(scheme base) '(only (ocotillo python) dot-syntax))))
+(test-equal "evaluated with all of (ocotillo python)" "AB"
+            (eval '(.upper "ab") (environment '(scheme base) '(ocotillo python))))
+(test-error "evaluated with (ocotillo python) less the dot syntax" #t
             (eval '(.upper "ab")
-                  (environment '(scheme base) '(except (scheme python) dot-syntax))))
+                  (environment '(scheme base) '(except (ocotillo python) dot-syntax))))
 (test-equal "the dot syntax under another name" "AB"
             (eval '(.upper "ab")
                   (environment '(scheme base)
-                               '(rename (only (scheme python) dot-syntax)
+                               '(rename (only (ocotillo python) dot-syntax)
                                         (dot-syntax python-dots)))))
 
 (test-end "dotted identifiers")

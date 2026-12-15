@@ -1,7 +1,7 @@
 (import (scheme base)
         (scheme read)
         (scheme write)
-        (only (scheme python) dot-syntax)
+        (only (ocotillo python) dot-syntax)
         (only (srfi 1) iota unfold)
         (only (srfi 18) current-exception-handler make-thread thread-start! thread-join! thread-sleep!)
         (srfi 64)

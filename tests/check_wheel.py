@@ -63,7 +63,7 @@ def combine(left, right):
     return left + right
 ''')
     source = (
-        "(import (scheme base) (scheme python) (only helper combine))\n"
+        "(import (scheme base) (ocotillo python) (only helper combine))\n"
         '(define path (pathlib..Path "."))\n'
         "(combine 1 2)\n"
         "(.exists path)\n"
@@ -221,7 +221,7 @@ def main():
         program = write("plain/main.scm", PROGRAM)
         check(run("ocotillo", program, "World") == "Hello, World", "the program's output")
         keywords = write("plain/keywords.scm", """
-(import (scheme base) (scheme write) (ocotillo keywords) (scheme python))
+(import (scheme base) (scheme write) (ocotillo keywords) (ocotillo python))
 (define/kw (answer (n)) n)
 (display (apply/kw answer '((n . 42))))
 """)
@@ -249,7 +249,7 @@ def main():
 """)
         check(run("ocotillo", identifiers) == "https://example.org/c", "installed SRFI 275")
         fetch_url = write("plain/fetch-url.scm", """
-(import (scheme base) (scheme write) (net fetch))
+(import (scheme base) (scheme write) (ocotillo fetch))
 (display (request-url (make-request "HTTPS://FAß.example:443/a/../caf%C3%A9/%FF%GG?#fragment")))
 """)
         check(run("ocotillo", fetch_url) == "https://xn--fa-hia.example/caf%C3%A9/%FF%GG?#fragment", "installed Fetch URL profile")

@@ -16,7 +16,7 @@ class EditorQueries(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
         self.path = self.root / "main.scm"
-        self.prefix = "(import (scheme base) (scheme python))\n"
+        self.prefix = "(import (scheme base) (ocotillo python))\n"
         self.root.joinpath("helper.py").write_text(
             'from pathlib import Path\nPath(__file__).with_suffix(".ran").touch()\n'
             'def combine(value, /, count=2, *, sort_keys=False):\n'

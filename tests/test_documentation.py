@@ -58,7 +58,7 @@ class DocumentationTests(unittest.TestCase):
         self.assertEqual(reference_label(["srfi", 211, "low-level"]), "SRFI 211")
         self.assertEqual(reference_label(["scheme", "base"]), "(scheme base)")
         self.assertEqual(reference_label(["scheme", "vector", "u8"]), "(scheme vector u8)")
-        self.assertEqual(reference_label(["net", "fetch"]), "(net fetch)")
+        self.assertEqual(reference_label(["ocotillo", "fetch"]), "(ocotillo fetch)")
 
     def test_source_helpers(self):
         self.assertEqual(preceding_comment([";;> A", "  ;;> B", "(define x 1)"], 3), "A\nB")
@@ -153,7 +153,7 @@ class DocumentationTests(unittest.TestCase):
             self.assertIn("https://srfi.schemers.org/srfi-215/", logging)
             self.assertIn("Its default callback retains", logging)
             self.assertNotIn("Upstream specification excerpt", logging)
-            futures = (output / "reference" / "concurrency_futures.md").read_text()
+            futures = (output / "reference" / "ocotillo_futures.md").read_text()
             self.assertIn("Wait for a future and return its values", futures)
             self.assertIn("<code>await</code>", futures)
             base = (output / "reference" / "scheme_base.md").read_text()
@@ -176,7 +176,7 @@ class DocumentationTests(unittest.TestCase):
             for module in private_modules:
                 self.assertFalse((output / "reference" / f"{module}.md").exists())
                 self.assertNotIn(f"{module}.md", reference_index)
-            for public in ("scheme_python", "ocotillo_keywords", "net_fetch", "concurrency_futures"):
+            for public in ("ocotillo_python", "ocotillo_keywords", "ocotillo_fetch", "ocotillo_futures"):
                 self.assertIn(public, public_modules)
                 self.assertTrue((output / "reference" / f"{public}.md").exists())
                 self.assertIn(f"{public}.md", reference_index)

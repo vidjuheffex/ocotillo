@@ -1,5 +1,5 @@
 (import (scheme base)
-        (only (scheme python) dot-syntax)
+        (only (ocotillo python) dot-syntax)
         (srfi 64))
 (import (only math sqrt sin))
 (import (only builtins getattr __import__ slice object len))
@@ -35,6 +35,18 @@
     (define four-times-result (four-times 10))))
 
 (test-group "library/import"
+  (test-assert "bundled extensions use the ocotillo namespace"
+    (cond-expand
+      ((and (library (ocotillo python))
+            (library (ocotillo futures))
+            (library (ocotillo fetch))) #t)
+      (else #f)))
+  (test-assert "legacy extension imports have no bundled aliases"
+    (cond-expand
+      ((or (library (scheme python))
+           (library (concurrency futures))
+           (library (net fetch))) #f)
+      (else #t)))
   (test-equal "use syntax defined earlier in a library" 42 twice-result)
   (test-equal "compose library-local macros" 40 four-times-result)
 

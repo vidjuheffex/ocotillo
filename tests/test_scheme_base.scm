@@ -1,5 +1,5 @@
 (import (scheme base)
-        (only (scheme python) dot-syntax)
+        (only (ocotillo python) dot-syntax)
         (srfi 64))
 
 (include "include_top_level.scm")
@@ -182,7 +182,7 @@
               (format "~a" "x"))
   (test-error "srfi-177 call/kw is not base" NameError
               (call/kw dict (name "terrain")))
-  (test-error "scheme-python attribute-set! is not base" NameError
+  (test-error "ocotillo python attribute-set! is not base" NameError
               (attribute-set! my-list 'field-name "value"))
 
   ;; R7RS puts string and character procedures in (scheme base).

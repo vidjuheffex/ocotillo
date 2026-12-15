@@ -1,4 +1,4 @@
-(import (scheme base) (only (scheme python) dot-syntax) (scheme file) (scheme process-context)
+(import (scheme base) (only (ocotillo python) dot-syntax) (scheme file) (scheme process-context)
         (srfi 64) (srfi 170)
         (only tempfile TemporaryDirectory)
         (only os dup))

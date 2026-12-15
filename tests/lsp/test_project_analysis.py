@@ -102,7 +102,7 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(use["binding"]["definition"], binder["binding"]["definition"])
 
     def test_actual_futures(self):
-        project = self.analyze("""(import (scheme base) (concurrency futures))
+        project = self.analyze("""(import (scheme base) (ocotillo futures))
 (define job (future (+ 1 2)))
 (touch job)
 (touch 42)
@@ -111,14 +111,14 @@ class ProjectTests(unittest.TestCase):
 """)
         self.assertTrue(project.complete, project.diagnostics)
         touch = self.binding(project, "(touch job)", "touch")
-        self.assertEqual(touch["binding"]["origin"], "(concurrency futures)")
+        self.assertEqual(touch["binding"]["origin"], "(ocotillo futures)")
         self.assertEqual(self.text_at(project, touch["binding"]["definition"]), "touch")
-        self.assertTrue(touch["binding"]["definition"]["file"].endswith("concurrency_futures.sld"))
+        self.assertTrue(touch["binding"]["definition"]["file"].endswith("ocotillo_futures.sld"))
         self.assertIn("Alias of", touch["binding"]["documentation"])
         self.assertEqual(touch["binding"]["implementation"]["name"], "await")
         self.assertIn("await", touch["binding"]["signature"])
-        self.assertEqual(touch["imports"][0]["library"], "(concurrency futures)")
-        self.assertEqual(self.text_at(project, touch["imports"][0]["range"]), "(concurrency futures)")
+        self.assertEqual(touch["imports"][0]["library"], "(ocotillo futures)")
+        self.assertEqual(self.text_at(project, touch["imports"][0]["range"]), "(ocotillo futures)")
         self.assertEqual([ref["range"]["line"] for ref in touch["references"]], [3, 4])
         local = self.binding(project, '(touch "local")', "touch")
         self.assertEqual(local["binding"]["scope"], "local")
@@ -132,14 +132,14 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(plus["binding"]["language"], "python")
 
     def test_actual_fetch(self):
-        project = self.analyze("""(import (scheme base) (net fetch))
+        project = self.analyze("""(import (scheme base) (ocotillo fetch))
 (define response (fetch "http://example.invalid/"))
 (response-status response)
 (abort-signal-timeout 1)
 """)
         self.assertTrue(project.complete, project.diagnostics)
         fetch = self.binding(project, '(fetch "http', "fetch")
-        self.assertEqual(fetch["binding"]["origin"], "(net fetch)")
+        self.assertEqual(fetch["binding"]["origin"], "(ocotillo fetch)")
         self.assertEqual(fetch["binding"]["signature"], "(fetch input . init)")
         alias = self.binding(project, "(abort-signal-timeout 1)", "abort-signal-timeout")["binding"]
         self.assertEqual(self.text_at(project, alias["definition"]), "abort-signal-timeout")
@@ -150,7 +150,7 @@ class ProjectTests(unittest.TestCase):
         self.assertIn("seconds", alias["signature"])
         accessor = self.binding(project, "(response-status response)", "response-status")
         self.assertEqual(self.text_at(project, accessor["binding"]["definition"]), "response-status")
-        self.assertTrue(accessor["binding"]["definition"]["file"].endswith("net_fetch.sld"))
+        self.assertTrue(accessor["binding"]["definition"]["file"].endswith("ocotillo_fetch.sld"))
 
     def test_python_direct_imports_and_dots(self):
         marker = self.root / "executed"
@@ -160,7 +160,7 @@ def add_one(n: int) -> int:
     \"\"\"Adds one in Python.\"\"\"
     return n + 1
 """)
-        project = self.analyze("""(import (scheme base) (scheme python)
+        project = self.analyze("""(import (scheme base) (ocotillo python)
         (only probe_impl add_one)
         (prefix probe_impl py-)
         (only json dumps))
@@ -190,7 +190,7 @@ def add_one(n: int) -> int:
     def test_implicit_python_builtins_in_a_scheme_library(self):
         project = self.analyze("""(define-library (demo convert)
   (export convert size)
-  (import (scheme base) (scheme python))
+  (import (scheme base) (ocotillo python))
   (begin
     (define stringify str)
     (define (convert value) (str value))
@@ -330,7 +330,7 @@ value
         self.assertEqual(project.at(3, 1)["matches"][0]["binding"]["origin"], "(unsafe)")
 
     def test_shadowed_transformer_constructor_is_not_trusted(self):
-        project = self.analyze("""(import (scheme base) (scheme python) ocotillo.lang.core)
+        project = self.analyze("""(import (scheme base) (ocotillo python) ocotillo.lang.core)
 (define (er-macro-transformer ignored) ignored)
 (define-syntax not-trusted (er-macro-transformer ocotillo.lang.derived..define_record_type))
 (not-trusted <r> (new-r) r?)
@@ -346,7 +346,7 @@ independent
         self.write("feature-test.sld", """(define-library (feature-test)
   (export answer)
   (import (scheme base))
-  (cond-expand ((library (concurrency futures))
+  (cond-expand ((library (ocotillo futures))
                 (begin (define answer 42)))))
 """)
         project = self.analyze("""(import (scheme base) (feature-test))
@@ -413,7 +413,7 @@ answer
                         project.diagnostics)
 
     def test_json_serializable_index(self):
-        project = self.analyze("""(import (scheme base) (concurrency futures))
+        project = self.analyze("""(import (scheme base) (ocotillo futures))
 (touch 1)
 """)
         result = project.at(2, 2)

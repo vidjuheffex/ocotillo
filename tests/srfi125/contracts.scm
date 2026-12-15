@@ -5,7 +5,7 @@
         (prefix (srfi 125) h:)
         (prefix (scheme hash-table) red:)
         (prefix (srfi 69) old:)
-        (only (scheme python) hash-table->dict dict->hash-table dict-ref make-dict))
+        (only (ocotillo python) hash-table->dict dict->hash-table dict-ref make-dict))
 
 (define runner (test-runner-simple))
 (test-runner-current! runner)

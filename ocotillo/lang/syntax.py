@@ -18,7 +18,7 @@ stands for a Python module: its globals are the variables, and its `_macro_`
 namespace is the syntax table that `import` fills.
 
 An identifier can have dots in it. In a module that imports `dot-syntax` from
-`(scheme python)`, three spellings reach into Python:
+`(ocotillo python)`, three spellings reach into Python:
 
     module.path..name.attribute   a name in a Python module
     (.method object argument ...) a method call

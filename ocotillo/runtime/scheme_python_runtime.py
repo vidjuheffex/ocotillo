@@ -1,4 +1,4 @@
-"""Runtime helpers for the `(scheme python)` interop library.
+"""Runtime helpers for the `(ocotillo python)` interop library.
 
 This module deliberately deals with Python-native containers and attributes.
 Scheme data ownership stays elsewhere: `(scheme base)` owns Pair/vector

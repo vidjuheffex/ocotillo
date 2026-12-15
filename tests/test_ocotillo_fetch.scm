@@ -1,4 +1,4 @@
-(import (scheme base) (net fetch) (concurrency futures) (srfi 64) (srfi 180)
+(import (scheme base) (ocotillo fetch) (ocotillo futures) (srfi 64) (srfi 180)
         (only fetch_fixture call-with-fetch-server))
 
 (define (raises-fetch-error? thunk)
@@ -14,8 +14,8 @@
   (define (content r name) (headers-ref (response-headers r) name))
   (define (parse-body text) (request-json (request "/echo" "POST" '() text)))
 
-  (test-group "net fetch"
-    (test-assert "library discovery" (cond-expand ((library (net fetch)) #t) (else #f)))
+  (test-group "ocotillo fetch"
+    (test-assert "library discovery" (cond-expand ((library (ocotillo fetch)) #t) (else #f)))
     (let ((r (get "/gated")))
       (test-assert "gated body not yet ready" (not (u8-ready? (response-body r))))
       (test-assert "readiness does not consume" (not (response-body-used? r)))

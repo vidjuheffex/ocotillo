@@ -217,8 +217,7 @@ def group(library):
     if library[0] == "scheme":
         if len(library) == 2 and library[1] in SMALL:
             return "R7RS-small"
-        if library[1] != "python":
-            return "R7RS-large"
+        return "R7RS-large"
     return "Ocotillo extensions"
 
 

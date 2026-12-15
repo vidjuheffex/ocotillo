@@ -17,10 +17,10 @@ def main():
         # in the cache, which coverage can trace.
         build = libraries.configure(build_dir=directory).build_dir
         subprocess.run(
-            [sys.executable, "-c", "import ocotillo, net_fetch, concurrency_futures"],
+            [sys.executable, "-c", "import ocotillo, ocotillo_fetch, ocotillo_futures"],
             check=True,
         )
-        compiled = [build / "net_fetch.py", build / "concurrency_futures.py"]
+        compiled = [build / "ocotillo_fetch.py", build / "ocotillo_futures.py"]
         runtime_files = sorted(
             (test.PROJECT_ROOT / "ocotillo/runtime").glob("fetch*.py")
         )
@@ -34,7 +34,7 @@ def main():
             result = test.run_suites(
                 [
                     test.TEST_DIR / "test_futures.scm",
-                    test.TEST_DIR / "test_net_fetch.scm",
+                    test.TEST_DIR / "test_ocotillo_fetch.scm",
                 ]
             )
             boundary = unittest.defaultTestLoader.discover(

@@ -1,5 +1,5 @@
 (import (scheme base)
-        (only (scheme python) dot-syntax apply/kw)
+        (only (ocotillo python) dot-syntax apply/kw)
         (scheme case-lambda)
         (scheme complex)
         (scheme lazy)
