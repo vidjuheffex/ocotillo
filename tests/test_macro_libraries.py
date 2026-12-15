@@ -390,6 +390,30 @@ class MacroLibraryTests(unittest.TestCase):
             (write (let ((list #f) (private 42)) (read-both (+ private 1))))
         """, "implicit"), "(7 42 43)")
 
+    def test_syntactic_closures_survive_cache(self):
+        (self.lib / "closures.sld").write_text("""
+            (define-library (closures)
+              (export read-both reversed-read)
+              (import (scheme base) (srfi 211 syntactic-closures))
+              (begin
+                (define private 7)
+                (define-syntax read-both
+                  (sc-macro-transformer
+                    (lambda (form use)
+                      (list 'list 'private (close-syntax (cadr form) use)))))
+                (define-syntax reversed-read
+                  (rsc-macro-transformer
+                    (lambda (form definition)
+                      (list (close-syntax 'list definition)
+                            (close-syntax 'private definition) (cadr form)))))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (closures))
+            (let ((list #f) (private 42))
+              (write (read-both private))
+              (write (reversed-read private)))
+        """, "closures"), "(7 42)(7 42)")
+
     def test_with_ellipsis_survives_cache(self):
         (self.lib / "marked.sld").write_text("""
             (define-library (marked)
