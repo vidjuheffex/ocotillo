@@ -108,12 +108,19 @@ plain Python where it can (see `ocotillo/lang/emit.py`):
   A documentation string is the `def`'s docstring.
 - `+`, `-`, and `*` with two or more arguments (and `(- x)`) are Python
   operators, as are `=`, `<`, `>`, `<=`, and `>=` with two arguments, or
-  more when every argument is a variable or number. `vector-ref` and
-  `vector-set!` use Python indexing only for literal nonnegative exact
-  integer indices; dynamic indices and other literals use the checked
-  procedures. None of this applies once the name is rebound. Inline
-  vector access skips the vector type check, so it also indexes other
-  Python sequences; passing `vector-ref` as a value gets the checked procedure.
+  more when every argument is a variable or number. None of these
+  arithmetic specializations applies once the name is rebound.
+- Direct calls to ordinary vector and SRFI 160 read, length and effect-only
+  write procedures can use guarded Python indexing, `len` and assignment.
+  The compiler recognizes the actual procedure binding, not its spelling.
+  It only repeats unassigned lexical references and scalar literals, guards
+  the current procedure, exact receiver type, nonnegative exact index and
+  (for packed writes) element type and range, and otherwise calls the original
+  checked procedure. For complex vectors only length is specialized; reads
+  and writes use the checked interleaved storage implementation. No loop
+  bounds or receiver types are assumed from the spelling of a variable.
+  Unlike the old literal-index shortcut, ordinary vector access checks its
+  receiver type even with a literal index.
 - A `syntax-rules` template that names one of those procedures compiles
   the same way wherever the macro is used, including a module that binds
   the name to something else, so a macro such as

@@ -319,6 +319,16 @@ print("Chain released")
        (= (pvc:c128vector-length (pvc:c128vector-append z z)) 6)))`);
   assert.match(await transcript.textContent(), /\n#t\n$/);
 
+  // Guarded compiler scalar paths, including dynamic indices and writes.
+  await enter(`(let ((v (pv64:f64vector 1.0 2.0 3.0)))
+  (let loop ((i 0) (sum 0.0))
+    (if (= i (pv64:f64vector-length v))
+        (and (= sum 6.0) (= (pv64:f64vector-ref v 2) 6.0))
+        (let ((x (pv64:f64vector-ref v i)))
+          (pv64:f64vector-set! v i 6.0)
+          (loop (+ i 1) (+ sum x))))))`);
+  assert.match(await transcript.textContent(), /\n#t\n$/);
+
   // The browser's Python has no threads. The procedure of a coroutine
   // generator has a WebAssembly stack of its own here instead.
   await enter(`(import (srfi 158))

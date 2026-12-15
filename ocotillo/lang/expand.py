@@ -61,7 +61,7 @@ from ocotillo.lang.syntax import (
     strip,
     written_in,
 )
-from ocotillo.runtime import arithmetic, control_runtime, pairs
+from ocotillo.runtime import arithmetic, control_runtime, pairs, srfi160_runtime
 from ocotillo.runtime.pairs import Pair
 from ocotillo.runtime.symbols import Symbol, intern, string_to_symbol
 from ocotillo.runtime.text import MutableString
@@ -90,8 +90,6 @@ _PRIMITIVES = {
     id(arithmetic.num_gt): ("compare", ">"),
     id(arithmetic.num_le): ("compare", "<="),
     id(arithmetic.num_ge): ("compare", ">="),
-    id(pairs.vector_ref): ("index", "vector-ref"),
-    id(pairs.vector_set_bang): ("store", "vector-set!"),
 }
 
 
@@ -1542,6 +1540,11 @@ class Expander:
             if tail and callable(value) and not control_runtime.is_trampoline(value):
                 tail = False
         call = ir.Call(function, arguments, tail=tail)
+        if binding.__class__ is Global:
+            # Unlike arithmetic primitives, vector access retains the actual
+            # call as a fallback and guards its procedure identity at runtime.
+            candidate = value if value is not MISSING else binding.value()
+            call.vector_access = _vector_access(candidate, len(arguments))
         if (
             loop is not None
             and function.__class__ is ir.LocalRef
@@ -2069,15 +2072,30 @@ def _primitive(kind, operator, arguments):
         # chain.
         if count == 2 or (count > 2 and all(map(_atom_q, arguments))):
             return ir.Primitive(operator, arguments)
-    elif kind in {"index", "store"}:
-        # Inline only a statically known nonnegative integer index.
-        # Dynamic and invalid literal indices must pass through the checked
-        # procedure, rather than inherit Python's negative indexing.
-        if (count == (2 if kind == "index" else 3)
-                and isinstance(arguments[1], ir.Const)
-                and type(arguments[1].value) is int
-                and arguments[1].value >= 0):
-            return ir.Primitive(operator, arguments)
+    return None
+
+
+_VECTOR_ACCESS = {
+    id(pairs.vector_ref): ("vector", "ref", 2),
+    id(pairs.vector_set_bang): ("vector", "set", 3),
+    id(pairs.vector_length): ("vector", "length", 1),
+    **{
+        id(operations[name]): (tag, operation, arity)
+        for tag, operations in srfi160_runtime._SCALAR_OPERATIONS.items()
+        for name, operation, arity in (
+            ("@vector-ref", "ref", 2),
+            ("@vector-set!", "set", 3),
+            ("@vector-length", "length", 1),
+        )
+    },
+}
+
+
+def _vector_access(value, count):
+    """Recognize actual runtime bindings, not identifier spellings."""
+    access = _VECTOR_ACCESS.get(id(value))
+    if access is not None and count == access[2]:
+        return access[:2]
     return None
 
 

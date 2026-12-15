@@ -1,0 +1,50 @@
+(import (scheme base) (srfi 64)
+        (rename (scheme vector f64) (f64vector-ref packed-ref))
+        (scheme vector u32))
+
+(test-begin "guarded compiled vector access")
+
+(define (read-vector v i) (vector-ref v i))
+(define (read-first v) (vector-ref v 0))
+(define (write-vector v i item) (vector-set! v i item) v)
+(define (packed-read v i) (packed-ref v i))
+(define (packed-first v) (packed-ref v 0))
+(define (packed-write v i item) (f64vector-set! v i item) v)
+(define (packed-length v) (f64vector-length v))
+(define (packed-loop v n)
+  (let loop ((i 0) (sum 0.0))
+    (if (= i n) sum
+        (loop (+ i 1) (+ sum (packed-ref v i))))))
+
+(let ((v (vector 1 2 3)))
+  (test-equal 1 (read-first v))
+  (test-equal 3 (read-vector v 2))
+  (test-equal #(1 7 3) (write-vector v 1 7))
+  (test-error IndexError (read-vector v -1))
+  (test-error IndexError (read-vector v #t)))
+(test-error TypeError (read-first "abc"))
+
+(let ((v (f64vector 1.0 2.0 3.0)))
+  (test-equal 1.0 (packed-first v))
+  (test-equal 6.0 (packed-loop v (packed-length v)))
+  (test-equal 7.0 (packed-ref (packed-write v 1 7.0) 1))
+  (test-error ValueError (packed-read v -1))
+  (test-error ValueError (packed-read v 1.0))
+  (test-error ValueError (packed-read v #t))
+  (test-error IndexError (packed-read v 3))
+  (test-error TypeError (packed-write v 0 1))
+  (test-equal 1.0 (packed-first v)))
+(test-error TypeError (packed-first (u32vector 1 2)))
+(test-error TypeError (packed-length (vector 1.0)))
+
+(define-syntax packed-slot
+  (syntax-rules () ((_ v i) (packed-ref v i))))
+(define (macro-read v i)
+  (let ((packed-ref (lambda (v i) 'shadow)))
+    (packed-slot v i)))
+(test-equal 2.0 (macro-read (f64vector 1.0 2.0) 1))
+(test-equal 'shadow
+  (let ((packed-ref (lambda (v i) 'shadow)))
+    (packed-ref (f64vector 1.0) 0)))
+
+(test-end "guarded compiled vector access")

@@ -252,11 +252,11 @@ def _unfold(kind, proc, vector, start, end, seed, right):
     return vector
 
 
+@dataclass(frozen=True, slots=True, eq=False)
 class VectorLibrary:
     """Operations shared by the twelve type-specific Scheme libraries."""
 
-    def __init__(self, kind):
-        self.kind = kind
+    kind: VectorType
 
     def make(self, size, fill=_UNSPECIFIED):
         size = _nonnegative(size)
@@ -645,6 +645,21 @@ def _real_key(value):
     return (0, 0) if math.isnan(value) else (1, value)
 
 
+# Keep the checked scalar callables canonical across the base and type-specific
+# libraries. A compiler guard can then recognize the exact procedure at run
+# time, without treating arbitrary bound methods (or their names) as intrinsics.
+# Each method owner is immutable, so the identity also fixes its element type.
+_SCALAR_OPERATIONS = {
+    kind.tag: {
+        "@vector-ref": library.ref,
+        "@vector-set!": library.set,
+        "@vector-length": library.length,
+    }
+    for kind in _TYPES.values()
+    for library in (VectorLibrary(kind),)
+}
+
+
 def bind_operations(env, tag, make_comparator=None):
     """Install Scheme bindings, expanding the spec's @ names for each type."""
     exports = {}
@@ -655,6 +670,7 @@ def bind_operations(env, tag, make_comparator=None):
             if tag == "base"
             else library.exports(make_comparator)
         )
+        operations.update(_SCALAR_OPERATIONS[kind.tag])
         exports.update(
             (name.replace("@", kind.tag), proc) for name, proc in operations.items()
         )
