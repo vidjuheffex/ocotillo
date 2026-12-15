@@ -118,6 +118,18 @@ try {
 (getattr (__import__ "srfi1") "__file__")`);
   assert.match(await transcript.textContent(), /\n"\/scheme\/srfi1\.py"\n$/);
 
+  // Native numeric fast paths must preserve Scheme exactness and signed zero
+  // on the browser's Python runtime as well.
+  await enter(`(import (scheme base) (scheme inexact))
+(and (eqv? (/ 7.5 3.0) 2.5)
+     (eqv? (/ 5 2.0) 2.5)
+     (eqv? (/ 7 3) 7/3)
+     (eqv? (/ 3.0 -0.0) -inf.0)
+     (nan? (/ 0.0 0.0))
+     (eqv? (exact (floor -3.5)) -4)
+     (eqv? (exact 3.125) 25/8))`);
+  assert.match(await transcript.textContent(), /\n#t\n$/);
+
   // Fetch must use the same URL profile in the browser build, too.
   await enter('(import (scheme base) (net fetch))\n(request-url (make-request "HTTPS://FAß.example:443/a/../caf%C3%A9/%FF%GG?#fragment"))');
   assert.match(await transcript.textContent(), /\n"https:\/\/xn--fa-hia\.example\/caf%C3%A9\/%FF%GG\?#fragment"\n$/);

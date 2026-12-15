@@ -205,3 +205,20 @@ induction variable. To isolate the loop specialization from scalar access
 changes, compare against the commit preceding this optimization rather
 than the 0.11.5 release. Non-integer or changing loop bounds and loops
 with captured counters remain on the checked loop path.
+
+### Compiled Scheme numeric operations
+
+The numeric runtime benchmark measures binary division and exact conversion
+in compiled Scheme loops, including exact arithmetic controls. The chart
+lookup combines inexact division, rounding and exact integer conversion with
+positive and negative coordinates. Each workload checks its result and
+exactness, and reports median CPU time excluding compilation and warmup.
+
+```sh
+uv run --locked python benchmarks/compiled_numeric.py
+git worktree add --detach ../ocotillo-numeric-baseline v0.12.0
+uv run --locked python benchmarks/compiled_numeric.py --checkout ../ocotillo-numeric-baseline
+```
+
+Alternate runs on the same interpreter and machine. These measurements are
+isolated numeric kernels, not whole-application performance estimates.
