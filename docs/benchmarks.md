@@ -180,3 +180,20 @@ uv run --locked python benchmarks/numeric_vectors.py --bulk --checkout ../ocotil
 
 All bulk measurements use the real public SRFI 160 bindings, so a baseline
 checkout includes its own validation and storage overhead.
+
+### Compiled Scheme vector loops
+
+Use the separate compiler benchmark to measure actual emitted Scheme
+loops: dynamic-index reads, literal-index reads, writes in effect position,
+and length queries. It verifies results, excludes compilation and vector
+allocation from timing, and reports CPU-time medians.
+
+```sh
+uv run --locked python benchmarks/compiled_vectors.py
+git worktree add --detach ../ocotillo-compiler-baseline v0.11.5
+uv run --locked python benchmarks/compiled_vectors.py --checkout ../ocotillo-compiler-baseline
+```
+
+These timings include the loop and accumulation, unlike the runtime
+benchmark above. Complex reads and writes are checked-path controls;
+ordinary literal-index access now performs checks previously omitted.

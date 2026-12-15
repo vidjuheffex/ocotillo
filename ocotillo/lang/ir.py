@@ -211,16 +211,18 @@ class Call(Node):
     `tail` says the call is in tail position of the procedure it's written
     in, and may leave through the trampoline. `continues` is the named let
     whose tag this calls from a tail position of that named let's own body.
-    `keywords` is a list of (Python name, value) pairs.
+    `keywords` is a list of (Python name, value) pairs. `vector_access` is
+    an optional (representation tag, operation) hint for guarded access.
     """
 
-    __slots__ = ("function", "arguments", "tail", "continues", "keywords")
+    __slots__ = ("function", "arguments", "tail", "continues", "keywords", "vector_access")
 
     def __init__(self, function, arguments, *, tail=False, keywords=None):
         self.function = function
         self.arguments = arguments
         self.tail = tail
         self.continues = None
+        self.vector_access = None
         self.keywords = keywords
         self.pos = None
 
@@ -240,7 +242,7 @@ class MethodCall(Node):
 class Primitive(Node):
     """A call of a `(scheme base)` procedure that Python has an operator for.
 
-    `operator` is `+`, `-`, `*`, a comparison, `vector-ref`, or `vector-set!`.
+    `operator` is `+`, `-`, `*`, or a comparison.
     """
 
     __slots__ = ("operator", "arguments")

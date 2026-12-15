@@ -63,6 +63,7 @@ NO_COLUMN = -1
 
 _CONTROL = "ocotillo.runtime.control_runtime"
 _PAIRS = "ocotillo.runtime.pairs"
+_NUMERIC_VECTORS = "ocotillo.runtime.srfi160_runtime"
 _EXPAND = "ocotillo.lang.expand"
 _READ = "ocotillo.lang.read"
 _MODULE = "ocotillo.lang.module"
@@ -931,7 +932,7 @@ class Emitter:
             self._test(node.test), self.emit(node.consequent), self.emit(node.alternate)
         )
 
-    def _call_node(self, node):
+    def _call_node(self, node, *, effect=False):
         function = self.emit(node.function)
         if function.__class__ is ast.Constant:
             # Python warns when a literal is called, even though Scheme needs
@@ -959,7 +960,10 @@ class Emitter:
             return ast.Call(function, arguments, keywords)
         if node.tail and self.tail_ok:
             return self._tail_call(function, arguments)
-        return ast.Call(function, arguments, [])
+        call = ast.Call(function, arguments, [])
+        if node.vector_access is not None:
+            return self._vector_access(node, arguments, call, effect=effect)
+        return call
 
     def _method_call(self, node):
         return ast.Call(
@@ -984,11 +988,117 @@ class Emitter:
                 [_COMPARISONS[operator]() for _ in arguments[1:]],
                 arguments[1:],
             )
-        if operator == "vector-ref":
-            return ast.Subscript(arguments[0], arguments[1], ast.Load())
-        return _call(
-            ast.Attribute(arguments[0], "__setitem__", ast.Load()), *arguments[1:]
-        )
+        raise AssertionError(f"unknown primitive: {operator}")
+
+    def _vector_access(self, node, arguments, fallback, *, effect):
+        """Guard native access, retaining the checked call for every other case.
+
+        Only repeat unassigned lexical names and scalar literals. Everything
+        else (including effectful operands, globals, and mutable bindings)
+        keeps the ordinary call and its argument evaluation semantics.
+        """
+        tag, operation = node.vector_access
+        # In a value position, keep the procedure's unspecified result and
+        # any tail-call behavior, rather than synthesizing a setter expression.
+        if operation == "set" and not effect:
+            return fallback
+        if not all(
+            (type(arg) is ir.LocalRef and not arg.variable.assigned
+             and not arg.variable.boxed)
+            or (type(arg) is ir.Const and arg.literal_builder is None
+                and type(arg.value) in (int, float, bool))
+            for arg in node.arguments
+        ) or type(node.arguments[0]) is not ir.LocalRef:
+            return fallback
+        # Complex storage interleaves two scalar components; use the checked
+        # runtime for reads and writes until there is a dedicated fast path.
+        if tag.startswith("c") and operation != "length":
+            return fallback
+
+        vector = arguments[0]
+        type_fn = self._runtime("builtins", "type")
+        len_fn = self._runtime("builtins", "len")
+
+        def exact(value, cls):
+            return ast.Compare(_call(type_fn, value), [ast.Is()], [cls])
+
+        if tag in ("vector", "u8"):
+            cls = self._runtime("builtins", "list" if tag == "vector" else "bytearray")
+            checks = [exact(vector, cls)]
+            data = vector
+        else:
+            cls = self._runtime(_NUMERIC_VECTORS, "NumericVector")
+            descriptor = self._constant(
+                _constant_name("vector_kind", tag),
+                lambda: ast.Subscript(_python(_NUMERIC_VECTORS, ("_TYPES",)),
+                                      ast.Constant(tag), ast.Load()),
+            )
+            checks = [
+                exact(vector, cls),
+                ast.Compare(ast.Attribute(vector, "kind", ast.Load()), [ast.Is()], [descriptor]),
+            ]
+            data = ast.Attribute(vector, "_data", ast.Load())
+
+        if operation == "length":
+            result = _call(len_fn, data)
+            if tag.startswith("c"):
+                result = ast.BinOp(result, ast.FloorDiv(), ast.Constant(2))
+        else:
+            index = arguments[1]
+            index_node = node.arguments[1]
+            if type(index_node) is ir.Const:
+                if type(index_node.value) is not int or index_node.value < 0:
+                    return fallback
+            else:
+                checks.extend((
+                    exact(index, self._runtime("builtins", "int")),
+                    ast.Compare(index, [ast.GtE()], [ast.Constant(0)]),
+                ))
+            if tag == "vector":
+                # Preserve the checked procedure's range error (including
+                # subclasses with their own length/index behavior via fallback).
+                checks.append(ast.Compare(index, [ast.Lt()], [_call(len_fn, data)]))
+            if operation == "ref":
+                result = ast.Subscript(data, index, ast.Load())
+            else:
+                value = arguments[2]
+                if tag.startswith("f"):
+                    checks.append(exact(value, self._runtime("builtins", "float")))
+                elif tag != "vector":
+                    from ocotillo.runtime.srfi160_runtime import _INTEGER_RANGES
+
+                    low, high = _INTEGER_RANGES[tag]
+                    checks.extend((
+                        exact(value, self._runtime("builtins", "int")),
+                        ast.Compare(ast.Constant(low), [ast.LtE(), ast.Lt()],
+                                    [value, ast.Constant(high)]),
+                    ))
+                result = ast.Assign([ast.Subscript(data, index, ast.Store())], value)
+
+        if tag == "vector":
+            procedure = self._runtime(_PAIRS, {
+                "ref": "vector_ref", "set": "vector_set_bang", "length": "vector_length",
+            }[operation])
+        else:
+            key = {"ref": "@vector-ref", "set": "@vector-set!", "length": "@vector-length"}[operation]
+            procedure = self._constant(
+                _constant_name("vector_procedure", f"{tag}_{operation}"),
+                lambda: ast.Subscript(
+                    ast.Subscript(_python(_NUMERIC_VECTORS, ("_SCALAR_OPERATIONS",)),
+                                  ast.Constant(tag), ast.Load()),
+                    ast.Constant(key), ast.Load()),
+            )
+        # Read the actual procedure first, just as an ordinary call would.
+        # Rebinding it in Scheme or loading a different library must stay
+        # visible even after this function was compiled.
+        proc = self._temporary("vector_proc")
+        bound = ast.NamedExpr(self.target(proc), fallback.func)
+        fallback.func = self._reference(proc)
+        checks.insert(0, ast.Compare(bound, [ast.Is()], [procedure]))
+        test = ast.BoolOp(ast.And(), checks)
+        if operation == "set":
+            return ast.If(test, [result], [ast.Expr(fallback)])
+        return ast.IfExp(test, result, fallback)
 
     def _case_test(self, node):
         """Whether the key is `eqv?` to one of the labels.
@@ -1167,6 +1277,14 @@ class Emitter:
             self._loop(node, out, tail)
         elif kind is ir.Call and node.continues is not None:
             tail.again(self, node, out)
+        elif (tail is _EFFECT and kind is ir.Call and node.vector_access is not None
+                and node.vector_access[1] == "set"):
+            expression = self._at(self._call_node(node, effect=True), node)
+            self.flush(out)
+            if type(expression) is ast.If:
+                out.append(expression)
+            else:
+                tail.value(expression, out)
         elif tail is _EFFECT and kind is ir.SetLocal and not node.variable.boxed:
             value = self._expression(node.value, out)
             out.append(self._at(ast.Assign([self.target(node.variable)], value), node))

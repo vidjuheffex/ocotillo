@@ -9,6 +9,18 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Changed
+
+- Compile eligible ordinary and SRFI 160 vector accesses to guarded native
+  Python indexing, length queries and effect-only assignments. Preserve
+  checked fallbacks for rebound procedures, foreign objects, invalid
+  indices and values, and complex reads and writes.
+
+### Fixed
+
+- Check the receiver type of ordinary vector accesses with literal indices,
+  consistently with dynamic indices and first-class procedure calls.
+
 ## [0.11.5] - 2026-12-14
 
 ### Changed
