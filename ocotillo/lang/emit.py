@@ -783,13 +783,16 @@ class Emitter:
             return _call(self._runtime("ocotillo.lang.syntax", "module_env"), ast.Constant(env.name))
         # An immediately evaluated transformer can see bindings added later
         # to an empty frame by letrec-syntax or an internal definition.
-        if not self.immediate and not env.bindings and not env.properties:
+        if not self.immediate and not env.bindings and not env.properties and env.ellipsis is None:
             return self._syntax_env(env.parent)
         name = self.syntax_constants.get(env)
         initialize = not self.immediate and name not in self.defined and name not in self.new
+        # A with-ellipsis frame has no bindings, but compiled patterns and
+        # templates must still agree on its marker when a library is reloaded.
+        options = () if env.ellipsis is None else (ast.Constant(False), self._literal(env.ellipsis))
         scope = self._syntax_constant(
             env, "syntax_scope", lambda: _call(
-                self._runtime("ocotillo.lang.syntax", "Env"), self._syntax_env(env.parent)
+                self._runtime("ocotillo.lang.syntax", "Env"), self._syntax_env(env.parent), *options
             )
         )
         if initialize:

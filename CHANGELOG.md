@@ -13,6 +13,8 @@ minor number and anything else raises the patch number.
 
 - Add `(srfi 211 presyntax)` for macro input containing both syntax identifiers
   and ordinary symbols.
+- Add `(srfi 211 with-ellipsis)` to choose the repetition identifier in
+  a lexical region, including patterns and templates of nested macros.
 
 ## [0.12.3] - 2026-12-15
 

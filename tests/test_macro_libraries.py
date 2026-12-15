@@ -373,6 +373,27 @@ class MacroLibraryTests(unittest.TestCase):
             (write (choose 10))
         """, "scmacros"), "(40 2 3)123")
 
+    def test_with_ellipsis_survives_cache(self):
+        (self.lib / "marked.sld").write_text("""
+            (define-library (marked)
+              (export collect gather)
+              (import (scheme base) (srfi 211 syntax-case)
+                      (rename (srfi 211 with-ellipsis) (with-ellipsis repeat)))
+              (begin
+                (repeat :::
+                  (define-syntax collect
+                    (lambda (stx)
+                      (syntax-case stx ()
+                        ((_ item :::) #'(list item :::)))))
+                  (define-syntax gather
+                    (syntax-rules () ((_ item :::) (list item :::)))))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (marked))
+            (write (let ((list #f) (x 2)) (collect x (+ x 1))))
+            (write (gather 4 5))
+        """, "marked"), "(2 3)(4 5)")
+
     def test_splicing_syntax_scope_survives_cache(self):
         (self.lib / "spliced.sld").write_text("""
             (define-library (spliced)

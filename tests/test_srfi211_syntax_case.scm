@@ -1,4 +1,4 @@
-(import (scheme base) (scheme eval) (srfi 211 syntax-case) (srfi 64)
+(import (scheme base) (scheme eval) (srfi 211 syntax-case) (srfi 64) (srfi 211 with-ellipsis)
         (prefix (srfi 211 low-level) low:))
 (test-begin "SRFI 211 syntax-case")
 (test-assert (eq? low:free-identifier=? free-identifier=?))
@@ -52,7 +52,7 @@
        (with-syntax ((it (datum->syntax #'name 'it)))
          #'(let ((it 42)) body))))))
 (test-equal 42 (sc-capture it))
-(define (sc-eval expr) (eval expr (environment '(scheme base) '(srfi 211 syntax-case))))
+(define (sc-eval expr) (eval expr (environment '(srfi 211 with-ellipsis) '(scheme base) '(srfi 211 syntax-case))))
 (test-error (sc-eval '(syntax-case #'1 () ((a b) #t))))
 (test-error (sc-eval '(syntax-case #'(1 2) () ((a a) #'a))))
 (test-error (sc-eval '(syntax-case #'1 () (x x))))
@@ -74,4 +74,52 @@
 (test-error (sc-eval '(syntax-case #'1 () (x (set! x #f)))))
 (test-error (sc-eval '(syntax-case #'1 () (_ 1) ((x ...) #'x))))
 (test-error (sc-eval '(syntax-case #'(1 2) () ((x ... y ...) #t))))
+
+;; SRFI 211's quotation macro example uses separate repetition levels.
+(define-syntax define-quotation-macros
+  (lambda (stx)
+    (syntax-case stx ()
+      ((_ (name head) ...)
+       #'(begin (define-syntax name
+                  (lambda (form)
+                    (with-ellipsis :::
+                      (syntax-case form ()
+                        ((_ item :::) #'(quote (head item :::)))))))
+                ...)))))
+(define-quotation-macros (quote-a a) (quote-b b))
+(test-equal '(a 1 2 3) (quote-a 1 2 3))
+(test-equal '(b) (quote-b))
+
+(with-ellipsis :::
+  (define-syntax gather (syntax-rules () ((_ x :::) (list x :::))))
+  (define gathered (gather 1 2)))
+(test-equal '(1 2) gathered)
+(test-equal '(3 4) (gather 3 4))
+(define-syntax collect
+  (with-ellipsis ::: (syntax-rules () ((_ x :::) (list x :::)))))
+(test-equal '(1 2) (collect 1 2))
+(test-equal '(1 2)
+  (let ()
+    (with-ellipsis :::
+      (define-syntax local (syntax-rules ** () ((_ x **) (list x **))))
+      (define values-here (local 1 2)))
+    values-here))
+(test-equal '(1 2 3)
+  (with-ellipsis :::
+    (with-ellipsis ** (syntax-case #'(1 2) () ((x **) #'(x **))))
+    (syntax-case #'(1 2) () ((x :::) #`(x ::: #,3)))))
+(test-equal '(1 2) (syntax-case #'(1 2) () ((x ...) #'(x ...))))
+(test-equal '(... 1 2)
+  (with-ellipsis :::
+    (syntax->datum (with-syntax (((x :::) #'(1 2))) #'(... x :::)))))
+(test-equal 'literal
+  (with-ellipsis ::: (syntax-case #'(::: :::) (:::) (::: 'literal) (_ 'wrong))))
+;; The marker introduced by the macro cannot capture a caller's identifier
+;; with the same spelling.
+(define-syntax under-marker
+  (syntax-rules () ((_ name) (with-ellipsis ::: (syntax->datum #'name)))))
+(test-equal '::: (under-marker :::))
+(test-error (sc-eval '(with-ellipsis 1 2)))
+(test-error (sc-eval '(with-ellipsis)))
+(test-error (sc-eval '(with-ellipsis ::: (syntax-case #'(1) () ((x :::) #'x)))))
 (test-end)
