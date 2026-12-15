@@ -329,6 +329,16 @@ print("Chain released")
           (loop (+ i 1) (+ sum x))))))`);
   assert.match(await transcript.textContent(), /\n#t\n$/);
 
+  // The guarded range loop handles exact integer bounds and keeps the
+  // original comparison for inexact bounds (including on Pyodide).
+  await enter(`(let ((v (pv64:f64vector 1.0 2.0 3.0)))
+  (define (sum-through n)
+    (do ((i 0 (+ i 1)) (total 0.0 (+ total (pv64:f64vector-ref v i))))
+        ((= i n) total)))
+  (and (= (sum-through 3) 6.0) (= (sum-through 3.0) 6.0)
+       (= (sum-through 0) 0.0)))`);
+  assert.match(await transcript.textContent(), /\n#t\n$/);
+
   // The browser's Python has no threads. The procedure of a coroutine
   // generator has a WebAssembly stack of its own here instead.
   await enter(`(import (srfi 158))

@@ -119,6 +119,11 @@ plain Python where it can (see `ocotillo/lang/emit.py`):
   checked procedure. For complex vectors only length is specialized; reads
   and writes use the checked interleaved storage implementation. No loop
   bounds or receiver types are assumed from the spelling of a variable.
+  In simple loops the compiler can prove that an unassigned counter starts
+  at a nonnegative exact integer and is unchanged or increased by an exact
+  nonnegative literal on every back edge. Such counters need no repeated
+  exact-integer or lower-bound check. Receiver, procedure, element and
+  upper-bound checks remain at the point of access.
   Unlike the old literal-index shortcut, ordinary vector access checks its
   receiver type even with a literal index.
 - A `syntax-rules` template that names one of those procedures compiles
@@ -156,6 +161,17 @@ plain Python where it can (see `ocotillo/lang/emit.py`):
   variables of its own iteration. A tag used any other way (as a value,
   in a nested `lambda`, or in a call that isn't a tail call) makes a
   procedure.
+- For a simple vector loop with one unit-step back edge, a nonnegative
+  counter and an invariant lexical or literal termination bound, the
+  emitter can generate a Python `for` over `range`. The fast branch
+  requires an exact integer bound at least as large as the initial counter;
+  otherwise the original comparison controls a `while` loop. Both paths
+  retain the per-access checks and simultaneous non-counter updates, and
+  the final counter retains its Scheme value. Captured/assigned counters,
+  changing bounds and loops with multiple back edges retain the ordinary
+  loop strategy. Nested versions are capped to avoid exponential code growth.
+  Source-level debugging retains the ordinary loop and per-access index
+  checks, so editing a local in the debugger does not invalidate a proof.
 - `max`, `list`, `map` and the other library names that are also Python
   builtins are plain references once the module has imported them. A use
   before the import is still checked when it runs, so an unbound one

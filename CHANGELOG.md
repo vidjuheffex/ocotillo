@@ -11,6 +11,11 @@ minor number and anything else raises the patch number.
 
 ### Changed
 
+- Prove nonnegative exact integer induction variables in simple named-let
+  and do loops, removing redundant vector index checks. Lower single
+  unit-step vector loops with invariant bounds to a guarded Python range,
+  preserving the original loop for other bounds and keeping receiver,
+  procedure, element and upper-bound checks at each access.
 - Compile eligible ordinary and SRFI 160 vector accesses to guarded native
   Python indexing, length queries and effect-only assignments. Preserve
   checked fallbacks for rebound procedures, foreign objects, invalid

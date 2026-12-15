@@ -1,0 +1,126 @@
+"""Conservative proofs over expanded named-let/do loops.
+
+The resolved IR, not source spellings, determines whether an induction
+variable remains an exact nonnegative integer. The emitter can use the
+facts for guarded vector access without assuming anything about the
+receiver or the caller's actual run-time bound.
+"""
+
+from dataclasses import dataclass
+
+from ocotillo.lang import ir
+
+
+def _integer(node):
+    return (type(node) is ir.Const and node.literal_builder is None
+            and type(node.value) is int)
+
+
+def _reference(node, variable):
+    return type(node) is ir.LocalRef and node.variable is variable
+
+
+def _increment(node, variable):
+    """Return a nonnegative literal increment, or None for an unknown step."""
+    if _reference(node, variable):
+        return 0
+    if type(node) is ir.Primitive and node.operator == "+" and len(node.arguments) == 2:
+        left, right = node.arguments
+        if _reference(left, variable) and _integer(right) and right.value >= 0:
+            return right.value
+        if _reference(right, variable) and _integer(left) and left.value >= 0:
+            return left.value
+    return None
+
+
+def nonnegative_inductions(loop):
+    """Prove the initial value and every back edge for unassigned counters."""
+    if not loop.simple or not loop.tag.self_calls:
+        return frozenset()
+    return frozenset(
+        variable
+        for index, (variable, initial) in enumerate(zip(loop.parameters, loop.values))
+        if not variable.assigned and not variable.captured
+        and _integer(initial) and initial.value >= 0
+        and all(_increment(call.arguments[index], variable) is not None
+                for call in loop.tag.self_calls)
+    )
+
+
+def _terminal(node):
+    """Final expression of a straight-line body, possibly with local bindings."""
+    while True:
+        if type(node) is ir.Seq:
+            node = node.items[-1]
+        elif type(node) is ir.Let:
+            node = node.body
+        elif type(node) is ir.Scope and node.items[-1][0] is None:
+            node = node.items[-1][1]
+        else:
+            return node
+
+
+def _has_vector_access(node):
+    """Look for a vector access in the loop itself, not a nested procedure."""
+    kind = type(node)
+    if kind is ir.Call:
+        return node.vector_access is not None or any(
+            _has_vector_access(arg) for arg in node.arguments
+        )
+    if kind is ir.Primitive:
+        return any(_has_vector_access(arg) for arg in node.arguments)
+    if kind is ir.Seq:
+        return any(map(_has_vector_access, node.items))
+    if kind is ir.Let:
+        return any(map(_has_vector_access, node.values)) or _has_vector_access(node.body)
+    if kind is ir.Scope:
+        return any(_has_vector_access(value) for _, value in node.items)
+    if kind is ir.If:
+        return any(map(_has_vector_access, (node.test, node.consequent, node.alternate)))
+    return False
+
+
+@dataclass(frozen=True, slots=True)
+class CountedLoop:
+    counter: ir.Variable
+    bound: ir.Node
+    work: ir.Node
+    result: ir.Node
+    # True if the original test is the condition for another iteration.
+    test_continues: bool
+
+
+def counted_vector_loop(loop, inductions):
+    """Recognize a single unit-step back edge and invariant termination test.
+
+    Handle (= i n), (>= i n) and (< i n) with the corresponding exit/work
+    branches. The bound must be an exact integer literal or a stable lexical
+    reference outside this loop. A run-time guard checks the latter's actual
+    type and order; other values retain the original comparison semantics.
+    """
+    body = loop.body
+    if not inductions or type(body) is not ir.If:
+        return None
+    test = body.test
+    if (type(test) is not ir.Primitive or test.operator not in ("==", ">=", "<")
+            or len(test.arguments) != 2):
+        return None
+    index, bound = test.arguments
+    if type(index) is not ir.LocalRef or index.variable not in inductions:
+        return None
+    counter = index.variable
+    if not (_integer(bound) or (
+        type(bound) is ir.LocalRef and bound.variable not in loop.parameters
+        and not bound.variable.assigned and not bound.variable.boxed
+    )):
+        return None
+    test_continues = test.operator == "<"
+    work, result = ((body.consequent, body.alternate) if test_continues
+                    else (body.alternate, body.consequent))
+    step = _terminal(work)
+    if (type(step) is not ir.Call or step.continues is not loop.tag
+            or loop.tag.self_calls != [step]
+            or _increment(step.arguments[loop.parameters.index(counter)], counter) != 1
+            or not _has_vector_access(work)):
+        return None
+    return CountedLoop(counter, bound, work, result, test_continues)

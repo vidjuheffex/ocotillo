@@ -47,7 +47,7 @@ import math
 import re
 
 from ocotillo import names
-from ocotillo.lang import ir
+from ocotillo.lang import ir, loop_analysis
 from ocotillo.lang.syntax import Alias, FreshEnv, ModuleEnv, plain_identifier_q, shared_parts
 from ocotillo.runtime.pairs import Pair
 from ocotillo.runtime.symbols import Symbol
@@ -232,27 +232,25 @@ class _LoopTail:
             out.append(ast.Break())
 
     def again(self, emitter, call, out):
-        targets = []
-        values = []
-        for parameter, argument in zip(self.loop.parameters, call.arguments):
-            if argument.__class__ is ir.LocalRef and argument.variable is parameter:
-                continue
-            targets.append(emitter.target(parameter))
-            values.append(emitter.emit(argument))
-        emitter.flush(out)
-        if len(targets) == 1:
-            out.append(_like(ast.Assign(targets, values[0]), values[0]))
-        elif targets:
-            # The new values are computed before any variable changes.
-            out.append(
-                _like(
-                    ast.Assign(
-                        [ast.Tuple(targets, ast.Store())], ast.Tuple(values, ast.Load())
-                    ),
-                    values[0],
-                )
-            )
+        emitter._loop_updates(self.loop, call, out)
         out.append(ast.Continue())
+
+
+class _CountedStep:
+    """The work of a counted iteration, excluding the unit counter increment."""
+
+    falls = True
+    breaks = False
+
+    def __init__(self, loop, counter):
+        self.loop = loop
+        self.counter = counter
+
+    def again(self, emitter, call, out):
+        emitter._loop_updates(self.loop, call, out, skip=self.counter)
+
+    def value(self, expression, out):
+        raise AssertionError("a counted loop must end in its single back edge")
 
 
 _RETURN = _Return()
@@ -356,6 +354,8 @@ class Emitter:
         self.uses_tail = False
         # How many `while` loops of the function being compiled are open.
         self.depth = 0
+        self.nonnegative_indices = frozenset()
+        self.versioning_loop = False
 
     # -- Entry points -------------------------------------------------------
 
@@ -401,6 +401,8 @@ class Emitter:
         self.tail_ok = False
         self.uses_tail = False
         self.depth = 0
+        self.nonnegative_indices = frozenset()
+        self.versioning_loop = False
 
     def _finish(self, statements):
         for scope in self.scopes:
@@ -1049,7 +1051,7 @@ class Emitter:
             if type(index_node) is ir.Const:
                 if type(index_node.value) is not int or index_node.value < 0:
                     return fallback
-            else:
+            elif index_node.variable not in self.nonnegative_indices:
                 checks.extend((
                     exact(index, self._runtime("builtins", "int")),
                     ast.Compare(index, [ast.GtE()], [ast.Constant(0)]),
@@ -1424,6 +1426,101 @@ class Emitter:
             del statements[-1]
         return self._at(ast.While(ast.Constant(True), statements or [ast.Pass()], []), node)
 
+    def _loop_updates(self, loop, call, out, *, skip=None):
+        """Evaluate the next iteration's arguments before changing any locals."""
+        targets = []
+        values = []
+        for parameter, argument in zip(loop.parameters, call.arguments):
+            if parameter is skip:
+                continue
+            if argument.__class__ is ir.LocalRef and argument.variable is parameter:
+                continue
+            targets.append(self.target(parameter))
+            values.append(self.emit(argument))
+        self.flush(out)
+        if len(targets) == 1:
+            out.append(_like(ast.Assign(targets, values[0]), values[0]))
+        elif targets:
+            # The new values are computed before any variable changes.
+            out.append(
+                _like(
+                    ast.Assign(
+                        [ast.Tuple(targets, ast.Store())], ast.Tuple(values, ast.Load())
+                    ),
+                    values[0],
+                )
+            )
+
+    def _counted_loop(self, node, plan, out, tail):
+        """Version a unit-step loop, sharing the emitted work between paths.
+
+        No vector or procedure binding is inspected/hoisted at loop entry;
+        their checks are still made at each access. Only the exact-integer
+        bound and the proven counter permit a native Python range.
+        """
+        counter = plan.counter
+        bound = self.emit(plan.bound)
+        type_fn = self._runtime("builtins", "type")
+        guard = ast.BoolOp(ast.And(), [
+            ast.Compare(_call(type_fn, bound), [ast.Is()], [self._runtime("builtins", "int")]),
+            ast.Compare(bound, [ast.GtE()], [self._local(counter)]),
+        ])
+        # Both paths execute the same effects and simultaneous non-counter
+        # updates. Reuse the AST nodes so lexical bindings and fixups are
+        # emitted only once (including those in nested scopes).
+        work = []
+        # Do not version another loop in this duplicated work. Otherwise
+        # nested versions could multiply the generated bytecode exponentially.
+        saved = self.versioning_loop
+        self.versioning_loop = True
+        try:
+            self._statement(plan.work, work, _CountedStep(node, counter))
+        finally:
+            self.versioning_loop = saved
+        native = self._at(ast.For(
+            self.target(counter),
+            _call(self._runtime("builtins", "range"), self._local(counter), bound),
+            work or [ast.Pass()], [],
+        ), node)
+        # A named let's final counter is the bound, including an empty range.
+        finish = self._at(ast.Assign([self.target(counter)], bound), node)
+        # Non-integer bounds may have custom comparison behavior. Invert the
+        # actual comparison if needed, rather than substituting a new one.
+        condition = self._test(node.body.test)
+        self.flush(out)
+        if not plan.test_continues:
+            condition = ast.UnaryOp(ast.Not(), condition)
+        advance = self._at(ast.Assign(
+            [self.target(counter)],
+            ast.BinOp(self._local(counter), ast.Add(), ast.Constant(1)),
+        ), node)
+        fallback = self._at(ast.While(condition, [*work, advance], []), node)
+        out.append(self._at(ast.If(guard, [native, finish], [fallback]), node))
+        self._statement(plan.result, out, tail)
+
+    def _loop_body(self, node, out, tail):
+        """Emit a simple loop after its initial values have been bound."""
+        saved = self.nonnegative_indices
+        # A source-level debugging session can modify locals via the Python
+        # debugger. Keep its ordinary loop and per-access index checks.
+        inductions = (frozenset() if self.debug_names else
+                      loop_analysis.nonnegative_inductions(node))
+        self.nonnegative_indices = saved | inductions
+        self.depth += 1
+        try:
+            plan = (None if self.versioning_loop else
+                    loop_analysis.counted_vector_loop(node, inductions))
+            if plan is not None:
+                self._counted_loop(node, plan, out, tail)
+            else:
+                work = []
+                self._statement(node.body, work, _LoopTail(node, tail))
+                out.append(self._while(node, work))
+                tail.after(out)
+        finally:
+            self.nonnegative_indices = saved
+            self.depth -= 1
+
     def _loop(self, node, out, tail):
         """A loop whose value goes to `tail`: a `while` here where that works."""
         tail_ok = self.tail_ok and node.tail
@@ -1437,30 +1534,22 @@ class Emitter:
         for variable, value in zip(node.parameters, node.values):
             self.scope.own(variable)
             self._bind(variable, value, out)
-        statements = []
         saved = self.tail_ok
         self.tail_ok = tail_ok
-        self.depth += 1
         try:
-            self._statement(node.body, statements, _LoopTail(node, tail))
+            self._loop_body(node, out, tail)
         finally:
             self.tail_ok = saved
-            self.depth -= 1
-        out.append(self._while(node, statements))
-        tail.after(out)
 
     def _loop_function(self, node, values, tail_ok=False):
         """A call of a function that has the loop's `while` in it."""
         saved = self.tail_ok
         self.tail_ok = tail_ok
         try:
-            def body(out):
-                statements = []
-                self.depth += 1
-                self._statement(node.body, statements, _LoopTail(node, _RETURN))
-                out.append(self._while(node, statements))
-
-            function = self._function(node.parameters, None, None, None, body)
+            function = self._function(
+                node.parameters, None, None, None,
+                lambda out: self._loop_body(node, out, _RETURN),
+            )
         finally:
             self.tail_ok = saved
         variable = self._temporary(node.name)
