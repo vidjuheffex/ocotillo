@@ -11,15 +11,21 @@ minor number and anything else raises the patch number.
 
 ### Added
 
-- SRFI 213 identifier properties with expansion-time lookup, lexical
-  shadowing, and conflict checks on repeated imports.
-
 - Add `(srfi 211 syntax-case)` with hygienic pattern matching, clause guards,
-  `with-syntax`, quasisyntax abbreviations and syntax object conversions.
-- SRFI 188 splicing syntax bindings, with lexical macro scopes preserved
+  `with-syntax`, quasisyntax and syntax object conversions. SRFI 211 remains
+  partially implemented.
+- Add SRFI 188 splicing syntax bindings, preserving lexical macro scopes
   across definitions in the enclosing body or library.
-- SRFI 212 identifier aliases share the original variable or syntactic
-  binding instead of copying its value.
+- Add SRFI 212 identifier aliases that share variable and syntax bindings,
+  including assignment and syntax-case pattern variables.
+- Add SRFI 213 identifier properties with expansion-time lookup, lexical
+  shadowing, re-exports and conflict checks. Lookup supports low-level,
+  syntax-case and explicit-renaming transformers.
+
+### Documentation
+
+- Document the new macro facilities, their interaction and remaining SRFI 211
+  limitations; synchronize the compatibility matrix and reference guides.
 
 ## [0.12.2] - 2026-12-14
 
