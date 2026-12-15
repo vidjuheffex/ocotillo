@@ -15,6 +15,8 @@ minor number and anything else raises the patch number.
   and ordinary symbols.
 - Add `(srfi 211 with-ellipsis)` to choose the repetition identifier in
   a lexical region, including patterns and templates of nested macros.
+- Add the opt-in `(srfi 211 define-macro)` compatibility library for legacy
+  Lisp-style macros, including SRFI 213 property lookup.
 
 ## [0.12.3] - 2026-12-15
 

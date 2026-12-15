@@ -3,6 +3,7 @@
         (scheme eval)
         (scheme write)
         (srfi 64)
+        (srfi 211 define-macro)
         (srfi 211 presyntax)
         (srfi 211 explicit-renaming)
         (srfi 211 identifier-syntax)
@@ -50,10 +51,9 @@
                     (cond-expand ((library (srfi 211 variable-transformer)) #t) (else #f))
                     (cond-expand ((library (srfi 211 syntax-case)) #t) (else #f))
                     (cond-expand ((library (srfi 211 syntax-parameter)) #t) (else #f))))
-  (test-equal "the ones that aren't" '(#f #f #f #f #f)
+  (test-equal "the ones that aren't" '(#f #f #f #f)
               (list (cond-expand ((library (srfi 211)) #t) (else #f))
                     (cond-expand ((library (srfi 211 implicit-renaming)) #t) (else #f))
-                    (cond-expand ((library (srfi 211 define-macro)) #t) (else #f))
                     (cond-expand ((library (srfi 211 syntactic-closures)) #t) (else #f))
                     (cond-expand ((library (srfi 211 er-macro-transformer)) #t) (else #f))))
   (test-equal "low-level is here" #t
@@ -1158,5 +1158,26 @@ s211-touch
     (let ((d (presyntax->datum v)))
       (test-equal 'a (vector-ref d 0))
       (test-assert (eq? d (vector-ref d 2))))))
+
+(define-macro s211-whole (lambda (form) (list 'quote form)))
+(define-macro (s211-call f . args)
+  (define arguments (reverse args))
+  (cons f arguments))
+(define-macro (s211-read) 'local)
+(define-syntax s211-slot
+  (make-variable-transformer
+    (lisp-transformer
+      (lambda (form)
+        (if (pair? form) (list 'set! 'cell (caddr form)) 'cell)))))
+(test-group "define-macro"
+  (test-assert (cond-expand ((library (srfi 211 define-macro)) #t) (else #f)))
+  (test-error (lisp-transformer 1))
+  (test-equal '(s211-whole x #(a b)) (s211-whole x #(a b)))
+  (test-equal '(3 2 1) (s211-call list 1 2 3))
+  (test-equal 42 (let ((local 42)) (s211-read)))
+  (test-equal 7 (let-syntax ((read-it (lisp-transformer
+                                        (lambda (form) (if (symbol? form) 7 8)))))
+                  read-it))
+  (test-equal 5 (let ((cell 0)) (set! s211-slot 5) s211-slot)))
 
 (test-end "srfi-211")

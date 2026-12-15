@@ -1,6 +1,6 @@
 # Working with procedural macros
 
-SRFI 211 is partially implemented. The eight available sublibraries are
+SRFI 211 is partially implemented. The nine available sublibraries are
 listed on this reference page. Test individual library availability with
 `cond-expand` rather than the unadvertised `srfi-211` feature.
 
@@ -141,7 +141,7 @@ invoke the querying macro inside that body to observe its scope.
 ### Variable transformers
 
 `make-variable-transformer` accepts a low-level transformation procedure or
-an explicit-renaming transformer and enables assignment to its keyword.
+a transformer made by `er-macro-transformer` or `lisp-transformer` and enables assignment to its keyword.
 `(set! keyword value)` is then a use of the macro, whose procedure gets the
 whole `set!` form. The transformer it was given is left as it was.
 
@@ -212,3 +212,22 @@ for the inner patterns and templates. The marker applies only inside
 
 An explicit marker on `syntax-rules` takes precedence over the enclosing
 `with-ellipsis` marker.
+
+### Legacy Lisp macros
+
+`(srfi 211 define-macro)` is for compatibility with older code. The
+procedure form receives the whole call as data. The shorthand binds just
+the operands, before evaluation.
+
+```scheme
+(import (scheme base) (srfi 211 define-macro))
+
+(define-macro (read-local) 'x)
+(let ((x 42)) (read-local))  ; => 42
+
+(define-macro show-call (lambda (form) (list 'quote form)))
+(show-call (+ 1 2))          ; => (show-call (+ 1 2))
+```
+
+Symbols in the result take their meaning at the call site, so a local
+binding can capture even a helper name. SRFI 211 deprecates this interface.

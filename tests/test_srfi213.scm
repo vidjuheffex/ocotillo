@@ -189,7 +189,8 @@
 
 
 (test-begin "SRFI 213 lexical and transformer checks")
-(import (only (srfi 211 explicit-renaming) er-macro-transformer)
+(import (srfi 211 define-macro)
+        (only (srfi 211 explicit-renaming) er-macro-transformer)
         (scheme eval))
 (test-assert (cond-expand ((and srfi-213 (library (srfi 213))) #t) (else #f)))
 (define s213-key #f)
@@ -200,6 +201,12 @@
     (lambda (form rename compare)
       (capture-lookup
         (lambda (lookup) (lookup 's213-id 's213-key))))))
+(define-macro (s213-lisp)
+  (capture-lookup (lambda (lookup) (lookup 's213-id 's213-key))))
+(test-equal 17 (s213-lisp))
+(test-equal 23 (let ((s213-id #f))
+                 (define-property s213-id s213-key 23)
+                 (s213-lisp)))
 (test-equal 17 (s213-er))
 (test-equal #f (let ((s213-key 0)) (s213-er)))
 (test-equal 23 (let ((s213-id #f))
