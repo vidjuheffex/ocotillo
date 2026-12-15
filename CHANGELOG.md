@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-15
+
 ### Added
 
 - Allow any class expression as the parent in `(ocotillo classes)`.
@@ -783,7 +785,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.13.1...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/vidjuheffex/ocotillo/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/vidjuheffex/ocotillo/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/vidjuheffex/ocotillo/compare/v0.12.4...v0.13.0
 [0.12.4]: https://github.com/vidjuheffex/ocotillo/compare/v0.12.3...v0.12.4
