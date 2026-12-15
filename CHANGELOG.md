@@ -19,6 +19,8 @@ minor number and anything else raises the patch number.
   Lisp-style macros, including SRFI 213 property lookup.
 - Add `(srfi 211 implicit-renaming)` with hygienic output, explicit injection
   and definition-site lookup for SRFI 213.
+- Add `(srfi 211 syntactic-closures)` with SC and RSC transformers, lexical
+  environment capture and four-argument SRFI 213 property lookup.
 
 ## [0.12.3] - 2026-12-15
 

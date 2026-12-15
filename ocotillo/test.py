@@ -68,6 +68,7 @@ TEST_FILES = (
     TEST_DIR / "test_net_fetch.scm",
     TEST_DIR / "test_srfi192.scm",
     TEST_DIR / "test_srfi211.scm",
+    TEST_DIR / "test_srfi211_closures.scm",
     TEST_DIR / "test_srfi211_syntax_case.scm",
     TEST_DIR / "test_srfi212.scm",
     TEST_DIR / "test_srfi213.scm",

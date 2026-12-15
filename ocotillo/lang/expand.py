@@ -30,6 +30,7 @@ from pathlib import Path
 
 from ocotillo import libraries, names
 from ocotillo.lang import ir
+from ocotillo.lang.syntactic_closures import SyntacticTransformer
 from ocotillo.lang.syntax import (
     MISSING,
     Alias,
@@ -1011,6 +1012,8 @@ class Transformer:
         token = _transformer_use_env.set(use_env)
         color = _expansion_color.set(None if self.low_level else mark.color)
         try:
+            if isinstance(self.procedure, SyntacticTransformer):
+                return self.procedure.transcribe(form, self.env, use_env)
             sealed = seal.seal(form)
             if self.low_level:
                 result = self.procedure(sealed)

@@ -52,9 +52,8 @@
                     (cond-expand ((library (srfi 211 variable-transformer)) #t) (else #f))
                     (cond-expand ((library (srfi 211 syntax-case)) #t) (else #f))
                     (cond-expand ((library (srfi 211 syntax-parameter)) #t) (else #f))))
-  (test-equal "the ones that aren't" '(#f #f #f)
+  (test-equal "the ones that aren't" '(#f #f)
               (list (cond-expand ((library (srfi 211)) #t) (else #f))
-                    (cond-expand ((library (srfi 211 syntactic-closures)) #t) (else #f))
                     (cond-expand ((library (srfi 211 er-macro-transformer)) #t) (else #f))))
   (test-equal "low-level is here" #t
               (cond-expand ((library (srfi 211 low-level)) #t) (else #f)))

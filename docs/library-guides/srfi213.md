@@ -35,5 +35,6 @@ definitions of the same property conflict even if their values are equal.
 Ocotillo supports lookup in low-level (including syntax-case), explicit-renaming, implicit-renaming and Lisp transformers.
 For explicit renaming and Lisp macros, symbol arguments refer to the macro use site.
 For implicit renaming, symbols refer to the macro definition site. Pass an
-injected identifier to look up a binding at the use site. Lookup for
-syntactic closures awaits that SRFI 211 library.
+injected identifier to look up a binding at the use site. Syntactic closure transformers
+use `(lookup target-env target key-env key)`. Each identifier is resolved
+in the supplied environment, so the target and key can come from different scopes.

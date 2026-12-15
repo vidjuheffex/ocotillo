@@ -1,6 +1,6 @@
 # Working with procedural macros
 
-SRFI 211 is partially implemented. The ten available sublibraries are
+All eleven SRFI 211 sublibraries are available separately and are
 listed on this reference page. Test individual library availability with
 `cond-expand` rather than the unadvertised `srfi-211` feature.
 
@@ -141,7 +141,8 @@ invoke the querying macro inside that body to observe its scope.
 ### Variable transformers
 
 `make-variable-transformer` accepts a low-level transformation procedure or
-a transformer made by `er-macro-transformer`, `ir-macro-transformer` or `lisp-transformer` and enables assignment to its keyword.
+a transformer made by `er-macro-transformer`, `ir-macro-transformer`,
+`sc-macro-transformer`, `rsc-macro-transformer` or `lisp-transformer` and enables assignment to its keyword.
 `(set! keyword value)` is then a use of the macro, whose procedure gets the
 whole `set!` form. The transformer it was given is left as it was.
 
@@ -253,3 +254,36 @@ original bindings.
 
 `compare` tests whether two names refer to the same binding. A symbol
 passed to it has the same meaning as a symbol in the output.
+
+### Syntactic closures
+
+[SRFI 211](https://srfi.schemers.org/srfi-211/srfi-211.html) names the
+exports without prescribing their semantics. Ocotillo follows the
+[MIT/GNU Scheme conventions](https://web.mit.edu/scheme/scheme_v9.2/doc/mit-scheme-ref/SC-Transformer-Definition.html).
+
+An SC transformer receives the input form and the environment of the call.
+Names in the output use the macro's definition environment by default.
+Use `close-syntax` to preserve the meaning of a caller's expression.
+
+```scheme
+(import (scheme base) (srfi 211 syntactic-closures))
+
+(define x 7)
+(define-syntax read-both
+  (sc-macro-transformer
+    (lambda (form use)
+      (list 'list 'x (close-syntax (cadr form) use)))))
+
+(let ((x 42) (list #f)) (read-both x))  ; => (7 42)
+```
+
+An RSC transformer receives the definition environment and leaves output
+in the caller's environment. With either convention,
+`(make-syntactic-closure env free-names form)` leaves the listed names
+available for binding by surrounding code. An empty list gives the same
+result as `(close-syntax form env)`.
+
+Use `capture-syntactic-environment` to run a callback when expansion reaches
+its position in the output. This lets the callback see bindings introduced
+by a generated `let`. Compare bindings with `(identifier=? env1 id1 env2 id2)`
+and use `make-synthetic-identifier` for a fresh name.
