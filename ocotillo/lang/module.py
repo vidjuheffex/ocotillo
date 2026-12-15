@@ -52,7 +52,7 @@ from ocotillo.lang.syntax import (
     list_items,
 )
 from ocotillo.runtime.pairs import Pair
-from ocotillo.runtime.symbols import Symbol
+from ocotillo.runtime.symbols import Symbol, intern
 
 DEFAULT_FILENAME = "<scheme>"
 
@@ -194,7 +194,7 @@ def _import_bindings(spec, only, module, origins):
     return values, macros, library
 
 
-def _import_plan(spec, module=None, *, origins=False, provider=None):
+def _import_plan(spec, module=None, *, origins=False, provider=None, properties=None):
     """The values and macros of one import set, keyed by local variable name, and the module.
 
     The values are as `_import_tables` has them. A source-analysis client
@@ -205,6 +205,10 @@ def _import_plan(spec, module=None, *, origins=False, provider=None):
             module = provider(spec, only)
             if module is None:
                 raise ImportError(f"source unavailable for {spec!r}")
+        if properties is not None:
+            # Run the same only/except/rename/prefix operations on the
+            # export names, including names without attached properties.
+            return properties, {}, module
         return _import_bindings(spec, only, module, origins)
 
     if isinstance(spec, str) or _library_module_name(spec) is not None:
@@ -225,7 +229,7 @@ def _import_plan(spec, module=None, *, origins=False, provider=None):
         value_exports, macro_exports, module = load(spec[1], spec[2:], module)
     else:
         value_exports, macro_exports, module = _import_plan(
-            spec[1], module, origins=origins, provider=provider
+            spec[1], module, origins=origins, provider=provider, properties=properties
         )
 
     def exported_name(identifier):
@@ -330,11 +334,25 @@ def _install_import_plans(env, plans):
     values = {}
     macros = {}
     libraries_imported = []
+    incoming = {}
     for spec, (value_exports, macro_exports, library) in plans:
         values.update(value_exports)
         macros.update(macro_exports)
         if EXPORT_TABLE in vars(library):
             libraries_imported.append((library.__name__, spec))
+            exported = ModuleEnv.of(vars(library)).exported_properties
+            if exported:
+                selected, _, _ = _import_plan(spec, library, properties=exported)
+                for name, entries in selected.items():
+                    if not entries:
+                        continue
+                    identifier = intern(names.restore_keyword(name))
+                    merged = incoming.setdefault(identifier, dict(module.properties.get(identifier, {})))
+                    for key, entry in entries.items():
+                        if key in merged and merged[key] is not entry:
+                            raise SyntaxError(f"conflicting imported properties for {names.demunge(name)}")
+                        merged[key] = entry
+    module.properties.update(incoming)
 
     module_macros = module.macros
     imported = env.setdefault(IMPORTED_VALUES, {})
@@ -394,6 +412,7 @@ def install_library_exports(env, specs, assigned=()):
     table = {}
     # The variables of the library's own, by name.
     variables = {}
+    property_exports = {}
     for spec in specs:
         if isinstance(spec, str):
             internal_source = external_source = names.demunge(spec)
@@ -402,6 +421,9 @@ def install_library_exports(env, specs, assigned=()):
         else:
             raise SyntaxError("export specs must be identifiers or (rename internal external)")
         internal_name = names.munge(internal_source)
+        if module.properties:
+            identifier = intern(names.restore_keyword(internal_name))
+            property_exports[names.munge(external_source)] = module.properties.get(identifier)
         if internal_name in module_macros:
             macro_exports[external_source] = internal_name
         elif internal_name in module.binding_aliases:
@@ -439,6 +461,7 @@ def install_library_exports(env, specs, assigned=()):
             table[names.munge(external_source)] = binding
         else:
             raise NameError(f"cannot export unbound identifier: {internal_source}")
+    module.exported_properties = property_exports if any(property_exports.values()) else {}
     env["__scheme_macros__"] = macro_exports
     env[EXPORT_TABLE] = table
     env[EXPORTED_VARIABLES] = variables

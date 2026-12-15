@@ -75,6 +75,20 @@ class ProjectTests(unittest.TestCase):
                 Path(range_["file"]).read_text(encoding="utf-8"))
         return text[range_["start"]:range_["end"]]
 
+    def test_property_expressions_are_analyzed_without_execution(self):
+        project = self.analyze("""(import (scheme base) (srfi 213))
+(define target 0)
+(define key #f)
+(define-property target key (error "never execute"))
+(let ()
+  (define-property target key (error "also never execute"))
+  target)
+""")
+        self.assertTrue(project.complete, project.diagnostics)
+        for name in ("key", "target"):
+            entry = self.binding(project, '(define-property target key (error "never', name)
+            self.assertEqual(self.text_at(project, entry["binding"]["definition"]), name)
+
     def test_syntax_case_pattern_binding_in_guard_and_template(self):
         project = self.analyze("""(import (scheme base) (srfi 211 syntax-case))
 (define-syntax twice

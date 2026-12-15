@@ -390,6 +390,68 @@ class MacroLibraryTests(unittest.TestCase):
             (write (list answer (exported)))
         """, "spliced"), "(42 42)")
 
+    def property_libraries(self):
+        (self.lib / "metadata.sld").write_text("""
+            (define-library (metadata)
+              (export (rename object item) key other get)
+              (import (scheme base) (srfi 211 syntax-case) (srfi 213))
+              (begin
+                (define object 5)
+                (define key #f)
+                (define other #f)
+                (define-property object key 12)
+                (define-syntax get
+                  (lambda (stx)
+                    (capture-lookup
+                      (lambda (lookup)
+                        (syntax-case stx ()
+                          ((_ target tag) (lookup #'target #'tag)))))))))
+        """, "utf8")
+        for name in ("left", "right"):
+            (self.lib / f"{name}.sld").write_text(f"""
+                (define-library ({name})
+                  (export item key other)
+                  (import (scheme base) (metadata) (srfi 213))
+                  (begin (define-property item other 30)))
+            """, "utf8")
+
+    def test_property_import_sets_and_reexport(self):
+        self.property_libraries()
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write)
+                    (metadata) (left)
+                    (prefix (rename (only (left) item key) (item target)) p:))
+            (write (list item (get item key) (get item other)
+                         (get p:target p:key) (get p:target other)))
+        """, "metadata", "left"), "(5 12 30 12 30)")
+
+    def test_distinct_expansions_conflict_even_for_equal_properties(self):
+        self.property_libraries()
+        for _ in range(2):
+            result = self.run_program("(import (left) (right))", check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("conflicting imported properties for item", result.stderr)
+
+    def test_macro_retains_lexical_property_on_reload(self):
+        (self.lib / "privateprops.sld").write_text("""
+            (define-library (privateprops)
+              (export query)
+              (import (scheme base) (srfi 211 syntax-case) (srfi 213))
+              (begin
+                (define target 0)
+                (define key #f)
+                (define-syntax query
+                  (let ()
+                    (define-property target key 42)
+                    (lambda (stx)
+                      (capture-lookup
+                        (lambda (lookup) (lookup #'target #'key))))))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (privateprops))
+            (write (query))
+        """, "privateprops"), "42")
+
     def test_pattern_and_spliced_aliases_survive_cache_reload(self):
         (self.lib / "patterns.sld").write_text("""
             (define-library (patterns)
