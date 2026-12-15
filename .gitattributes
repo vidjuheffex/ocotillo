@@ -1,0 +1,2 @@
+# Preserve the byte-for-byte pinned upstream fixture.
+tests/soop/oop.ms -text -whitespace

@@ -32,6 +32,7 @@ TEST_FILES = (
     TEST_DIR / "test_scheme_r5rs.scm",
     TEST_DIR / "test_strings.scm",
     TEST_DIR / "test_ocotillo_python.scm",
+    TEST_DIR / "test_ocotillo_classes.scm",
     TEST_DIR / "test_library_imports.scm",
     TEST_DIR / "test_scheme_list.scm",
     TEST_DIR / "test_scheme_comparator_sort.scm",
@@ -499,6 +500,7 @@ def run_suites(files, *, check_compiler=False) -> int:
 def main() -> int:
     local_result = run_suites(TEST_FILES, check_compiler=True)
     chibi_result = subprocess.run([sys.executable, str(TEST_DIR / "chibi" / "run.py")])
+    soop_result = subprocess.run([sys.executable, str(TEST_DIR / "soop" / "run.py")])
     export_result = subprocess.run(
         [
             sys.executable,
@@ -511,7 +513,7 @@ def main() -> int:
             "test_*_exports.py",
         ]
     )
-    return local_result or chibi_result.returncode or export_result.returncode
+    return local_result or chibi_result.returncode or soop_result.returncode or export_result.returncode
 
 
 if __name__ == "__main__":

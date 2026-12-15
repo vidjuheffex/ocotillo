@@ -345,6 +345,75 @@ class MacroLibraryTests(unittest.TestCase):
         """, "singletons")
         self.assertEqual(result, "(42)#t#f(10 10)")
 
+    def test_classes_across_library_boundaries(self):
+        (self.lib / "points.sld").write_text("""
+            (define-library (points)
+              (export point make-point point? point-x)
+              (import (scheme base) (ocotillo classes))
+              (begin
+                (define-class (point x) (<root>)
+                  (ivars (public x x)))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (ocotillo classes) (points))
+            (define-class (pixel n) (point (+ n 1)))
+            (define p (make-pixel 41))
+            (write (list (point? p) (point-x p) (subclass? pixel point)
+                         (eq? point (object-class (make-point 0)))))
+        """, "points", "ocotillo_classes"), "(#t 42 #t #t)")
+
+    def test_interface_signatures_follow_renamed_imports(self):
+        (self.lib / "metrics.sld").write_text("""
+            (define-library (metrics)
+              (export measurable measure)
+              (import (scheme base) (ocotillo classes))
+              (begin (define-interface measurable (measure ()))))
+        """, "utf8")
+        (self.lib / "units.sld").write_text("""
+            (define-library (units)
+              (export named-metric label make-unit)
+              (import (scheme base) (ocotillo classes) (metrics))
+              (begin
+                (define-interface named-metric measurable (label ()))
+                (define-class (unit) (<root>)
+                  (implements measurable) (methods (measure () 1)))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (ocotillo classes)
+                    (rename (metrics) (measure size)) (prefix (units) u:))
+            (define-class (pair-size) (<root>)
+              (implements u:named-metric)
+              (methods (size () 2) (u:label () 'pair)))
+            (write (list (size (u:make-unit)) (size (make-pair-size))
+                         (u:label (make-pair-size))))
+        """, "metrics", "units", "ocotillo_classes"), "(1 2 pair)")
+
+    def test_method_identity_on_import_and_reload(self):
+        (self.lib / "meters.sld").write_text("""
+            (define-library (meters)
+              (export meter read-meter public-value secret-value)
+              (import (scheme base) (ocotillo classes))
+              (begin
+                (define-class (meter n) (<root>)
+                  (ivars (value n))
+                  (init (set! value (+ 1 value)))
+                  (methods (read-meter () value)
+                           (secret () value)
+                           (public-value () (read-meter self))
+                           (secret-value () (secret self))))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (ocotillo classes)
+                    (rename (meters) (read-meter measure)))
+            (define-class (scaled n) (meter n)
+              (methods (measure () (* 2 (super)))
+                       (secret () 'local)))
+            (define-class (biased n) (scaled n)
+              (methods (measure () (+ 1 (super)))))
+            (define m (make-biased 10))
+            (write (list (measure m) (public-value m) (secret-value m) (secret m)))
+        """, "meters", "ocotillo_classes"), "(23 23 11 local)")
+
     def test_syntax_case_cached_transformer(self):
         (self.lib / "scmacros.sld").write_text("""
             (define-library (scmacros)

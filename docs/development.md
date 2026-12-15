@@ -9,12 +9,15 @@ for the repository's implementation and contribution workflow.
 make test
 ```
 
-`make test` runs the local Scheme suites, the pinned Chibi cases, and the Python
-regression tests, including the language server. To run just the Scheme and
-Chibi suites, use
+`make test` runs the local Scheme suites, the pinned Chibi and SOOP cases, and the Python
+regression tests, including the language server. To run just the Scheme, Chibi and SOOP
+suites, use
 `uv run python -m ocotillo.test`.
 The [Chibi exclusion guide](../tests/chibi/README.md#why-some-upstream-cases-are-excluded)
 explains which upstream cases are omitted and why.
+
+Run `uv run python tests/soop/run.py` for the [Chez SOOP regression suite](../tests/soop/README.md)
+alone. Its guide lists the adaptations, intentional differences and exclusions.
 
 To run the focused [Fetch and futures](fetch-futures.md) suites, transport tests, and 100%
 coverage check for both libraries and the Fetch runtime, run

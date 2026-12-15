@@ -57,6 +57,7 @@
           dot-syntax)
   (import (scheme base)
           (ocotillo keywords)
+          (only (ocotillo classes) class? object-class class-name is-a? subclass?)
           (srfi 69)
           ocotillo.lang.dot_syntax
           (prefix ocotillo.runtime.scheme_python_runtime rt-))
@@ -131,16 +132,6 @@
     (define attribute-delete! rt-attribute-delete-bang)
 
     (define attribute-exists? rt-attribute-exists-q)
-
-    (define class? rt-class-q)
-
-    (define object-class rt-object-class)
-
-    (define class-name rt-class-name)
-
-    (define is-a? rt-is-a-q)
-
-    (define subclass? rt-subclass-q)
 
     (define make-object rt-make-object)
 

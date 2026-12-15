@@ -1,0 +1,176 @@
+# Classes
+
+A class describes a type. Its constructor creates instances. Pass the
+constructor to `map` or keep the class in a table for later comparison.
+
+```scheme
+(import (scheme base) (ocotillo classes))
+
+(define-class (point x y) (<root>)
+  (ivars (public x x)
+         (public y y)))
+
+(define-class (pixel x y color) (point x y)
+  (ivars (public immutable color color)))
+
+(define p (make-pixel 10 20 'blue))
+(point? p)                        ; #t
+(point-x-set! p 15)
+(point-x p)                       ; 15
+(pixel-color p)                   ; blue
+(eq? (object-class p) pixel)      ; #t
+(subclass? pixel point)           ; #t
+(map point-x (map make-point '(1 2) '(3 4)))  ; (1 2)
+```
+
+The first list in `define-class` gives the class name and fixed constructor
+parameters. The second names a single Scheme parent and supplies arguments
+for it. Use `(<root>)` for a base class. Parent fields initialize first.
+Each instance evaluates its field expressions in order, like `let*`, so
+later expressions can use earlier fields.
+
+A field declaration ends with its name and initial value. The optional
+modifiers are `public` or `private` and `mutable` or `immutable`, in either
+order. Fields default to private and mutable. Public fields generate a
+getter and, when mutable, a setter. A subclass can reuse a field name
+without changing the parent's storage.
+
+Use `(constructor build-point)`, `(predicate position?)` or
+`(prefix "pos-")` to replace the default names. The prefix applies only to
+field procedures, such as `pos-x` and `pos-x-set!`. The class value itself
+is never a procedure. A library may export a class and omit its constructor.
+Clients can still derive subclasses and initialize the parent through them.
+
+### Initialization
+
+Use `init` for work that needs the constructed instance. For example, a
+range can put its endpoints in order once during construction.
+
+```scheme
+(import (scheme base) (ocotillo classes))
+
+(define-class (interval a b) (<root>)
+  (ivars (public low a) (public high b))
+  (init
+    (when (> low high)
+      (let ((old-low low))
+        (set! low high)
+        (set! high old-low)))))
+
+(define span (make-interval 10 3))
+(list (interval-low span) (interval-high span))  ; (3 10)
+```
+
+Construction evaluates all fields from parent to child before running any
+`init` expressions. Each class can supply one `init` clause. These clauses
+run automatically from parent to child, once per instance. The constructor
+returns the instance regardless of the last expression's value. An error
+stops construction and skips the remaining clauses.
+
+As in a method, `self` refers to the instance and field names refer to the
+declaring class's storage. A parent initializer calling an overridden method
+can see the child's fields, but the child's initializer has yet to run.
+
+### Methods and overrides
+
+Call a method as a procedure, passing the instance first. The method's
+formal parameters list only the remaining arguments. In its body, `self`
+refers to the receiver and `set!` updates mutable fields of that instance.
+
+```scheme
+(import (scheme base) (ocotillo classes))
+
+(define-class (counter initial) (<root>)
+  (ivars (count initial))
+  (methods
+    (value () count)
+    (increase! (amount)
+      (set! count (+ count amount))
+      (value self))
+    (tick! () (increase! self 1))))
+
+(define-class (step-counter initial step) (counter initial)
+  (ivars (step step))
+  (methods
+    (increase! (amount) (super (* step amount)))))
+
+(define c (make-step-counter 10 5))
+(tick! c)             ; 15
+(increase! c 2)       ; 25
+(map value (list c (make-counter 0)))  ; (25 0)
+```
+
+Here `tick!` runs the parent body, but `(increase! self 1)` selects the
+override because `self` still refers to the step counter. Inside the override,
+`(super n)` calls the parent implementation of `increase!` on the same
+instance. You can pass `super` to `apply` or return it as a procedure.
+
+Each class has lexical access to its own fields. Use an inherited method or
+a public accessor to reach a parent field. Constructor parameters are local
+to construction, so store values needed by methods in fields.
+
+A method can have several clauses with different argument counts. Fixed,
+dotted and rest-only parameter lists work as in `lambda`. The first matching
+clause wins. An override replaces a matching parameter count and keeps the
+other clauses, including their order. A subclass cannot add a new argument
+count to an inherited method. `super` accepts all the parent's clauses.
+
+Export a method alongside the class to let other libraries override it.
+Renaming that import preserves its identity. A method with the same name as
+a hidden parent method introduces a separate procedure.
+
+### Interfaces
+
+An interface lets unrelated classes share a method procedure. Each signature
+lists a method name and its parameters, without a body or receiver.
+
+```scheme
+(import (scheme base) (ocotillo classes))
+
+(define-interface labeled
+  (label-text ()))
+
+(define-interface editable-label labeled
+  (rename! (text)))
+
+(define-class (project name) (<root>)
+  (implements editable-label)
+  (ivars (title name))
+  (methods
+    (label-text () title)
+    (rename! (text) (set! title text))))
+
+(define-class (separator) (<root>)
+  (implements labeled)
+  (methods (label-text () "---")))
+
+(define p (make-project "Working title"))
+(rename! p "Final title")
+(map label-text (list p (make-separator)))  ; ("Final title" "---")
+```
+
+An interface can extend one parent, which defaults to `<root-interface>`.
+It inherits all parent signatures and can add new method names.
+A class can implement several interfaces in one `(implements a b ...)`
+clause. Methods inherited from a superclass count toward the requirements.
+A subclass inherits the implementation and can override individual clauses
+with the usual `super` behavior.
+
+The expander checks that every required signature has an implementation.
+Parameter names may differ. The number of required arguments and the
+presence of a rest argument must match. When signatures overlap, the first
+matching declaration in the interface wins, even if a class lists the bodies
+in another order.
+
+Interface names are syntax bindings. Export the interface and its method
+procedures together. Renaming or prefixing those imports preserves dispatch.
+Declaring an unrelated method with the same spelling does not implement the
+interface.
+
+This extension follows the declaration conventions of
+[Chez SOOP](https://github.com/cisco/ChezScheme/blob/main/mats/oop.ss)
+by Oscar Waddell and R. Kent Dybvig. Class names are first-class values in
+Ocotillo. Each evaluation of a class definition creates a distinct class,
+even when it has no fields or methods. The expander checks the number of
+arguments passed to the superclass when it expands the subclass definition.
+Foreign superclasses are unsupported.

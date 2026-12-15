@@ -218,34 +218,8 @@ def attribute_exists_q(obj, name):
     return hasattr(obj, _python_name(name))
 
 
-def class_q(obj):
-    return isinstance(obj, type)
-
-
-def object_class(obj):
-    return type(obj)
-
-
-def class_name(cls):
-    if not class_q(cls):
-        raise TypeError("class-name expected a Python class")
-    return cls.__name__
-
-
-def is_a_q(obj, cls):
-    if not class_q(cls):
-        raise TypeError("is-a? expected a Python class")
-    return isinstance(obj, cls)
-
-
-def subclass_q(subclass, superclass):
-    if not class_q(subclass) or not class_q(superclass):
-        raise TypeError("subclass? expected Python classes")
-    return issubclass(subclass, superclass)
-
-
 def make_object(cls, *args):
-    if not class_q(cls):
+    if not isinstance(cls, type):
         raise TypeError("make-object expected a Python class")
     return cls(*args)
 
@@ -297,11 +271,6 @@ __all__ = [
     "attribute_set_bang",
     "attribute_delete_bang",
     "attribute_exists_q",
-    "class_q",
-    "object_class",
-    "class_name",
-    "is_a_q",
-    "subclass_q",
     "make_object",
     "method_ref",
     "call_method",

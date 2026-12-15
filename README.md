@@ -128,6 +128,23 @@ A Scheme name that Python can't write gets a Python spelling: `count-down` is
 [Scheme and Python](docs/python.md) has the full rules, the conversion
 helpers for Python lists, tuples and dictionaries, and keyword arguments.
 
+## Scheme classes
+
+[Classes](docs/library-guides/ocotillo_classes.md) support single inheritance,
+interfaces and first-class class values. Constructors and methods are separate
+procedures.
+
+```scheme
+(import (scheme base) (ocotillo classes))
+(define-class (point x y) (<root>)
+  (ivars (public x x) (public y y))
+  (methods (move! (dx dy) (set! x (+ x dx)) (set! y (+ y dy)))))
+(define p (make-point 10 20))
+(move! p 5 0)
+(point-x p)                   ; 15
+(eq? (object-class p) point)   ; #t
+```
+
 ## Creating and distributing Scheme libraries
 
 Package reusable Scheme libraries in Python wheels and install them with
