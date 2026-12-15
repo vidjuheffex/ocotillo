@@ -25,9 +25,19 @@
     (define-syntax <root-interface> (syntax-rules ()))
     (define-property <root-interface> interface-key '())
 
-    (define python-base-key #f)
+    (define runtime-base-key #f)
     (define constructor-arity-key #f)
     (define-property <root> constructor-arity-key 0)
+    ;; Keep a reference to the defining procedure outside the new class's
+    ;; lexical scope. A computed parent may inherit this exact operation.
+    (define generic-key #f)
+    (define-syntax declare-generic
+      (syntax-rules ()
+        ((_ method init)
+         (begin
+           (define original init)
+           (define method original)
+           (define-property method generic-key (syntax original))))))
     (define method-key #f)
     (define-property <root> method-key '())
 
@@ -55,7 +65,7 @@
                   (when (assq key seen) (reject "duplicate class clause" clause))
                   (unless (and args
                                (case key
-                                 ((ivars methods init implements) #t)
+                                 ((ivars methods overrides init implements) #t)
                                  ((constructor predicate)
                                   (and (= 1 (length args)) (identifier? (car args))))
                                  ((prefix) (and (= 1 (length args)) (string? (car args))))
@@ -159,7 +169,7 @@
                (with-syntax (((generic ...) new)
                              ((all ...) (append base own)))
                  #'(begin
-                     (define generic (rt-make-generic 'generic)) ...
+                     (declare-generic generic (rt-make-generic 'generic)) ...
                      (define-syntax name (syntax-rules ()))
                      (define-property name interface-key (syntax (all ...)))))))
             (_ (reject "invalid interface definition" form))))
@@ -179,23 +189,33 @@
         (define (expand lookup)
           (syntax-case form ()
             ((_ (name arg ...) (base actual ...) clause ...)
-             (and (identifier? #'name) (identifier? #'base))
+             (identifier? #'name)
              (let* ((options (parse-clauses #'(clause ...)))
-                    (parent-arity (lookup #'base #'constructor-arity-key))
-                    ;; Python ancestors have no expansion-time method signatures.
-                    (python-base? (or (not parent-arity) (lookup #'base #'python-base-key)))
-                    (parent-methods (or (lookup #'base #'method-key) '()))
+                    (parent-arity (and (identifier? #'base)
+                                       (lookup #'base #'constructor-arity-key)))
+                    ;; A named subclass of a computed parent can still inherit
+                    ;; operations that were unknown at expansion time.
+                    (runtime? (or (not parent-arity) (lookup #'base #'runtime-base-key)))
+                    (known (if parent-arity (lookup #'base #'method-key) '()))
+                    (explicit (map parse-method (cond ((assq 'overrides options) => cdr)
+                                                      (else '()))))
+                    (parent-methods (append known (signatures-of explicit)))
                     (inherited (map cadr parent-methods))
                     (interfaces (cond ((assq 'implements options) => cdr) (else '())))
                     (required (apply append (map (lambda (id) (requirements lookup id))
                                                  interfaces)))
-                    (methods (map parse-method (cond ((assq 'methods options) => cdr)
-                                                     (else '()))))
+                    (ordinary (map parse-method (cond ((assq 'methods options) => cdr)
+                                                      (else '()))))
+                    (methods (append explicit ordinary))
                     (new (new-generics methods (append parent-methods required)))
                     (signatures (signatures-of (append parent-methods required methods)))
                     (spelling (symbol->string (syntax->datum #'name)))
                     (fields (map parse-field (cond ((assq 'ivars options) => cdr)
                                                    (else '())))))
+               (define (prior-binding id)
+                 ;; An unbound name introduces a new method. SRFI 213 lookup
+                 ;; signals an error when its first identifier is unbound.
+                 (and runtime? (guard (ex (else #f)) (lookup id #'generic-key))))
                (define (option key default)
                  (cond ((assq key options) => cadr) (else default)))
                (define (generated text)
@@ -244,24 +264,26 @@
                (define (implementation spec entry)
                  (with-syntax (((arity method) spec)
                                ((formals body ...) (cddr entry))
+                               ((captured) (generate-temporaries #'(operation)))
                                (next (generated "super"))
                                ((receiver) (generate-temporaries #'(self))))
                    (with-syntax ((parent-method
-                                  (if (or python-base? (inherited? #'method inherited))
-                                      #'(identifier-syntax (rt-super-method name method receiver))
+                                  (if (or runtime? (inherited? #'method inherited))
+                                      #'(identifier-syntax (rt-super-method name captured receiver))
                                       #'(identifier-syntax
                                          (syntax-error "no inherited method for super")))))
                      (with-syntax ((bind
                                     (bind-instance #'receiver
                                       #'(let-syntax ((next parent-method))
                                           (lambda formals body ...)))))
-                       #'(vector method arity bind)))))
+                       #'(let ((captured method)) (vector captured arity bind))))))
                (define (implementations specs)
                  (if (null? specs)
                      '()
                      (let* ((spec (car specs)) (entry (find-method spec methods)))
                        (cond (entry (cons (implementation spec entry) (implementations (cdr specs))))
-                             ((find-method spec parent-methods) (implementations (cdr specs)))
+                             ((or runtime? (find-method spec parent-methods))
+                              (implementations (cdr specs)))
                              (else (reject "missing interface method" (cadr spec)))))))
                (when (and parent-arity (not (= parent-arity (length #'(actual ...)))))
                  (reject "wrong number of superclass arguments" #'(base actual ...)))
@@ -270,8 +292,12 @@
                (with-syntax
                  ((maker (option 'constructor (generated (string-append "make-" spelling))))
                   (pred (option 'predicate (generated (string-append spelling "?"))))
-                  (foreign? python-base?)
+                  (deferred? runtime?)
                   (arity (length #'(arg ...)))
+                  (actual-count (length #'(actual ...)))
+                  ((prior ...) (map prior-binding new))
+                  (((ea em) ...) (signatures-of explicit))
+                  (((ra rm) ...) (signatures-of required))
                   ((generic ...) new)
                   ((all ...) signatures)
                   (init-proc (initializer))
@@ -285,14 +311,16 @@
                  (check-names (append #'(name maker pred generic ...)
                                       (map (lambda (def) (car (cadr def))) #'(definition ...))))
                  #'(begin
-                     (define generic (rt-make-generic 'generic)) ...
+                     (define chosen base)
+                     (declare-generic generic (rt-resolve-method chosen prior 'generic)) ...
                      (define name
-                       (rt-new-class 'name base
+                       (rt-new-class 'name chosen arity actual-count
+                         (vector (vector em ea) ...) (vector (vector rm ra) ...)
                          (lambda (parent arg ...)
                            (parent actual ...)
                            (let* ((field initial) ...) (vector field ...)))
                          init-proc impl ...))
-                     (define-property name python-base-key foreign?)
+                     (define-property name runtime-base-key deferred?)
                      (define-property name constructor-arity-key arity)
                      (define-property name method-key (syntax (all ...)))
                      (define (maker param ...) (rt-construct name param ...))
@@ -309,6 +337,8 @@
     ;;> methods. Methods and \code{init} clauses receive the instance as
     ;;> \code{self}. In an override,
     ;;> \code{super} is the inherited method bound to that same instance.
+    ;;> The parent expression runs once per class definition. Use
+    ;;> \code{overrides} to require an inherited Scheme method signature.
     ;;> With a Python parent, methods are also available to Python callers.
     (define-syntax define-class
       (declaration-transformer 'define-class))))

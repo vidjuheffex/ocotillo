@@ -9,6 +9,12 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Allow any class expression as the parent in `(ocotillo classes)`.
+  A visible inherited method keeps its identity even when the parent is
+  chosen at run time. Use `overrides` to require a specific method signature.
+
 ## [0.13.1] - 2026-12-15
 
 ### Added

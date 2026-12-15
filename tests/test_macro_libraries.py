@@ -408,6 +408,25 @@ class MacroLibraryTests(unittest.TestCase):
             (write (.pop b 0))
         """, "buffers", "ocotillo_classes"), "42")
 
+    def test_computed_parent_reuses_renamed_method(self):
+        (self.lib / "sources.sld").write_text("""
+            (define-library (sources)
+              (export source fetch client)
+              (import (scheme base) (ocotillo classes))
+              (begin
+                (define-class (source) (<root>) (methods (fetch () 41)))
+                (define (client x) (fetch x))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (ocotillo classes)
+                    (rename (sources) (source original) (fetch retrieve)))
+            (define (derive base)
+              (define-class (derived) (base)
+                (methods (retrieve () (+ 1 (super)))))
+              (client (make-derived)))
+            (write (derive original))
+        """, "sources", "ocotillo_classes"), "42")
+
     def test_method_identity_on_import_and_reload(self):
         (self.lib / "meters.sld").write_text("""
             (define-library (meters)
