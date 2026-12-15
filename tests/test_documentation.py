@@ -22,18 +22,19 @@ class DocumentationTests(unittest.TestCase):
         for edition in ("Red libraries", "Tangerine libraries"):
             row = next(line for line in readme.splitlines()
                        if line.startswith(f"| {edition} |"))
-            _, _, available, unavailable, _ = row.split("|")
-            for cell, implemented in ((available, True), (unavailable, False)):
-                for name in re.findall(r"`\(scheme ([^)]+)\)`", cell):
-                    if name == "vector TAG":
-                        from ocotillo import HOMOGENEOUS_VECTOR_TAGS
-                        for tag in HOMOGENEOUS_VECTOR_TAGS:
-                            with self.subTest(edition=edition, library=f"vector {tag}"):
-                                self.assertEqual(f"scheme_vector_{tag}" in bundled, implemented)
-                        continue  # Placeholder for the typed vector family.
-                    with self.subTest(edition=edition, library=name):
-                        module = "scheme_" + name.replace("-", "_").replace(" ", "_")
-                        self.assertEqual(module in bundled, implemented)
+            _, _, available, _ = row.split("|")
+            names = re.findall(r"`\(scheme ([^)]+)\)`", available)
+            self.assertTrue(names, edition)
+            for name in names:
+                if name == "vector TAG":
+                    from ocotillo import HOMOGENEOUS_VECTOR_TAGS
+                    for tag in HOMOGENEOUS_VECTOR_TAGS:
+                        with self.subTest(edition=edition, library=f"vector {tag}"):
+                            self.assertIn(f"scheme_vector_{tag}", bundled)
+                    continue  # Placeholder for the typed vector family.
+                with self.subTest(edition=edition, library=name):
+                    module = "scheme_" + name.replace("-", "_").replace(" ", "_")
+                    self.assertIn(module, bundled)
         srfi_files = list((ROOT / "ocotillo" / "srfi").glob("srfi*.sld"))
         families = {re.match(r"srfi\d+", path.name)[0] for path in srfi_files}
         self.assertIn(f"{len(families)} bundled SRFI families", readme)

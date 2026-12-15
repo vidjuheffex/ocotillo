@@ -4,23 +4,6 @@ Ocotillo targets R7RS Scheme on Python, including the published R7RS-large
 edition library names. Library availability is not a claim of complete
 standards conformance.
 
-## Extension imports
-
-Ocotillo bundles its implementation-specific libraries under `(ocotillo ...)`.
-When upgrading from 0.12.x or earlier, replace these names wherever your
-project names a library. The exports are unchanged.
-
-| Previous import | New import |
-| --- | --- |
-| `(scheme python)` | [`(ocotillo python)`](python.md) |
-| `(concurrency futures)` | [`(ocotillo futures)`](fetch-futures.md#futures) |
-| `(net fetch)` | [`(ocotillo fetch)`](fetch-futures.md#fetch) |
-
-Update `import` forms, `cond-expand` library checks and quoted names passed
-to `environment`. The old names have no aliases. If a Python host imports
-compiled Scheme modules directly, use `ocotillo_python`, `ocotillo_futures`
-and `ocotillo_fetch` respectively.
-
 ## At a glance
 
 | Standard | Status |
