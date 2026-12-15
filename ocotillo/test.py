@@ -32,6 +32,7 @@ TEST_FILES = (
     TEST_DIR / "test_scheme_r5rs.scm",
     TEST_DIR / "test_strings.scm",
     TEST_DIR / "test_ocotillo_python.scm",
+    TEST_DIR / "test_ocotillo_classes.scm",
     TEST_DIR / "test_library_imports.scm",
     TEST_DIR / "test_scheme_list.scm",
     TEST_DIR / "test_scheme_comparator_sort.scm",

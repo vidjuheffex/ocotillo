@@ -125,6 +125,14 @@ needs a conversion. `hash-table->dict` accepts either Scheme constructor;
   `class-name`, `is-a?` and `subclass?`.
 - `dot-syntax`, described above.
 
+The [classes library](https://vidjuheffex.github.io/ocotillo/docs/reference/ocotillo_classes/)
+shares the same `class?`, `object-class`, `class-name`, `is-a?` and `subclass?`
+bindings. Importing both libraries together is safe. Scheme instances use
+native Python types. For these instances `object-class` returns the Scheme
+class descriptor and Python's `type` returns its backing type. Construct
+Scheme instances with their generated constructors. `make-object` takes
+a Python class.
+
 | Scheme value | Python representation |
 | --- | --- |
 | Ordinary list | Scheme `Pair` chain |

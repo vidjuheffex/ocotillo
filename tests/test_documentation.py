@@ -176,7 +176,10 @@ class DocumentationTests(unittest.TestCase):
             for module in private_modules:
                 self.assertFalse((output / "reference" / f"{module}.md").exists())
                 self.assertNotIn(f"{module}.md", reference_index)
-            for public in ("ocotillo_python", "ocotillo_keywords", "ocotillo_fetch", "ocotillo_futures"):
+            classes = (output / "reference" / "ocotillo_classes.md").read_text()
+            self.assertIn("make-point", classes)
+            for public in ("ocotillo_classes", "ocotillo_python", "ocotillo_keywords",
+                           "ocotillo_fetch", "ocotillo_futures"):
                 self.assertIn(public, public_modules)
                 self.assertTrue((output / "reference" / f"{public}.md").exists())
                 self.assertIn(f"{public}.md", reference_index)

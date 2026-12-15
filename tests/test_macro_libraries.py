@@ -345,6 +345,23 @@ class MacroLibraryTests(unittest.TestCase):
         """, "singletons")
         self.assertEqual(result, "(42)#t#f(10 10)")
 
+    def test_classes_across_library_boundaries(self):
+        (self.lib / "points.sld").write_text("""
+            (define-library (points)
+              (export point make-point point? point-x)
+              (import (scheme base) (ocotillo classes))
+              (begin
+                (define-class (point x) (<root>)
+                  (ivars (public x x)))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (ocotillo classes) (points))
+            (define-class (pixel n) (point (+ n 1)))
+            (define p (make-pixel 41))
+            (write (list (point? p) (point-x p) (subclass? pixel point)
+                         (eq? point (object-class (make-point 0)))))
+        """, "points", "ocotillo_classes"), "(#t 42 #t #t)")
+
     def test_syntax_case_cached_transformer(self):
         (self.lib / "scmacros.sld").write_text("""
             (define-library (scmacros)

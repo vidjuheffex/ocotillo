@@ -130,6 +130,14 @@ try {
      (eqv? (exact 3.125) 25/8))`);
   assert.match(await transcript.textContent(), /\n#t\n$/);
 
+  await enter(`(import (ocotillo classes) (ocotillo python))
+(define-class (position x) (<root>) (ivars (public x x)))
+(define-class (marker n) (position (+ n 1)))
+(define mark (make-marker 41))
+(and (position? mark) (= (position-x mark) 42)
+     (eq? (object-class mark) marker) (not (procedure? marker)))`);
+  assert.match(await transcript.textContent(), /\n#t\n$/);
+
   // Fetch must use the same URL profile in the browser build, too.
   await enter('(import (scheme base) (ocotillo fetch))\n(request-url (make-request "HTTPS://FAß.example:443/a/../caf%C3%A9/%FF%GG?#fragment"))');
   assert.match(await transcript.textContent(), /\n"https:\/\/xn--fa-hia\.example\/caf%C3%A9\/%FF%GG\?#fragment"\n$/);
