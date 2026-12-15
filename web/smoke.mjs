@@ -341,6 +341,21 @@ print("Chain released")
           (loop (+ i 1) (+ sum x))))))`);
   assert.match(await transcript.textContent(), /\n#t\n$/);
 
+  // Calculated scalar operands use the guarded paths within procedures.
+  // Exercise a nested packed read inside a computed setter as well as
+  // capturing an index before its binding is changed by the value operand.
+  await enter(`(let ((v (pv64:f64vector 1.0 2.0 3.0)))
+  (define (update v base i)
+    (pv64:f64vector-set! v (+ base i) (* 2.0 (pv64:f64vector-ref v (+ base i))))
+    (pv64:f64vector-ref v (+ base i)))
+  (define (capture v i)
+    (vector-set! v i (begin (set! i 1) #f))
+    v)
+  (and (= (update v 1 0) 4.0)
+       (equal? (pv64:f64vector->list v) '(1.0 4.0 3.0))
+       (equal? (capture (vector 1 2) 0) #(#f 2))))`);
+  assert.match(await transcript.textContent(), /\n#t\n$/);
+
   // The guarded range loop handles exact integer bounds and keeps the
   // original comparison for inexact bounds (including on Pyodide).
   await enter(`(let ((v (pv64:f64vector 1.0 2.0 3.0)))

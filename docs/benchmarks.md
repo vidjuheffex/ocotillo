@@ -222,3 +222,21 @@ uv run --locked python benchmarks/compiled_numeric.py --checkout ../ocotillo-num
 
 Alternate runs on the same interpreter and machine. These measurements are
 isolated numeric kernels, not whole-application performance estimates.
+
+### Calculated vector operands
+
+The calculated-operand benchmark measures compiled direct reads (a control),
+offset reads, computed setter values, and a row interpolation loop with
+computed neighbor indices and nested reads. Both ordinary vectors and
+SRFI 160 f64vectors are tested. It checks sums and complete result buffers
+outside the timed regions and reports median CPU time.
+
+```sh
+uv run --locked python benchmarks/compiled_vector_operands.py
+git worktree add --detach ../ocotillo-vector-operands-baseline v0.12.1
+uv run --locked python benchmarks/compiled_vector_operands.py --checkout ../ocotillo-vector-operands-baseline
+```
+
+The benchmark exercises guarded calculated operands without sharing guards
+across accesses. Compare alternating runs on the same interpreter; these
+are isolated kernels rather than end-to-end mesh timings.
