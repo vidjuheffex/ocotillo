@@ -1,5 +1,9 @@
 # Working with procedural macros
 
+SRFI 211 is partially implemented. The six available sublibraries are
+listed on this reference page. Test individual library availability with
+`cond-expand` rather than the unadvertised `srfi-211` feature.
+
 ### Low-level syntax
 
 A low-level transformer takes one syntax object and returns the syntax to
