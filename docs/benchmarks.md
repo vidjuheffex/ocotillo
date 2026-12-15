@@ -240,3 +240,20 @@ uv run --locked python benchmarks/compiled_vector_operands.py --checkout ../ocot
 The benchmark exercises guarded calculated operands without sharing guards
 across accesses. Compare alternating runs on the same interpreter; these
 are isolated kernels rather than end-to-end mesh timings.
+
+### Proven vector scalar guards
+
+This benchmark measures affine index expressions, packed literal and
+calculated writes whose scalar validity can be proven, and direct read and
+dynamic write controls. It checks the sums and complete result buffers
+outside the timed regions and reports median CPU time.
+
+```sh
+uv run --locked python benchmarks/compiled_vector_guards.py
+uv run --locked python benchmarks/compiled_vector_guards.py --checkout ../ocotillo-vector-guards-baseline
+```
+
+Use a checkout at the preceding compiler change as the baseline. Alternate
+runs on the same interpreter and machine. These are isolated kernels, not
+whole-application measurements. Callable/receiver checks are retained at
+every access; unknown arithmetic or values still use dynamic guards.

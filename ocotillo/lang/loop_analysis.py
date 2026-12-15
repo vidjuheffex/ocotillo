@@ -47,6 +47,80 @@ def nonnegative_inductions(loop):
     )
 
 
+@dataclass(frozen=True, slots=True)
+class ScalarFacts:
+    """Exact Python scalar type and optional inclusive integer bounds."""
+    kind: type
+    lower: int | None = None
+    upper: int | None = None
+
+    def fits(self, lower, upper=None):
+        """Prove an integer lies in the half-open interval [lower, upper)."""
+        return (self.kind is int and self.lower is not None and self.lower >= lower
+                and (upper is None or self.upper is not None and self.upper < upper))
+
+
+# All supported packed integer ranges fit within these limits. Widen larger
+# bounds rather than evaluating arbitrarily large integer expressions at
+# compile time: this is a proof, not constant folding.
+_LIMIT = 1 << 64
+
+
+def _integer_facts(lower, upper):
+    lower = None if lower is None or lower < -_LIMIT else min(lower, _LIMIT)
+    upper = None if upper is None or upper > _LIMIT else max(upper, -_LIMIT)
+    return ScalarFacts(int, lower, upper)
+
+
+def _combine_integer(operator, left, right):
+    a, b, c, d = left.lower, left.upper, right.lower, right.upper
+    if operator == "+":
+        return _integer_facts(a + c if a is not None and c is not None else None,
+                              b + d if b is not None and d is not None else None)
+    if operator == "-":
+        return _integer_facts(a - d if a is not None and d is not None else None,
+                              b - c if b is not None and c is not None else None)
+    if None not in (a, b, c, d):
+        products = (a * c, a * d, b * c, b * d)
+        return _integer_facts(min(products), max(products))
+    if left.fits(0) and right.fits(0):
+        return _integer_facts(a * c, b * d if b is not None and d is not None else None)
+    return ScalarFacts(int)
+
+
+def scalar_facts(node, inductions):
+    """Prove scalar facts only for literal data, counters and native arithmetic.
+
+    The actual operands still execute at run time (including exceptions).
+    Unknown calls, rebound arithmetic, arbitrary locals and foreign Python
+    numbers cannot establish a proof. No vector representation or global
+    procedure binding is assumed invariant across calls or iterations.
+    """
+    if type(node) is ir.Const and node.literal_builder is None:
+        if type(node.value) is int:
+            return _integer_facts(node.value, node.value)
+        if type(node.value) is float:
+            return ScalarFacts(float)
+    if type(node) is ir.LocalRef and node.variable in inductions:
+        return ScalarFacts(int, lower=0)
+    if type(node) is not ir.Primitive or node.operator not in ("+", "-", "*"):
+        return None
+    arguments = [scalar_facts(argument, inductions) for argument in node.arguments]
+    if not arguments or any(argument is None for argument in arguments):
+        return None
+    if any(argument.kind is float for argument in arguments):
+        return ScalarFacts(float)
+    if len(arguments) == 1:
+        # The emitter's unary primitive is negation.
+        argument = arguments[0]
+        return _integer_facts(-argument.upper if argument.upper is not None else None,
+                              -argument.lower if argument.lower is not None else None)
+    result = arguments[0]
+    for argument in arguments[1:]:
+        result = _combine_integer(node.operator, result, argument)
+    return result
+
+
 def _terminal(node):
     """Final expression of a straight-line body, possibly with local bindings."""
     while True:

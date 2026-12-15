@@ -37,4 +37,23 @@
           (loop (+ i 1) (+ sum (f64vector-ref v i)))))))
 (test-equal 3.0 (loopopt-assigned-bound (f64vector 1.0 2.0 3.0 4.0) 4))
 
+(define (loopopt-affine v n)
+  (do ((i 0 (+ i 1)) (sum 0.0 (+ sum (f64vector-ref v (+ (* i 2) 1)))))
+      ((= i n) sum)))
+(test-equal 3.0 (loopopt-affine (f64vector 0.0 1.0 0.0 2.0) 2))
+(test-equal 3.0 (loopopt-affine (f64vector 0.0 1.0 0.0 2.0) 2.0))
+(test-error IndexError (loopopt-affine (f64vector 0.0 1.0) 2))
+
+(define (loopopt-ramp v n)
+  (do ((i 0 (+ i 1))) ((= i n) v)
+    (f64vector-set! v (+ i 1) (+ i 0.5))))
+(test-equal '(0.0 0.5 1.5) (f64vector->list (loopopt-ramp (f64vector 0.0 0.0 0.0) 2)))
+
+(define (loopopt-overflow v n)
+  (do ((i 0 (+ i 1))) ((= i n) v)
+    (u32vector-set! v i (+ i 4294967295))))
+(let ((v (u32vector 1 2)))
+  (test-error TypeError (loopopt-overflow v 2))
+  (test-equal '(4294967295 2) (u32vector->list v)))
+
 (test-end "counted vector loops")

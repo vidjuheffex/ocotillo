@@ -1073,13 +1073,11 @@ class Emitter:
                 result = ast.BinOp(result, ast.FloorDiv(), ast.Constant(2))
         else:
             index = arguments[1]
-            if not literal_index and not (
-                type(index_node) is ir.LocalRef and index_node.variable in self.nonnegative_indices
-            ):
-                checks.extend((
-                    exact(index, self._runtime("builtins", "int")),
-                    ast.Compare(index, [ast.GtE()], [ast.Constant(0)]),
-                ))
+            facts = loop_analysis.scalar_facts(index_node, self.nonnegative_indices)
+            if facts is None or facts.kind is not int:
+                checks.append(exact(index, self._runtime("builtins", "int")))
+            if facts is None or not facts.fits(0):
+                checks.append(ast.Compare(index, [ast.GtE()], [ast.Constant(0)]))
             if tag == "vector":
                 # Preserve the checked procedure's range error (including
                 # subclasses with their own length/index behavior via fallback).
@@ -1088,17 +1086,19 @@ class Emitter:
                 result = ast.Subscript(data, index, ast.Load())
             else:
                 value = arguments[2]
+                facts = loop_analysis.scalar_facts(node.arguments[2], self.nonnegative_indices)
                 if tag.startswith("f"):
-                    checks.append(exact(value, self._runtime("builtins", "float")))
+                    if facts is None or facts.kind is not float:
+                        checks.append(exact(value, self._runtime("builtins", "float")))
                 elif tag != "vector":
                     from ocotillo.runtime.srfi160_runtime import _INTEGER_RANGES
 
                     low, high = _INTEGER_RANGES[tag]
-                    checks.extend((
-                        exact(value, self._runtime("builtins", "int")),
-                        ast.Compare(ast.Constant(low), [ast.LtE(), ast.Lt()],
-                                    [value, ast.Constant(high)]),
-                    ))
+                    if facts is None or facts.kind is not int:
+                        checks.append(exact(value, self._runtime("builtins", "int")))
+                    if facts is None or not facts.fits(low, high):
+                        checks.append(ast.Compare(ast.Constant(low), [ast.LtE(), ast.Lt()],
+                                                  [value, ast.Constant(high)]))
                 result = ast.Assign([ast.Subscript(data, index, ast.Store())], value)
 
         if tag == "vector":
