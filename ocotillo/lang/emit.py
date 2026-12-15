@@ -800,8 +800,13 @@ class Emitter:
         # During expansion the live frame contains the compiler's actual local
         # variables. On cache load, rebuild the lexical names and local macros.
         scope = _load(self.syntax_constants[env])
+        from ocotillo.lang.expand import PatternVariable
+
+        aliases = {key for key, _, recursive, _ in env.definitions or () if recursive is None}
+        # Match values are captured by the generated code. The restored
+        # syntax scope only needs their identities for alias lookup.
         variables = [self._literal(key) for key, value in env.bindings.items()
-                     if isinstance(value, ir.Variable)]
+                     if isinstance(value, (ir.Variable, PatternVariable)) and key not in aliases]
         definitions = []
         from ocotillo.lang.expand import SyntaxParameter
 
@@ -1264,6 +1269,13 @@ class Emitter:
             call.keywords.append(ast.keyword("env", self._syntax_env(node.env)))
         return call
 
+    def _define_alias(self, node):
+        return _call(
+            _python(_EXPAND, ("install_alias",)),
+            self._globals(), ast.Constant(node.name), self._literal(node.target),
+            self._syntax_env(node.env),
+        )
+
     def _import(self, node):
         return _call(
             _python(_MODULE, ("install_import",)),
@@ -1665,6 +1677,7 @@ _EMIT = {
     ir.NamedLet: Emitter._named_let,
     ir.Define: Emitter._define,
     ir.DefineSyntax: Emitter._define_syntax,
+    ir.DefineAlias: Emitter._define_alias,
     ir.Import: Emitter._import,
     ir.Exports: Emitter._exports,
 }

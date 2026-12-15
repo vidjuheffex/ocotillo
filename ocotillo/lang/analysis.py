@@ -773,7 +773,10 @@ class ProjectAnalysis:
         if kind is ir.Import:
             self.stage_import(expander, node)
         elif kind is ir.DefineSyntax:
+            env.binding_aliases.pop(node.name, None)
             env.macros[node.name] = expander.macros[node]
+        elif kind is ir.DefineAlias:
+            expand.install_alias_binding(env, node.name, node.binding)
         elif kind is ir.Define:
             env.globals[node.name] = object()
             key = (env, node.name)

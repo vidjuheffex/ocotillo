@@ -390,6 +390,90 @@ class MacroLibraryTests(unittest.TestCase):
             (write (list answer (exported)))
         """, "spliced"), "(42 42)")
 
+    def test_pattern_and_spliced_aliases_survive_cache_reload(self):
+        (self.lib / "patterns.sld").write_text("""
+            (define-library (patterns)
+              (export collect answer)
+              (import (scheme base) (srfi 188) (srfi 211 syntax-case) (srfi 212))
+              (begin
+                (splicing-let-syntax ((hidden (syntax-rules () ((_) 42))))
+                  (alias answer hidden))
+                (define-syntax collect
+                  (lambda (form)
+                    (syntax-case form ()
+                      ((_ x ...)
+                       (let ()
+                         (alias item x)
+                         #'(list item ...))))))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (patterns))
+            (write (let ((item 2) (list #f)) (collect (answer) item)))
+            (write (collect))
+        """, "patterns"), "(42 2)()")
+
+    def test_aliases_share_exported_binding_after_cache_load(self):
+        (self.lib / "aliased.sld").write_text("""
+            (define-library (aliased)
+              (export original alternate bump! choose)
+              (import (scheme base) (srfi 212))
+              (begin
+                (define original 1)
+                (alias alternate original)
+                (alias choose if)
+                (define (bump!) (set! alternate (+ alternate 1)))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (srfi 212)
+                    (srfi 211 low-level)
+                    (rename (aliased) (alternate other)))
+            (alias another other)
+            (define-syntax same?
+              (lambda (_) (free-identifier=? #'original #'another)))
+            (write (same?))
+            (bump!)
+            (write (list original other another (choose #t 42 #f)))
+            (set! another 7)
+            (write (list original other another))
+        """, "aliased"), "#t(2 2 2 42)(7 7 7)")
+
+    def test_alias_reexport_keeps_live_location(self):
+        (self.lib / "source.sld").write_text("""
+            (define-library (source)
+              (export original)
+              (import (scheme base))
+              (begin (define original 1)))
+        """, "utf8")
+        (self.lib / "reexport.sld").write_text("""
+            (define-library (reexport)
+              (export alternate)
+              (import (scheme base) (source) (srfi 212))
+              (begin (alias alternate original)))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (source) (reexport))
+            (import (srfi 212))
+            (alias other alternate)
+            (set! other 42)
+            (write (list original alternate other))
+        """, "source", "reexport"), "(42 42 42)")
+
+    def test_local_syntax_alias_in_cached_transformer(self):
+        (self.lib / "aliasmacro.sld").write_text("""
+            (define-library (aliasmacro)
+              (export emit)
+              (import (scheme base) (srfi 212) (srfi 211 low-level))
+              (begin
+                (define-syntax emit
+                  (let ()
+                    (alias make-list list)
+                    (lambda (_) #'(make-list 42))))))
+        """, "utf8")
+        self.assertEqual(self.run_twice("""
+            (import (scheme base) (scheme write) (aliasmacro))
+            (write (emit))
+        """, "aliasmacro"), "(42)")
+
     def test_a_syntax_parameter_across_libraries(self):
         self.assertEqual(
             self.run_twice(LOOPS_PROGRAM, "loops", "loop_tools"),
