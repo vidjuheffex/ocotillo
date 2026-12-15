@@ -28,7 +28,7 @@ and `ocotillo_fetch` respectively.
 | R7RS-small | All 16 library declarations available |
 | Red Edition | All published library names available |
 | Tangerine Edition | All published library names available |
-| Yellow Edition | Partial syntax and multiple-value support |
+| Yellow Edition | All 12 features in the Yellow checklist available |
 
 <!-- SRFI COUNTS -->
 
@@ -40,9 +40,9 @@ See [Using libraries](libraries.md) for imports and examples.
 
 The matrix tracks the published [Red Edition](https://small.r7rs.org/wiki/RedEdition/)
 and [Tangerine Edition](https://github.com/johnwcowan/r7rs-work/blob/master/TangerineEdition.md)
-ballots and the emerging Yellow Edition, using the
-[Scheme portability guide](https://docs.scheme.org/guide/r7rs-portable/) as a
-cross-reference. The same detailed matrix is maintained in the
+ballots and the Yellow features listed in the
+[Scheme portability guide](https://docs.scheme.org/guide/r7rs-portable/).
+The detailed matrix is maintained in the
 [README](../README.md#r7rs-large-progress).
 
 <!-- R7RS-LARGE MATRIX -->
