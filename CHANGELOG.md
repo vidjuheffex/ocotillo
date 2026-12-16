@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.14.3] - 2026-12-15
+
 ### Added
 
 - Embed `(ocotillo workers)` in Pyodide apps using the wheel's
@@ -810,7 +812,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.2...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.3...HEAD
+[0.14.3]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.2...v0.14.3
 [0.14.2]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.1...v0.14.2
 [0.14.1]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/vidjuheffex/ocotillo/compare/v0.13.1...v0.14.0
