@@ -243,7 +243,7 @@ def flfma(x, y, z):
             return _NAN
         except OverflowError:
             return math.copysign(_INF, x * y)
-    # Exact-rational fallback, including Python 3.12 and the browser.
+    # Exact-rational fallback, including Python 3.12.
     if not (math.isfinite(x) and math.isfinite(y)) or x == 0.0 or y == 0.0:
         return x * y + z
     if not math.isfinite(z):

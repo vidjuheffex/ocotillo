@@ -9,6 +9,11 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Changed
+
+- The browser REPL runs Python 3.14.2 with the Pyodide fix for releasing
+  long linked chains. Desktop Python support remains 3.12–3.14.
+
 ## [0.14.3] - 2026-12-15
 
 ### Added

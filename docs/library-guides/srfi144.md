@@ -15,6 +15,6 @@ architecture. The runtime constant and compile-time feature share the same
 capability decision. This is a policy about the relative cost of Scheme
 procedure calls, not a guarantee of a hardware instruction or identical
 timings for every input and host library. Without `math.fma` (including
-Python 3.12 and the current browser runtime), exact-rational fused
+Python 3.12), exact-rational fused
 arithmetic is retained without the speed flag. The focused portability CI
 measures compiled Scheme calls; see [the FMA performance tests](https://github.com/vidjuheffex/ocotillo/blob/main/tests/test_fma_performance.py).

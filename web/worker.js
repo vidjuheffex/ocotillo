@@ -1,4 +1,5 @@
-importScripts("./pyodide/pyodide.js", "./browser_workers.js");
+import { loadPyodide } from "./pyodide/pyodide.mjs";
+import "./browser_workers.js";
 
 /** Forward UTF-8 output, including partial lines and split characters. */
 function stream(type) {
@@ -34,7 +35,7 @@ async function start() {
   const py = await loadRuntime();
   const host = py.pyimport("browser_console");
   OcotilloWorkers.registerWorkerFactory(py,
-    () => new Worker(new URL("?isolated", self.location.href)),
+    () => new Worker(new URL("?isolated", self.location.href), { type: "module" }),
     () => host.package_snapshot());
   py.setStdout(stream("stdout"));
   py.setStderr(stream("stderr"));

@@ -97,7 +97,7 @@ function open(demo) {
     // The demo steps still to play. Null in a plain console and once the demo ends.
     let steps = demo ? [...demo.steps] : null;
     setStatus(demo ? "Loading demo…" : "Loading…", { loadingDemo: Boolean(demo) });
-    worker = new Worker(new URL("./worker.js", import.meta.url));
+    worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
     worker.onerror = (event) => stopped(event.message || "Could not start the Scheme worker.");
     worker.onmessage = ({ data }) => {
       switch (data.type) {

@@ -1,6 +1,7 @@
 {
   "name": "ocotillo-repl",
-  "description": "Browser-only Pyodide pin for a WASM stack overflow when releasing long linked chains. Before upgrading, rerun the standalone Python deallocation and Scheme lazy-stream regressions.",
+  "description": "Ocotillo browser REPL and embedded worker tests.",
+  "replPyodide": "314.1.0.dev0",
   "private": true,
   "type": "module",
   "dependencies": {

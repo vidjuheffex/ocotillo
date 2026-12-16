@@ -110,8 +110,8 @@ try {
 (list (python_version) __version__)`);
   const versions = (await transcript.textContent()).match(/\n\("([^"]+)" "([^"]+)"\)\n$/);
   assert.ok(versions, await transcript.textContent());
-  assert.match(versions[1], /^3\.12\./);
-  assert.equal(versions[2], manifest.dependencies.pyodide);
+  assert.match(versions[1], /^3\.14\./);
+  assert.equal(versions[2], manifest.replPyodide);
   console.log(`Browser Python ${versions[1]}, Pyodide ${versions[2]}`);
 
   // A library is loaded as the build compiled it, and isn't compiled here.
@@ -511,8 +511,8 @@ log`);
      (rx:regexp-matches? '(w/nocase (: "a" (look-ahead "B") "b")) "ab")
       (rx:regexp-matches? '(: ($ (+ alpha)) "-" (backref 1)) "abc-abc")
       (rx:regexp-matches? '(: "ab" (look-behind "ab") "c") "abc")
-     (not fl:fl-fast-fl+*)
-     (not (cond-expand (fl-fast-fl+* #t) (else #f)))
+     fl:fl-fast-fl+*
+     (cond-expand (fl-fast-fl+* #t) (else #f))
      (= (fl:fl+* 2.0 3.0 4.0) 10.0)
      (= (fl:flquotient 0.5 0.1) 4.0)
      (< (abs (- (fl:flfirst-bessel 0 1.0) 0.7651976865579666)) 1e-12)

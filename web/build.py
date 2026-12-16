@@ -2,12 +2,14 @@
 
 from importlib.metadata import distribution
 from hashlib import sha256
+from io import BytesIO
 import json
 import sys
 import subprocess
 from pathlib import Path
 from shutil import copyfile
 from tempfile import TemporaryDirectory
+from urllib.request import urlopen
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from ocotillo import libraries, package_dir
@@ -17,36 +19,51 @@ WEB = Path(__file__).resolve().parent
 DIST = WEB / "dist"
 
 
+# pyodide/pyodide#6628, merge 88df10c. Replace with npm before 2027-02-14.
+CORE_URL = "https://nightly.link/pyodide/pyodide/actions/runs/49679309146/core-build-Linux.zip"
+CORE_SHA256 = "ec50ee7a085b8de8fa5240c8715ab8ae39737bc075c218de2292f00c80d3d7c5"
+
+
+def install_runtime(runtime):
+    cache = WEB / "build" / f"{CORE_SHA256}.zip"
+    if cache.exists():
+        data = cache.read_bytes()
+    else:
+        with urlopen(CORE_URL, timeout=120) as response:
+            data = response.read()
+    if sha256(data).hexdigest() != CORE_SHA256:
+        raise ValueError(f"Unexpected Pyodide archive checksum, check {cache} and {CORE_URL}")
+    if not cache.exists():
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_bytes(data)
+    with ZipFile(BytesIO(data)) as core:
+        info = json.loads(core.read("pyodide-lock.json"))["info"]
+        python = ".".join(map(str, sys.version_info[:2]))
+        if not info["python"].startswith(python + "."):
+            raise ValueError(f"Build with Python {info['python']} (same major/minor required)")
+        # CI ships only a small test catalog. Keep the full ABI-compatible wheel index.
+        package = WEB / "node_modules" / "pyodide-314"
+        version = json.loads((package / "package.json").read_bytes())["version"]
+        lock = json.loads((package / "pyodide-lock.json").read_bytes())
+        if any(info[key] != lock["info"][key] for key in ("python", "abi_version", "arch")):
+            raise ValueError("Pyodide core and package index disagree")
+        for name in ("pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip"):
+            core.extract(name, runtime)
+    for record in lock["packages"].values():
+        record["file_name"] = f"https://cdn.jsdelivr.net/pyodide/v{version}/full/{record['file_name']}"
+    (runtime / "pyodide-lock.json").write_text(json.dumps(lock))
+
+
 def build(*, catalog_dir=WEB / "akku", dist=DIST, documentation=True):
     """Bundle Python sources so the browser can import the prebuilt libraries."""
-    version = json.loads((WEB / "package.json").read_bytes())["dependencies"]["pyodide"]
-    installed = WEB / "node_modules" / "pyodide"
-    lock = json.loads((installed / "pyodide-lock.json").read_bytes())
-    if lock["info"]["version"] != version:
-        raise ValueError("Installed Pyodide differs from package.json. Run npm ci --prefix web.")
-    python = ".".join(map(str, sys.version_info[:2]))
-    if not lock["info"]["python"].startswith(python + "."):
-        raise ValueError(f"Build with Python {lock['info']['python']} (same major/minor required)")
+    version = json.loads((WEB / "package.json").read_bytes())["replPyodide"]
     release = dist / f"pyodide-{version}"
     # The browser's Python isn't the one the tests run on, so it has a cache
     # of its own.
     libraries.configure(
         library_path=[WEB], build_dir=WEB.parent / ".scheme-build" / release.name
     )
-    runtime = release / "pyodide"
-    runtime.mkdir(parents=True, exist_ok=True)
-    for name in (
-        "pyodide.js",
-        "pyodide.asm.js",
-        "pyodide.asm.wasm",
-        "python_stdlib.zip",
-    ):
-        copyfile(installed / name, runtime / name)
-
-    # This loader resolves optional wheels against indexURL along with local WASM.
-    for record in lock["packages"].values():
-        record["file_name"] = f"https://cdn.jsdelivr.net/pyodide/v{version}/full/{record['file_name']}"
-    (runtime / "pyodide-lock.json").write_text(json.dumps(lock))
+    install_runtime(release / "pyodide")
 
     catalog = (catalog_dir / "catalog.json").read_bytes()
     packages = dist / "akku"

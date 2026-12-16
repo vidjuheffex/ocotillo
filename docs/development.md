@@ -80,7 +80,7 @@ Build and serve the page locally with Node 24 and uv.
 
 ```sh
 npm ci --prefix web
-UV_PROJECT_ENVIRONMENT=web/.venv uv run --python 3.12 --locked python web/build.py
+UV_PROJECT_ENVIRONMENT=web/.venv uv run --python 3.14 --locked python web/build.py
 python3 -m http.server 8765 --bind 127.0.0.1 --directory web/dist
 ```
 
@@ -88,9 +88,16 @@ Open `http://127.0.0.1:8765/`. The build packages Pyodide, the locked Python
 dependencies, and the bundled libraries, compiled ahead as
 [`ocotillo build`](repl.md#compiling-ahead) does, in `web/dist`.
 
+The REPL temporarily uses the [Pyodide CI build](https://github.com/pyodide/pyodide/actions/runs/49679309146)
+with the [linked-chain deallocation fix](https://github.com/pyodide/pyodide/pull/6628).
+The first build downloads the archive via nightly.link and verifies its SHA-256.
+Later builds verify and reuse the copy in `web/build/`. Clean builds need a
+replacement before the artifact expires on February 14, 2027. Deployed pages
+serve the core locally. Optional wheels use the matching ABI from Pyodide 314.0.8.
+
 The catalog and original release archives live under `web/akku/`, so a normal
 site build uses the checked-in versions. To refresh the snapshot, install the
-browser test dependencies and run `UV_PROJECT_ENVIRONMENT=web/.venv uv run --python 3.12 --locked python web/refresh_akku.py`.
+browser test dependencies and run `UV_PROJECT_ENVIRONMENT=web/.venv uv run --python 3.14 --locked python web/refresh_akku.py`.
 The refresh reads Akku's public index, verifies Snow release hashes, and
 tests individual R7RS libraries in Chromium. It repeats the imports with
 only their selected dependencies before publishing the local snapshot.
