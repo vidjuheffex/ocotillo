@@ -82,11 +82,66 @@ run`);
 (check (equal? '(25 10) (await-all (list a b))))
 (check (worker-await-termination! pool 20))
 (set! answer (worker-terminated? pool))`);
+    // Observe actual invocation replies before the adapter receives them.
+    async function exercise(mode) {
+      let attempts = 0, terminated = 0, replies = 0, snapshots = 0;
+      const exits = [];
+      OcotilloWorkers.registerWorkerFactory(py, () => {
+        attempts++;
+        if (mode === "construct") throw new Error("Construction failed");
+        const fail = mode === "always" || (mode === "once" && attempts === 1);
+        const child = new Worker("../../embedded-worker.js" + (fail ? "?fail" : ""), { type: "module" });
+        const terminate = child.terminate.bind(child);
+        const exit = Promise.withResolvers();
+        exits.push(exit.promise);
+        child.terminate = () => { terminated++; terminate(); exit.resolve(); };
+        child.addEventListener("message", event => {
+          if (typeof event.data[0] !== "boolean") return;
+          replies++;
+          if (mode === "lost") {
+            event.stopImmediatePropagation();
+            child.dispatchEvent(new MessageEvent("messageerror"));
+          }
+        });
+        return child;
+      }, () => { snapshots++; return config; }, { startupRetries: 1 });
+      const args = mode === "raise" ? "'error '(\"export failed\")" : "'* '(6 7)";
+      let outcome;
+      try {
+        outcome = await run.callPromising(`
+(set! answer (call-with-worker-pool (make-worker-pool 1)
+  (lambda (p) (await (worker-submit! p '(scheme base) ${args})))))`);
+      } catch (error) {
+        outcome = error.message;
+      }
+      // The dispatcher can finish closing idle children on the next turn.
+      await Promise.all(exits);
+      return { attempts, terminated, replies, snapshots, outcome };
+    }
+    const retries = {};
+    for (const mode of ["once", "always", "construct", "raise", "lost"]) {
+      retries[mode] = await exercise(mode);
+    }
     run.destroy();
-    return { missing, failed, output, version: py.version, checks, sizes, closed, local: py.FS.analyzePath("/app/template").exists };
+    return { retries, missing, failed, output, version: py.version, checks, sizes, closed, local: py.FS.analyzePath("/app/template").exists };
   }, { wheel, indexURL });
+  const { once, always, construct, raise, lost } = result.retries;
+  assert.equal(once.outcome, 42);
+  assert.match(always.outcome, /2 attempts.*Template unavailable/);
+  assert.match(construct.outcome, /2 attempts.*Construction failed/);
+  assert.match(raise.outcome, /export failed/);
+  assert.match(lost.outcome, /Invalid worker reply/);
+  function checkCounts({ attempts, terminated, replies, snapshots }, expected) {
+    assert.equal(snapshots, 1);
+    assert.deepEqual([attempts, terminated, replies], expected);
+  }
+  checkCounts(once, [2, 2, 1]);
+  checkCounts(always, [2, 2, 0]);
+  checkCounts(construct, [2, 0, 0]);
+  checkCounts(raise, [1, 1, 1]);
+  checkCounts(lost, [1, 1, 1]);
   assert.match(result.missing, /no browser worker host registered.*registerWorkerFactory/);
-  assert.match(result.failed, /Missing application wheel/);
+  assert.match(result.failed, /1 attempt: .*Missing application wheel/);
   assert.deepEqual(result.output, ["42"]);
   assert.equal(result.checks, true);
   assert.deepEqual(result.sizes, [1, 2, 2]);

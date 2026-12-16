@@ -3,6 +3,7 @@
 import "./build/embedded/browser_workers.js";
 
 OcotilloWorkers.serveWorker(async ({ wheel, template, indexURL }) => {
+  if (location.search === "?fail") throw new Error("Template unavailable");
   if (!wheel) throw new Error("Missing application wheel");
   const { loadPyodide } = await import(indexURL + "pyodide.mjs");
   const py = await loadPyodide({ indexURL });

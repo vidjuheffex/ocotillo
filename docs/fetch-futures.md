@@ -487,6 +487,7 @@ OcotilloWorkers.registerWorkerFactory(
   py,
   size => new Worker("./child.js", { type: "module", name: `scheme-pool-${size}` }),
   size => ({ wheel, size }),
+  { startupRetries: 1 }, // Optional. Defaults to zero.
 );
 
 const calculate = py.runPython(`
@@ -535,16 +536,23 @@ For example, after writing compiled modules to `/app` with `py.FS`, run
 `py.runPython("from ocotillo import libraries; libraries.configure(prebuilt='/app')")`
 before returning the child. Install any dependencies the app needs there too.
 
-- `registerWorkerFactory(py, createWorker, snapshot)` registers a host for
+- `registerWorkerFactory(py, createWorker, snapshot, options)` registers a host for
   new pools in this interpreter. The optional synchronous `snapshot(size)`
   runs once at pool creation and returns structured-cloneable data.
 - `createWorker(size)` synchronously returns one fresh Worker per requested
   child. Both callbacks receive the pool's slot count. Ocotillo starts
   children on demand up to that bound. Each child gets a private copy of
   the pool snapshot. Replacing the registration leaves existing pools alone.
-- `serveWorker(load)` calls `load(snapshot)` once per child. A loader failure
-  fails the pending future and discards that child. A Scheme error leaves
-  the child available for the next call. Shutdown drains accepted calls.
+- `serveWorker(load)` calls `load(snapshot)` once per child. The optional
+  `startupRetries` setting is a nonnegative safe integer. It allows that
+  many extra attempts per job if construction throws or the child reports
+  a failure before invoking the export. The pool discards the failed child,
+  prefers an idle worker and otherwise starts a replacement with the same
+  snapshot. Loaders may run repeatedly, so make initialization safe to repeat.
+  Exhaustion fails the original future with the attempt count and last error.
+- Scheme errors leave the child available for the next call. Crashes and
+  invalid replies discard the child. None of these failures trigger a retry.
+  A silent worker can still leave a call pending. Shutdown drains accepted calls.
 - The helper enters `ocotillo.browser_workers.invoke_packed(packet)` through
   JSPI. This public child entry takes one opaque packet and returns its
   opaque reply. Use it only on a private, trusted channel between matching
