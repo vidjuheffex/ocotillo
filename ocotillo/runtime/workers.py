@@ -95,9 +95,9 @@ def _invoke(spec, export, payload):
 
 def _backend(size):
     if browser_tasks:
-        from browser_workers import WebWorkers
+        from ..browser_workers import _WebWorkers
 
-        return WebWorkers()
+        return _WebWorkers(size)
     if sys.platform == "wasi":
         raise RuntimeError("isolated workers require desktop Python")
     from concurrent import futures

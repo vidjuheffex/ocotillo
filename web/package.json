@@ -8,6 +8,7 @@
     "pyodide": "0.27.7"
   },
   "devDependencies": {
-    "playwright-core": "1.65.2"
+    "playwright-core": "1.65.2",
+    "pyodide-314": "npm:pyodide@314.0.8"
   }
 }

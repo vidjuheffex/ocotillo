@@ -9,6 +9,12 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Embed `(ocotillo workers)` in Pyodide apps using the wheel's
+  `browser_workers.js` helper. Register a Worker factory, mount application
+  libraries and assets in each child, and use the same Scheme API as the REPL.
+
 ## [0.14.2] - 2026-12-15
 
 ### Added
