@@ -4,15 +4,16 @@ import { basename } from "node:path";
 import { chromium } from "playwright-core";
 
 const browser = await chromium.launch();
-try {
+async function check(runtime) {
   const page = await browser.newPage();
   const base = new URL("build/embedded/", process.argv[2]);
   const wheel = new URL(basename(process.argv[3]), base).href;
   await page.goto(base.href);
-  await page.addScriptTag({ url: "../../node_modules/pyodide/pyodide.js" });
+  const indexURL = new URL(`../../node_modules/${runtime}/`, base).href;
+  await page.addScriptTag({ url: indexURL + "pyodide.js" });
   await page.addScriptTag({ url: "./browser_workers.js" });
-  const result = await page.evaluate(async (wheel) => {
-    const py = await loadPyodide({ indexURL: new URL("../../node_modules/pyodide/", location.href).href });
+  const result = await page.evaluate(async ({ wheel, indexURL }) => {
+    const py = await loadPyodide({ indexURL });
     await py.loadPackage(wheel);
     const run = py.runPython(`
 from importlib.util import find_spec
@@ -33,25 +34,29 @@ run`);
     const sizes = [];
     let closed = 0;
     const secondChild = Promise.withResolvers();
-    const config = { wheel, template: "4242" };
+    const config = { wheel, indexURL, template: "4242" };
     OcotilloWorkers.registerWorkerFactory(py, (size) => {
       sizes.push(size);
-      const child = new Worker("../../embedded-worker.js");
+      const child = new Worker("../../embedded-worker.js", { type: "module" });
       if (size === 2 && sizes.length === 3) secondChild.resolve();
       const terminate = child.terminate.bind(child);
       child.terminate = () => { closed++; terminate(); };
       return child;
     }, () => config);
-    const product = await run.callPromising(`
-(define answer
-  (call-with-worker-pool (make-worker-pool 1)
-    (lambda (pool)
-      (await (worker-submit! pool '(scheme base) '* '(6 7))))))`);
+    const output = [];
+    py.setStdout({ batched: line => output.push(line) });
+    await run.callPromising(`
+(import (scheme base) (scheme write) (ocotillo workers) (ocotillo futures))
+(display (call-with-worker-pool (make-worker-pool 1)
+  (lambda (pool)
+    (await (worker-submit! pool '(scheme base) '* '(6 7))))))
+(newline)`);
+    py.runPython("import sys; sys.stdout.flush()");
     await run.callPromising("(define pool (make-worker-pool 2))");
     config.template = "changed";
     // A second registration affects only future pools. Exercise a loader
     // failure on that host without touching the first pool's snapshot.
-    OcotilloWorkers.registerWorkerFactory(py, () => new Worker("../../embedded-worker.js"), () => ({}));
+    OcotilloWorkers.registerWorkerFactory(py, () => new Worker("../../embedded-worker.js", { type: "module" }), () => ({}));
     let failed = "";
     try {
       await run.callPromising(`
@@ -78,16 +83,22 @@ run`);
 (check (worker-await-termination! pool 20))
 (set! answer (worker-terminated? pool))`);
     run.destroy();
-    return { missing, failed, product, checks, sizes, closed, local: py.FS.analyzePath("/app/template").exists };
-  }, wheel);
+    return { missing, failed, output, version: py.version, checks, sizes, closed, local: py.FS.analyzePath("/app/template").exists };
+  }, { wheel, indexURL });
   assert.match(result.missing, /no browser worker host registered.*registerWorkerFactory/);
   assert.match(result.failed, /Missing application wheel/);
-  assert.equal(result.product, 42);
+  assert.deepEqual(result.output, ["42"]);
   assert.equal(result.checks, true);
   assert.deepEqual(result.sizes, [1, 2, 2]);
   assert.equal(result.closed, 3);
   assert.equal(result.local, false);
-  console.log("Installed wheel passed embedded worker checks.");
+  console.log(`Pyodide ${result.version} printed 42 and passed embedded worker checks.`);
+  await page.close();
+}
+
+try {
+  await check("pyodide-314");
+  await check("pyodide");
 } finally {
   await browser.close();
 }

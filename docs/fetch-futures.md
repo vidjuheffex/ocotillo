@@ -475,15 +475,17 @@ For example, copy it into the directory containing your app's scripts.
 unzip -p ocotillo_scheme-*.whl ocotillo/browser_workers.js > browser_workers.js
 ```
 
-Load `browser_workers.js` with a script tag in a page or `importScripts` in
-a classic worker. Register the factory once on the parent's Pyodide instance
-before Scheme creates any pools. Here `appWheelPath` points to the wheel already installed in `py`.
+Load `browser_workers.js` with a script tag or a side-effect import.
+Register the factory on the parent's Pyodide instance before Scheme
+creates any pools. Here `appWheelPath` points to the wheel already installed
+in `py`. Use a **module worker** for Pyodide 314.0.8. Its loader rejects
+classic workers. This example also works with Pyodide 0.27.7.
 
 ```js
 const wheel = new URL(appWheelPath, location.href).href;
 OcotilloWorkers.registerWorkerFactory(
   py,
-  size => new Worker("./child.js", { name: `scheme-pool-${size}` }),
+  size => new Worker("./child.js", { type: "module", name: `scheme-pool-${size}` }),
   size => ({ wheel, size }),
 );
 
@@ -516,7 +518,8 @@ In `child.js`, install the handler synchronously. Do the asynchronous
 bootstrap inside the loader so the first call waits for the interpreter.
 
 ```js
-importScripts("./pyodide/pyodide.js", "./browser_workers.js");
+import "./browser_workers.js";
+import { loadPyodide } from "./pyodide/pyodide.mjs";
 
 OcotilloWorkers.serveWorker(async ({ wheel }) => {
   const py = await loadPyodide({

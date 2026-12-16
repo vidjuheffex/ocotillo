@@ -1,4 +1,4 @@
-// Load as a script in the page or with importScripts in a classic worker.
+// Load as a script or import this file for its OcotilloWorkers global.
 // One outstanding call per dedicated child, on a private, trusted channel.
 globalThis.OcotilloWorkers = (() => {
   function channel(child, initial) {

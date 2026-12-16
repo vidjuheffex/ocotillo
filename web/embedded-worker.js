@@ -1,10 +1,11 @@
 // Test application. Its only responsibilities are loading its own interpreter,
 // installing the wheel and mounting its own code and data.
-importScripts("./node_modules/pyodide/pyodide.js", "./build/embedded/browser_workers.js");
+import "./build/embedded/browser_workers.js";
 
-OcotilloWorkers.serveWorker(async ({ wheel, template }) => {
+OcotilloWorkers.serveWorker(async ({ wheel, template, indexURL }) => {
   if (!wheel) throw new Error("Missing application wheel");
-  const py = await loadPyodide({ indexURL: new URL("./node_modules/pyodide/", location.href).href });
+  const { loadPyodide } = await import(indexURL + "pyodide.mjs");
+  const py = await loadPyodide({ indexURL });
   await py.loadPackage(wheel);
   const code = await fetch("./build/embedded/embedded_fixture.py");
   if (!code.ok) throw new Error("Missing compiled fixture");
