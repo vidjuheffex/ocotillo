@@ -25,6 +25,28 @@ def run(source):
     session.run(source)
     return session.env.get("answer")
 run`);
+    // A suspended task must not replace its caller's thread or output port.
+    const isolated = await run.callPromising(`
+(import (only (srfi 18) current-thread thread-sleep!) (scheme write) (srfi 158))
+(define answer
+  (let* ((caller (current-thread))
+         (ready? #f)
+         (resume? #f)
+         (task (spawn (lambda ()
+                        (parameterize ((current-output-port (open-output-string)))
+                          (set! ready? #t)
+                          (let wait () (unless resume? (thread-sleep! 0.001) (wait)))
+                          (display "child")
+                          (get-output-string (current-output-port)))))))
+    (let wait () (unless ready? (thread-sleep! 0.001) (wait)))
+    (let ((same? (eq? caller (current-thread)))
+          (port (current-output-port)))
+      (set! resume? #t)
+      (and (equal? (await task) "child") same?
+           (eq? port (current-output-port))
+           (equal? (generator->list
+                     (make-coroutine-generator (lambda (yield) (yield 1) (yield 2))))
+                   '(1 2))))))`);
     let missing = "";
     try {
       await run.callPromising("(make-worker-pool 1)");
@@ -123,8 +145,9 @@ run`);
       retries[mode] = await exercise(mode);
     }
     run.destroy();
-    return { retries, missing, failed, output, version: py.version, checks, sizes, closed, local: py.FS.analyzePath("/app/template").exists };
+    return { isolated, retries, missing, failed, output, version: py.version, checks, sizes, closed, local: py.FS.analyzePath("/app/template").exists };
   }, { wheel, indexURL });
+  assert.equal(result.isolated, true);
   const { once, always, construct, raise, lost } = result.retries;
   assert.equal(once.outcome, 42);
   assert.match(always.outcome, /2 attempts.*Template unavailable/);

@@ -9,6 +9,12 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep Scheme parameters, handlers, ports and thread identity separate across
+  suspended Pyodide stacks. On Python 3.14, a generator could mistake its
+  caller for itself and fail on the next call.
+
 ## [0.14.4] - 2026-12-15
 
 ### Added
