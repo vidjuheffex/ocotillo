@@ -40,8 +40,8 @@
 
     ;; A native completion callback publishes the outcome. Demand must
     ;; never start another thread or submit a second copy of the job.
-    (define (managed-future wait)
-      (make-pending-future #f (make-mutex) #t wait))
+    (define (managed-future wait register)
+      (make-pending-future #f (make-mutex) #t wait register))
 
     ;;> Call a named export with a snapshot of the argument list. Return a
     ;;> future, or #f on admission timeout. A closed pool signals an error.

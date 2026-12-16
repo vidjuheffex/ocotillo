@@ -9,6 +9,12 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Try `future-on-ready!` in `(srfi 290)` or `(ocotillo futures)`. Register a
+  one-shot notification for success or failure and withdraw it independently
+  of the job. This is an experimental addition to Ocotillo's implementation.
+
 ## [0.14.7] - 2026-12-16
 
 ### Added

@@ -37,6 +37,8 @@ class ExecutorTests(unittest.TestCase):
         rt.shutdown(pool)
         start = rt.thread_start_bang
         failure = RuntimeError("cannot start worker")
+        notified = threading.Event()
+        bad.ready_callbacks.register(notified.set)
 
         def dispatch(job):
             if job is bad:
@@ -46,6 +48,7 @@ class ExecutorTests(unittest.TestCase):
         with patch.object(rt, "thread_start_bang", dispatch):
             gate.set()
             self.assertTrue(rt.await_termination(pool, 5))
+        self.assertTrue(notified.wait(5))
         skipped.assert_not_called()
         self.assertEqual(thread_join_bang(good, 0), 42)
         for _ in range(2):
