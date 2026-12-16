@@ -15,6 +15,7 @@ from ocotillo import libraries, names
 from . import control_runtime as control
 from .exact_complex import ExactComplex
 from .executors import _deadline, _wait
+from .notifications import ReadyCallbacks
 from .numeric_syntax import Rational
 from .pairs import Pair, list_to_py
 from .srfi160_runtime import NumericVector
@@ -166,9 +167,11 @@ class _Dispatcher:
 
     def finish(self, result, outcome):
         with self.changed:
-            result.set_result(outcome)
+            callbacks = result.publish(outcome)
             self.active -= 1
             self.changed.notify_all()
+        for notify in callbacks:
+            notify()
 
     def publish(self, result, task):
         try:
@@ -195,25 +198,29 @@ def _state(pool):
     return pool.state
 
 
-def _wait_result(result, changed, timeout):
-    from .srfi18_runtime import _seconds_until
+class _Result:
+    """Publish worker outcomes and claim notifications under the pool lock."""
 
-    if browser_tasks:
+    def __init__(self, changed):
+        self.changed = changed
+        self.outcome = None
+        self.ready_callbacks = ReadyCallbacks(changed)
+
+    def publish(self, outcome):
+        self.outcome = outcome
+        return self.ready_callbacks.claim()
+
+    def wait(self, timeout):
         deadline = _deadline(timeout)
-        while not result.done():
-            if deadline is not None and monotonic() >= deadline:
-                return False
-            _wait(changed, deadline)
-        return result.result()
-    try:
-        return result.result(_seconds_until(timeout))
-    except TimeoutError:
-        return False
+        with self.changed:
+            while self.outcome is None:
+                if deadline is not None and monotonic() >= deadline:
+                    return False
+                _wait(self.changed, deadline)
+            return self.outcome
 
 
 def submit(handle, library, export, args, wrap, timeout):
-    from concurrent.futures import Future
-
     pool = _state(handle)
     deadline = _deadline(timeout)
     parts, _ = list_to_py(library)
@@ -224,8 +231,8 @@ def submit(handle, library, export, args, wrap, timeout):
     spec = tuple(names.munge(p.name) if type(p) is Symbol else p for p in parts)
     name = names.munge(export.name)
     payload = _pack(tuple(list_to_py(args)[0]))
-    result = Future()
-    future = wrap(partial(_wait_result, result, pool.changed))
+    result = _Result(pool.changed)
+    future = wrap(result.wait, result.ready_callbacks.register)
     with pool.changed:
         waited = False
         while True:
@@ -246,14 +253,17 @@ def submit(handle, library, export, args, wrap, timeout):
 
 def cancel_pending(pool):
     pool = _state(pool)
+    callbacks = []
     with pool.changed:
         count = len(pool.queue)
         while pool.queue:
             result, _ = pool.queue.popleft()
             error = control.SchemeError("worker job cancelled before dispatch")
-            result.set_result(partial(control.raise_, error))
+            callbacks.extend(result.publish(partial(control.raise_, error)))
         pool.changed.notify_all()
-        return count
+    for notify in callbacks:
+        notify()
+    return count
 
 
 def shutdown(pool):

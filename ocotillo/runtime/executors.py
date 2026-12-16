@@ -37,13 +37,14 @@ class _Job(SchemeThread):
         # immediately, but admission cannot observe stale capacity.
         pool, self.pool = self.pool, None
         with pool.changed:
-            super()._publish()
-            pool.release_slot()
+            callbacks = list(super()._publish())
+            pool.release_slot(callbacks)
+        return callbacks
 
     def failed_to_start(self, error):
         self.pool = None
         self.result = partial(control_runtime.raise_, error)
-        super()._publish()
+        return super()._publish()
 
 
 class Executor:
@@ -55,7 +56,7 @@ class Executor:
         self.outstanding = 0
         self.queue = deque()
 
-    def release_slot(self):
+    def release_slot(self, callbacks):
         self.outstanding -= 1
         while self.queue:
             job = self.queue.popleft()
@@ -64,7 +65,7 @@ class Executor:
             except Exception as error:
                 # Already committed. Publish a failed future and transfer
                 # the same slot onward, even after repeated start failures.
-                job.failed_to_start(error)
+                callbacks.extend(job.failed_to_start(error))
                 self.outstanding -= 1
             else:
                 break

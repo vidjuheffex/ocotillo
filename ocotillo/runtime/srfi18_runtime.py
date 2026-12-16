@@ -16,6 +16,7 @@ from typing import Any, Callable
 
 
 from ocotillo.runtime import control_runtime, symbols
+from .notifications import ReadyCallbacks
 
 if sys.platform == "emscripten":
     from . import browser_tasks
@@ -74,6 +75,7 @@ class SchemeThread:
         self.state = "new"
         self.identifier = next(_thread_ids)
         self._done = Condition()
+        self.ready_callbacks = ReadyCallbacks(self._done)
         self._parameters = control_runtime.capture_parameter_bindings()
         self._thread = None if browser_tasks else threading.Thread(
             target=self._run,
@@ -109,12 +111,14 @@ class SchemeThread:
         except BaseException as error:
             self.exception = UncaughtException(error)
         finally:
-            self._publish()
+            for notify in self._publish():
+                notify()
 
     def _publish(self):
         with self._done:
             self.state = "terminated"
             self._done.notify_all()
+            return self.ready_callbacks.claim()
 
 
 class PrimordialThread:

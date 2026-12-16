@@ -318,11 +318,50 @@ cooperative task per computation in the browser REPL.
 | `await`, `touch` | Return the future's values or raise its exception; optionally time out. |
 | `await-all` | Start all lazy futures in a list, then collect one value from each in list order. |
 | `future-ready?` | Check completion without waiting or starting a lazy future. |
+| `future-on-ready!` | Register a one-shot notification and return a withdrawal procedure. |
 | `future?` | Test whether an object is a future. |
 
 `spawn` aliases `make-eager-future` and `await` aliases `touch`. Lazy futures start when demanded by
 `await`, `touch` or `await-all`. Both policies inherit parameter bindings at
 creation time. Completed outcomes are retained for subsequent waits.
+
+### Readiness notifications
+
+Ocotillo is testing `future-on-ready!` in `(srfi 290)`. The same procedure is
+available through `(ocotillo futures)`. It is outside the published draft.
+
+```scheme
+(import (scheme base) (scheme write) (srfi 290)
+        (only (srfi 18) make-mutex mutex-lock! mutex-unlock!))
+
+(define delivered (make-mutex))
+(define job (async (* 6 7)))
+(mutex-lock! delivered)
+(define withdraw
+  (future-on-ready! job
+    (lambda (ready)
+      (write (await ready))
+      (newline)
+      (mutex-unlock! delivered))))
+
+;; Keep this short program alive until the observer has printed 42.
+(mutex-lock! delivered)
+```
+
+Registration leaves a lazy future dormant. Each registration receives the
+future once when it succeeds or fails. The outcome is already available, so
+`await` inside the observer can return all values or raise the original
+exception. A late observer can run before registration returns.
+
+Call `(withdraw)` to remove just that registration. Repeating the call is
+safe. It cannot cancel the job or recall a notification already claimed for
+delivery. Waiting for a result does not wait for observers to finish.
+
+Keep observers short and thread-safe. Delivery order, thread and parameter
+bindings are unspecified. Send UI work to the event loop. Ocotillo ignores
+observer return values and catches observer exceptions so other registrations
+and the stored outcome are unaffected. Use `guard` in the observer if you
+need to report a failure.
 
 ### Timeouts and failures
 

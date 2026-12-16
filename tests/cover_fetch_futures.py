@@ -29,6 +29,7 @@ def main():
         runtime_files = sorted(
             (test.PROJECT_ROOT / "ocotillo/runtime").glob("fetch*.py")
         )
+        runtime_files.append(test.PROJECT_ROOT / "ocotillo/runtime/notifications.py")
         cov = coverage.Coverage(
             branch=True,
             config_file=False,

@@ -12,7 +12,7 @@
 ;;> }
 (define-library (srfi 290)
   (export make-eager-future make-lazy-future touch async spawn await
-          await-all future? future-ready?)
+          await-all future? future-ready? future-on-ready!)
   (import (scheme base) (ocotillo future core)
           (only (scheme inexact) finite?)
           (only (srfi 18) make-thread thread-start!
@@ -53,6 +53,18 @@
     ;;> without waiting. An unstarted lazy future returns #f and is not started.
     (define (future-ready? f)
       (procedure? ((future-wait f) 0)))
+
+    ;;> Experimental. Call proc with f once its outcome is available, possibly
+    ;;> before registration returns. Return an idempotent withdrawal procedure.
+    ;;> Registration leaves lazy futures dormant. Delivery runs outside
+    ;;> publication locks with unspecified thread and parameter bindings.
+    (define (future-on-ready! f proc)
+      (unless (and (future? f) (procedure? proc))
+        (error "future-on-ready! expects a future and a procedure"))
+      ((future-register f)
+        (lambda ()
+          ;; A failed observer cannot change the outcome or suppress its peers.
+          (guard (reason (else #f)) (proc f) #t))))
 
     (define (wait-timeout value)
       (cond ((eq? value #f) #f)
