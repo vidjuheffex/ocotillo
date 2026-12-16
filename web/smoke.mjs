@@ -145,6 +145,13 @@ try {
      (eq? (object-class mark) marker) (not (procedure? marker)))`);
   assert.match(await transcript.textContent(), /\n#t\n$/);
 
+  await enter(`(let ((task (make-dict "due_date" None)))
+  (and (none? (task.get "due_date" #f))
+       (eq? None (task.get "missing"))
+       (eq? None (or None "default"))
+       (not (none? #f))))`);
+  assert.match(await transcript.textContent(), /\n#t\n$/);
+
   await enter(`(import (only collections UserList))
 (define-class (doubled-list) (UserList)
   (methods (insert (index value) (super index (* 2 value)))))

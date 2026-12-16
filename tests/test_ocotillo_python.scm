@@ -3,12 +3,31 @@
         (srfi 64)
         (srfi 69)
         (only builtins bool int)
-        (only types SimpleNamespace MappingProxyType)
-        (only json dumps)
+        (only types SimpleNamespace MappingProxyType NoneType)
+        (only json dumps loads)
         (only builtins dict)
         (prefix (only (ocotillo keywords) apply/kw) extension-))
 
 (test-begin "ocotillo python")
+(test-group "Python None"
+  (test-eq "the Python singleton" (NoneType) None)
+  (test-equal "only None satisfies none?"
+              '(#t #f #f #f #f #f #f)
+              (map none? (list None #f #t '() "" 0 'None)))
+  (test-eq "None is true in Scheme" None (or None "default"))
+  (test-equal "explicit fallback" "" (if (none? None) "" None))
+  (test-eq "Python JSON round trip" None (loads (dumps None)))
+  (let ((record (make-dict "due_date" None)))
+    (test-assert "stored None" (none? (record.get 'due_date 'missing)))
+    (test-eq "present None keeps its value" None (dict-ref/default record "due_date" #f))
+    (test-equal "missing key uses the default" #f (dict-ref/default record "missing" #f))
+    (test-eq "hash table round trip" None
+             (dict-ref (hash-table->dict (dict->hash-table record)) "due_date"))
+    (test-assert "Python method returning None" (none? (record.clear))))
+  (let ((opaque (builtins..type "Opaque" (make-tuple)
+                  (make-dict "__class__" (builtins..property)))))
+    (test-equal "none? needs no access to __class__" #f (none? (opaque)))))
+
 (define dictionary (make-dict "name" "terrain" "height" 120))
 (test-assert "dict?" (dict? dictionary))
 (test-equal "dict-ref" "terrain" (dict-ref dictionary "name"))

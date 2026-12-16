@@ -44,12 +44,16 @@ jobs:
         if: matrix.python == '3.12'
         timeout-minutes: 5
         run: |
-          # Use Debian's stable Gauche package and keep the second Scheme
-          # implementation isolated from the Ocotillo environment.
+          # If Docker Hub limits pulls, fetch the same Debian image from
+          # Google's mirror. Run the Gauche checks only once.
+          image=debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+          if ! docker pull "$image"; then
+            image="mirror.gcr.io/library/$image"
+          fi
           docker run --rm \
             --mount type=bind,source="$GITHUB_WORKSPACE/tests/srfi125",target=/fixtures,readonly \
             --mount type=bind,source="$GITHUB_WORKSPACE/tests/srfi113",target=/sets,readonly \
-            debian:trixie-slim sh -ec '
+            "$image" sh -ec '
               apt-get update -qq
               apt-get install -y --no-install-recommends gauche
               gosh -V

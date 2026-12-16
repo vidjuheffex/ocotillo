@@ -9,6 +9,11 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- `(ocotillo python)` now exports Python's `None` singleton and a `none?`
+  predicate. `None` stays distinct from `#f` and the empty list.
+
 ## [0.14.6] - 2026-12-16
 
 ### Fixed

@@ -26,6 +26,30 @@ a binding. For example, `filter` raises an unbound-identifier error until it
 is imported or defined. Use `builtins..filter` to access Python's iterator,
 in a module that has the dot syntax.
 
+## Python `None`
+
+`(ocotillo python)` exports Python's `None` singleton and the predicate
+`none?`. You can pass `None` directly to Python and test for it on return.
+Only `#f` is false in Scheme, so `(or None "default")` returns `None`.
+Use `none?` to choose a fallback explicitly.
+
+```scheme
+(import (scheme base) (ocotillo python) (only json dumps))
+
+(define task (make-dict "name" "Animation" "due_date" None))
+(define due (task.get "due_date"))
+(if (none? due) "Unscheduled" due)              ; => "Unscheduled"
+(dumps due)                                    ; => "null"
+```
+
+Python's `dict.get` also returns `None` for a missing key by default.
+Use `dict-exists?` or supply a distinct default to tell the cases apart.
+
+```scheme
+(dict-ref/default task "due_date" 'missing)    ; => None
+(dict-ref/default task "owner" 'missing)       ; => missing
+```
+
 ## Keyword arguments
 
 `(ocotillo python)` re-exports the three keyword forms from the withdrawn
@@ -111,6 +135,7 @@ needs a conversion. `hash-table->dict` accepts either Scheme constructor;
 `(ocotillo python)` exports:
 
 - Keyword arguments: `call/kw`, `lambda/kw`, `define/kw`, and `apply/kw`.
+- `None` and `none?` for Python's null value.
 - Conversions: `list->python-list`, `python-list->list`, `vector->python-list`,
   `python-list->vector`, `list->tuple`, `tuple->list`, `vector->tuple`,
   `tuple->vector`, `dict->hash-table` and `hash-table->dict`.
