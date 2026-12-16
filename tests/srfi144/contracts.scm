@@ -22,6 +22,9 @@
 (test-equal -inf.0 (fllog 0.0))
 (test-equal +inf.0 (flatanh 1.0))
 (test-equal +inf.0 (flexp 1000.0))
+(test-assert "flexp-1 at one returns one of the two floats bracketing e - 1"
+             (fl<=? 1.718281828459045 (flexp-1 1.0) 1.7182818284590453))
+(test-equal "flexp-1 retains tiny inputs" 1e-20 (flexp-1 1e-20))
 (test-equal 0.0 (flposdiff -inf.0 +inf.0))
 (test-assert (flnan? (flposdiff +nan.0 1.0)))
 (test-equal 1.0 (flmax +nan.0 1.0))
