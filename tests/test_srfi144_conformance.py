@@ -1,7 +1,6 @@
 """Pinned SRFI 144 reference suite and binary64 boundary contracts."""
 from hashlib import sha1
 from pathlib import Path
-import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -43,6 +42,12 @@ class SRFI144Tests(unittest.TestCase):
         # two successive multiplies. Compare with independent generic
         # multiplication in the same evaluation order instead.
         source = source.replace("(flonum (expt x 3))", "(* (* x x) x)")
+        # Adding 1 to a correctly rounded expm1(1) on macOS gives a midpoint.
+        # Rounding ties to even selects the float just above fl-e.
+        source = source.replace(
+            "(test (fl+ one (flexp-1 one)) fl-e)",
+            "(test/alts (fl+ one (flexp-1 one)) fl-e (fladjacent fl-e posinf))",
+        )
         harness = harness.replace(
             "(else (equal? got expected))))",
             "((pair? expected) (and (pair? got) "
@@ -57,8 +62,7 @@ class SRFI144Tests(unittest.TestCase):
             (root / "tests_scheme_flonum.sld").write_text(source, encoding="utf-8")
             out = self.run_scheme(root, "(import (scheme base) (tests scheme flonum) (tests scheme test))\n"
                                         "(run-flonum-tests)\n(report-test-results)\n")
-        self.assertRegex(out, r"\b[1-9][0-9]* tests passed\b")
-        self.assertNotIn("tests failed", out)
+        self.assertEqual(out.strip(), "1282 tests passed")
 
     def test_contracts(self):
         with TemporaryDirectory() as directory:
