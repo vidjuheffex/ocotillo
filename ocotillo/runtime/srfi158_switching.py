@@ -9,17 +9,10 @@ with `pyodide.ffi.run_sync`. That needs a browser with WebAssembly stack
 switching (JavaScript Promise Integration), and a call that JavaScript made
 through a promise and not through a callback.
 
-Pyodide keeps a Python thread state for each stack that waits, and with it
-the stack's thread-local values. So the handlers and parameter bindings of
-`control_runtime` are a stack's own as they are a thread's, and a body
-adopts its caller's for each turn as a thread does. Two things follow from
-the stacks being on one thread:
-
-- A thread's identifier doesn't tell them apart, so a body marks its stack
-  (`control_runtime.mark_stack`).
-- A stack that starts is given a thread state that another has finished
-  with, thread-local values and all. A body takes out what it adopted and
-  its mark before it ends.
+Each body marks its stack with `control_runtime.mark_stack` and adopts
+its caller's handlers and parameter bindings for each turn. The stack
+mark and its bindings live in the task's context because multiple Wasm
+stacks can share the same Python thread-local storage.
 
 A body behaves as `srfi158_runtime` says one does, except for these:
 
@@ -200,8 +193,6 @@ class SwitchingCoroutine:
         finally:
             self.procedure = self.environment = None
             self.finished = True
-            # Whatever this stack's thread state is given to next finds the
-            # thread-local values that are left here.
             control_runtime.adopt_dynamic_environment()
             control_runtime.mark_stack(None)
             if self.unwinding:

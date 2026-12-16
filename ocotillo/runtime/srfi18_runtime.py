@@ -27,7 +27,7 @@ else:
 
 _UNSPECIFIED = object()
 _thread_ids = itertools.count(1)
-_thread_local = threading.local()
+_thread_local = control_runtime.StackLocal()
 
 
 class JoinTimeoutException(Exception):

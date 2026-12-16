@@ -19,11 +19,10 @@ from __future__ import annotations
 import io
 import select
 import sys
-import threading
 import weakref
 from dataclasses import dataclass
 
-from ocotillo.runtime.control_runtime import Parameter
+from ocotillo.runtime.control_runtime import Parameter, StackLocal
 from ocotillo.runtime.text import Character, MutableString, char_text, string_q, string_text
 
 
@@ -192,7 +191,7 @@ class _StreamParameter(Parameter):
     def __init__(self, stream_name):
         self.converter = None
         self.stream_name = stream_name
-        self._local = threading.local()
+        self._local = StackLocal()
 
     @property
     def value(self):

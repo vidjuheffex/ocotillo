@@ -448,11 +448,7 @@ print("Chain released")
     /\(default of-the-body of-the-body \(caught in-the-body of-the-body\) of-the-call \(reached-the-call out-of-the-body\) default #t\)\n$/,
   );
 
-  // A stack that starts here is given the Python thread state of one that
-  // has finished. What a body adopted from its caller isn't left in it, and
-  // neither is the mark that says the stack is that body's: the event loop
-  // calls look! on such a thread state while the last call waits for its
-  // body.
+  // A callback must not inherit the finished body's mark or bindings.
   await enter(`(import (only (ocotillo python) dot-syntax) (only asyncio get_event_loop))
 (define seen '())
 (define (reader) (make-coroutine-generator (lambda (yield) (yield (setting)))))

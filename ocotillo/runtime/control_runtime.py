@@ -15,8 +15,8 @@ the pieces Python lacks:
   parameter bindings are each thread's own. A thread that runs on behalf of
   another, as a coroutine's does, puts that one's outside its own with
   `adopt_dynamic_environment`. So does a stack that Pyodide switches to on
-  the one thread a browser has: Pyodide gives each stack thread-local values
-  of its own, and `mark_stack` tells one from another.
+  the one thread a browser has. Each stack has its own dynamic state
+  and `mark_stack` tells one from another.
 
 Wrappers are closures, not instances of a class with `__call__`: CPython calls
 Python functions without consuming C stack, but every `__call__` dispatch does,
@@ -345,7 +345,36 @@ def dynamic_wind(before, thunk, after):
 # Exceptions
 # ---------------------------------------------------------------------------
 
-_state = threading.local()
+if sys.platform == "emscripten":
+    from contextvars import ContextVar
+    from weakref import WeakKeyDictionary
+
+    # Pyodide 3.14 shares threading.local across suspended Wasm stacks.
+    # Each Scheme stack gets a fresh namespace. Weak keys let short-lived
+    # parameters disappear while the stack is still running.
+    _locals = ContextVar("ocotillo_stack_locals", default=None)
+
+    class StackLocal:
+        def __getattr__(self, name):
+            local = _locals.get()
+            if local is None:
+                raise AttributeError(name)
+            try:
+                return local[self][name]
+            except KeyError:
+                raise AttributeError(name) from None
+
+        def __setattr__(self, name, value):
+            local = _locals.get()
+            if local is None:
+                local = WeakKeyDictionary()
+                _locals.set(local)
+            local.setdefault(self, {})[name] = value
+else:
+    StackLocal = threading.local
+
+
+_state = StackLocal()
 
 # Set on exceptions that already went through the handler stack, so enclosing
 # `with-exception-handler` and `guard` frames don't deliver them a second time.
@@ -577,7 +606,7 @@ class Parameter:
     def __init__(self, value, converter=None):
         self.converter = converter
         self.value = converter(value) if converter is not None else value
-        self._local = threading.local()
+        self._local = StackLocal()
 
     def _stack(self):
         stack = getattr(self._local, "stack", None)
@@ -655,10 +684,12 @@ def mark_stack(identity):
     `dynamic_environment` says of it and for a continuation captured on it.
     With None the stack is the thread's own again.
 
-    The mark is kept in a thread-local value, so this needs each stack to
-    have its own: Pyodide swaps the Python thread state when it switches.
+    A new asyncio task inherits its creator's context, so detach before
+    installing any of the new stack's own bindings.
     """
     global _stack_identity
+    if sys.platform == "emscripten" and identity is not None:
+        _locals.set(WeakKeyDictionary())
     _stack_identity = _marked_stack_identity
     _state.stack = identity
 

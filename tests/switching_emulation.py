@@ -2,12 +2,9 @@
 
 `ocotillo.runtime.srfi158_switching` gives a body a WebAssembly stack of its
 own on the one thread a browser's Python has. Here a thread stands in for
-each stack. The threads take turns as the stacks do, and each has
-thread-local values of its own as Pyodide gives each stack, so what runs is
-the module's own hand-off. What this can't show is that Pyodide does its
-part, and what a body leaves behind in a thread state that Pyodide then
-gives to another stack: `web/smoke.mjs` runs the same suites in Chromium for
-that.
+each stack. Threads give the emulated stacks separate local storage.
+Only the Chromium tests in `web/smoke.mjs` exercise Pyodide's actual
+context switches and isolation between suspended stacks.
 
     python tests/switching_emulation.py
 
