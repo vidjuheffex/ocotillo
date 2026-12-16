@@ -14,6 +14,22 @@
 
 (test-begin "srfi-158")
 
+(test-equal "a suspended generator keeps its port separate from its caller"
+  '(first "caller" "body" #t)
+  (let* ((caller (open-output-string))
+         (body (open-output-string))
+         (gen (make-coroutine-generator
+               (lambda (yield)
+                 (parameterize ((current-output-port body))
+                   (yield 'first)
+                   (display "body")
+                   (yield (get-output-string body)))))))
+    (parameterize ((current-output-port caller))
+      (let* ((first (gen))
+             (ignored (display "caller"))
+             (second (gen)))
+        (list first (get-output-string caller) second (eof-object? (gen)))))))
+
 ;; A generator and a procedure that tells how often it has been called.
 (define (g158-counted gen)
   (let ((calls 0))
