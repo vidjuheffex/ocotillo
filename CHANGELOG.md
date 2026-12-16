@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.14.8] - 2026-12-16
+
 ### Added
 
 - Try `future-on-ready!` in `(srfi 290)` or `(ocotillo futures)`. Register a
@@ -849,7 +851,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.7...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.8...HEAD
+[0.14.8]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.7...v0.14.8
 [0.14.7]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.6...v0.14.7
 [0.14.6]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.5...v0.14.6
 [0.14.5]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.4...v0.14.5
