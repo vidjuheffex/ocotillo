@@ -17,7 +17,7 @@ import json
 import os
 import subprocess
 import sys
-from importlib.metadata import files, metadata, version
+from importlib.metadata import distribution
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -199,16 +199,23 @@ def main():
         check(CHECKOUT not in package.parents, f"{package} is the checkout, not an installation")
         installed = sorted(package.rglob("*"))
 
-        for command in ("ocotillo", "ocotillo-scheme"):
-            expected = f"Ocotillo {version('ocotillo-scheme')}\n"
+        dist = distribution("ocotillo-scheme")
+        commands = {ep.name for ep in dist.entry_points if ep.group == "console_scripts"}
+        check(commands == {"ocotillo", "ocotillo-scheme"}, f"unexpected commands: {commands}")
+        check(
+            not any(file.parts[0] == "tools" for file in dist.files),
+            "the wheel includes the checkout's tools package",
+        )
+        for command in sorted(commands):
+            expected = f"Ocotillo {dist.version}\n"
             check(run(command, "--version") == expected, f"{command} --version")
 
         check(
-            metadata("ocotillo-scheme")["License-Expression"] == "MIT",
+            dist.metadata["License-Expression"] == "MIT",
             "the license the wheel declares",
         )
         check(
-            any(file.name == "LICENSE" for file in files("ocotillo-scheme")),
+            any(file.name == "LICENSE" for file in dist.files),
             "the wheel has no LICENSE file",
         )
 
@@ -279,7 +286,7 @@ def main():
         check_lsp(root, env, write, check)
         check(compiled(home) == first, "the LSP wrote to the execution cache")
         check(sorted(package.rglob("*")) == installed, f"a run wrote in {package}")
-    print(f"Ocotillo {version('ocotillo-scheme')} runs as installed in {package}.")
+    print(f"Ocotillo {dist.version} runs as installed in {package}.")
 
 
 if __name__ == "__main__":
