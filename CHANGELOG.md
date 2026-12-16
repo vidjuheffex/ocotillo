@@ -9,6 +9,12 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Browser hosts can opt into bounded retries for worker startup failures
+  with `{ startupRetries: 1 }` as the fourth argument to `registerWorkerFactory`.
+  Retries default to zero and never replay a call that may have run.
+
 ## [0.14.3] - 2026-12-15
 
 ### Added
