@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.14.5] - 2026-12-15
+
 ### Fixed
 
 - Keep Scheme parameters, handlers, ports and thread identity separate across
@@ -826,7 +828,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.4...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.5...HEAD
+[0.14.5]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.4...v0.14.5
 [0.14.4]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.3...v0.14.4
 [0.14.3]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.2...v0.14.3
 [0.14.2]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.1...v0.14.2
