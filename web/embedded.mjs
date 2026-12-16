@@ -85,13 +85,16 @@ run`);
     // Observe actual invocation replies before the adapter receives them.
     async function exercise(mode) {
       let attempts = 0, terminated = 0, replies = 0, snapshots = 0;
+      const exits = [];
       OcotilloWorkers.registerWorkerFactory(py, () => {
         attempts++;
         if (mode === "construct") throw new Error("Construction failed");
         const fail = mode === "always" || (mode === "once" && attempts === 1);
         const child = new Worker("../../embedded-worker.js" + (fail ? "?fail" : ""), { type: "module" });
         const terminate = child.terminate.bind(child);
-        child.terminate = () => { terminated++; terminate(); };
+        const exit = Promise.withResolvers();
+        exits.push(exit.promise);
+        child.terminate = () => { terminated++; terminate(); exit.resolve(); };
         child.addEventListener("message", event => {
           if (typeof event.data[0] !== "boolean") return;
           replies++;
@@ -111,6 +114,8 @@ run`);
       } catch (error) {
         outcome = error.message;
       }
+      // The dispatcher can finish closing idle children on the next turn.
+      await Promise.all(exits);
       return { attempts, terminated, replies, snapshots, outcome };
     }
     const retries = {};
