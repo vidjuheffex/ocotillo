@@ -11,6 +11,8 @@
 
 (define-library (ocotillo python)
   (export call/kw lambda/kw define/kw apply/kw
+          None
+          none?
           dict->hash-table
           hash-table->dict
           tuple->list
@@ -59,9 +61,18 @@
           (ocotillo keywords)
           (only (ocotillo classes) class? object-class class-name is-a? subclass?)
           (srfi 69)
+          (only types NoneType)
+          (only operator is_)
           ocotillo.lang.dot_syntax
           (prefix ocotillo.runtime.scheme_python_runtime rt-))
   (begin
+    ;;> Python's \code{None} singleton. Scheme treats it as true.
+    (define None (NoneType))
+
+    ;;> Return \code{#t} only when \var{value} is Python's \code{None}.
+    (define (none? value)
+      (is_ value None))
+
     (define (dict->hash-table dictionary)
       (rt-dict-to-hash-table dictionary (make-hash-table)))
 
