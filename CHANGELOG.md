@@ -9,6 +9,12 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Fixed
+
+- Installing Ocotillo no longer installs a generic `release` command or a
+  top-level Python package named `tools`. Maintainers can use
+  `make release-patch`, `make release-minor` or `make release-major` in the checkout.
+
 ## [0.14.5] - 2026-12-15
 
 ### Fixed

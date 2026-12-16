@@ -19,3 +19,7 @@ BENCH_PYTHON ?= 3.12
 
 bench:
 	UV_PROJECT_ENVIRONMENT=benchmarks/.venv uv run --python $(BENCH_PYTHON) --with calysto-scheme==2.1.9 python benchmarks/run.py $(ARGS)
+
+.PHONY: release-patch release-minor release-major
+release-patch release-minor release-major:
+	uv run --locked python tools/make_release.py --$(@:release-%=%) $(ARGS)

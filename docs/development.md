@@ -46,13 +46,14 @@ Releases follow [Semantic Versioning](https://semver.org), and
 `ocotillo.__version__`, and Scheme sees it as a feature identifier, so
 `(cond-expand (ocotillo-0.3.0 ...))` selects code for one release.
 
-The number is written once, as `__version__` in `ocotillo/__init__.py`. To
-make a release, run one of:
+The number is written once, as `__version__` in `ocotillo/__init__.py`.
+Release tooling lives in the checkout. From the repository root, choose
+the target for the version component you want to increment.
 
 ```sh
-uv run release --patch
-uv run release --minor
-uv run release --major
+make release-patch
+make release-minor
+make release-major
 ```
 
 The command requires a clean tree on `main` and a non-empty `## [Unreleased]`
@@ -60,9 +61,9 @@ section in [CHANGELOG.md](../CHANGELOG.md). It updates the version number,
 promotes the unreleased notes into a new dated version section, commits the
 result as `X.Y.Z`, tags it as `vX.Y.Z`, and pushes the branch and tag.
 
-Use `--dry-run` to validate and preview the release without changing files or
-writing git state, or `--no-push` to update, commit, and tag locally without
-pushing.
+Use `make release-patch ARGS=--dry-run` to preview a patch release without
+changing files or writing Git state. Use `ARGS=--no-push` to commit and tag
+locally. Both options work with all three targets.
 
 After a change of the number, `uv sync --reinstall-package ocotillo-scheme`
 gives the environment's copy the new one.
