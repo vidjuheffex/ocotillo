@@ -86,6 +86,7 @@ SRFIS = {
     219: Srfi("Higher-Order Definitions", "Yellow"),
     222: Srfi("Compound Objects"),
     275: Srfi("URIs, IRIs, and Paths"),
+    288: Srfi("Compound Conditions (draft)"),
     290: Srfi("Futures"),
 }
 

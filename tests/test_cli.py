@@ -152,7 +152,7 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(
             sorted(file.name for file in output.iterdir()),
             # With `(scheme cxr)`, which `(srfi 1)` imports.
-            ["extra.py", "greeting.py", "scheme_base.py", "scheme_cxr.py",
+            ["extra.py", "greeting.py", "ocotillo_compound.py", "scheme_base.py", "scheme_cxr.py",
              "scheme_process_context.py", "scheme_write.py", "srfi1.py", "words.py"],
         )
 
@@ -195,7 +195,7 @@ class CommandTests(unittest.TestCase):
         # What the package's library imports is there, and it isn't.
         self.assertEqual(
             sorted(file.name for file in output.iterdir()),
-            ["scheme_base.py", "scheme_char.py", "scheme_write.py"],
+            ["ocotillo_compound.py", "scheme_base.py", "scheme_char.py", "scheme_write.py"],
         )
         cache = self.root / "packed/.scheme-build"
         for file in cache.rglob("*"):

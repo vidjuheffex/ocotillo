@@ -5,13 +5,8 @@
   (export make-compound compound? compound-subobjects compound-length
           compound-ref compound-map compound-map->list compound-filter
           compound-predicate compound-access)
-  (import (scheme base) (only (srfi 1) filter))
+  (import (scheme base) (only (srfi 1) filter) (ocotillo compound))
   (begin
-    (define-record-type <compound>
-      (wrap items)
-      compound?
-      (items compound-items))
-
     (define (compound-subobjects obj)
       (if (compound? obj) (vector->list (compound-items obj)) (list obj)))
 
@@ -33,19 +28,4 @@
       (apply make-compound (compound-map->list mapper obj)))
 
     (define (compound-filter pred obj)
-      (wrap (list->vector (filter pred (compound-subobjects obj)))))
-
-    ;; Test the object first. A matching subobject or accessor result may be #f.
-    (define (compound-access predicate accessor default obj)
-      (cond
-        ((predicate obj) (accessor obj))
-        ((compound? obj)
-         (let ((items (compound-items obj)))
-           (let loop ((i 0))
-             (cond ((= i (vector-length items)) default)
-                   ((predicate (vector-ref items i)) (accessor (vector-ref items i)))
-                   (else (loop (+ i 1)))))))
-        (else default)))
-
-    (define (compound-predicate pred obj)
-      (compound-access pred (lambda (match) #t) #f obj))))
+      (wrap (list->vector (filter pred (compound-subobjects obj)))))))

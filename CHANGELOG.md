@@ -11,6 +11,9 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- `(srfi 288)` implements Draft #2 of Compound Conditions. Attach context to
+  an exception and recover the original message, irritants or file and read
+  error classification through the existing `(scheme base)` procedures.
 - `(srfi 222)` provides compound objects. Combine values in order, then
   retrieve the first match or map and filter their components.
 
