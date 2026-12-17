@@ -9,6 +9,11 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- `(srfi 222)` provides compound objects. Combine values in order, then
+  retrieve the first match or map and filter their components.
+
 ## [0.14.8] - 2026-12-16
 
 ### Added

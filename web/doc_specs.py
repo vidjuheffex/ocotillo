@@ -84,6 +84,7 @@ SRFIS = {
     213: Srfi("Identifier Properties", "Yellow"),
     215: Srfi("Central Log Exchange"),
     219: Srfi("Higher-Order Definitions", "Yellow"),
+    222: Srfi("Compound Objects"),
     275: Srfi("URIs, IRIs, and Paths"),
     290: Srfi("Futures"),
 }
