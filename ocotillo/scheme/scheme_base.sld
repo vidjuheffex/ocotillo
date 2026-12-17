@@ -247,6 +247,7 @@
     cdar
     cddr)
   (import ocotillo.lang.core
+          (only (ocotillo compound) compound-access compound-predicate compound?)
           ocotillo.lang.dot_syntax
           ;; Calls of these compile to Python operators. They're imported
           ;; and not defined, because the compiler does that only for a
@@ -347,11 +348,23 @@
     (define raise-continuable ocotillo.runtime.control_runtime..raise_continuable)
     (define with-exception-handler ocotillo.runtime.control_runtime..with_exception_handler)
     (define error ocotillo.runtime.control_runtime..error)
-    (define error-object? ocotillo.runtime.control_runtime..error_object_q)
-    (define error-object-message ocotillo.runtime.control_runtime..error_object_message)
-    (define error-object-irritants ocotillo.runtime.control_runtime..error_object_irritants)
-    (define file-error? ocotillo.runtime.control_runtime..file_error_q)
-    (define read-error? ocotillo.runtime.control_runtime..read_error_q)
+    ;; SRFI 288 extends the same bindings for compound conditions. The
+    ;; accessors select the first native error, even if a message came first.
+    (define native-error? ocotillo.runtime.control_runtime..error_object_q)
+    (define (error-object? obj) (compound-predicate native-error? obj))
+    (define (file-error? obj)
+      (compound-predicate ocotillo.runtime.control_runtime..file_error_q obj))
+    (define (read-error? obj)
+      (compound-predicate ocotillo.runtime.control_runtime..read_error_q obj))
+    (define (first-error obj)
+      (if (compound? obj)
+          (or (compound-access native-error? (lambda (x) x) #f obj)
+              (error "expected an error object" obj))
+          obj))
+    (define (error-object-message obj)
+      (ocotillo.runtime.control_runtime..error_object_message (first-error obj)))
+    (define (error-object-irritants obj)
+      (ocotillo.runtime.control_runtime..error_object_irritants (first-error obj)))
     (define make-parameter ocotillo.runtime.control_runtime..make_parameter)
 
     ;; ---------------------------------------------------------------------------

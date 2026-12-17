@@ -242,7 +242,7 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(len(private), 2, compiled)
         self.assertEqual(
             [name for name in compiled if name not in private],
-            ["scheme_base", "shapes_half_area", "shapes_name", "shapes_sides"],
+            ["ocotillo_compound", "scheme_base", "shapes_half_area", "shapes_name", "shapes_sides"],
         )
 
         # Python finds the project's libraries by their module names.
