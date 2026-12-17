@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.14.9] - 2026-12-17
+
 ### Added
 
 - `(srfi 222)` provides compound objects. Combine values in order, then
@@ -856,7 +858,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.8...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.9...HEAD
+[0.14.9]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.8...v0.14.9
 [0.14.8]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.7...v0.14.8
 [0.14.7]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.6...v0.14.7
 [0.14.6]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.5...v0.14.6
