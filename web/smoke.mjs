@@ -62,8 +62,20 @@ try {
   await docs.getByRole("heading", { name: "Executors", exact: true }).waitFor();
   await nav.getByRole("link", { name: "Home", exact: true }).click();
   await docs.getByRole("link", { name: "Browse API Reference" }).click();
-  await docs.locator(".manual-content").getByRole("link", { name: "SRFI 158", exact: true }).click();
-  await docs.locator(".manual-content").getByRole("heading", { name: "SRFI 158", level: 1, exact: true }).waitFor();
+  const index = docs.locator(".manual-content");
+  const generators = "SRFI 158 - Generators and Accumulators";
+  for (const [number, docket] of [[1, "RED"], [8, "YELLOW"], [158, "TANGERINE"]]) {
+    const badge = index.locator(`a[href="srfi${number}/"] + .docket`);
+    assert.equal(await badge.innerText(), docket);
+  }
+  await index.getByRole("link", { name: "SRFI 290 - Futures", exact: true }).waitFor();
+  assert.equal(await index.locator('a[href="srfi290/"] + .docket').count(), 0);
+  await index.getByRole("link", { name: generators, exact: true }).click();
+  await docs.getByRole("heading", { name: generators, level: 1, exact: true }).waitFor();
+  assert.equal(await docs.title(), `${generators} · Ocotillo`);
+  assert.equal(await nav.locator('[aria-current="page"]').innerText(), generators);
+  assert.equal(await nav.locator('[aria-current="page"] + .docket').innerText(), "TANGERINE");
+  assert.equal(await docs.locator(".manual-content > .docket").innerText(), "TANGERINE");
   await docs.getByRole("heading", { name: "make-range-generator", exact: true }).waitFor();
   assert.equal(await docs.getByRole("link", { name: "Official specification" }).getAttribute("href"), "https://srfi.schemers.org/srfi-158/");
   await docs.getByRole("heading", { name: "Implementation notes", exact: true }).waitFor();

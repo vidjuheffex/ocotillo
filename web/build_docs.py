@@ -20,7 +20,7 @@ from ocotillo.runtime.symbols import Symbol
 from ocotillo.runtime.text import string_q
 
 from web.doc_inventory import extract
-from web.doc_specs import SOURCES, SMALL, credits, load_specs, standard, verify_sources
+from web.doc_specs import SOURCES, SMALL, SRFIS, credits, load_specs, standard, verify_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
@@ -100,9 +100,44 @@ def reference_module(library):
     return f"srfi{parts[1]}" if parts[0] == "srfi" else library["module"]
 
 
-def reference_label(parts):
-    """Name a reference page, not necessarily an importable library."""
-    return f"SRFI {parts[1]}" if parts[0] == "srfi" else library_name(parts)
+def reference_label(parts, *, styled=False):
+    """Name a reference page, optionally separating SRFI numbers and names for layout."""
+    if parts[0] == "srfi":
+        number = parts[1]
+        name = SRFIS[number].name
+        if styled:
+            return f'<span class="srfi-number">SRFI {number}</span> - <span>{html.escape(name)}</span>'
+        return f"SRFI {number} - {name}"
+    return library_name(parts)
+
+
+def docket_badge(docket):
+    """Render the optional badge separately from the searchable page title."""
+    if not docket:
+        return ""
+    return (f'<span class="docket {docket.lower()}" '
+            f'title="R7RS-large {docket} docket">{docket}</span>')
+
+
+def reference_index(pages, srfis):
+    """Render the library index with an aligned number column for SRFIs."""
+    lines = [
+        "# Library reference", "",
+        "Browse the bundled libraries, implementation notes and exported identifiers. "
+        "Browser-only helpers are described in the [REPL guide](../repl.md).", "",
+    ]
+    for title, entries in pages.items():
+        lines.extend([f"## {title}", ""])
+        if title == "SRFIs":
+            lines.extend(["Tags show which [R7RS-large docket](../compatibility.md#r7rs-large-progress) "
+                          "a library supports.", ""])
+        for page in entries:
+            label, path = next(iter(page.items()))
+            entry = srfis.get(path, {})
+            link = f"- [{entry.get('label', label)}]({path.removeprefix('reference/')})"
+            lines.append(f"{link} {entry.get('badge', '')}".rstrip())
+        lines.append("")
+    return "\n".join(lines)
 
 
 def read_guides():
@@ -166,7 +201,9 @@ def render_reference(libraries_in_page, specs, parse, coverage, guides, srfi_pag
     multi = len(libraries_in_page) > 1
     label = reference_label(parts)
     spec_key, url = standard(parts)
-    lines = [f"# {label if parts[0] == 'srfi' else code(label)}", ""]
+    # Preserve the original fragment when the display name changes.
+    heading = f"{label} {{#srfi-{parts[1]}}}" if parts[0] == "srfi" else code(label)
+    lines = [f"# {heading}", ""]
     if not multi:
         lines.extend([block(f"(import {library_name(parts)})"),
                       f"[Library source]({BLOB}{first['source']})", ""])
@@ -262,6 +299,7 @@ def prepare(directory):
     reference.mkdir(exist_ok=True)
     coverage = Counter()
     pages = {key: [] for key in ("R7RS-small", "R7RS-large", "SRFIs", "Ocotillo extensions")}
+    srfis = {}
     # Import only the trusted bundled libraries and the pinned Scribble parser.
     # Keep the documentation compiler cache independent of the browser build.
     with tempfile.TemporaryDirectory(prefix="ocotillo-docs-") as cache:
@@ -282,20 +320,17 @@ def prepare(directory):
                 render_reference(members, specs, parse, coverage, guides, srfi_pages),
                 encoding="utf-8",
             )
-            pages[group(parts)].append({label: "reference/" + filename})
+            path = "reference/" + filename
+            pages[group(parts)].append({label: path})
+            if parts[0] == "srfi":
+                srfis[path] = {
+                    "label": reference_label(parts, styled=True),
+                    "badge": docket_badge(SRFIS[parts[1]].docket),
+                }
         # SRFI identifiers are numbers, not lexicographically sorted strings.
         pages["SRFIs"].sort(key=lambda page: int(next(iter(page.values())).removeprefix("reference/srfi").removesuffix(".md")))
     render_compatibility(directory, inventory)
-    (reference / "index.md").write_text(
-        "# Library reference\n\n"
-        "Browse the bundled libraries, implementation notes and exported identifiers. "
-        "Browser-only helpers are described in the [REPL guide](../repl.md).\n\n"
-        + "\n\n".join(f"## {title}\n\n" + "\n".join(
-            f"- [{label}]({path.removeprefix('reference/')})"
-            for page in entries for label, path in page.items()
-        ) for title, entries in pages.items()) + "\n",
-        encoding="utf-8",
-    )
+    (reference / "index.md").write_text(reference_index(pages, srfis), encoding="utf-8")
     (directory / "index.md").write_text(
         f"# Ocotillo {ocotillo.__version__}\n\n"
         "R7RS Scheme that compiles to Python.\n\n"
@@ -343,6 +378,7 @@ def prepare(directory):
         "site_name": "Ocotillo",
         "site_url": "https://vidjuheffex.github.io/ocotillo/docs/",
         "repo_url": REPO,
+        "extra": {"srfis": srfis},
         "theme": {"name": None, "custom_dir": str(WEB / "doc_theme")},
         "plugins": [{"search": {"min_search_length": 1}}],
         "markdown_extensions": ["fenced_code", "attr_list", "tables"],
