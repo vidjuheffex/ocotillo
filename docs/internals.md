@@ -83,9 +83,7 @@ the `write`/`display` notation.
 `ocotillo/scheme/scheme_base.sld` is the `(scheme base)` library. It
 exports the core syntax, defines the derived syntax (`and`, `or`, `cond`,
 `when`, `unless` with `syntax-rules`), and binds the base procedures to the
-runtime. Base and SRFI 222 share the private `(ocotillo compound)` record
-and lookup procedures. This lets the base error procedures find native
-exceptions inside SRFI 288 conditions without importing SRFI 288.
+runtime.
 
 `ocotillo/extensions/ocotillo_python.sld` is the explicit `(ocotillo python)`
 interop library. It owns conversion helpers for Python-native dictionaries,

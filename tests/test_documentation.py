@@ -57,7 +57,6 @@ class DocumentationTests(unittest.TestCase):
         self.assertEqual(reference_label(["srfi", 1]), "SRFI 1 - Lists")
         self.assertEqual(reference_label(["srfi", 160, "u8"]), "SRFI 160 - Homogeneous Numeric Vectors")
         self.assertEqual(reference_label(["srfi", 211, "low-level"]), "SRFI 211 - Macro Libraries")
-        self.assertEqual(reference_label(["srfi", 288, "base"]), "SRFI 288 - Compound Conditions (draft)")
         self.assertEqual(reference_label(["srfi", 290]), "SRFI 290 - Futures")
         self.assertEqual(reference_label(["scheme", "base"]), "(scheme base)")
         self.assertEqual(reference_label(["scheme", "vector", "u8"]), "(scheme vector u8)")

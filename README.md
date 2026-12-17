@@ -243,7 +243,7 @@ Python, and Ocotillo compiles each program to Python.
 | Standard `syntax-rules` | No, a pattern language of its own | Yes |
 | R7RS libraries | No | All R7RS-small declarations |
 | Akku packages | No | Yes |
-| SRFIs | None documented | 56 bundled SRFI families (98 import names), with partial support; others from Akku |
+| SRFIs | None documented | 55 bundled SRFI families (93 import names), with partial support; others from Akku |
 | Compiled user modules | In memory, by its JIT | Yes, as Python modules |
 | Python interoperability | Yes | Yes, and Python imports Scheme libraries |
 | Proper tail calls | Yes | Tail-call optimization with [known gaps](docs/compatibility.md#known-limitations) |
@@ -284,8 +284,7 @@ Third-party material retains its existing licenses:
 
 - John Cowan's MIT-licensed SRFI 128 implementation retains its source notices.
 - The pinned SRFI [64](tests/srfi64/), [113](tests/srfi113/),
-  [116](tests/srfi116/), [125](tests/srfi125/), [127](tests/srfi127/),
-  [222](tests/srfi222/) and [288](tests/srfi288/)
+  [116](tests/srfi116/), [125](tests/srfi125/), [127](tests/srfi127/) and [222](tests/srfi222/)
   conformance fixtures retain their MIT license notices.
 - The adapted SRFI 41, 116 and 127 implementations retain their upstream
   notices in the bundled sources, including the [SRFI 116 license](ocotillo/srfi/116.LICENSE).
