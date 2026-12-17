@@ -75,6 +75,7 @@ TEST_FILES = (
     TEST_DIR / "test_srfi212.scm",
     TEST_DIR / "test_srfi213.scm",
     TEST_DIR / "test_srfi215.scm",
+    TEST_DIR / "test_srfi222.scm",
     TEST_DIR / "test_srfi275.scm",
     TEST_DIR / "test_srfi_yellow_batch1.scm",
     TEST_DIR / "test_srfi_multiple_values.scm",
