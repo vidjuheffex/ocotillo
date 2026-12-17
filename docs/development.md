@@ -123,7 +123,9 @@ stored in a compressed, hash-verified archive; normal builds never fetch
 standards. See the [snapshot maintenance instructions](../web/doc_sources/README.md).
 SRFI pages link to the official specifications and include implementation
 notes extracted directly from the Scheme source. Each SRFI family has one
-reference page, including all of its bundled import names. Keep library-wide
+reference page, including all of its bundled import names. When adding a
+family, record its short name and any R7RS-large docket in `SRFIS` in
+[`web/doc_specs.py`](../web/doc_specs.py). Keep library-wide
 notes immediately above `define-library`; place binding-specific notes above
 the relevant definition. Optional worked examples and longer library-specific implementation notes live in
 `docs/library-guides/` and are embedded into the corresponding reference page.

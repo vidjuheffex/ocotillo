@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 from web.doc_inventory import definitions, preceding_comment
-from web.doc_specs import REPORT_ARCHIVE, load_specs, standard, verify_sources
+from web.doc_specs import REPORT_ARCHIVE, SRFIS, load_specs, standard, verify_sources
 from web.build_docs import formals, guide_links, reference_label, reference_module, ROOT, SOURCES
 
 
@@ -54,9 +54,10 @@ class DocumentationTests(unittest.TestCase):
         self.assertEqual(standard(["srfi", 999]), (999, "https://srfi.schemers.org/srfi-999/"))
 
     def test_reference_labels(self):
-        self.assertEqual(reference_label(["srfi", 1]), "SRFI 1")
-        self.assertEqual(reference_label(["srfi", 160, "u8"]), "SRFI 160")
-        self.assertEqual(reference_label(["srfi", 211, "low-level"]), "SRFI 211")
+        self.assertEqual(reference_label(["srfi", 1]), "SRFI 1 - Lists")
+        self.assertEqual(reference_label(["srfi", 160, "u8"]), "SRFI 160 - Homogeneous Numeric Vectors")
+        self.assertEqual(reference_label(["srfi", 211, "low-level"]), "SRFI 211 - Macro Libraries")
+        self.assertEqual(reference_label(["srfi", 290]), "SRFI 290 - Futures")
         self.assertEqual(reference_label(["scheme", "base"]), "(scheme base)")
         self.assertEqual(reference_label(["scheme", "vector", "u8"]), "(scheme vector u8)")
         self.assertEqual(reference_label(["ocotillo", "fetch"]), "(ocotillo fetch)")
@@ -197,11 +198,19 @@ class DocumentationTests(unittest.TestCase):
                 self.assertTrue(row.get("scheme_formals") or row.get("syntax_patterns"))
             srfi_numbers = sorted({lib["library"][1] for lib in inventory["libraries"]
                                    if lib["library"][0] == "srfi"})
+            self.assertEqual(sorted(SRFIS), srfi_numbers)
             srfi_section = reference_index.split("## SRFIs\n", 1)[1].split("\n## ", 1)[0]
+            rows = [re.sub(r"<[^>]+>", "", line)
+                    for line in srfi_section.splitlines() if line.startswith("- ")]
             self.assertEqual(
-                [line for line in srfi_section.splitlines() if line.startswith("- ")],
-                [f"- [SRFI {n}](srfi{n}.md)" for n in srfi_numbers],
+                rows,
+                [f"- [SRFI {n} - {SRFIS[n].name}](srfi{n}.md) {SRFIS[n].docket or ''}".rstrip()
+                 for n in srfi_numbers],
             )
+            for number, docket in ((121, "Red"), (158, "Tangerine"), (159, "Tangerine"),
+                                   (210, "Yellow"), (152, None), (166, None), (290, None)):
+                with self.subTest(srfi=number):
+                    self.assertEqual(SRFIS[number].docket, docket)
             for lib in inventory["libraries"]:
                 module = reference_module(lib)
                 counts[module] = counts.get(module, 0) + len(lib["exports"])
@@ -209,7 +218,7 @@ class DocumentationTests(unittest.TestCase):
                 parts = lib["library"]
                 if parts[0] == "srfi":
                     number = parts[1]
-                    self.assertEqual(page.splitlines()[0], f"# SRFI {number}")
+                    self.assertEqual(page.splitlines()[0], f"# {reference_label(parts)} {{#srfi-{number}}}")
                     name = "(" + " ".join(map(str, parts)) + ")"
                     self.assertIn(f"(import {name})", page)
                     self.assertIn(f"https://srfi.schemers.org/srfi-{number}/", page)

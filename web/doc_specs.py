@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
+from typing import NamedTuple
 from zipfile import ZipFile
 
 SOURCES = Path(__file__).with_name("doc_sources")
@@ -18,6 +19,73 @@ LARGE = {
     "sort": 132, "vector": 133, "bitwise": 151, "division": 141, "fixnum": 143, "regex": 115, "flonum": 144, "mapping": 146, "show": 159,
     "lseq": 127, "stream": 41, "ilist": 116, "rlist": 101, "ideque": 134, "ephemeron": 124,
     "generator": 158, "charset": 14, "text": 135, "hash-table": 125, "set": 113,
+}
+
+
+class Srfi(NamedTuple):
+    """Short display name and optional R7RS-large docket for a bundled family."""
+
+    name: str
+    docket: str | None = None
+
+
+# Follow the compatibility matrix, including the original Red generators
+# and the SRFIs that supply Ocotillo's Yellow features.
+SRFIS = {
+    1: Srfi("Lists", "Red"),
+    8: Srfi("Receiving Multiple Values", "Yellow"),
+    14: Srfi("Character Sets", "Red"),
+    18: Srfi("Multithreading"),
+    26: Srfi("Partial Application with cut and cute", "Yellow"),
+    27: Srfi("Random Bits"),
+    28: Srfi("Basic Format Strings"),
+    31: Srfi("Recursion with rec", "Yellow"),
+    41: Srfi("Streams", "Red"),
+    48: Srfi("Intermediate Format Strings"),
+    61: Srfi("Generalized cond", "Yellow"),
+    64: Srfi("Test Suites"),
+    69: Srfi("Basic Hash Tables"),
+    101: Srfi("Random-Access Lists", "Red"),
+    111: Srfi("Boxes", "Red"),
+    113: Srfi("Sets and Bags", "Red"),
+    115: Srfi("Regular Expressions", "Tangerine"),
+    116: Srfi("Immutable Lists", "Red"),
+    117: Srfi("List Queues", "Red"),
+    121: Srfi("Generators", "Red"),
+    124: Srfi("Ephemerons", "Red"),
+    125: Srfi("Intermediate Hash Tables", "Red"),
+    127: Srfi("Lazy Sequences", "Red"),
+    128: Srfi("Comparators", "Red"),
+    132: Srfi("Sorting", "Red"),
+    133: Srfi("Vectors", "Red"),
+    134: Srfi("Immutable Deques", "Red"),
+    135: Srfi("Immutable Texts", "Red"),
+    139: Srfi("Syntax Parameters", "Yellow"),
+    141: Srfi("Integer Division", "Tangerine"),
+    143: Srfi("Fixnums", "Tangerine"),
+    144: Srfi("Flonums", "Tangerine"),
+    146: Srfi("Mappings", "Tangerine"),
+    151: Srfi("Bitwise Operations", "Tangerine"),
+    152: Srfi("Strings"),
+    158: Srfi("Generators and Accumulators", "Tangerine"),
+    159: Srfi("Combinator Formatting", "Tangerine"),
+    160: Srfi("Homogeneous Numeric Vectors", "Tangerine"),
+    166: Srfi("Monadic Formatting"),
+    170: Srfi("POSIX API"),
+    177: Srfi("Keyword Arguments"),
+    180: Srfi("JSON"),
+    188: Srfi("Splicing Syntax Bindings", "Yellow"),
+    190: Srfi("Coroutine Generators"),
+    192: Srfi("Port Positioning"),
+    195: Srfi("Multiple-Value Boxes", "Yellow"),
+    210: Srfi("Multiple Values", "Yellow"),
+    211: Srfi("Macro Libraries", "Yellow"),
+    212: Srfi("Identifier Aliases", "Yellow"),
+    213: Srfi("Identifier Properties", "Yellow"),
+    215: Srfi("Central Log Exchange"),
+    219: Srfi("Higher-Order Definitions", "Yellow"),
+    275: Srfi("URIs, IRIs, and Paths"),
+    290: Srfi("Futures"),
 }
 
 

@@ -35,7 +35,9 @@
               <ul>{{ loop(item.children) }}</ul>
             </details>
           {% else %}
-            <a href="{{ item.url | url }}"{% if item.active %} aria-current="page"{% endif %}>{{ item.title }}</a>
+            {% set srfi = config.extra.srfis.get(item.file.src_uri, {}) %}
+            <a href="{{ item.url | url }}"{% if item.active %} aria-current="page"{% endif %}>{{ srfi.get('label', item.title) }}</a>
+            {{ srfi.get('badge', '') }}
           {% endif %}
           </li>
         {% endfor %}
@@ -43,6 +45,7 @@
       </nav>
     </aside>
     <article class="manual-content">
+      {% if page %}{{ config.extra.srfis.get(page.file.src_uri, {}).get('badge', '') }}{% endif %}
       {% block content %}{{ page.content }}{% endblock %}
       {% if page and (page.previous_page or page.next_page) %}
         <nav class="manual-prev-next" aria-label="Adjacent pages">
