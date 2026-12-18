@@ -29,7 +29,7 @@ def run(path, argv=None, *, library_path=(), build_dir=None, prebuilt=None,
     With source_libraries, compile libraries directly from source without reading
     or writing their generated Python caches, retaining Scheme code locations.
     """
-    from ocotillo.lang.module import Session, main_module
+    from ocotillo.lang.module import Compiler, main_module
 
     file = Path(path).resolve(strict=True)
     source = file.read_text("utf8")
@@ -42,7 +42,7 @@ def run(path, argv=None, *, library_path=(), build_dir=None, prebuilt=None,
     # As for a Python script, modules beside the program can be imported.
     sys.path.insert(0, str(file.parent))
     sys.argv = [str(path), *(argv or ())]
-    Session(
+    Compiler(
         vars(module), filename=str(file), source_locations=source_libraries,
     ).run(source)
 

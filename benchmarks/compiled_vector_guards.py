@@ -19,7 +19,7 @@ def main():
     checkout = args.checkout.resolve()
     sys.path.insert(0, str(checkout))
     import ocotillo
-    from ocotillo.lang.module import Session
+    from ocotillo.lang.module import Compiler
     from ocotillo.runtime.srfi160_runtime import from_elements
 
     if not Path(ocotillo.__file__).resolve().is_relative_to(checkout):
@@ -27,8 +27,8 @@ def main():
     print(f"Ocotillo {ocotillo.__version__}: {ocotillo.__file__}")
     print(f"Python {platform.python_version()}; {args.size:,} iterations, "
           f"median of {args.trials} CPU-time trials (ms)")
-    session = Session({"__name__": "guard_benchmark"})
-    session.run("""
+    compiler = Compiler({"__name__": "guard_benchmark"})
+    compiler.run("""
       (import (scheme base) (srfi 160 f64) (srfi 160 u32))
       (define (direct v n)
         (do ((i 0 (+ i 1)) (sum 0.0 (+ sum (f64vector-ref v i))))
@@ -79,7 +79,7 @@ def main():
         ("u32 dynamic write (control)", "dynamic__fill", (integer, n, 42), check_elements(integer, [42] * n)),
     )
     for label, name, arguments, check in cases:
-        timing = measure(session.env[name], arguments, check, args.trials)
+        timing = measure(compiler.env[name], arguments, check, args.trials)
         print(f"{label:<30} {timing:10.2f}", flush=True)
 
 

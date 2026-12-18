@@ -93,9 +93,9 @@ class Declarations:
         # Narrow test seams, not proposed production monkeypatches.
         for owner, attribute in (
             (libraries, "load"),
-            (module.Session, "_run"),
-            (module.Session, "_value"),
-            (module.Session, "run"),
+            (module.Compiler, "_run"),
+            (module.Compiler, "_value"),
+            (module.Compiler, "run"),
             (module, "_execute"),
             (expand, "define_transformer"),
             (expand.Transformer, "_transcribe"),

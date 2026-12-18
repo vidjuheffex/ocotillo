@@ -298,7 +298,7 @@ code only. Scheme and imported Python code can change the host themselves.
 Earlier versions exposed the compiler as `ocotillo.Session`. Replace
 `session.run(text)` with `session.eval(text)` and `session.env["add__item_Zbang_"]`
 with `session["add-item!"]`. Tools that compile into an existing Python
-module can use `ocotillo.lang.module.Session(globals).run(text)`.
+module can use `ocotillo.lang.module.Compiler(globals).run(text)`.
 
 ### Python module imports and standalone programs
 

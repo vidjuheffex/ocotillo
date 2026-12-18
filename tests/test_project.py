@@ -29,11 +29,11 @@ print(json.dumps({
 RUN = """
 import sys
 from ocotillo import libraries
-from ocotillo.lang.module import Session, main_module
+from ocotillo.lang.module import Compiler, main_module
 libraries.discover(sys.argv[1])
-session = Session(main_module().__dict__)
-session.run(open(sys.argv[1]).read(), sys.argv[1])
-print(session.env["result"])
+compiler = Compiler(main_module().__dict__)
+compiler.run(open(sys.argv[1]).read(), sys.argv[1])
+print(compiler.env["result"])
 """
 
 

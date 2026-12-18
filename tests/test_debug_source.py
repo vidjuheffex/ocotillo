@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from ocotillo.lang.module import Session
+from ocotillo.lang.module import Compiler
 
 
 class IncludedSourcesTests(unittest.TestCase):
@@ -20,8 +20,8 @@ class IncludedSourcesTests(unittest.TestCase):
         file.write_text(text, encoding="utf8")
         return file
 
-    def session(self, *, source_locations=True):
-        return Session({"__name__": "included_sources_test"}, filename=str(self.script),
+    def compiler(self, *, source_locations=True):
+        return Compiler({"__name__": "included_sources_test"}, filename=str(self.script),
                        source_locations=source_locations)
 
     def test_nested_top_level_includes_and_traceback(self):
@@ -29,9 +29,9 @@ class IncludedSourcesTests(unittest.TestCase):
                            "(define (first x)\n  (+ x 1))\n")
         second = self.write("second.scm", "\n\n(define (second x)\n  (car x))\n")
         program = "(import (scheme base))\n(include \"first.scm\")\n"
-        session = self.session()
-        session.run(program)
-        env = session.env
+        compiler = self.compiler()
+        compiler.run(program)
+        env = compiler.env
         self.assertEqual(env["first"](5), 6)
         for name, path in (("first", first), ("second", second)):
             code = env[name].__code__
@@ -48,25 +48,25 @@ class IncludedSourcesTests(unittest.TestCase):
         else:
             self.fail("expected car to reject an integer")
 
-        normal = self.session(source_locations=False)
+        normal = self.compiler(source_locations=False)
         normal.run(program)
         self.assertEqual(normal.env["first"](5), 6)
         self.assertEqual(normal.env["first"].__code__.co_filename, str(self.script))
 
     def test_foreign_body_lines_do_not_become_owner_lines(self):
         self.write("body.scm", "\n" * 40 + "(+ x 2)\n")
-        session = self.session()
-        session.run("(import (scheme base))\n(define (f x)\n  (include \"body.scm\"))\n")
-        f = session.env["f"]
+        compiler = self.compiler()
+        compiler.run("(import (scheme base))\n(define (f x)\n  (include \"body.scm\"))\n")
+        f = compiler.env["f"]
         self.assertEqual(f(4), 6)
         self.assertEqual(f.__code__.co_filename, str(self.script))
         self.assertNotIn(41, {line for _, _, line in f.__code__.co_lines()})
 
     def test_expansion_error_uses_the_included_source(self):
         broken = self.write("broken.scm", "\n\n(define (bad x)\n  (if))\n")
-        session = self.session()
+        compiler = self.compiler()
         with self.assertRaises(SyntaxError) as caught:
-            session.run("(import (scheme base))\n(include \"broken.scm\")\n")
+            compiler.run("(import (scheme base))\n(include \"broken.scm\")\n")
         self.assertEqual(caught.exception.filename, str(broken))
         self.assertEqual(caught.exception.lineno, 4)
 

@@ -21,7 +21,7 @@ minor number and anything else raises the patch number.
 
 - **Breaking** — `ocotillo.Session` now provides `load`, `eval` and binding
   access by Scheme name. The low-level compiler remains available as
-  `ocotillo.lang.module.Session`.
+  `ocotillo.lang.module.Compiler`.
 - Importing the runtime preserves Python's integer conversion and recursion
   limits. Standalone programs still raise the recursion limit.
 

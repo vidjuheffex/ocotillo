@@ -13,7 +13,7 @@ import types
 import unittest
 
 from ocotillo import libraries
-from ocotillo.lang.module import Session
+from ocotillo.lang.module import Compiler
 from ocotillo.lang.read import read_source
 from ocotillo.runtime import eval_runtime, pairs, string_runtime
 from ocotillo.runtime.control_runtime import values
@@ -254,8 +254,8 @@ class Srfi133ExportsTests(unittest.TestCase):
           (export vector-ref vector-fold)
           (import (scheme vector)))"""
         module = types.ModuleType("test_vector133")
-        session = Session(module.__dict__)
-        emitted = session.run(text)
+        compiler = Compiler(module.__dict__)
+        emitted = compiler.run(text)
         fresh = types.ModuleType("test_vector133_emitted")
         exec(compile(emitted, "<vector133 emitted>", "exec"), fresh.__dict__)
         for result in (module, fresh):

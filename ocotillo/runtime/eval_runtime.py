@@ -8,8 +8,8 @@ from ocotillo import libraries, names
 from ocotillo.lang.expand import import_spec
 from ocotillo.lang.module import (
     INTERACTION_ENVIRONMENT as _INTERACTION_ENVIRONMENT,
+    Compiler,
     InteractionEnvironment,
-    Session,
     install_import,
 )
 
@@ -78,4 +78,4 @@ def eval(expression, environment):
     if not isinstance(environment, InteractionEnvironment):
         raise TypeError("eval expected an environment specifier")
     env = environment.bindings
-    return Session(env, filename=env.get("__file__")).evaluate(expression)
+    return Compiler(env, filename=env.get("__file__")).evaluate(expression)

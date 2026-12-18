@@ -1,6 +1,6 @@
 """Compiling Scheme source into a Python module.
 
-A `Session` compiles successive sources into one module's globals. A source
+A `Compiler` compiles successive sources into one module's globals. A source
 is read whole, and then each top-level form is expanded, compiled, and run
 before the next is expanded, because a form can define the macros, and import
 the libraries, that the forms after it are written with.
@@ -568,7 +568,7 @@ class Unit:
         return self._python
 
 
-class Session:
+class Compiler:
     """A compiler for successive sources evaluated in one module's globals."""
 
     def __init__(self, env=None, *, filename=None, qualname=None, source_locations=False):
@@ -805,11 +805,11 @@ def transpile_scheme_file(path, package=None, output_dir=None):
     # While it's compiled, the module's `__file__` is the source, which
     # `include` resolves against.
     env["__file__"] = str(path)
-    session = Session(env, filename=str(path), qualname=qualname)
+    compiler = Compiler(env, filename=str(path), qualname=qualname)
     # What an earlier compilation defined isn't known to be what this one will.
-    session.module.defined.clear()
+    compiler.module.defined.clear()
     with libraries.recording() as record:
-        python = session.run(source_text(path))
+        python = compiler.run(source_text(path))
     if output_dir is None:
         py = path.with_suffix(".py")
     else:
@@ -825,7 +825,7 @@ def transpile_scheme_file(path, package=None, output_dir=None):
 def evaluate_scheme_file(path, env):
     """Read, compile, and execute successive forms in the given Scheme globals."""
     path = Path(path).resolve(strict=True)
-    Session(env).execute(source_text(path), str(path))
+    Compiler(env).execute(source_text(path), str(path))
 
 
 def compile_library(module, path, declaration=None, *, source_locations=False):
@@ -837,7 +837,7 @@ def compile_library(module, path, declaration=None, *, source_locations=False):
     """
     env = vars(module)
     env["__file__"] = str(path)
-    session = Session(
+    compiler = Compiler(
         env, filename=str(path), qualname=module.__name__, source_locations=source_locations,
     )
     reader = SourceReader(source_text(path), str(path))
@@ -853,7 +853,7 @@ def compile_library(module, path, declaration=None, *, source_locations=False):
                 pass
         if declared is None or declared != tuple(declaration):
             raise ImportError(f"{path} must declare the requested R7RS library")
-    return _execute(session._compile(forms, reader), env)
+    return _execute(compiler._compile(forms, reader), env)
 
 
 def entry_libraries(path):

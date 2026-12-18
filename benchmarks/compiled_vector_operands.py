@@ -19,11 +19,11 @@ def measure(procedure, arguments, check, trials):
     return median(samples)
 
 
-def exercise(session, tag, size, trials):
+def exercise(compiler, tag, size, trials):
     name = "vector" if tag == "vector" else "f64vector"
     if tag != "vector":
-        session.run("(import (srfi 160 f64))")
-    session.run(f"""
+        compiler.run("(import (srfi 160 f64))")
+    compiler.run(f"""
         (define (read-direct v n)
           (do ((i 0 (+ i 1)) (sum 0.0 (+ sum ({name}-ref v i))))
               ((= i n) sum)))
@@ -52,7 +52,7 @@ def exercise(session, tag, size, trials):
     result = make_vector([0.0] * size)
     direct = make_vector(row)
     expected = [x + 0.5 for x in row]
-    env = session.env
+    env = compiler.env
 
     def check_sum(value):
         assert value == sum(row)
@@ -86,7 +86,7 @@ def main():
     checkout = args.checkout.resolve()
     sys.path.insert(0, str(checkout))
     import ocotillo
-    from ocotillo.lang.module import Session
+    from ocotillo.lang.module import Compiler
 
     module_path = Path(ocotillo.__file__).resolve()
     if not module_path.is_relative_to(checkout):
@@ -94,10 +94,10 @@ def main():
     print(f"Ocotillo {ocotillo.__version__}: {module_path}")
     print(f"Python {platform.python_version()}; {args.size:,} iterations, "
           f"median of {args.trials} CPU-time trials (ms)")
-    session = Session({"__name__": "computed_vector_benchmark"})
-    session.run("(import (scheme base))")
+    compiler = Compiler({"__name__": "computed_vector_benchmark"})
+    compiler.run("(import (scheme base))")
     for tag in args.types:
-        exercise(session, tag, args.size, args.trials)
+        exercise(compiler, tag, args.size, args.trials)
 
 
 if __name__ == "__main__":

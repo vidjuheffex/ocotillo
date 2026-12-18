@@ -905,7 +905,7 @@ def install_property(descriptor, value):
 
 def restore_syntax_frame(frame, variables, definitions):
     """Recreate a compiled template's lexical bindings when loading its library."""
-    from ocotillo.lang.module import Session
+    from ocotillo.lang.module import Compiler
 
     if frame.bindings or frame.properties:
         return
@@ -913,8 +913,8 @@ def restore_syntax_frame(frame, variables, definitions):
         frame.bind(identifier, ir.Variable(root(identifier)))
     if definitions:
         module = module_of(frame)
-        session = Session(module.globals)
-        expander = Expander(module, evaluate=lambda node: session._value(node, "<syntax>"))
+        compiler = Compiler(module.globals)
+        expander = Expander(module, evaluate=lambda node: compiler._value(node, "<syntax>"))
         for identifier, spec, recursive, parameter, context in definitions:
             if recursive == "property":
                 key, expr = spec.car, spec.cdr

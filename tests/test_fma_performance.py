@@ -8,7 +8,7 @@ import timeit
 import unittest
 from unittest.mock import patch
 
-from ocotillo.lang.module import Session
+from ocotillo.lang.module import Compiler
 from ocotillo.runtime import flonums
 from ocotillo.runtime.features import FEATURES
 
@@ -19,15 +19,15 @@ class FmaTests(unittest.TestCase):
         self.assertIs(flonums._NATIVE_FMA, native)
         self.assertIs(flonums.FL_FAST_FMA, native is not None)
         self.assertEqual("fl-fast-fl+*" in FEATURES, flonums.FL_FAST_FMA)
-        session = Session({"__name__": "fma_capability_test"})
-        session.run("""
+        compiler = Compiler({"__name__": "fma_capability_test"})
+        compiler.run("""
           (import (scheme base) (scheme flonum))
           (define flag fl-fast-fl+*)
           (define expanded (cond-expand (fl-fast-fl+* #t) (else #f)))
           (define listed (if (memq 'fl-fast-fl+* (features)) #t #f))
         """)
         for name in ("flag", "expanded", "listed"):
-            self.assertIs(session.env[name], flonums.FL_FAST_FMA)
+            self.assertIs(compiler.env[name], flonums.FL_FAST_FMA)
         # Compare both paths where native FMA is available; special IEEE
         # results are checked independently, including the sign of zero.
         cases = [
@@ -56,13 +56,13 @@ class FmaTests(unittest.TestCase):
     def test_compiled_scheme_speed_probe(self):
         # Both functions are compiled by Ocotillo. Measure the actual Scheme
         # procedure calls, rather than benchmarking bare Python math.fma.
-        session = Session({"__name__": "fma_benchmark"})
-        session.run("""
+        compiler = Compiler({"__name__": "fma_benchmark"})
+        compiler.run("""
           (import (scheme base) (scheme flonum))
           (define (fused x y z) (fl+* x y z))
           (define (split x y z) (fl+ (fl* x y) z))
         """)
-        fused, split = session.env["fused"], session.env["split"]
+        fused, split = compiler.env["fused"], compiler.env["split"]
         self.assertEqual(fused(2.0, 3.0, 4.0), split(2.0, 3.0, 4.0))
         workloads = {
             "ordinary": (1.2345, 6.789, -3.2),

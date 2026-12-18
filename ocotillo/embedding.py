@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from ocotillo import libraries, names
-from ocotillo.lang.module import Session as Compiler
+from ocotillo.lang.module import Compiler
 from ocotillo.lang.syntax import MACROS, MISSING
 
 

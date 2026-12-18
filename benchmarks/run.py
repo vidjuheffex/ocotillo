@@ -45,12 +45,12 @@ STARTUP = "startup"
 STARTUP_RUNS = 10
 STARTUP_DESCRIPTION = "A new process that loads the implementation and prints `(+ 1 2)`."
 
-OCOTILLO_SESSION = f"""
+OCOTILLO_COMPILER = f"""
 from ocotillo import libraries
-from ocotillo.lang.module import Session
+from ocotillo.lang.module import Compiler
 libraries.configure(build_dir={str(BUILD_DIR)!r})
-session = Session({{"__name__": "__main__"}})
-session.bootstrap()
+compiler = Compiler({{"__name__": "__main__"}})
+compiler.bootstrap()
 """
 CALYSTO_STARTUP = """
 import calysto_scheme.scheme as calysto
@@ -58,7 +58,7 @@ calysto.execute_string_rm("(display (+ 1 2))")
 """
 STARTUP_CODE = {
     "cpython": "print(1 + 2)",
-    "ocotillo": OCOTILLO_SESSION + 'session.run("(import (scheme write)) (display (+ 1 2))")',
+    "ocotillo": OCOTILLO_COMPILER + 'compiler.run("(import (scheme write)) (display (+ 1 2))")',
     "calysto": CALYSTO_STARTUP,
     # The JIT compiles a procedure when it's first called, so it costs nothing here.
     "calysto-nojit": CALYSTO_STARTUP,
@@ -82,11 +82,11 @@ def load_cpython(name):
 
 def load_ocotillo(name):
     scope = {}
-    exec(OCOTILLO_SESSION, scope)
-    session = scope["session"]
+    exec(OCOTILLO_COMPILER, scope)
+    compiler = scope["compiler"]
     for path in scheme_sources(name, "ocotillo"):
-        session.run(path.read_text("utf8"), path)
-    return session.env["run"]
+        compiler.run(path.read_text("utf8"), path)
+    return compiler.env["run"]
 
 
 def load_calysto(name, jit=True):
@@ -315,7 +315,7 @@ def main(argv=None):
     implementations = [name for name in IMPLEMENTATIONS if name in implementations]
     if "ocotillo" in implementations:
         # Compile the bundled libraries now, so that no measurement waits for it.
-        exec(OCOTILLO_SESSION, {})
+        exec(OCOTILLO_COMPILER, {})
 
     results = {}
     for name in selected:

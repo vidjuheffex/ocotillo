@@ -3,15 +3,15 @@
 from array import array
 import unittest
 
-from ocotillo.lang.module import Session
+from ocotillo.lang.module import Compiler
 from ocotillo.runtime import srfi160_runtime as rt
 
 
 class VectorLoopTests(unittest.TestCase):
     def compile(self, source):
-        session = Session({"__name__": "vector_loops"})
-        python = session.run("(import (scheme base) (srfi 160 f64) (srfi 160 u32))\n" + source)
-        return session.env, python
+        compiler = Compiler({"__name__": "vector_loops"})
+        python = compiler.run("(import (scheme base) (srfi 160 f64) (srfi 160 u32))\n" + source)
+        return compiler.env, python
 
     def test_named_let_do_and_expression_loop(self):
         env, python = self.compile("""
@@ -168,9 +168,9 @@ class VectorLoopTests(unittest.TestCase):
             env["shadowed"](rt.from_elements("f64", [1.0, 2.0]))
 
     def test_source_debugging_keeps_dynamic_index_checks(self):
-        session = Session({"__name__": "vector_loops_debug"},
+        compiler = Compiler({"__name__": "vector_loops_debug"},
                           filename="debug_loops.scm", source_locations=True)
-        python = session.run("""
+        python = compiler.run("""
             (import (scheme base) (srfi 160 f64))
             (define (read-n v n)
               (let loop ((i 0) (sum 0.0))
@@ -178,7 +178,7 @@ class VectorLoopTests(unittest.TestCase):
         """)
         self.assertNotIn("_Z_builtins_range", python)
         self.assertIn("_Z_builtins_type(i)", python)
-        self.assertEqual(session.env["read__n"](rt.from_elements("f64", [1.0, 2.0]), 2), 3.0)
+        self.assertEqual(compiler.env["read__n"](rt.from_elements("f64", [1.0, 2.0]), 2), 3.0)
 
     def test_nonunit_positive_steps_and_mutable_bounds(self):
         env, python = self.compile("""
@@ -346,9 +346,9 @@ class VectorLoopTests(unittest.TestCase):
             env["shadowed"](rt.from_elements("f64", [1.0]))
         self.assertIn("_Z_builtins_type(vector_index)", python.split("def shadowed", 1)[1])
 
-        session = Session({"__name__": "debug_proofs"}, filename="debug_guards.scm",
+        compiler = Compiler({"__name__": "debug_proofs"}, filename="debug_guards.scm",
                           source_locations=True)
-        debug = session.run("""
+        debug = compiler.run("""
             (import (scheme base) (srfi 160 f64))
             (define (ramp v n)
               (do ((i 0 (+ i 1))) ((= i n) v)
@@ -357,7 +357,7 @@ class VectorLoopTests(unittest.TestCase):
         self.assertNotIn("_Z_builtins_range", debug)
         self.assertNotIn("vector_receiver._data", debug)
         v = rt.from_elements("f64", [0.0, 0.0, 0.0])
-        self.assertEqual(list(session.env["ramp"](v, 2)), [0.0, 0.5, 1.5])
+        self.assertEqual(list(compiler.env["ramp"](v, 2)), [0.0, 0.5, 1.5])
 
     def test_captured_counter_uses_steps(self):
         env, python = self.compile("""
@@ -388,7 +388,7 @@ class VectorLoopTests(unittest.TestCase):
         v = rt.from_elements("f64", [1.0, 2.0, 3.0])
         self.assertEqual(env["nested"](v, 3), 24.0)
         self.assertEqual(env["nested"](v, 3.0), 24.0)
-        # Generated Python must also work outside the live compiler session.
+        # Generated Python must also work without the original compiler instance.
         replayed = {"__name__": "replay_vector_loops"}
         exec(python, replayed)
         self.assertEqual(replayed["nested"](v, 3), 24.0)
