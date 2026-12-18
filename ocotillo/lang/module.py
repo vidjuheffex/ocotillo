@@ -358,7 +358,7 @@ def _install_import_plans(env, plans):
         values.update(value_exports)
         macros.update(macro_exports)
         if EXPORT_TABLE in vars(library):
-            libraries_imported.append((library.__name__, spec))
+            libraries_imported.append((library, spec))
             exported = ModuleEnv.of(vars(library)).exported_properties
             if exported:
                 selected, _, _ = _import_plan(spec, library, properties=exported)
@@ -409,8 +409,8 @@ def _install_import_plans(env, plans):
     module_macros.update(macros)
     if libraries_imported:
         import_sets = env.setdefault(IMPORT_SETS, {})
-        for name, spec in libraries_imported:
-            import_sets.setdefault(name, {})[spec] = None
+        for library, spec in libraries_imported:
+            import_sets.setdefault(library.__name__, {})[spec] = library
 
 
 def install_library_exports(env, specs, assigned=()):
@@ -531,7 +531,10 @@ def publish(env):
         if not import_sets:
             continue
         replaced = False
-        for spec in import_sets:
+        for spec, instance in import_sets.items():
+            # A retained callback can still import an earlier revision.
+            if instance is not library:
+                continue
             try:
                 values = _import_plan(spec, library)[0]
             except SyntaxError:

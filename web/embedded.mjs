@@ -17,8 +17,18 @@ async function check(runtime) {
     await py.loadPackage(wheel);
     const run = py.runPython(`
 from importlib.util import find_spec
-from ocotillo import Session
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from ocotillo import Session, load
 assert find_spec("browser_workers") is None and find_spec("browser_console") is None
+with TemporaryDirectory() as root:
+    lib = Path(root) / "title.sld"
+    source = '(define-library (title) (export title) (import (scheme base)) (begin (define title "A")))'
+    lib.write_text(source)
+    panel = load(source="(import (title))", library_path=[root])
+    assert panel["title"] == "A" and panel.dependencies() == (lib.resolve(),)
+    lib.write_text(source.replace('"A"', '"B"'))
+    assert panel.reload() and panel["title"] == "B"
 session = Session()
 session.eval("(import (scheme base) (ocotillo workers) (ocotillo futures))")
 def run(source):

@@ -422,7 +422,33 @@ class Registry:
         self.procedures = {}
         self.resolved = {}
         self.keys = {}
+        self.records = {}
         self.loading = set()
+        self.reloading = False
+
+    def retain(self, names):
+        """Keep only the named library instances and their resolution metadata."""
+        self.modules = {k: v for k, v in self.modules.items() if k in names}
+        self.keys = {k: v for k, v in self.keys.items() if k in names}
+        self.records = {k: v for k, v in self.records.items() if k in names}
+        self.resolved = {k: v for k, v in self.resolved.items() if v.name in names}
+
+    @contextmanager
+    def revision(self, keep):
+        """Stage replacement modules while retaining the registry bound to primitives."""
+        if self.reloading or self.loading:
+            raise RuntimeError("cannot reload during a library load or reload")
+        previous = self.configuration, self.modules, self.keys, self.records, self.resolved
+        self.reloading = True
+        try:
+            self.retain(keep)
+            self.configuration = None
+            yield
+        except BaseException:
+            self.configuration, self.modules, self.keys, self.records, self.resolved = previous
+            raise
+        finally:
+            self.reloading = False
 
     def find(self, spec):
         """Keep the first loaded instance when later files add search paths."""
@@ -684,6 +710,25 @@ class _Record:
         # What `cond-expand` was told of each library it asked about.
         self.available = []
 
+    @classmethod
+    def from_manifest(cls, entry):
+        """Reconstruct the same source and import data as a fresh compilation."""
+        record = cls()
+        record.sources = entry["sources"]
+        record.imports = entry["imports"]
+        record.available = entry["available"]
+        return record
+
+    def changed(self, registry):
+        """Check file contents and library feature tests without running any code."""
+        for path, digest in self.sources.items():
+            try:
+                if _text_digest(Path(path).read_text("utf8")) != digest:
+                    return True
+            except (OSError, UnicodeError):
+                return True
+        return any(_available(tuple(spec), registry) != found for spec, found in self.available)
+
 
 # The record of the module being compiled.
 _recording: ContextVar[_Record | None] = ContextVar("recording", default=None)
@@ -736,7 +781,10 @@ def _load(module, library):
             keys[name] = _compile(module, library, file, write_cache=False)
             return
         if file.parent == chosen.prebuilt:
-            _run(module, file)
+            record = _Record() if registry else None
+            _run(module, file, record=record)
+            if registry:
+                registry.records[name] = record
             return
         if library.path is None:
             raise ImportError(f"{name} is no longer in {file.parent}", name=name)
@@ -748,9 +796,11 @@ def _load(module, library):
                 if cached is None:
                     keys[name] = _compile(module, library, file)
                     return
-        key, output = cached
+        key, output, record = cached
         _run(module, file, output if registry else None)
         keys[name] = key
+        if registry is not None:
+            registry.records[name] = record
     finally:
         loading.discard(name)
 
@@ -761,7 +811,7 @@ def _embedded_code(filename, output):
     return compile(output, filename, "exec", dont_inherit=True)
 
 
-def _run(module, file, output=None):
+def _run(module, file, output=None, *, record=None):
     if output is None:
         code = SourceFileLoader(module.__name__, str(file)).get_code(module.__name__)
     else:
@@ -770,36 +820,39 @@ def _run(module, file, output=None):
         code = _embedded_code(str(file), output)
     # What the module reads as it runs is none of the business of a module
     # that is being compiled and imports it.
-    with recording(None):
+    with recording(record):
         exec(code, vars(module))
 
 
 def _current(library, file, registry=None):
-    """A cache key and validated Python bytes, or None on a miss."""
+    """The cache key, validated Python bytes and inputs, or None on a miss."""
     try:
         entry = json.loads(_manifest(file).read_bytes())
         if entry["compiler"] != compiler_signature() or entry["source"] != str(library.path):
             return None
-        for path, digest in entry["sources"].items():
-            if _text_digest(Path(path).read_text("utf8")) != digest:
-                return None
+        record = _Record.from_manifest(entry)
+        if record.changed(registry):
+            return None
         output = file.read_bytes()
         if sha256(output).hexdigest() != entry["output"]:
             return None
-        for spec, found in entry["available"]:
-            if _available(tuple(spec), registry) != found:
-                return None
-        for name, (spec, key) in entry["imports"].items():
+        dependencies = []
+        for name, (spec, key) in record.imports.items():
             dependency = registry.find(spec) if registry else find(tuple(spec))
             if key is None or dependency.name != name:
                 return None
-            if _key(_instance(spec, dependency, registry)) != key:
-                return None
-        return entry["key"], output
-    except Exception:
-        # An unreadable entry, or a library of its that no longer loads:
-        # compiling it again says what's wrong.
+            dependencies.append((spec, dependency, key))
+        if not isinstance(entry["key"], str):
+            return None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
         return None
+
+    # Initializers can have side effects. An exception from one must reach
+    # the caller immediately, since a cache miss would execute it again.
+    for spec, dependency, key in dependencies:
+        if _key(_instance(spec, dependency, registry)) != key:
+            return None
+    return entry["key"], output, record
 
 
 def _key(module):
@@ -835,6 +888,9 @@ def _compile(module, library, file, *, write_cache=True):
         with suppress(OSError):
             store(file, library.path, python, record, manifest=True)
     vars(module)["__file__"] = str(file)
+    registry = vars(module).get(REGISTRY)
+    if registry is not None:
+        registry.records[module.__name__] = record
     return _module_key(python, record)
 
 

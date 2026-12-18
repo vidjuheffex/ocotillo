@@ -277,7 +277,7 @@ assert events[-1] == 7
 
 ### Library ownership
 
-Each session instantiates Scheme libraries once, including dependencies.
+Each session owns its Scheme library instances, including dependencies.
 Repeated imports in the session share variables and record types. Other
 sessions can use the same compiled code with fresh state. A procedure
 retained by Python keeps its Scheme bindings alive.
@@ -286,7 +286,7 @@ Pass `library_path=[directory, ...]` to `Session`, `ocotillo.load` or
 `ocotillo.eval` to search those directories after bundled libraries and
 before sibling and project libraries. Each named source selects the search
 paths for subsequent imports. Libraries already loaded keep their bindings.
-For a different implementation of a loaded library, start a new session.
+To use different search paths side by side, start a second session.
 See [library discovery](repl.md#where-libraries-are-found) and
 [editable installations](packaging.md#editable-installations-and-editor-support).
 
@@ -299,6 +299,54 @@ Earlier versions exposed the compiler as `ocotillo.Session`. Replace
 `session.run(text)` with `session.eval(text)` and `session.env["add__item_Zbang_"]`
 with `session["add-item!"]`. Tools that compile into an existing Python
 module can use `ocotillo.lang.module.Compiler(globals).run(text)`.
+
+### Reloading an embedded program
+
+Call `session.reload()` after an edit. It returns `False` when the inputs
+are unchanged. A successful rebuild returns `True`. Fetch procedures from
+the session again to get the new definitions.
+
+```python
+app = ocotillo.load("cart.scm")
+files_to_watch = app.dependencies()
+
+def check_cart(candidate):
+    if not callable(candidate["add-item!"]):
+        raise TypeError("cart.scm must define add-item!")
+
+# Run this on the host's file-change event.
+if app.reload(validate=check_cart):
+    files_to_watch = app.dependencies()
+    add_item = app["add-item!"]
+```
+
+`dependencies()` returns a sorted tuple of absolute paths for loaded
+programs, their Scheme libraries and included files. It omits bundled
+libraries, Python modules and generated cache files. Refresh the watch
+list after each successful reload. A file watcher belongs to the host.
+Watch parent directories too if an editor replaces files by renaming them.
+
+Ocotillo rebuilds changed libraries and the libraries that depend on
+them, including users of changed macros. Unaffected libraries retain
+their state and record types. The session rebuilds its top level by
+replaying successful `load` calls and Python binding assignments in
+order. Use `app.load(source=text, filename=path)` for a persistent inline
+program. Reload reuses its text and rereads includes. The filename only
+locates the source. Interactive `eval` calls are transient, so testing
+`app.eval("(add-item! 5)")` won't add another item during reload.
+Use `force=True` to replay the programs even if no files changed.
+
+The optional `validate` callback receives the proposed session after
+evaluation. Raise an exception to reject it. A failed rebuild or validation
+propagates the exception and keeps the previous top level, library bindings
+and watch list. Correct the source and call `reload()` again.
+
+Run reloads between calls into the same session. Treat the candidate as
+temporary. Previously returned procedures retain their compiled code.
+Ocotillo restores direct variable assignments on failure, but cannot undo
+I/O, Python callbacks, changes inside mutable objects or closure state.
+Hosts should clean up resources created during a rejected build and swap
+visible UI only after success.
 
 ### Python module imports and standalone programs
 
