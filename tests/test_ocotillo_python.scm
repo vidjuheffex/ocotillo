@@ -205,4 +205,12 @@
     (test-equal "independent definitions" '(7 9) (list (.eval a "n") (.eval b "n")))
     (test-equal "Scheme callback across sessions"
                 10 ((item-ref a "call-host") (.eval b "(lambda (x) (+ n x))") 1))))
+(test-group "embedded program reload"
+  (let ((app (Session)))
+    (call/kw app.load (source "(define n 1)"))
+    (.eval app "(set! n 3)")
+    (test-assert "unchanged input" (not (.reload app)))
+    (test-equal "no-op keeps state" 3 (item-ref app "n"))
+    (test-assert "replay the loaded program" (call/kw app.reload (force #t)))
+    (test-equal "interactive effects are transient" 1 (item-ref app "n"))))
 (test-end "ocotillo python")

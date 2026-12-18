@@ -14,6 +14,9 @@ minor number and anything else raises the patch number.
 - [Embed Scheme in Python](docs/python.md#using-scheme-from-python) with
   `ocotillo.load` and `ocotillo.eval`. Sessions share compiled code and
   keep independent Scheme library instances.
+- [Reload embedded programs](docs/python.md#reloading-an-embedded-program)
+  with `session.reload()`. Use `session.dependencies()` to watch source
+  files and validate a proposed revision before replacing the working one.
 - Discover Scheme sources in local editable installations with standard
   flat or `src` layouts, including in the language server.
 
