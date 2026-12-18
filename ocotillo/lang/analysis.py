@@ -17,7 +17,7 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 from ocotillo import libraries, names
-from ocotillo.lang import derived, expand, include_context, ir, module
+from ocotillo.lang import derived, expand, include_context, ir, module, static_transformers
 from ocotillo.lang.python_sources import PythonSources, literal_type
 from ocotillo.lang.receiver_types import ReceiverTypes
 from ocotillo.lang.read import IncompleteInput, SyntaxSourceReader
@@ -87,6 +87,7 @@ class AnalysisExpander(expand.Expander):
         self.imports = {}
         self.written_exports = {}
         self.macros = {}
+        self.head_steps = 0
 
     def toplevel(self, form):
         try:
@@ -106,11 +107,18 @@ class AnalysisExpander(expand.Expander):
             # inspected without inventing a lexical frame or executing code.
             self.project.expansion_error(self.filename, error,
                                          written if written is not None else form)
-            return ir.Const(())
+            return ir.Const(MISSING)
 
     def head_expand(self, form, env):
         self.project.step()
-        return super().head_expand(form, env)
+        # One use can repeatedly produce another use at the same head.
+        # Bound the chain as well as each transformer body.
+        outer = self.head_steps
+        self.head_steps = 0
+        try:
+            return super().head_expand(form, env)
+        finally:
+            self.head_steps = outer
 
     def invoke_macro(self, binding, form, env, *, assignment=False):
         self.project.step()
@@ -120,6 +128,12 @@ class AnalysisExpander(expand.Expander):
                 raise AnalysisGap("compiled macro metadata needs source")
         elif (type(active) is not expand.Transformer
               or active.procedure not in self.project.trusted):
+            self.head_steps += 1
+            if not assignment and self.head_steps <= 64 and active in self.project.static_macros:
+                try:
+                    return static_transformers.Interpreter(self.project, env).transcribe(active, form)
+                except static_transformers.FAILURES:
+                    pass
             keyword = (form.cdr.car if assignment else
                        form.car if type(form) is expand.Pair else form)
             self.project.diagnose(
@@ -129,7 +143,7 @@ class AnalysisExpander(expand.Expander):
             )
             # The compiler scans body heads before expanding sibling definitions.
             # Keep the operands opaque without unwinding that entire scan.
-            return ir.Const(())
+            return ir.Const(MISSING)
         token = expand.macro_work.set(self.project.step)
         try:
             return super().invoke_macro(binding, form, env, assignment=assignment)
@@ -191,6 +205,20 @@ class AnalysisExpander(expand.Expander):
     def transformer(self, spec, env, name):
         macro, node = self._transformer_parts(spec, env, name)
         return macro or self.project.procedural(name, env, node)
+
+    def _local_property(self, frame, identifier, key, expression, env):
+        node = self._phase_expression(expression, env, "define-property")
+        value = static_transformers.property_value(self.project, node, env)
+        expand._attach_property(frame, identifier, key, env, value)
+
+    def _bind(self, identifier, frame, what="a variable"):
+        variable = super()._bind(identifier, frame, what)
+        while type(identifier) is expand.Alias:
+            if identifier in self.project.temporary_names:
+                self.project.parameter_names[variable] = self.project.temporary_names[identifier]
+                break
+            identifier = identifier.symbol
+        return variable
 
     def export_spec(self, datum):
         spec = super().export_spec(datum)
@@ -259,6 +287,12 @@ class ProjectAnalysis:
         self.implicit_references = set()
         self.info = {}
         self.aliases = {}
+        self.static_macros = {}
+        self.static_definitions = {}
+        self.generated_identifiers = {}
+        self.generated_bindings = set()
+        self.temporary_names = {}
+        self.parameter_names = {}
         self.definitions = defaultdict(set)
         self.diagnostics = []
         self.complete = True
@@ -600,7 +634,10 @@ class ProjectAnalysis:
                     and len(argument.attributes) == 1):
                 target = argument.attributes[0]
                 procedure = self.conditional if target == "cond_expand" else _DERIVED.get(target)
-        return expand.Transformer(name, env, procedure)
+        macro = expand.Transformer(name, env, procedure)
+        if procedure is None:
+            self.static_macros[macro] = node
+        return macro
 
     def global_key(self, env, name):
         home, original = env.origins.get(name, (env, name))
@@ -643,7 +680,7 @@ class ProjectAnalysis:
         if type(value) is not ir.Lambda:
             return False
         item.kind = "procedure"
-        parameters = [v.name.name for v in value.parameters]
+        parameters = [self.parameter_names.get(v, v.name.name) for v in value.parameters]
         if value.rest is not None:
             parameters += [".", value.rest.name.name]
         if value.keywords:
@@ -693,6 +730,17 @@ class ProjectAnalysis:
             key = self.key_for(("method", node.method))
         self.occurrences.add(Occurrence(root(identifier).name, span, "reference", key))
 
+    def mark_generated(self, identifier):
+        """Record a navigation target without inventing an editable occurrence."""
+        while type(identifier) is expand.Alias:
+            identifier = identifier.symbol
+        self.generated_identifiers[id(identifier)] = identifier
+
+    def generated_identifier(self, identifier):
+        while type(identifier) is expand.Alias:
+            identifier = identifier.symbol
+        return id(identifier) in self.generated_identifiers
+
     def observe(self, identifier, binding, role, env):
         if role == "write" and type(binding) is Global:
             self.receiver_types.invalid.add(self.key_for(binding))
@@ -703,7 +751,10 @@ class ProjectAnalysis:
             # The head observation precedes receiver expansion. Record the
             # method exactly once, using the actual MethodCall IR instead.
             return
-        if self.completion is not None and self.completion.matches(identifier, span):
+        generated = self.generated_identifier(identifier)
+        if generated and role != "definition":
+            return
+        if not generated and self.completion is not None and self.completion.matches(identifier, span):
             # The synthetic occurrence never enters the real document index.
             self.completion.observe(self, identifier, role, env)
             return
@@ -722,7 +773,8 @@ class ProjectAnalysis:
                     if site is not None:
                         break
         event = Occurrence(name, span, role, key, site)
-        self.occurrences.add(event)
+        if not generated:
+            self.occurrences.add(event)
         # Only a global load in its own module can fall back to Python's
         # builtins. A hygienic reference into another module is a dictionary
         # lookup in the compiler, not a Python global load.
@@ -733,6 +785,8 @@ class ProjectAnalysis:
                 and binding.name not in expand.LIBRARY_BUILTINS):
             self.implicit_references.add(event)
         if role == "definition":
+            if generated:
+                self.generated_bindings.add(key)
             self.definitions[key].add(span)
             kind = "syntax" if type(binding) in (*expand._MACROS, expand.Special) else "variable"
             scope = "local" if type(binding) is ir.Variable or not expand.module_level(env) else "module"
@@ -847,6 +901,9 @@ class ProjectAnalysis:
             key = (env, node.name)
             item = self.info.get(key)
             value = node.value
+            self.static_definitions.pop(key, None)
+            if type(value) in (ir.Lambda, ir.Const, ir.SyntaxTemplate):
+                self.static_definitions[key] = value
             self.aliases.pop(key, None)
             if self.note_procedure(key, value):
                 pass
@@ -857,6 +914,12 @@ class ProjectAnalysis:
                     self.aliases[key] = target
                     if item is not None:
                         item.kind = "alias"
+        elif (kind is ir.Call and type(node.function) is ir.PyRef and node.function.constant
+              and node.function.module == "ocotillo.lang.expand"
+              and node.function.attributes == ("install_property",)):
+            descriptor, expression = node.arguments
+            value = static_transformers.property_value(self, expression, descriptor.env)
+            expand.install_property((descriptor.datum, descriptor.env), value)
         elif kind is ir.Exports:
             self.stage_exports(expander, node)
         # No emitter, eval, exec, runtime function or application call.

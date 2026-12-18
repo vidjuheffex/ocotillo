@@ -43,7 +43,8 @@ _ATOMIC = (str, int, float, complex, bool, bytes, type(None), Symbol,
            Span, Source)
 _PROJECT_FIELDS = ("providers", "envs", "labels", "python_modules", "imported",
                    "info", "aliases", "definitions", "occurrences",
-                   "implicit_references", "declared_python")
+                   "implicit_references", "declared_python", "static_macros", "static_definitions",
+                   "generated_bindings")
 _PYTHON_FIELDS = ("cache", "literal_exports", "methods", "mros")
 
 
@@ -122,7 +123,8 @@ class GraphCopy:
                 syntax.ModuleEnv.instances.add(result)
             self.memo[id(vars(value))] = vars(result)
             pending.append((vars(value), vars(result)))
-        elif (kind in (syntax.Env, syntax.Global, syntax.Binding, syntax.Serial, Pair, Binding, ir.Variable)
+        elif (kind in (syntax.Env, syntax.Global, syntax.Binding, syntax.Serial, Pair, Binding,
+                      ir.Variable, expand.PatternVariable)
               or kind in expand._MACROS or isinstance(value, ir.Node)):
             result = kind.__new__(kind)
             pending.append((value, result))

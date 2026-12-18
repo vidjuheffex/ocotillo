@@ -13,7 +13,6 @@ from unittest.mock import patch
 from ocotillo import libraries
 from ocotillo.lang import module
 from ocotillo.lang.analysis import DEFAULT_WORK_LIMIT, ProjectAnalysis
-from ocotillo.lang.source_info import Source
 
 
 def blocked(*args, **kwargs):

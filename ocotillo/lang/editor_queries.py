@@ -12,7 +12,6 @@ from ocotillo.lang import expand
 from ocotillo.lang.completion import MAX_ITEMS, offset_at
 from ocotillo.lang.read import IncompleteInput, LocatedSourceReader
 from ocotillo.lang.source_cache import file_stamp
-from ocotillo.lang.source_info import Source
 
 
 def contains(node, offset):

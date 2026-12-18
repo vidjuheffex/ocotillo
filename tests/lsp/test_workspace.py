@@ -190,6 +190,21 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(len(result["documentChanges"]), 1)
         self.assertEqual(len(result["documentChanges"][0]["edits"]), 3)
 
+    def test_generated_procedures_sharing_a_field_have_separate_references(self):
+        source = """(import (scheme base) (ocotillo classes))
+(define-class (box item) (<root>) (ivars (public value item)))
+(define b (make-box 1))
+(box-value-set! b 2)
+(box-value b)
+(box-value b)
+"""
+        self.change(self.entry, source)
+        anchor = "(box-value b)\n(box-value b)"
+        refs = self.refs(source=source, anchor=anchor, token="box-value")
+        self.assertEqual({ref["range"]["start"]["line"] for ref in refs}, {1, 4, 5})
+        with self.assertRaises(AssertionError):
+            self.query("prepareRename", source, anchor, "box-value")
+
     def test_unknown_python_receivers_do_not_merge_by_method_spelling(self):
         self.write("other.scm", "(import (scheme base) (ocotillo python))\n(define (f obj) (.unknown obj))")
         source = "(import (scheme base) (ocotillo python))\n(define (g obj) (.unknown obj))"

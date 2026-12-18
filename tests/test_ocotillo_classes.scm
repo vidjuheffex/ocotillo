@@ -6,6 +6,15 @@
 
 (test-begin "ocotillo classes")
 
+(define-class (<library-card> number) (object)
+  (constructor issue-card)
+  (predicate card?)
+  (prefix "card-")
+  (ivars (public immutable id number)))
+(test-equal "custom field prefix on a Python-backed class" 42
+  (let ((card (issue-card 42)))
+    (and (card? card) (card-id card))))
+
 (define-class (class-point x y) (<root>)
   (ivars (public x x) (private offset (+ x y)) (public immutable sum offset)))
 (define-class (class-pixel n color) (class-point n 1)

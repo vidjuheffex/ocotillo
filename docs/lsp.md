@@ -105,6 +105,35 @@ file. References can search the initialized workspace. Diagnostics cover recogni
 Scheme names where analysis is sufficiently complete. They are not a
 substitute for compiling and running the program.
 
+### Procedural macros and incomplete imports
+
+The server can follow some procedural macros directly from their Scheme
+source. For example, given the following declaration, completion includes
+`make-point`, `point?` and `point-x`. Go to definition on `point-x` takes
+you to the `x` field.
+
+```scheme
+(import (scheme base) (ocotillo classes))
+(define-class (point initial) (<root>)
+  (ivars (public immutable x initial)))
+(point-x (make-point 4))
+```
+
+The analyzer interprets a bounded subset of the compiler's intermediate
+representation. It understands one-argument transformers, syntax-case
+patterns and templates, closures, selected list and string operations, and
+statically known SRFI 213 properties. Macro authors need no annotations.
+Generated names can share a source location. Rename remains disabled for
+those names.
+
+If a transformer depends on mutation, arbitrary Python calls, unavailable
+values or more work than the budget allows, the server reports an
+`analysis-gap` at the keyword. Its operands may have no editor information.
+An unresolved export does not prevent importing other known bindings.
+`import-incomplete` indicates that the server found library source but
+could not resolve all selected names. A missing library still produces
+`import-unavailable`.
+
 ## Workspace references and safe rename
 
 Explicit references and rename requests use a separate on-demand source index
