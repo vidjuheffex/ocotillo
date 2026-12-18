@@ -85,17 +85,11 @@ class WorkspaceExpander(AnalysisExpander):
     def __init__(self, *args):
         super().__init__(*args)
         self.written_imports = {}
-        self.written_exports = []
 
     def import_node(self, specs):
         node = super().import_node(specs)
         self.written_imports[node] = tuple(specs)
         return node
-
-    def export_spec(self, datum):
-        spec = super().export_spec(datum)
-        self.written_exports.append(datum)
-        return spec
 
 
 class WorkspaceAnalysis(ProjectAnalysis):
@@ -115,7 +109,7 @@ class WorkspaceAnalysis(ProjectAnalysis):
                 self.generated.add(self.key_for(binding))
                 break
             marked = marked.symbol
-        if identifier_span(identifier) is None:
+        if identifier_span(identifier) is None or self.generated_identifier(identifier):
             self.generated.add(self.key_for(binding))
         super().observe(identifier, binding, role, env)
 
@@ -148,14 +142,13 @@ class WorkspaceAnalysis(ProjectAnalysis):
         if not isinstance(spec[1], str):
             self.record_import(inner)
         if operator == "prefix":
-            values, macros, _ = module._import_plan(
-                spec, origins=True, provider=self.provider)
+            values, macros, _ = self.import_plan(spec)
             self.transformed.update(self.origin_key(*origin) for _, origin in values.values())
             self.transformed.update(macros.values())
             return
         if isinstance(spec[1], str):
             return
-        plan = module._import_plan(spec[1], origins=True, provider=self.provider)
+        plan = self.import_plan(spec[1])
         if operator in ("only", "except"):
             for identifier in parts[2:]:
                 self.record(identifier, self.import_key(plan, identifier), "import")
@@ -182,7 +175,7 @@ class WorkspaceAnalysis(ProjectAnalysis):
         super().stage(expander, node)
         if type(node) is ir.Exports:
             env = expander.module
-            for datum in expander.written_exports:
+            for datum in expander.written_exports.values():
                 if expand.identifier_q(datum):
                     internal = external = datum
                 else:
@@ -206,7 +199,9 @@ def binding_identity(project, key, spelling):
     item = project.info.get(key)
     definitions = tuple(sorted(span_key(span) for span in project.definitions.get(key, ())))
     if item is not None and item.language == "scheme" and definitions:
-        return ("scheme", item.origin, item.scope, definitions)
+        # A getter and setter can both navigate to the very same field.
+        identity = ("scheme", item.origin, item.scope, definitions)
+        return (*identity, item.name) if key in project.generated_bindings else identity
     if (isinstance(key, tuple) and key and key[0] in ("python", "python-method")
             and all(isinstance(part, str) for part in key)):
         return ("external", *key)
@@ -357,13 +352,13 @@ class WorkspaceIndex:
     def discover(self, entry):
         paths = set()
         pending = []
-        for root in self.roots:
-            files = git_source_files(root)
+        for directory in self.roots:
+            files = git_source_files(directory)
             if files is None:
-                pending.append(root)
+                pending.append(directory)
                 continue
-            self.git_inventories[root] = files
-            self.stamp(root, file_stamp(root))
+            self.git_inventories[directory] = files
+            self.stamp(directory, file_stamp(directory))
             for original in files:
                 self.stamp(original, file_stamp(original))
                 if original.is_file():
@@ -771,7 +766,7 @@ class WorkspaceIndex:
         def identity_after(identity):
             if identity[0] != "scheme":
                 return identity
-            return (*identity[:3], tuple(move(span) for span in identity[3]))
+            return (*identity[:3], tuple(move(span) for span in identity[3]), *identity[4:])
 
         # Compare each entry's graph, not just their union: two consumers of
         # an included fragment must not mask a context-specific binding change.

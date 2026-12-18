@@ -13,7 +13,6 @@ from unittest.mock import patch
 from ocotillo import libraries
 from ocotillo.lang import module
 from ocotillo.lang.analysis import DEFAULT_WORK_LIMIT, ProjectAnalysis
-from ocotillo.lang.source_info import Source
 
 
 def blocked(*args, **kwargs):
@@ -281,6 +280,58 @@ missing-name
         self.assertEqual(multiple["status"], "ambiguous", multiple)
         self.assertEqual(len(multiple["matches"]), 2)
         self.assertIn(str(library), project.sources)
+
+    def test_partial_library_preserves_import_sets_and_reexports(self):
+        library = self.write("partial.sld", """(define-library (partial)
+  (export (rename generated unknown) known use)
+  (import (scheme base))
+  (begin
+    (define-syntax opaque unavailable)
+    (opaque generated)
+    (define (known value) value)
+    (define-syntax use (syntax-rules () ((_ x) (known x))))))
+""")
+        self.write("facade.sld", """(define-library (facade)
+  (export known use)
+  (import (except (partial) unknown)))""")
+        project = self.analyze("""(import (scheme base) (only (partial) known) (facade))
+(known 42)
+(use 5)
+""")
+        self.assertFalse(project.complete)
+        self.assertEqual([self.text_at(project, d["range"]) for d in project.diagnostics],
+                         ["opaque", "generated"])
+        self.assertEqual(self.binding(project, "(known 42)", "known")["binding"]["definition"]["file"],
+                         str(library))
+        self.assertEqual(self.binding(project, "(use 5)", "use")["binding"]["kind"], "syntax")
+        project = self.analyze("""(import (scheme base)
+  (prefix (rename (only (partial) known unknown) (unknown other)) p:))
+(p:known 7)
+p:other
+""")
+        self.assertEqual(self.binding(project, "(p:known 7)", "p:known")["binding"]["signature"],
+                         "(known value)")
+        self.assertEqual(project.at(4, 1)["status"], "unresolved")
+        entry = [d for d in project.diagnostics if d["file"] == str(self.path)]
+        self.assertEqual([d["code"] for d in entry], ["import-incomplete"])
+        self.assertIn("p:other", entry[0]["message"])
+
+    def test_macro_gap_in_body_keeps_siblings_and_targets_keyword(self):
+        project = self.analyze("""(import (scheme base))
+(define-syntax opaque unavailable)
+(define (outer x)
+  (define (before y) (+ x y))
+  (opaque ignored)
+  (before x))
+""")
+        self.assertEqual(len(project.diagnostics), 1)
+        diagnostic, = project.diagnostics
+        self.assertEqual(diagnostic["code"], "analysis-gap")
+        self.assertEqual(diagnostic["range"]["line"], 5)
+        self.assertEqual(self.text_at(project, diagnostic["range"]), "opaque")
+        self.assertEqual(self.binding(project, "(before x)", "before")["binding"]["signature"],
+                         "(before y)")
+        self.assertEqual(self.query(project, "opaque ignored", "ignored")["status"], "not-analyzed")
 
     def test_unknown_procedural_macro_does_not_execute(self):
         marker = self.root / "procedural-ran"
