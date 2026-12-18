@@ -54,7 +54,7 @@ def main():
     checkout = args.checkout.resolve()
     sys.path.insert(0, str(checkout))
     import ocotillo
-    from ocotillo.lang.module import Session
+    from ocotillo.lang.module import Compiler
 
     module_path = Path(ocotillo.__file__).resolve()
     if not module_path.is_relative_to(checkout):
@@ -62,10 +62,10 @@ def main():
     print(f"Ocotillo {ocotillo.__version__}: {module_path}")
     print(f"Python {platform.python_version()}; {args.size:,} iterations, "
           f"median of {args.trials} CPU-time trials (ms)")
-    session = Session({"__name__": "compiled_numeric_benchmark"})
-    session.run(SOURCE)
+    compiler = Compiler({"__name__": "compiled_numeric_benchmark"})
+    compiler.run(SOURCE)
     n = args.size
-    env = session.env
+    env = compiler.env
     cases = (
         ("Float / float", "divide__loop", (n, 7.5, 3.0), 2.5),
         ("Float / int", "divide__loop", (n, 7.5, 3), 2.5),

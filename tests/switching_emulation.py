@@ -78,11 +78,11 @@ def check(name, expected, actual):
 
 def checks():
     """What a Scheme suite can't observe: the event loop's turns, and `stderr`."""
-    from ocotillo.lang.module import Session
+    from ocotillo.lang.module import Compiler
     from ocotillo.runtime.printer import write_string
 
-    session = Session({"__name__": "switching_emulation_module"})
-    session.run("""
+    compiler = Compiler({"__name__": "switching_emulation_module"})
+    compiler.run("""
         (import (scheme base) (srfi 158))
         (define log '())
         (define (note! item) (set! log (cons item log)))
@@ -101,8 +101,8 @@ def checks():
     """)
 
     def scheme(source):
-        session.run(f"(define result {source})")
-        return write_string(session.env["result"])
+        compiler.run(f"(define result {source})")
+        return write_string(compiler.env["result"])
 
     failed = 0
     # The suites leave some: a generator that a global variable holds.
@@ -110,8 +110,8 @@ def checks():
     turn()
     stacks = len([thread for thread in threading.enumerate() if thread.name == "stack"])
 
-    session.run("(define g (suspended-in-a-dynamic-wind (lambda () (note! (list 'out (setting))))))")
-    session.run("(define g #f)")
+    compiler.run("(define g (suspended-in-a-dynamic-wind (lambda () (note! (list 'out (setting))))))")
+    compiler.run("(define g #f)")
     gc.collect()
     failed += check("a dropped body waits for the event loop", "(in)", scheme("(notes)"))
     failed += check("a sweep is due", 1, len(later))
@@ -124,7 +124,7 @@ def checks():
     failed += check("nothing is left to unwind", [], srfi158_switching._dropped)
     failed += check("no call is waiting", 0, srfi158_switching._waiting)
 
-    session.run("""
+    compiler.run("""
         (define g (suspended-in-a-dynamic-wind (lambda () (note! 'out))))
         (define h (suspended-in-a-dynamic-wind (lambda () (note! 'out))))
         (define g #f)
@@ -138,8 +138,8 @@ def checks():
     # A sweep is due, and the next call unwinds the body it was for. The
     # sweep comes while that call waits for its own body, where another has
     # been dropped by then: that one is left to the call.
-    session.env["turn"] = turn
-    session.run("""
+    compiler.env["turn"] = turn
+    compiler.run("""
         (define g (suspended-in-a-dynamic-wind (lambda () (note! 'out))))
         (suspended-in-a-dynamic-wind (lambda () (note! 'out-of-the-first)))
         (define drop-and-turn
@@ -159,7 +159,7 @@ def checks():
     failed += check("…and the call asks for another when it returns", 1, len(later))
     turn()
     failed += check("…which unwinds the body", "(out)", scheme("(notes)"))
-    session.run("(define drop-and-turn #f)")
+    compiler.run("(define drop-and-turn #f)")
     turn()
 
     # A body that is unwinding waits for something that isn't a coroutine
@@ -171,8 +171,8 @@ def checks():
         parked.set()
         release.wait()
 
-    session.env["park"] = park
-    session.run("""
+    compiler.env["park"] = park
+    compiler.run("""
         (define g (suspended-in-a-dynamic-wind (lambda () (note! 'out-of-the-second))))
         (suspended-in-a-dynamic-wind (lambda () (park) (note! 'out-of-the-first)))
     """)
@@ -180,7 +180,7 @@ def checks():
     turn(finish=False)
     parked.wait()
     (first,) = srfi158_switching._dropped
-    session.run("(define g #f)")
+    compiler.run("(define g #f)")
     gc.collect()
     turn(finish=False)
     while len(srfi158_switching._dropped) > 1:
@@ -201,7 +201,7 @@ def checks():
         """),
     )
 
-    session.run("""
+    compiler.run("""
         (define g (suspended-in-a-dynamic-wind (lambda () (error "exit failed"))))
         (define g #f)
     """)
@@ -237,8 +237,8 @@ def checks():
         thread.join()
         return said[0]
 
-    session.env["call_elsewhere"] = call_elsewhere
-    session.run("""
+    compiler.env["call_elsewhere"] = call_elsewhere
+    compiler.run("""
         (define g (make-coroutine-generator (lambda (yield) (yield (call_elsewhere g)) (yield 2))))
     """)
     failed += check(
@@ -248,8 +248,8 @@ def checks():
     )
     failed += check("…and the generator is as it was", "(2)", scheme("(generator->list g)"))
 
-    session.run("(define g (make-coroutine-generator (lambda (yield) (note! 'started) (yield 1))))")
-    session.run("(define g #f)")
+    compiler.run("(define g (make-coroutine-generator (lambda (yield) (note! 'started) (yield 1))))")
+    compiler.run("(define g #f)")
     gc.collect()
     failed += check("a generator that was never called has nothing to unwind", [], later)
 
@@ -266,7 +266,7 @@ def checks():
         failed += check("a call that can't wait for a stack says so", "an error", "no error")
     finally:
         srfi158_switching._can_wait = lambda: True
-    session.run("(define result #f)")
+    compiler.run("(define result #f)")
     gc.collect()
     turn()
     failed += check(

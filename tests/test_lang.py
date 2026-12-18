@@ -9,18 +9,18 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from ocotillo.lang.module import Session, transpile_scheme_file
+from ocotillo.lang.module import Compiler, transpile_scheme_file
 from ocotillo.lang.read import IncompleteInput, SourceReader, read_source
 from ocotillo.runtime.printer import write_string
 
 
 def evaluate(source, *, base=True):
     """The written form of `result` after running `source` in a fresh module."""
-    session = Session({"__name__": "test_lang_module"})
+    compiler = Compiler({"__name__": "test_lang_module"})
     if base:
-        session.run("(import (scheme base))")
-    session.run(source)
-    return write_string(session.env["result"])
+        compiler.run("(import (scheme base))")
+    compiler.run(source)
+    return write_string(compiler.env["result"])
 
 
 class ReaderTests(unittest.TestCase):
@@ -271,27 +271,27 @@ class HygieneTests(unittest.TestCase):
             )
 
     def test_empty_case_clause_fails_before_python_compilation(self):
-        session = Session({"__name__": "test_lang_module"})
-        session.run("(import (scheme base))")
+        compiler = Compiler({"__name__": "test_lang_module"})
+        compiler.run("(import (scheme base))")
         with warnings.catch_warnings(record=True) as emitted:
             warnings.simplefilter("always", SyntaxWarning)
             with patch("ocotillo.lang.module._code") as compile_python:
                 with self.assertRaisesRegex(SyntaxError, "a case clause needs an expression"):
-                    list(session.units("(define result (case 1 ((1))))"))
+                    list(compiler.units("(define result (case 1 ((1))))"))
             compile_python.assert_not_called()
         self.assertFalse(
             [warning for warning in emitted if issubclass(warning.category, SyntaxWarning)]
         )
 
     def test_malformed_identifier_syntax_fails_before_python_compilation(self):
-        session = Session({"__name__": "test_lang_module"})
-        session.run("(import (scheme base) (srfi 211 identifier-syntax))")
+        compiler = Compiler({"__name__": "test_lang_module"})
+        compiler.run("(import (scheme base) (srfi 211 identifier-syntax))")
         with warnings.catch_warnings(record=True) as emitted:
             warnings.simplefilter("always", SyntaxWarning)
             with patch("ocotillo.lang.module._code") as compile_python:
                 with self.assertRaisesRegex(SyntaxError, "identifier-syntax requires"):
                     list(
-                        session.units(
+                        compiler.units(
                             "(define-syntax k "
                             "(identifier-syntax (5 1) ((set! id v) v)))"
                         )
@@ -302,29 +302,29 @@ class HygieneTests(unittest.TestCase):
         )
 
     def test_calling_a_literal_does_not_emit_a_syntax_warning(self):
-        session = Session({"__name__": "test_lang_module"})
+        compiler = Compiler({"__name__": "test_lang_module"})
         with warnings.catch_warnings(record=True) as emitted:
             warnings.simplefilter("always", SyntaxWarning)
-            session.run("(import (scheme base))")
+            compiler.run("(import (scheme base))")
             with self.assertRaises(TypeError):
-                session.run("(define result (1 2))")
+                compiler.run("(define result (1 2))")
         self.assertFalse(
             [warning for warning in emitted if issubclass(warning.category, SyntaxWarning)]
         )
 
     def test_errors_carry_the_source_position(self):
-        session = Session({"__name__": "test_lang_module"}, filename="example.scm")
+        compiler = Compiler({"__name__": "test_lang_module"}, filename="example.scm")
         with self.assertRaises(SyntaxError) as raised:
-            session.run("(import (scheme base))\n(define (f x)\n  (let ((y)) y))\n")
+            compiler.run("(import (scheme base))\n(define (f x)\n  (let ((y)) y))\n")
         self.assertEqual(raised.exception.filename, "example.scm")
         self.assertEqual(raised.exception.lineno, 3)
 
     def test_a_form_keeps_its_position_through_a_transformer_in_a_template(self):
         # `guard` has a transformer procedure, and here a template wrote its
         # keyword, so the procedure gets the form with its symbols sealed.
-        session = Session({"__name__": "test_lang_module"}, filename="example.scm")
+        compiler = Compiler({"__name__": "test_lang_module"}, filename="example.scm")
         with self.assertRaises(SyntaxError) as raised:
-            session.run(
+            compiler.run(
                 "(import (scheme base))\n"
                 "(define-syntax try\n"
                 "  (syntax-rules () ((_ body) (guard (e (#t #f)) body))))\n"
@@ -339,9 +339,9 @@ class HygieneTests(unittest.TestCase):
         # The form that `guard`'s procedure gets has a cycle in it, directly
         # and from a template, and a part that the template has twice.
         for use in ("(guard (e (#t #f))", "(try", "(try-twice"):
-            session = Session({"__name__": "test_lang_module"}, filename="example.scm")
+            compiler = Compiler({"__name__": "test_lang_module"}, filename="example.scm")
             with self.subTest(use=use), self.assertRaises(SyntaxError) as raised:
-                session.run(
+                compiler.run(
                     "(import (scheme base))\n"
                     "(define-syntax try\n"
                     "  (syntax-rules () ((_ body ...) (guard (e (#t #f)) body ...))))\n"
@@ -364,9 +364,9 @@ class CircularProgramTests(unittest.TestCase):
     """
 
     def _error(self, text):
-        session = Session({"__name__": "test_lang_circular"}, filename="circular.scm")
+        compiler = Compiler({"__name__": "test_lang_circular"}, filename="circular.scm")
         with self.assertRaises(SyntaxError) as raised:
-            session.run("(import (scheme base))\n" + text)
+            compiler.run("(import (scheme base))\n" + text)
         return raised.exception.msg
 
     def test_a_begin_that_is_one_of_its_own_forms(self):
@@ -400,7 +400,7 @@ class CircularProgramTests(unittest.TestCase):
 
     def test_a_circular_literal_in_a_module(self):
         env = {"__name__": "test_lang_circular"}
-        Session(env, filename="circular.scm").run(
+        Compiler(env, filename="circular.scm").run(
             "(import (scheme base))\n"
             "(begin (define ring '#0=(a b . #0#)))\n"
             "(define third (car (cddr ring)))\n"
@@ -410,7 +410,7 @@ class CircularProgramTests(unittest.TestCase):
     def test_a_begin_that_is_written_once_and_is_two_forms(self):
         # It's in the program twice and isn't a part of itself.
         env = {"__name__": "test_lang_circular"}
-        Session(env, filename="circular.scm").run(
+        Compiler(env, filename="circular.scm").run(
             "(import (scheme base))\n"
             "(define n 0)\n"
             "(begin #0=(begin (set! n (+ n 1)) (define x n)) (define (get) x) #0#)\n"
@@ -483,7 +483,7 @@ class ModuleTests(unittest.TestCase):
 
     def test_declaration_module_uses_the_callers_scope(self):
         macros = types.ModuleType("owner_macros")
-        Session(vars(macros)).run("""
+        Compiler(vars(macros)).run("""
             (define-library (owner macros)
               (export define-owner)
               (import (scheme base) (scheme cxr) (srfi 211 explicit-renaming)
@@ -499,13 +499,13 @@ class ModuleTests(unittest.TestCase):
             for _ in range(2):
                 for suffix in ("one", "two"):
                     owner = f"owner_{suffix}"
-                    session = Session({"__name__": owner})
-                    session.run(f"""
+                    compiler = Compiler({"__name__": owner})
+                    compiler.run(f"""
                         (define-library (owner {suffix})
                           (export count) {imports} (begin (define-owner count)))
                     """)
-                    self.assertEqual(session.env["count"], owner)
-                program = Session({"__name__": "__main__"})
+                    self.assertEqual(compiler.env["count"], owner)
+                program = Compiler({"__name__": "__main__"})
                 program.run(imports + """
                     (begin (define-owner count))
                     (define (local) (define-owner count) count)
@@ -530,8 +530,8 @@ class ModuleTests(unittest.TestCase):
                         exec(compile(python, module.__file__, "exec"), module.__dict__)
                     else:
                         module = types.ModuleType("test_lang_cached")
-                        session = Session(module.__dict__, filename=str(source))
-                        session.run(self.LIBRARY)
+                        compiler = Compiler(module.__dict__, filename=str(source))
+                        compiler.run(self.LIBRARY)
                     sys.modules["test_lang_cached"] = module
                     try:
                         with self.subTest(fresh=fresh):
@@ -596,9 +596,9 @@ class ModuleTests(unittest.TestCase):
             evaluate("(define (f) (define a 1) (define a 2) a)\n(define result 1)")
 
     def test_compiled_python_is_plain(self):
-        session = Session({"__name__": "test_lang_module"})
-        session.run("(import (scheme base))")
-        python = session.run(
+        compiler = Compiler({"__name__": "test_lang_module"})
+        compiler.run("(import (scheme base))")
+        python = compiler.run(
             """
             (define (fib n) (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))
             (define (sum n) (let loop ((i 0) (acc 0)) (if (< i n) (loop (+ i 1) (+ acc i)) acc)))
@@ -622,12 +622,12 @@ class ModuleTests(unittest.TestCase):
             "        return acc\n",
             python,
         )
-        self.assertEqual(session.env["fib"](15), 610)
-        self.assertEqual(session.env["sum"](1000), 499500)
+        self.assertEqual(compiler.env["fib"](15), 610)
+        self.assertEqual(compiler.env["sum"](1000), 499500)
 
     def test_compiled_code_has_the_lines_of_its_source(self):
-        session = Session({"__name__": "test_lang_module"}, filename="lines.scm")
-        session.run(
+        compiler = Compiler({"__name__": "test_lang_module"}, filename="lines.scm")
+        compiler.run(
             "(import (scheme base))\n"
             "\n"
             "(define (inner x)\n"
@@ -641,10 +641,10 @@ class ModuleTests(unittest.TestCase):
             "        (+ 1\n"
             "           (inner i)))))\n"
         )
-        self.assertEqual(session.env["inner"].__code__.co_firstlineno, 3)
-        self.assertEqual(session.env["outer"].__code__.co_firstlineno, 7)
+        self.assertEqual(compiler.env["inner"].__code__.co_firstlineno, 3)
+        self.assertEqual(compiler.env["outer"].__code__.co_firstlineno, 7)
         try:
-            session.env["outer"](2)
+            compiler.env["outer"](2)
         except TypeError as error:
             # assertRaises drops the traceback.
             frames = [

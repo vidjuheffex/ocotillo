@@ -40,9 +40,9 @@ class ProjectTests(unittest.TestCase):
             patch.object(libraries, "load", blocked),
             patch.object(libraries, "configure", blocked),
             patch.object(libraries.importlib.metadata, "entry_points", blocked),
-            patch.object(module.Session, "run", blocked),
-            patch.object(module.Session, "_run", blocked),
-            patch.object(module.Session, "_value", blocked),
+            patch.object(module.Compiler, "run", blocked),
+            patch.object(module.Compiler, "_run", blocked),
+            patch.object(module.Compiler, "_value", blocked),
             patch.object(module, "_execute", blocked),
             patch.object(module.importlib, "import_module", blocked),
         ):

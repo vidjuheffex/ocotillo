@@ -34,12 +34,6 @@ from weakref import ref
 
 from ocotillo.runtime.text import string_q
 
-# Non-tail Scheme recursion still uses the Python stack (a few frames per
-# Scheme call), so allow deeper recursion than CPython's default of 1000.
-if sys.getrecursionlimit() < 100_000:
-    sys.setrecursionlimit(100_000)
-
-
 # ---------------------------------------------------------------------------
 # Procedures and tail calls
 # ---------------------------------------------------------------------------

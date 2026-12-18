@@ -197,4 +197,12 @@
               (apply/kw dict (make-dict 1 2)))
   (test-assert "re-export preserves apply/kw binding"
                (eq? extension-apply/kw apply/kw)))
+(import (only ocotillo Session))
+(test-group "embedded sessions"
+  (let ((a (Session)) (b (Session)))
+    (.eval a "(define (call-host f x) (f x)) (define n 7)")
+    (.eval b "(define n 9)")
+    (test-equal "independent definitions" '(7 9) (list (.eval a "n") (.eval b "n")))
+    (test-equal "Scheme callback across sessions"
+                10 ((item-ref a "call-host") (.eval b "(lambda (x) (+ n x))") 1))))
 (test-end "ocotillo python")

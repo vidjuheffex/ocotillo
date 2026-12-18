@@ -6,7 +6,7 @@ import re
 from tempfile import TemporaryDirectory
 
 from ocotillo import libraries
-from ocotillo.lang.module import Session, main_module
+from ocotillo.lang.module import Compiler, main_module
 from ocotillo.lang.read import SourceReader
 from ocotillo.names import demunge_symbol
 from ocotillo.runtime.pairs import list_to_py
@@ -56,9 +56,9 @@ def read_cases():
 def module_case(line, form, root, setup):
     # Two independent groups reuse the names test-1, test-2, etc.
     prefix = "iface" if line >= 960 else "cls"
-    session = Session()
-    session.run(PRELUDE)
-    session.evaluate(setup)
+    compiler = Compiler()
+    compiler.run(PRELUDE)
+    compiler.evaluate(setup)
     if form.car.name == "begin":
         for declaration in list_to_py(form)[0][1:-1]:
             kind, name, exports, *body = list_to_py(declaration)[0]
@@ -76,29 +76,29 @@ def module_case(line, form, root, setup):
                   (import (scheme base) (ocotillo classes) {' '.join(imports)})
                   (begin {' '.join(map(write_string, body))}))
             """, encoding="utf8")
-            session.run(f"(import ({library}))")
+            compiler.run(f"(import ({library}))")
         return True
     expression = write_string(form.cdr.car if line == 437 else form)
     match = re.search(r"\(import (\(L1\)|test-\d)\)", expression)
     name = match[1].strip("()")
-    session.run(f"(import ({prefix}{name}))")
+    compiler.run(f"(import ({prefix}{name}))")
     expression = expression.replace(match.group(), "")
     if line == 437:
         expression = f"(class? {expression})"
-    return session.evaluate(next(iter(SourceReader(expression, str(SOURCE)))))
+    return compiler.evaluate(next(iter(SourceReader(expression, str(SOURCE)))))
 
 
-def check(session, line, form):
+def check(compiler, line, form):
     if line == 337:
-        return session.evaluate(form) is False
+        return compiler.evaluate(form) is False
     if line == 1216:
-        value = session.evaluate(form.cdr.car)
+        value = compiler.evaluate(form.cdr.car)
         return type(value) is int and value == 0
     if getattr(form.car, "name", None) != "error?":
-        return session.evaluate(form) is True
+        return compiler.evaluate(form) is True
     error = SyntaxError if line in SYNTAX_ERRORS else TypeError if line in TYPE_ERRORS else NameError
     try:
-        session.evaluate(form.cdr.car)
+        compiler.evaluate(form.cdr.car)
     except error as exc:
         if error is NameError:
             if line in {1142, 1147, 1161, 1165, 1169}:
@@ -119,8 +119,8 @@ def check(session, line, form):
 def run(root):
     libraries.configure(library_path=[root], build_dir=root / "build")
     cases = read_cases()
-    session = Session(main_module().__dict__, filename=str(SOURCE))
-    session.run(PRELUDE)
+    compiler = Compiler(main_module().__dict__, filename=str(SOURCE))
+    compiler.run(PRELUDE)
     passed = 0
     for line, form in cases:
         if line in OMIT:
@@ -130,7 +130,7 @@ def run(root):
                 value = module_case(line, form, root, cases[0][1])
                 ok = value is True
             else:
-                ok = check(session, line, form)
+                ok = check(compiler, line, form)
         except Exception as exc:
             raise RuntimeError(f"oop.ms:{line}") from exc
         if not ok:

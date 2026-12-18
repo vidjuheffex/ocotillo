@@ -9,7 +9,7 @@ import types
 from pathlib import Path
 from typing import Any
 
-from ocotillo.lang.module import Session, main_module
+from ocotillo.lang.module import Compiler, main_module
 from ocotillo.runtime.printer import write_string
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -256,7 +256,7 @@ def _record_shadowing_library_checks(reader) -> None:
     module.__file__ = str(TEST_DIR / "test_shadowing.sld")
     sys.modules[module.__name__] = module
     try:
-        Session(module.__dict__, filename=module.__file__).run(SHADOWING_LIBRARY)
+        Compiler(module.__dict__, filename=module.__file__).run(SHADOWING_LIBRARY)
         _compile(
             reader,
             "(import (scheme base)\n"
@@ -423,8 +423,8 @@ def _record_template_library_checks() -> None:
     library, user, own = modules
     name = "an imported macro keeps its library's vector-ref and +"
     try:
-        Session(library.__dict__, filename=library.__file__).run(TEMPLATE_LIBRARY)
-        Session(user.__dict__, filename=user.__file__).run(
+        Compiler(library.__dict__, filename=library.__file__).run(TEMPLATE_LIBRARY)
+        Compiler(user.__dict__, filename=user.__file__).run(
             "(import (only (scheme base) define vector list quote) (test templates))\n"
             "(define (vector-ref v i) 'mine)\n"
             "(define (+ a b) 'mine)\n"
@@ -443,7 +443,7 @@ def _record_template_library_checks() -> None:
     # written in the module would.
     name = "a template's * and - follow its module's later definition and assignment"
     try:
-        Session(own.__dict__, filename=own.__file__).run(
+        Compiler(own.__dict__, filename=own.__file__).run(
             "(import (scheme base))\n"
             "(define-syntax product (syntax-rules () ((_ a b) (* a b))))\n"
             "(define product-before (product 3 4))\n"
@@ -476,7 +476,7 @@ def run_suites(files, *, check_compiler=False) -> int:
     env = main_module().__dict__
     env["__file__"] = str(TEST_DIR / "<scheme-tests>")
 
-    reader = Session(env, filename=str(TEST_DIR / "<scheme-tests>"))
+    reader = Compiler(env, filename=str(TEST_DIR / "<scheme-tests>"))
     _compile(
         reader,
         '(import (scheme base) (srfi 64))\n(test-begin "scheme")\n',

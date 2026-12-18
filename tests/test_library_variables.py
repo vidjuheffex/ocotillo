@@ -211,10 +211,11 @@ PUBLISHED = """
 import sys
 
 import ocotillo
+from ocotillo.lang.module import Compiler
 
 ocotillo.libraries.configure(library_path=[sys.argv[1]], build_dir=sys.argv[2])
 for source in sys.argv[3:]:
-    print("publish(" in ocotillo.Session({"__name__": "program"}).run(source))
+    print("publish(" in Compiler({"__name__": "program"}).run(source))
 """
 
 # A variable whose value is a procedure of `(scheme base)` that calls
@@ -275,31 +276,32 @@ OWN_OPERATORS_PROGRAM = """
 (newline)
 """
 
-# A session has `times` from `(scheme base)` and then from a library, whose
+# A program imports `times` from `(scheme base)` and then from a library, whose
 # variable is assigned later by source evaluated in the library's module.
 LATER_OPERATOR = """
 import sys
 
 import ocotillo
+from ocotillo.lang.module import Compiler
 
 ocotillo.libraries.configure(library_path=[sys.argv[1]], build_dir=sys.argv[2])
-scheme = ocotillo.Session()
+scheme = Compiler()
 scheme.run('''
 (import (scheme base) (rename (only (scheme base) *) (* times)))
 (import (only (ops) times))
 (define (product) (times 2 3))
 ''')
 before = scheme.env["product"]()
-ocotillo.Session(vars(sys.modules["ops"])).run("(set! times -)")
+Compiler(vars(sys.modules["ops"])).run("(set! times -)")
 print(before, scheme.env["product"]())
 """
 
-# A session's module assigns and defines again, in a later source, a variable
-# that a procedure it compiled before calls.
+# Later source changes variables called by previously compiled procedures.
 LATER_SOURCES = """
 import ocotillo
+from ocotillo.lang.module import Compiler
 
-scheme = ocotillo.Session()
+scheme = Compiler()
 scheme.run('''
 (import (scheme base))
 (define plus +)
@@ -330,7 +332,7 @@ GREETER_TOOLS = """
     (define (greet-all names) (map greet names))))
 """
 
-# A session imports a library, the library's source changes, and Python
+# A program imports a library, the library's source changes, and Python
 # reloads the module.
 RELOAD = """
 import importlib
@@ -338,13 +340,14 @@ import sys
 from pathlib import Path
 
 import ocotillo
+from ocotillo.lang.module import Compiler
 from ocotillo.runtime.printer import write_string
 
 ocotillo.libraries.configure(library_path=[sys.argv[1]], build_dir=sys.argv[2])
 source = Path(sys.argv[1]) / "greeter.sld"
 template = sys.argv[3]
 
-scheme = ocotillo.Session()
+scheme = Compiler()
 scheme.run('''
 (import (scheme base) (greeter) (rename (greeter tools) (greet tools-greet)))
 (define (hello name) (greet name))
@@ -352,7 +355,7 @@ scheme.run('''
   (list (greet "Ada") (hello "Ada") (tools-greet "Ada") (welcome "Ada")
         (greet-all '("Ada")) punctuation))
 ''')
-other = ocotillo.Session()
+other = Compiler()
 other.run('''
 (import (scheme base) (greeter))
 (define (greet name) "mine")
@@ -373,18 +376,19 @@ for result in before + results():
 """
 
 # A library is loaded again from a source that can't be compiled, and then
-# from one that no longer exports a name of one of the session's import sets.
+# from one that no longer exports a name of one of the program's import sets.
 RELOAD_LESS = """
 import importlib
 import sys
 from pathlib import Path
 
 import ocotillo
+from ocotillo.lang.module import Compiler
 from ocotillo.runtime.printer import write_string
 
 ocotillo.libraries.configure(library_path=[sys.argv[1]], build_dir=sys.argv[2])
 source = Path(sys.argv[1]) / "greeter.sld"
-scheme = ocotillo.Session()
+scheme = Compiler()
 scheme.run('''
 (import (scheme base) (only (greeter) punctuation) (only (greeter) greet))
 (define (results) (list (greet "Ada") punctuation))
@@ -409,7 +413,7 @@ try:
 except SyntaxError as error:
     print("SyntaxError")
 show()
-ocotillo.Session(vars(greeter)).run('(define (greet name) "patched")')
+Compiler(vars(greeter)).run('(define (greet name) "patched")')
 show()
 source.write_text('''
 (define-library (greeter)
@@ -422,22 +426,23 @@ importlib.reload(greeter)
 show()
 """
 
-# A session imports a library, and source evaluated in the library's module
+# A program imports a library, and source evaluated in the library's module
 # defines one of its variables again and assigns another.
 LATER_SOURCE = """
 import sys
 
 import ocotillo
+from ocotillo.lang.module import Compiler
 from ocotillo.runtime.printer import write_string
 
 ocotillo.libraries.configure(library_path=[sys.argv[1]], build_dir=sys.argv[2])
-scheme = ocotillo.Session()
+scheme = Compiler()
 scheme.run('''
 (import (scheme base) (greeter) (only (greeter tools) welcome))
 (define (results) (list (greet "Ada") (welcome "Ada") punctuation))
 ''')
 print(write_string(scheme.env["results"]()))
-library = ocotillo.Session(vars(sys.modules["greeter"]))
+library = Compiler(vars(sys.modules["greeter"]))
 library.run('''
 (begin
   (define (greet name) (string-append "Patched, " name punctuation))
@@ -457,9 +462,10 @@ import sys
 from pathlib import Path
 
 import ocotillo
+from ocotillo.lang.module import Compiler
 
 ocotillo.libraries.configure(library_path=[sys.argv[1]], build_dir=sys.argv[2])
-scheme = ocotillo.Session()
+scheme = Compiler()
 scheme.run("(import (scheme base) (tally))")
 (Path(sys.argv[1]) / "tally.sld").write_text(sys.argv[3], "utf8")
 importlib.reload(sys.modules["tally"])

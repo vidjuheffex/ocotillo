@@ -8,10 +8,12 @@ neither package imports nor custom metadata/path finders are needed.
 from __future__ import annotations
 
 import configparser
+import json
 import os
 import re
 import sys
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 GROUP = "ocotillo.library_sources"
 MAX_METADATA = 256 * 1024
@@ -47,6 +49,28 @@ def _distribution_name(name):
     # on sys.path, just as installed entry-point discovery does.
     stem = name.removesuffix(".dist-info")
     return re.sub(r"[-_.]+", "-", stem.rpartition("-")[0] or stem).lower()
+
+
+def _editable_root(file):
+    """Read the local checkout of an editable distribution without importing it."""
+    try:
+        if not file.is_file() or file.stat().st_size > MAX_METADATA:
+            return None
+        data = json.loads(file.read_text(encoding="utf-8"))
+        if data["dir_info"]["editable"] is not True or not isinstance(data["url"], str):
+            return None
+        url = urlsplit(data["url"])
+        if url.scheme != "file" or url.netloc not in ("", "localhost"):
+            return None
+        path = unquote(url.path)
+        if os.name == "nt" and path.startswith("/"):
+            path = path[1:]
+        checkout = Path(path)
+        if checkout.is_absolute():
+            return checkout.resolve()
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError, RecursionError):
+        pass
+    return None
 
 
 def source_directories(*, watch=None, paths=None):
@@ -96,20 +120,37 @@ def source_directories(*, watch=None, paths=None):
             stamp(metadata)
             entry_points = metadata / "entry_points.txt"
             stamp(entry_points)
-            for name, value in _entry_points(entry_points):
+            entries = _entry_points(entry_points)
+            if not entries:
+                continue
+            direct = metadata / "direct_url.json"
+            stamp(direct)
+            checkout = _editable_root(direct)
+            for name, value in entries:
                 parts = value.split(".")
                 if not name or len(parts) > 32 or not all(part.isidentifier() for part in parts):
                     continue
-                directory = root.joinpath(*parts)
+                # Editable wheels commonly install a .pth for the source
+                # tree. Only accept declared paths within that checkout.
+                base = root
+                if checkout is not None:
+                    for candidate in (checkout / "src", checkout):
+                        stamp(candidate)
+                        stamp(candidate.joinpath(*parts))
+                        if candidate.joinpath(*parts).is_dir():
+                            base = candidate
+                            break
+                directory = base.joinpath(*parts)
                 # Record intermediate names as well as the final target so
                 # moving/replacing a symlink cannot preserve a stale answer.
-                current = root
+                current = base
                 for part in parts:
                     current /= part
                     stamp(current)
                 try:
                     target = directory.resolve()
-                    if not target.is_relative_to(root) or not target.is_dir():
+                    boundary = root if base == root else checkout
+                    if not target.is_relative_to(boundary) or not target.is_dir():
                         continue
                 except (OSError, RuntimeError, ValueError):
                     continue

@@ -4,15 +4,15 @@ from array import array
 import unittest
 
 from ocotillo import libraries
-from ocotillo.lang.module import Session
+from ocotillo.lang.module import Compiler
 from ocotillo.runtime import srfi160_runtime as rt
 
 
 class VectorFastPathTests(unittest.TestCase):
     def compile(self, source):
-        session = Session({"__name__": "vector_fast_paths"})
-        python = session.run("(import (scheme base))\n" + source)
-        return session.env, python
+        compiler = Compiler({"__name__": "vector_fast_paths"})
+        python = compiler.run("(import (scheme base))\n" + source)
+        return compiler.env, python
 
     def test_all_numeric_types_and_facades(self):
         for tag, kind in rt._TYPES.items():
@@ -333,14 +333,14 @@ class VectorFastPathTests(unittest.TestCase):
         self.assertEqual(env["again"]([3, 4], recurse), 3)
 
     def test_debug_computed_operands_keep_ordinary_calls(self):
-        session = Session({"__name__": "computed_vector_debug"},
+        compiler = Compiler({"__name__": "computed_vector_debug"},
                           filename="computed_vectors.scm", source_locations=True)
-        python = session.run("""
+        python = compiler.run("""
             (import (scheme base))
             (define (read v i) (vector-ref v (+ i 1)))
         """)
         self.assertNotIn("vector_receiver", python)
-        self.assertEqual(session.env["read"]([3, 4], 0), 4)
+        self.assertEqual(compiler.env["read"]([3, 4], 0), 4)
 
     def test_runtime_built_literal_index_is_checked(self):
         env, python = self.compile("""

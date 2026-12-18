@@ -428,10 +428,10 @@ class ExecutionCompatibilityTests(unittest.TestCase):
 """
         results = []
         for reader in (read.SourceReader, read.SyntaxSourceReader):
-            session = module.Session(qualname="provenance_execution_fixture")
+            compiler = module.Compiler(qualname="provenance_execution_fixture")
             with patch.object(module, "SourceReader", reader):
-                session.run(text, filename="<provenance-execution>")
-            env = session.env
+                compiler.run(text, filename="<provenance-execution>")
+            env = compiler.env
             self.assertEqual(env["answer"], 43)
             self.assertEqual(env["hygienic"], 109)
             self.assertEqual(env[names.munge("from-case")], string_to_symbol("correct"))

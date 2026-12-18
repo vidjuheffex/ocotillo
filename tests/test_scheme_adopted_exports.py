@@ -93,10 +93,10 @@ class SchemeAdoptedExportsTests(unittest.TestCase):
         self.assertIs(self.bytevector["bytevector-copy!"], self.base["bytevector-copy!"])
 
     def test_import_modifiers_resolve_facade_bindings(self):
-        from ocotillo.lang.module import Session
+        from ocotillo.lang.module import Compiler
 
-        session = Session()
-        session.run(
+        compiler = Compiler()
+        compiler.run(
             "(import (scheme base) (scheme vector u8) "
             "(only (scheme generator) generator->list make-range-generator) "
             "(prefix (scheme list-queue) q-) "
@@ -109,8 +109,8 @@ class SchemeAdoptedExportsTests(unittest.TestCase):
         from ocotillo import names
         from ocotillo.runtime.pairs import list_to_py
 
-        self.assertEqual(list_to_py(session.env[names.munge("q-items")])[0], [1, 2])
-        self.assertEqual(list(session.env["bv"]), [7, 8])
+        self.assertEqual(list_to_py(compiler.env[names.munge("q-items")])[0], [1, 2])
+        self.assertEqual(list(compiler.env["bv"]), [7, 8])
 
     def test_facades_do_not_leak_base_names(self):
         for facade in (self.generator, self.queue, self.bytevector):

@@ -20,10 +20,10 @@ from importlib.util import find_spec
 from ocotillo import Session
 assert find_spec("browser_workers") is None and find_spec("browser_console") is None
 session = Session()
-session.run("(import (scheme base) (ocotillo workers) (ocotillo futures))")
+session.eval("(import (scheme base) (ocotillo workers) (ocotillo futures))")
 def run(source):
-    session.run(source)
-    return session.env.get("answer")
+    session.eval(source)
+    return session["answer"]
 run`);
     // A suspended task must not replace its caller's thread or output port.
     const isolated = await run.callPromising(`

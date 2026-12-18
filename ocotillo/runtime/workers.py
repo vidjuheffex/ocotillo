@@ -94,7 +94,7 @@ def _invoke(spec, export, payload):
         return False, f"{type(exc).__name__}: {exc}"
 
 
-def _backend(size):
+def _backend(size, registry):
     if browser_tasks:
         from ..browser_workers import _WebWorkers
 
@@ -103,7 +103,8 @@ def _backend(size):
         raise RuntimeError("isolated workers require desktop Python")
     from concurrent import futures
 
-    options = dict(max_workers=size, initializer=_initialize, initargs=(libraries.settings(),))
+    settings = registry.configuration if registry else libraries.settings()
+    options = dict(max_workers=size, initializer=_initialize, initargs=(settings,))
     if sys.version_info >= (3, 14) and hasattr(futures, "InterpreterPoolExecutor"):
         return futures.InterpreterPoolExecutor(**options)
     from multiprocessing import get_context
@@ -112,8 +113,8 @@ def _backend(size):
 
 
 class WorkerPool:
-    def __init__(self, size, backlog):
-        self.state = _Dispatcher(size, backlog)
+    def __init__(self, size, backlog, registry=None):
+        self.state = _Dispatcher(size, backlog, registry)
         weakref.finalize(self, self.state.close)
 
 
@@ -125,14 +126,14 @@ class _Dispatcher:
     holds the admission lock while entering the backend or decoding data.
     """
 
-    def __init__(self, size, backlog):
+    def __init__(self, size, backlog, registry=None):
         self.size = size
         self.limit = None if backlog is False else size + backlog
         self.closed = False
         self.active = 0
         self.queue = deque()
         self.changed = Condition()
-        self.backend = _backend(size)
+        self.backend = _backend(size, registry)
         if browser_tasks:
             browser_tasks.start(self.run)
         else:
@@ -184,8 +185,9 @@ class _Dispatcher:
         self.finish(result, outcome)
 
 
-def make_pool(size, backlog):
-    return WorkerPool(size, backlog)
+@libraries.LibraryProcedure
+def make_pool(size, backlog, *, registry=None):
+    return WorkerPool(size, backlog, registry)
 
 
 def pool_q(obj):

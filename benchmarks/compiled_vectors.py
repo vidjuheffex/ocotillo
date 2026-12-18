@@ -28,12 +28,12 @@ def measure(procedure, arguments, expected, trials):
     return median(samples)
 
 
-def exercise(session, tag, size, trials):
+def exercise(compiler, tag, size, trials):
     constructor, sample = TYPES[tag]
     name = "vector" if tag == "vector" else f"{tag}vector"
     if tag != "vector":
-        session.run(f"(import (srfi 160 {tag}))")
-    session.run(f"""
+        compiler.run(f"(import (srfi 160 {tag}))")
+    compiler.run(f"""
         (define (read-sum v n)
           (let loop ((i 0) (sum 0))
             (if (= i n) sum (loop (+ i 1) (+ sum ({name}-ref v i))))))
@@ -50,7 +50,7 @@ def exercise(session, tag, size, trials):
         (define data ({constructor} {size} {sample}))
         (define sample {sample})
     """)
-    env = session.env
+    env = compiler.env
     vector, value = env["data"], env["sample"]
     operations = (
         ("read__sum", (vector, size), size * value),
@@ -75,7 +75,7 @@ def main():
     checkout = args.checkout.resolve()
     sys.path.insert(0, str(checkout))
     import ocotillo
-    from ocotillo.lang.module import Session
+    from ocotillo.lang.module import Compiler
 
     module_path = Path(ocotillo.__file__).resolve()
     if not module_path.is_relative_to(checkout):
@@ -84,10 +84,10 @@ def main():
     print(f"Python {platform.python_version()}; {args.size:,} iterations, "
           f"median of {args.trials} CPU-time trials (ms)")
     print(f"{'Type':<10}{'Read':>10}{'Literal':>10}{'Write!':>10}{'Length':>10}")
-    session = Session({"__name__": "compiled_vector_benchmark"})
-    session.run("(import (scheme base))")
+    compiler = Compiler({"__name__": "compiled_vector_benchmark"})
+    compiler.run("(import (scheme base))")
     for tag in args.types:
-        timings = exercise(session, tag, args.size, args.trials)
+        timings = exercise(compiler, tag, args.size, args.trials)
         print(f"{tag:<10}" + "".join(f"{ms:10.2f}" for ms in timings), flush=True)
 
 

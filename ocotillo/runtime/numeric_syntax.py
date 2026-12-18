@@ -127,7 +127,16 @@ def _parse_integer(text, radix):
     body = text[1:] if text[:1] in "+-" else text
     if not body or any(char not in _DIGITS[:radix] for char in body):
         return None
-    return int(text, radix)
+    try:
+        return int(text, radix)
+    except ValueError:
+        # Valid digits can still exceed Python's process-wide conversion
+        # limit. Decimal can convert them without changing that limit.
+        if radix == 10:
+            from decimal import Decimal
+
+            return int(Decimal(text))
+        raise
 
 
 def string_to_number(text, radix=10):

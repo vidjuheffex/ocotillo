@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import itertools
 
-from ocotillo import names
+from ocotillo import libraries, names
 from ocotillo.lang.expand import import_spec
 from ocotillo.lang.module import (
     INTERACTION_ENVIRONMENT as _INTERACTION_ENVIRONMENT,
+    Compiler,
     InteractionEnvironment,
-    Session,
     install_import,
 )
 
@@ -23,7 +23,7 @@ _R5RS_SYNTAX = (
 )
 
 
-def _new_environment():
+def _new_environment(registry):
     """A specifier for new bindings, which have `import` and nothing else.
 
     The bindings are a module's globals without the module: nothing refers to
@@ -31,15 +31,18 @@ def _new_environment():
     procedure made in it, and no longer.
     """
     env = {"__name__": f"_ocotillo_environment_{next(_serial)}"}
+    if registry is not None:
+        env[libraries.REGISTRY] = registry
     specifier = InteractionEnvironment(env)
     # `(interaction-environment)` evaluated in the environment is the environment.
     env[_INTERACTION_ENVIRONMENT] = specifier
     return specifier
 
 
-def environment(*import_sets):
+@libraries.LibraryProcedure
+def environment(*import_sets, registry=None):
     """A new environment with the bindings of the import sets."""
-    specifier = _new_environment()
+    specifier = _new_environment(registry)
     if import_sets:
         install_import(specifier.bindings, *map(import_spec, import_sets))
     return specifier
@@ -50,18 +53,20 @@ def _require_version(version, procedure):
         raise ValueError(f"{procedure} supports version 5, got {version!r}")
 
 
-def scheme_report_environment(version):
+@libraries.LibraryProcedure
+def scheme_report_environment(version, *, registry=None):
     """A new environment with the bindings of `(scheme r5rs)`."""
     _require_version(version, "scheme-report-environment")
-    specifier = _new_environment()
+    specifier = _new_environment(registry)
     install_import(specifier.bindings, ("scheme", "r5rs"))
     return specifier
 
 
-def null_environment(version):
+@libraries.LibraryProcedure
+def null_environment(version, *, registry=None):
     """A new environment with the syntactic bindings of `(scheme r5rs)`."""
     _require_version(version, "null-environment")
-    specifier = _new_environment()
+    specifier = _new_environment(registry)
     install_import(
         specifier.bindings, ("only", ("scheme", "r5rs"), *map(names.munge, _R5RS_SYNTAX))
     )
@@ -73,4 +78,4 @@ def eval(expression, environment):
     if not isinstance(environment, InteractionEnvironment):
         raise TypeError("eval expected an environment specifier")
     env = environment.bindings
-    return Session(env, filename=env.get("__file__")).evaluate(expression)
+    return Compiler(env, filename=env.get("__file__")).evaluate(expression)

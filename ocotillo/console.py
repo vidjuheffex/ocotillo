@@ -9,7 +9,7 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 
 from ocotillo import libraries, names
-from ocotillo.lang.module import Session, main_module
+from ocotillo.lang.module import Compiler, main_module
 from ocotillo.lang.read import IncompleteInput
 from ocotillo.runtime.printer import write_string
 
@@ -39,8 +39,8 @@ class SchemeREPL(InteractiveConsole):
     ) -> None:
         env = {} if locals is None else locals
         super().__init__(env, filename)
-        self.session = Session(env, filename=filename)
-        self.locals = self.session.env
+        self.compiler = Compiler(env, filename=filename)
+        self.locals = self.compiler.env
         self.show_python = show_python
 
     def runsource(
@@ -66,7 +66,7 @@ class SchemeREPL(InteractiveConsole):
         # inside a datum here is retried with another line. The same error
         # later comes from the program, from `read` or an included file.
         try:
-            units = self.session.units(source, filename, symbol)
+            units = self.compiler.units(source, filename, symbol)
         except IncompleteInput:
             raise
         except SyntaxError:
@@ -140,7 +140,7 @@ def create_console(
 
     locals["__file__"] = DEFAULT_FILENAME
     console = SchemeREPL(locals=locals, filename=DEFAULT_FILENAME, show_python=show_python)
-    console.session.bootstrap(import_base=import_base)
+    console.compiler.bootstrap(import_base=import_base)
     return console
 
 

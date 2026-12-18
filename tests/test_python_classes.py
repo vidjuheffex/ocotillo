@@ -2,7 +2,7 @@
 
 import unittest
 
-from ocotillo import Session
+from ocotillo.lang.module import Compiler
 
 
 class PythonClassTests(unittest.TestCase):
@@ -17,7 +17,7 @@ class PythonClassTests(unittest.TestCase):
                 return value + 1
 
         env = {"__name__": __name__, "Host": Host, "record": events.append}
-        Session(env).run("""
+        Compiler(env).run("""
           (import (scheme base) (ocotillo classes))
           (define-class (parent x) (Host (+ x 1))
             (ivars (bias 5))
@@ -37,7 +37,7 @@ class PythonClassTests(unittest.TestCase):
 
     def test_native_protocol_and_scheme_only_methods(self):
         env = {"__name__": __name__}
-        Session(env).run("""
+        Compiler(env).run("""
           (import (scheme base) (ocotillo classes) (only builtins object))
           (define-class (sized n) (object)
             (ivars (size n))

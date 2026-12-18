@@ -31,7 +31,6 @@ a macro's template keeps it wherever the macro is used.
 from __future__ import annotations
 
 import math
-import sys
 import weakref
 from dataclasses import dataclass
 from types import SimpleNamespace
@@ -884,7 +883,7 @@ def decode(data, module, marks=None):
         key = (data[2], data[3])
         mark = marks.get(key)
         if mark is None:
-            home = module if data[2] is None else module_env(data[2])
+            home = module if data[2] is None else module_env(data[2], module.globals)
             mark = marks[key] = Mark(home)
         return Alias(decode(data[1], module, marks), mark)
     if tag == "global":
@@ -904,12 +903,11 @@ def decode(data, module, marks=None):
     raise ValueError(f"unknown syntax data tag: {tag!r}")
 
 
-def module_env(name):
+def module_env(name, env):
     """The environment of the imported module called `name`."""
-    import importlib
+    from ocotillo import libraries
 
-    module = sys.modules.get(name) or importlib.import_module(name)
-    return ModuleEnv.of(vars(module))
+    return ModuleEnv.of(libraries.module_globals(env, name))
 
 
 def _introduced(name, module):

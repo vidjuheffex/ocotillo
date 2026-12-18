@@ -11,7 +11,7 @@ import tempfile
 import unittest
 import warnings
 
-from ocotillo.lang.module import Session, main_module
+from ocotillo.lang.module import Compiler, main_module
 
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE / "r7rs-tests.scm"
@@ -44,9 +44,9 @@ def run(*, strict: bool = False) -> int:
         )
     source = text.splitlines(keepends=True)
     env = main_module().__dict__
-    session = Session(env, filename=str(HERE / "adapter.scm"))
-    session.run((HERE / "adapter.scm").read_text(encoding="utf-8"))
-    session.filename = str(SOURCE)
+    compiler = Compiler(env, filename=str(HERE / "adapter.scm"))
+    compiler.run((HERE / "adapter.scm").read_text(encoding="utf-8"))
+    compiler.filename = str(SOURCE)
     runner = srfi64.test__runner__simple()
     srfi64.test__runner__current(runner)
 
@@ -56,7 +56,7 @@ def run(*, strict: bool = False) -> int:
         with contextlib.redirect_stdout(output):
             code = "".join(source[start - 1 : end]).expandtabs()
             name = f"<Chibi L{start}-{end}, generated Python>"
-            for unit in session.units(code, name=name):
+            for unit in compiler.units(code, name=name):
                 exec(unit.code, env)
         if srfi64.test__runner__fail__count(runner) != before:
             raise AssertionError(output.getvalue())

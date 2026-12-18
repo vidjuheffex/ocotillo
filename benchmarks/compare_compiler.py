@@ -38,20 +38,23 @@ def measure(fn, repeats=REPEATS):
 def worker(root, cache):
     import ocotillo
     from ocotillo import libraries
-    from ocotillo.lang.module import Session
+    from ocotillo.lang import module
 
     if Path(ocotillo.__file__).resolve().parent != root / "ocotillo":
         raise RuntimeError(f"wrong checkout loaded: {ocotillo.__file__}")
     libraries.configure(build_dir=cache)
 
-    def session():
-        result = Session({"__name__": "__main__"})
+    # The same worker also runs against revisions predating the rename.
+    compiler_type = module.Compiler if hasattr(module, "Compiler") else module.Session
+
+    def compiler():
+        result = compiler_type({"__name__": "__main__"})
         result.bootstrap()
         return result
 
     # Rebuild base once with a separate, empty build cache per variant.
     start = time.perf_counter()
-    session()
+    compiler()
     cold = time.perf_counter() - start
     result = {"cold_base_ms": 1000 * cold, "workloads": {}}
 
@@ -61,7 +64,7 @@ def worker(root, cache):
         expected = runpy.run_path(str(WORKLOADS / f"{name}.py"))["EXPECTED"]
 
         def load():
-            env = session()
+            env = compiler()
             # Time compilation plus top-level definition evaluation, not the
             # initial bootstrap/import of the base library.
             start = time.perf_counter()
@@ -95,7 +98,7 @@ def worker(root, cache):
         for i in range(300)
     )
     def compile_macros():
-        env = session()
+        env = compiler()
         start = time.perf_counter()
         emitted = env.run(macro_source, "<macro-benchmark>")
         return emitted, time.perf_counter() - start

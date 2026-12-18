@@ -106,7 +106,22 @@ A Python module also imports like a Scheme library:
 (json-dumps (make-dict "level" 4))      ; => "{\"level\": 4}"
 ```
 
-In the other direction, Python imports a Scheme library by name once it has
+To [embed Scheme in Python](docs/python.md#using-scheme-from-python), load a
+program and use its definitions by their Scheme names. Each session owns
+its top level and Scheme library instances.
+
+```python
+import ocotillo
+
+scheme = ocotillo.load(source="""
+    (import (scheme base))
+    (define (calculate-total a b) (+ a b))
+""")
+assert scheme["calculate-total"](10, 20) == 30
+assert ocotillo.eval("(+ 10 20)") == 30
+```
+
+Python can also import a Scheme library by name once it has
 imported `ocotillo`:
 
 ```python

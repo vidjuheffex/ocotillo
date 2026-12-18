@@ -14,7 +14,7 @@ import time
 import unittest
 from unittest import mock
 
-from ocotillo.lang.module import Session
+from ocotillo.lang.module import Compiler
 from ocotillo.runtime import srfi158_runtime
 from ocotillo.runtime.printer import write_string
 from ocotillo.runtime.srfi158_runtime import CoroutineError
@@ -46,13 +46,13 @@ class InterruptedOnce:
 
 class CoroutineGeneratorTests(unittest.TestCase):
     def setUp(self):
-        self.session = Session({"__name__": "test_coroutine_generators_module"})
-        self.session.run(IMPORTS)
+        self.compiler = Compiler({"__name__": "test_coroutine_generators_module"})
+        self.compiler.run(IMPORTS)
         self.assertEqual(bodies(), [])
 
     def run_scheme(self, source):
-        self.session.run(f"(define result {source})")
-        return write_string(self.session.env["result"])
+        self.compiler.run(f"(define result {source})")
+        return write_string(self.compiler.env["result"])
 
     def assert_bodies_end(self):
         deadline = time.monotonic() + 10
@@ -61,7 +61,7 @@ class CoroutineGeneratorTests(unittest.TestCase):
         self.assertEqual(bodies(), [])
 
     def test_interrupt_ends_a_body_that_never_yields(self):
-        self.session.run("""
+        self.compiler.run("""
             (define g
               (make-coroutine-generator
                 (lambda (yield)
@@ -73,13 +73,13 @@ class CoroutineGeneratorTests(unittest.TestCase):
         """)
         self.assertEqual(self.run_scheme("(g)"), "1")
         with self.assertRaises(KeyboardInterrupt):
-            self.session.run("(g)")
+            self.compiler.run("(g)")
         self.assert_bodies_end()
         self.assertEqual(self.run_scheme("log"), "(out in)")
         self.assertEqual(self.run_scheme("(eof-object? (g))"), "#t")
 
     def test_interrupt_ends_a_body_waiting_for_another(self):
-        self.session.run("""
+        self.compiler.run("""
             (define inner
               (make-coroutine-generator
                 (lambda (yield)
@@ -96,13 +96,13 @@ class CoroutineGeneratorTests(unittest.TestCase):
                     (lambda () (note! 'outer-out))))))
         """)
         with self.assertRaises(KeyboardInterrupt):
-            self.session.run("(outer)")
+            self.compiler.run("(outer)")
         self.assert_bodies_end()
         self.assertEqual(self.run_scheme("log"), "(outer-out inner-out inner-in outer-in)")
         self.assertEqual(self.run_scheme("(list (eof-object? (inner)) (eof-object? (outer)))"), "(#t #t)")
 
     def test_interrupt_doesn_t_wait_long_for_a_body_blocked_outside_python(self):
-        self.session.run("""
+        self.compiler.run("""
             (define g
               (make-coroutine-generator
                 (lambda (yield)
@@ -113,14 +113,14 @@ class CoroutineGeneratorTests(unittest.TestCase):
         """)
         with mock.patch.object(srfi158_runtime, "_UNWIND_WAIT", 0.05):
             with self.assertRaises(KeyboardInterrupt):
-                self.session.run("(g)")
+                self.compiler.run("(g)")
         self.assertEqual(self.run_scheme("log"), "(in)")
         self.assertEqual(self.run_scheme("(eof-object? (g))"), "#t")
         self.assert_bodies_end()
         self.assertEqual(self.run_scheme("log"), "(out in)")
 
     def test_a_dropped_body_has_unwound_when_the_drop_returns(self):
-        self.session.run("""
+        self.compiler.run("""
             (define g
               (make-coroutine-generator
                 (lambda (yield)
@@ -136,7 +136,7 @@ class CoroutineGeneratorTests(unittest.TestCase):
             threading, "current_thread", wraps=threading.current_thread
         ) as current_thread:
             started = time.monotonic()
-            self.session.run("(define g #f)")
+            self.compiler.run("(define g #f)")
             waited = time.monotonic() - started
         self.assertEqual(self.run_scheme("log"), "(out in)")
         self.assertFalse(current_thread.called)
@@ -144,7 +144,7 @@ class CoroutineGeneratorTests(unittest.TestCase):
         self.assert_bodies_end()
 
     def test_interrupt_before_the_body_is_resumed_unwinds_it(self):
-        self.session.run("""
+        self.compiler.run("""
             (define g
               (make-coroutine-generator
                 (lambda (yield)
@@ -157,16 +157,16 @@ class CoroutineGeneratorTests(unittest.TestCase):
                       (note! 'out))))))
         """)
         self.assertEqual(self.run_scheme("(g)"), "1")
-        (coroutine,) = (cell.cell_contents for cell in self.session.env["g"].__closure__)
+        (coroutine,) = (cell.cell_contents for cell in self.compiler.env["g"].__closure__)
         coroutine.resumed = InterruptedOnce(coroutine.resumed)
         with self.assertRaises(KeyboardInterrupt):
-            self.session.run("(g)")
+            self.compiler.run("(g)")
         self.assert_bodies_end()
         self.assertEqual(self.run_scheme("log"), "(out in)")
         self.assertEqual(self.run_scheme("(eof-object? (g))"), "#t")
 
     def test_interrupt_leaves_other_generators_alone(self):
-        self.session.run("""
+        self.compiler.run("""
             (define other (make-coroutine-generator (lambda (yield) (yield 1) (yield 2))))
             (define g
               (make-coroutine-generator
@@ -174,12 +174,12 @@ class CoroutineGeneratorTests(unittest.TestCase):
         """)
         self.assertEqual(self.run_scheme("(other)"), "1")
         with self.assertRaises(KeyboardInterrupt):
-            self.session.run("(g)")
+            self.compiler.run("(g)")
         self.assertEqual(self.run_scheme("(generator->list other)"), "(2)")
         self.assert_bodies_end()
 
     def test_exit_in_a_body_exits(self):
-        self.session.run("""
+        self.compiler.run("""
             (define g
               (make-coroutine-generator
                 (lambda (yield)
@@ -189,25 +189,25 @@ class CoroutineGeneratorTests(unittest.TestCase):
                     (lambda () (note! 'out))))))
         """)
         with self.assertRaises(SystemExit) as raised:
-            self.session.run("(dynamic-wind (lambda () #f) g (lambda () (note! 'caller-out)))")
+            self.compiler.run("(dynamic-wind (lambda () #f) g (lambda () (note! 'caller-out)))")
         self.assertEqual(raised.exception.code, 7)
         self.assertEqual(self.run_scheme("log"), "(caller-out out in)")
         self.assert_bodies_end()
 
     def test_a_python_without_threads_says_so(self):
-        self.session.run("(define g (make-coroutine-generator (lambda (yield) (yield 1))))")
+        self.compiler.run("(define g (make-coroutine-generator (lambda (yield) (yield 1))))")
         with mock.patch.object(
             threading.Thread, "start", side_effect=RuntimeError("can't start new thread")
         ):
             for _ in range(2):
                 with self.assertRaisesRegex(CoroutineError, "can't start one"):
-                    self.session.run("(g)")
+                    self.compiler.run("(g)")
         self.assertEqual(self.run_scheme("(generator->list g)"), "(1)")
         self.assert_bodies_end()
 
     def test_an_error_while_a_dropped_body_unwinds_is_reported(self):
         reported = []
-        self.session.run("""
+        self.compiler.run("""
             (define g
               (make-coroutine-generator
                 (lambda (yield)
@@ -218,7 +218,7 @@ class CoroutineGeneratorTests(unittest.TestCase):
         """)
         self.assertEqual(self.run_scheme("(g)"), "1")
         with mock.patch.object(threading, "excepthook", reported.append):
-            self.session.run("(define g #f)")
+            self.compiler.run("(define g #f)")
             self.assert_bodies_end()
         self.assertEqual([str(report.exc_value) for report in reported], ["exit failed"])
 

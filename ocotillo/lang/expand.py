@@ -905,7 +905,7 @@ def install_property(descriptor, value):
 
 def restore_syntax_frame(frame, variables, definitions):
     """Recreate a compiled template's lexical bindings when loading its library."""
-    from ocotillo.lang.module import Session
+    from ocotillo.lang.module import Compiler
 
     if frame.bindings or frame.properties:
         return
@@ -913,8 +913,8 @@ def restore_syntax_frame(frame, variables, definitions):
         frame.bind(identifier, ir.Variable(root(identifier)))
     if definitions:
         module = module_of(frame)
-        session = Session(module.globals)
-        expander = Expander(module, evaluate=lambda node: session._value(node, "<syntax>"))
+        compiler = Compiler(module.globals)
+        expander = Expander(module, evaluate=lambda node: compiler._value(node, "<syntax>"))
         for identifier, spec, recursive, parameter, context in definitions:
             if recursive == "property":
                 key, expr = spec.car, spec.cdr
@@ -934,6 +934,14 @@ def syntax_template(template, env):
     """Introduce template identifiers together, in their written context."""
     mark = Mark(env, _expansion_color.get())
     return copy_graph(template, lambda item: Alias(item, mark) if identifier_q(item) else item)
+
+
+def transformer_library_available(spec):
+    """Resolve a cond-expand test in the module that used the macro."""
+    from ocotillo.lang.module import library_available
+
+    env = _transformer_use_env.get()
+    return library_available(spec, module_of(env) if env is not None else None)
 
 
 def declaration_module():
@@ -1236,8 +1244,12 @@ class Expander:
 
     def conditional_declarations(self, clauses):
         from ocotillo.lang import derived
+        from ocotillo.lang.module import library_available
 
-        return derived.cond_expand_body(clauses, "define-library cond-expand")
+        return derived.cond_expand_body(
+            clauses, "define-library cond-expand",
+            library_available=lambda spec: library_available(spec, self.module),
+        )
 
     def import_node(self, specs):
         return ir.Import(tuple(import_spec(spec) for spec in specs))

@@ -22,7 +22,7 @@ from ocotillo.runtime.random_access_lists import RPair
 from ocotillo.runtime import control_runtime
 from ocotillo.runtime.arithmetic import mul
 from ocotillo.runtime.exact_complex import ExactComplex
-from ocotillo.runtime.printer import write_string
+from ocotillo.runtime.printer import decimal_integer, write_string
 from ocotillo.runtime.numeric_syntax import _normalize
 from ocotillo.runtime.symbols import Symbol
 from ocotillo.runtime.text import Character, MutableString, string_q
@@ -633,7 +633,7 @@ _DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
 
 def _int_to_string(value, radix):
     if radix == 10:
-        return str(value)
+        return decimal_integer(value)
     if value == 0:
         return "0"
     sign = "-" if value < 0 else ""

@@ -9,6 +9,22 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- [Embed Scheme in Python](docs/python.md#using-scheme-from-python) with
+  `ocotillo.load` and `ocotillo.eval`. Sessions share compiled code and
+  keep independent Scheme library instances.
+- Discover Scheme sources in local editable installations with standard
+  flat or `src` layouts, including in the language server.
+
+### Changed
+
+- **Breaking** — `ocotillo.Session` now provides `load`, `eval` and binding
+  access by Scheme name. The low-level compiler remains available as
+  `ocotillo.lang.module.Compiler`.
+- Importing the runtime preserves Python's integer conversion and recursion
+  limits. Standalone programs still raise the recursion limit.
+
 ## [0.14.9] - 2026-12-17
 
 ### Added

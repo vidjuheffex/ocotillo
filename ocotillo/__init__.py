@@ -1,7 +1,9 @@
 """Scheme that compiles to Python.
 
 `run` runs a program from a file, and `repl` starts the interactive REPL.
-`Session` compiles and runs Scheme source in a module's globals,
+`Session` owns an embedded Scheme environment. `load` creates one from a
+program, and `eval` evaluates text in a fresh interactive environment.
+
 `transpile_scheme_file` compiles a source file to a Python module, and
 `main_module` makes a fresh `__main__` for a program.
 
@@ -52,7 +54,11 @@ def core_library_files() -> tuple[Path, ...]:
 
 def __getattr__(name):
     # The compiler imports this package, so its names are looked up on demand.
-    if name in ("Session", "main_module", "transpile_scheme_file"):
+    if name in ("Session", "load", "eval"):
+        from ocotillo import embedding
+
+        return getattr(embedding, name)
+    if name in ("main_module", "transpile_scheme_file"):
         from ocotillo.lang import module
 
         return getattr(module, name)
