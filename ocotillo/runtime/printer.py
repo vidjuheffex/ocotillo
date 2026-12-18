@@ -57,13 +57,28 @@ def _write_symbol(name):
     return "|" + "".join(escaped) + "|"
 
 
+def decimal_integer(value):
+    """Write an exact integer even when Python limits decimal conversions."""
+    try:
+        return str(value)
+    except ValueError:
+        from decimal import Decimal
+
+        return str(Decimal(value))
+
+
 def _number(value):
+    if type(value) is int:
+        return decimal_integer(value)
     if isinstance(value, (ExactComplex, complex)):
         imag = _number(value.imag)
         separator = "" if imag.startswith(("+", "-")) else "+"
         return _number(value.real) + separator + imag + "i"
     if isinstance(value, Fraction):
-        return str(value)
+        numerator = decimal_integer(value.numerator)
+        if value.denominator == 1:
+            return numerator
+        return numerator + "/" + decimal_integer(value.denominator)
     if isinstance(value, float):
         if math.isnan(value):
             return "+nan.0"

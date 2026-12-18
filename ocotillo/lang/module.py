@@ -59,6 +59,9 @@ DEFAULT_FILENAME = "<scheme>"
 
 def main_module():
     """Replace `__main__` with a fresh module for Scheme top-level code."""
+    # Only a standalone program owns the interpreter's recursion budget.
+    if sys.getrecursionlimit() < 100_000:
+        sys.setrecursionlimit(100_000)
     module = ModuleType("__main__")
     # Spawned Python workers must not try to run a Scheme __file__ as
     # Python source. Package entry points are skipped by multiprocessing.
@@ -122,14 +125,27 @@ def library_module_name(spec):
     raise SyntaxError("library names must be lists or identifiers")
 
 
-def library_available(spec):
+def library_available(spec, module=None):
     """Whether an import of the library or Python module that `spec` names would find it."""
+    registry = module.globals.get(libraries.REGISTRY) if module else None
     if _library_module_name(spec) is not None:
-        return libraries.available(spec)
+        return libraries.available(spec, registry)
     try:
-        return importlib.util.find_spec(library_module_name(spec)) is not None
+        name = library_module_name(spec)
+        return libraries.python_available(name) if registry else importlib.util.find_spec(name) is not None
     except (ImportError, ValueError):
         return False
+
+
+def _import_module(spec, registry=None):
+    """Load the innermost library or Python module of an import set."""
+    if _library_module_name(spec) is None:
+        name = library_module_name(spec)
+        return registry.import_python(name) if registry else importlib.import_module(name)
+    module = libraries.load(spec, registry)
+    if libraries.loading(module) and not hasattr(module, "__scheme_exports__"):
+        raise ImportError(f"cyclic R7RS library import: {spec}")
+    return module
 
 
 def _import_tables(spec, only=None, module=None):
@@ -139,14 +155,8 @@ def _import_tables(spec, only=None, module=None):
     Anything else is the value itself. `module` is the module where the
     caller has it already.
     """
-    if module is not None:
-        pass
-    elif _library_module_name(spec) is not None:
-        module = libraries.load(spec)
-        if libraries.loading(module) and not hasattr(module, "__scheme_exports__"):
-            raise ImportError(f"cyclic R7RS library import: {spec}")
-    else:
-        module = importlib.import_module(library_module_name(spec))
+    if module is None:
+        module = _import_module(spec)
     value_exports = getattr(module, "__scheme_exports__", None)
     macro_exports = getattr(module, "__scheme_macros__", None)
     if only is not None and value_exports is None and macro_exports is None:
@@ -327,7 +337,13 @@ def install_import(env, *specs):
 
     Every import set is resolved before any binding is installed.
     """
-    plans = [(spec, _import_plan(spec, origins=True)) for spec in specs]
+    registry = env.get(libraries.REGISTRY)
+
+    def embedded(spec, only):
+        return _import_module(spec, registry)
+
+    provider = embedded if registry else None
+    plans = [(spec, _import_plan(spec, origins=True, provider=provider)) for spec in specs]
     _install_import_plans(env, plans)
 
 
@@ -381,6 +397,8 @@ def _install_import_plans(env, plans):
             constants.discard(name)
         if isinstance(value, InteractionProcedure):
             value = value.bind(env)
+        elif isinstance(value, libraries.LibraryProcedure) and libraries.REGISTRY in env:
+            value = value.bind(env[libraries.REGISTRY])
         env[name] = value
         imported[name] = value
         # The newest binding of a name is the one it has.
@@ -489,7 +507,8 @@ def publish(env):
     """
     table = env.get(EXPORT_TABLE)
     name = env.get("__name__")
-    library = sys.modules.get(name)
+    registry = env.get(libraries.REGISTRY)
+    library = (registry.modules if registry else sys.modules).get(name)
     # The modules that import a library are known by its module's name.
     if not table or library is None or vars(library) is not env:
         return
@@ -506,6 +525,8 @@ def publish(env):
         return
     for importer in list(ModuleEnv.instances):
         globals = importer.globals
+        if globals.get(libraries.REGISTRY) is not registry:
+            continue
         import_sets = globals.get(IMPORT_SETS, {}).get(name)
         if not import_sets:
             continue
@@ -585,6 +606,14 @@ class Session:
         reader = SourceReader(source, self.filename)
         for unit in self._compile(reader, reader):
             exec(unit.code, self.env)
+
+    def evaluate_source(self, source, filename):
+        """Evaluate text with source locations and return its final result."""
+        result = None
+        for unit in self.units(source, filename, mode="eval"):
+            exec(unit.code, self.env)
+            result = self.env.pop(_ECHO, None)
+        return result
 
     def evaluate(self, datum):
         """Evaluate a datum as a top-level form and return its value.
@@ -674,7 +703,8 @@ class Session:
                         statements = emitter.statements(node)
                         tree = ast.Module(statements, [])
                         value = (
-                            mode == "single"
+                            mode in ("single", "eval")
+                            and (mode == "single" or node.__class__ not in _EFFECTS)
                             and bool(statements)
                             and statements[-1].__class__ is ast.Expr
                         )
@@ -693,7 +723,7 @@ class Session:
                             emitter.discard()
                             raise
                         yield Unit(tree, code)
-                    if value:
+                    if value and mode == "single":
                         yield Unit(None, _ECHO_CODE)
                 except SyntaxError as error:
                     if error.lineno is None and self.filename:
@@ -732,6 +762,7 @@ _ECHO_CODE = compile(
 
 # Top-level nodes that are run for their effect on the module.
 _DECLARATIONS = frozenset({ir.Define, ir.DefineSyntax, ir.Import, ir.Exports})
+_EFFECTS = _DECLARATIONS | {ir.SetGlobal, ir.SetAttribute, ir.DefineAlias}
 
 
 def _execute(units, env):

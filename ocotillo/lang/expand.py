@@ -936,6 +936,14 @@ def syntax_template(template, env):
     return copy_graph(template, lambda item: Alias(item, mark) if identifier_q(item) else item)
 
 
+def transformer_library_available(spec):
+    """Resolve a cond-expand test in the module that used the macro."""
+    from ocotillo.lang.module import library_available
+
+    env = _transformer_use_env.get()
+    return library_available(spec, module_of(env) if env is not None else None)
+
+
 def declaration_module():
     """Return the current ER macro use's module name, or false in a local body."""
     env = _transformer_use_env.get()
@@ -1236,8 +1244,12 @@ class Expander:
 
     def conditional_declarations(self, clauses):
         from ocotillo.lang import derived
+        from ocotillo.lang.module import library_available
 
-        return derived.cond_expand_body(clauses, "define-library cond-expand")
+        return derived.cond_expand_body(
+            clauses, "define-library cond-expand",
+            library_available=lambda spec: library_available(spec, self.module),
+        )
 
     def import_node(self, specs):
         return ir.Import(tuple(import_spec(spec) for spec in specs))

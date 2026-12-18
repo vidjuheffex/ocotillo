@@ -177,8 +177,7 @@ for a complete example and the initialization order.
 Exact complex values retain exact components. Records are Python classes
 with slots for their fields. Use `(string-copy text)` to obtain a mutable
 Scheme string or `(str text)` to pass a native string snapshot to Python.
-Concrete hash codes are not portable across processes. The runtime also
-lifts CPython's integer-to-string digit limit for the whole process.
+Concrete hash codes are not portable across processes.
 See [Standards & Compatibility](compatibility.md) for semantic differences.
 
 ## Names in Python
@@ -207,6 +206,101 @@ start with `_Z_`, which no Scheme name's spelling does.
 `demunge` the Scheme name of a Python one.
 
 ## Using Scheme from Python
+
+Use `ocotillo.load` to run a program and call its procedures from Python.
+For example, save this as `cart.scm`.
+
+```scheme
+(import (scheme base))
+(define total 0)
+(define (add-item! price)
+  (set! total (+ total price))
+  total)
+```
+
+Each load creates a new session. Use the Scheme spelling of a name to
+retrieve a procedure or read the current value of a variable.
+
+```python
+from pathlib import Path
+import ocotillo
+
+cart = ocotillo.load(Path("cart.scm"))
+cart["add-item!"](12)
+cart["total"]                       # 12
+cart.eval("(add-item! 5)")          # 17
+another = ocotillo.load("cart.scm")
+another["total"]                    # 0
+```
+
+For source text, pass `source=` and optionally a `filename=` for error
+locations, relative includes and library discovery. Both forms of
+`ocotillo.load` start with the program's explicit imports. Python objects
+and callbacks pass directly between the two languages.
+
+```python
+scheme = ocotillo.load(source="""
+    (import (scheme base))
+    (define (visit obj notify) (notify obj) obj)
+""", filename="visitor.scm")
+events = []
+document = object()
+assert scheme["visit"](document, events.append) is document
+assert events[0] is document
+```
+
+### Interactive evaluation
+
+`ocotillo.eval("(+ 2 3)")` returns `5` in a fresh session. Create a
+`Session` to keep definitions, assign Python objects or load more files
+into the same top level. Both start with `(scheme base)` available.
+Use `Session(import_base=False)` to start with only the bootstrap syntax.
+
+```python
+scheme = ocotillo.Session()
+scheme["record!"] = events.append
+scheme.load("cart.scm")
+scheme.eval("(add-item! 7) (record! total)")
+assert events[-1] == 7
+```
+
+- `eval` reads the whole input, then executes forms in order. It returns
+  the last result without printing it. Empty input, declarations and
+  top-level assignments return `None`. Zero or multiple Scheme values
+  retain their runtime representation, with a tuple in `.items`.
+- A missing name or syntax keyword raises `KeyError`. Assignment through
+  Python creates or updates local variables. Imported bindings, aliases
+  and syntax are read-only through this interface.
+- Exceptions propagate to Python. A read error prevents execution of the
+  input. An error during expansion or execution can leave earlier effects
+  in place.
+
+### Library ownership
+
+Each session instantiates Scheme libraries once, including dependencies.
+Repeated imports in the session share variables and record types. Other
+sessions can use the same compiled code with fresh state. A procedure
+retained by Python keeps its Scheme bindings alive.
+
+Pass `library_path=[directory, ...]` to `Session`, `ocotillo.load` or
+`ocotillo.eval` to search those directories after bundled libraries and
+before sibling and project libraries. Each named source selects the search
+paths for subsequent imports. Libraries already loaded keep their bindings.
+For a different implementation of a loaded library, start a new session.
+See [library discovery](repl.md#where-libraries-are-found) and
+[editable installations](packaging.md#editable-installations-and-editor-support).
+
+Embedding preserves the host's `__main__`, arguments, Python search path,
+working directory, environment variables and interpreter limits. Python
+modules, runtime primitives and process resources are shared. Run trusted
+code only. Scheme and imported Python code can change the host themselves.
+
+Earlier versions exposed the compiler as `ocotillo.Session`. Replace
+`session.run(text)` with `session.eval(text)` and `session.env["add__item_Zbang_"]`
+with `session["add-item!"]`. Tools that compile into an existing Python
+module can use `ocotillo.lang.module.Session(globals).run(text)`.
+
+### Python module imports and standalone programs
 
 Importing `ocotillo` lets Python's `import` find Scheme libraries. The
 bundled ones are modules such as `scheme_base` and `srfi1`, and a project's
@@ -249,23 +343,9 @@ ocotillo.run("src/main.scm", ["--level", "forest"])
 Its libraries are looked for beside it and in the project around it.
 `ocotillo.repl()` starts the REPL.
 
-To run source text instead of a file, use a session:
-
-```python
-scheme = ocotillo.Session()
-scheme.run("""
-(import (scheme base))
-(define (count-down n) (if (= n 0) 'liftoff (count-down (- n 1))))
-""")
-scheme.env["count__down"](100_000)  # => liftoff
-```
-
-`ocotillo.Session(globals).run(source)` compiles and runs source text in a
-module's globals, as a console does.
-
 `ocotillo.transpile_scheme_file(path, output_dir=directory)` compiles one
 file and writes its Python to `directory`, or beside the source without one.
 To reload a Scheme library already imported into Python, call
-`importlib.reload(library_module)`. Scheme importers then see the current
-values of its exported variables and procedures. Forms that use a changed
+`importlib.reload(library_module)`. Importers of that Python module see
+its new exports. Embedded sessions keep their own library instances. Forms that use a changed
 macro need to be compiled again.

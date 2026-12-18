@@ -144,7 +144,7 @@ names (for example, `example/greeting.sld` for `(example greeting)`). The
 root need not itself be a Python package. Use a dotted sequence of
 identifiers, without a colon, extras, absolute paths or parent traversal.
 Missing, unreadable and invalid declarations are ignored; the directory
-must resolve within the installation root.
+must resolve within the installation root or its declared editable checkout.
 
 Installed declarative directories are searched in entry-point-name order,
 then by value and installation root, before legacy providers. Bundled
@@ -206,16 +206,16 @@ package's `[project]` metadata as usual.
 
 ## Editable installations and editor support
 
-Declarative discovery supports unpacked wheel metadata on `sys.path`.
-Some editable installs put the `.dist-info` directory in site-packages but
-the Scheme sources in a separate checkout. Such a layout is not necessarily
-discoverable through the declarative entry point.
+The runtime and language server read the local checkout recorded in an
+editable distribution's `direct_url.json`. For an entry such as
+`ocotillo_example_greeting.scheme`, they look for
+`src/ocotillo_example_greeting/scheme` and then
+`ocotillo_example_greeting/scheme` in that checkout. Discovery reads
+metadata without importing the provider.
 
-For development inside the provider checkout, the local `library-path`
-setting above is sufficient. For a separate consumer using an editable
-provider, explicitly add the provider's Scheme source directory to the
-consumer's `library-path` or use `OCOTILLO_LIBRARY_PATH`. The CLI and LSP
-also accept explicit paths:
+For other layouts, add the provider's Scheme source directory to the
+consumer's `library-path`, pass `library_path=[directory]` when embedding,
+or set `OCOTILLO_LIBRARY_PATH`. The CLI and LSP also accept explicit paths.
 
 ```sh
 ocotillo --library-path /path/to/provider/src/ocotillo_example_greeting/scheme main.scm

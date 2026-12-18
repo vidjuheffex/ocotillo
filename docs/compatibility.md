@@ -42,7 +42,7 @@ See [Using libraries](libraries.md#import-a-library) for opt-in SRFI imports.
 | --- | --- |
 | Continuations | `call/cc` is escape-only. Invoking a continuation after its dynamic extent or from another thread raises `ContinuationError`. Re-entrant continuation-based coroutines are unsupported; [SRFI 158](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi158/) provides another coroutine mechanism. |
 | Tail calls | Self, mutual and higher-order tail calls are optimized, but full proper tail recursion is not guaranteed: the procedure passed to `call/cc`, keyword calls and certain calls to procedures rebound with `set!` can retain Python stack frames. See [compiler internals](internals.md#what-the-compiler-emits). |
-| Recursion | Non-tail recursion remains bounded by the host Python stack. The runtime raises the Python recursion limit to 100,000; WebAssembly has its own stack constraints. |
+| Recursion | Non-tail recursion remains bounded by the host Python stack. Standalone programs raise the recursion limit to at least 100,000. Embedded sessions respect the host limit. WebAssembly has its own stack constraints. |
 | Numeric operations | Arithmetic and equality can accept nonnumeric Python operands instead of rejecting them. Integer division accepts exact integers and finite inexact integral floats, not the full numeric tower. |
 | Ports | Direct Python reads bypass the buffer used by Scheme's `peek-char` and `peek-u8`. `read-line` also accepts a nonstandard prompt argument. |
 | Time | `current-second` approximates TAI with Unix time plus 37 seconds when the host lacks a TAI clock; that offset must track leap seconds. |

@@ -2,7 +2,7 @@
 
 import unittest
 
-from ocotillo import Session
+from ocotillo.lang.module import Session
 
 
 class PythonClassTests(unittest.TestCase):

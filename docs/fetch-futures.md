@@ -533,14 +533,14 @@ const calculate = py.runPython(`
 from ocotillo import Session
 def calculate():
     session = Session()
-    session.run("""
+    session.eval("""
       (import (scheme base) (ocotillo workers) (ocotillo futures))
       (define answer
         (call-with-worker-pool (make-worker-pool 1)
           (lambda (pool)
             (await (worker-submit! pool '(scheme base) '* '(6 7))))))
     """)
-    return session.env["answer"]
+    return session["answer"]
 calculate
 `);
 try {

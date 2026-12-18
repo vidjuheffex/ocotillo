@@ -622,6 +622,10 @@ class Emitter:
 
     def _literal(self, value):
         kind = value.__class__
+        # Generated Python must parse even at CPython's minimum decimal
+        # digit limit (640). Hexadecimal conversion has no such limit.
+        if kind is int and value.bit_length() > 2100:
+            return _call(_load("int"), ast.Constant(hex(value)), ast.Constant(16))
         if value is None or kind is bool or kind is int or kind is str:
             return ast.Constant(value)
         if kind is float and math.isfinite(value):
@@ -780,7 +784,8 @@ class Emitter:
                 env, "fresh", lambda: _call(self._runtime("ocotillo.lang.syntax", "FreshEnv"))
             )
         if isinstance(env, ModuleEnv):
-            return _call(self._runtime("ocotillo.lang.syntax", "module_env"), ast.Constant(env.name))
+            return _call(self._runtime("ocotillo.lang.syntax", "module_env"),
+                         ast.Constant(env.name), self._globals())
         # An immediately evaluated transformer can see bindings added later
         # to an empty frame by letrec-syntax or an internal definition.
         if not self.immediate and not env.bindings and not env.properties and env.ellipsis is None:
@@ -856,7 +861,9 @@ class Emitter:
 
     def _module_dict(self, module):
         return self._constant(
-            _constant_name("module", module), lambda: _python(module, ("__dict__",))
+            _constant_name("module", module),
+            lambda: _call(_python("ocotillo.libraries", ("module_globals",)),
+                          self._globals(), ast.Constant(module)),
         )
 
     def _global_ref(self, node):

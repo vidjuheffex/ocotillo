@@ -20,6 +20,10 @@ table in `pyproject.toml`, an `Akku.manifest`, or `.akku`, and from the
 environment. A process that never calls it gets the project around its
 working directory.
 
+An embedded program has a Registry in its module globals. It uses the same
+source discovery, compiler and disk cache, but executes each library in a
+private module. Python imports and standalone programs use sys.modules.
+
 This module is imported with the package and loads none of the compiler, so
 that `_compiler_as_written` can check the compiler's files before they run.
 """
@@ -37,6 +41,7 @@ import threading
 import time
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
+from functools import lru_cache, partial
 from hashlib import sha256
 from importlib.machinery import SourceFileLoader
 from collections import namedtuple
@@ -95,9 +100,31 @@ def configure(
     A child process, or another interpreter in this one, that doesn't choose
     settings of its own then finds the same libraries in the same cache.
     """
-    global _settings
     current = _settings or Settings((), (), None, None)
+    return _apply(_normalize(
+        current, library_path, package_path, build_dir, prebuilt, source_libraries,
+    ))
 
+
+def _apply(chosen):
+    global _settings
+    _settings = chosen
+    exported = {
+        "OCOTILLO_LIBRARY_PATH": os.pathsep.join(map(str, chosen.library_path)),
+        "OCOTILLO_BUILD_DIR": chosen.build_dir,
+        "OCOTILLO_PREBUILT": chosen.prebuilt,
+    }
+    for name, value in exported.items():
+        value = str(value) if value else None
+        _exported[name] = (value, _inherited(name))
+        if value:
+            os.environ[name] = value
+        else:
+            os.environ.pop(name, None)
+    return chosen
+
+
+def _normalize(current, library_path, package_path, build_dir, prebuilt, source_libraries):
     def directories(paths, unchanged):
         if paths is None:
             return unchanged
@@ -117,19 +144,6 @@ def configure(
     )
     if chosen.source_libraries and chosen.prebuilt is not None:
         raise Error("source library execution cannot be combined with OCOTILLO_PREBUILT")
-    _settings = chosen
-    exported = {
-        "OCOTILLO_LIBRARY_PATH": os.pathsep.join(map(str, chosen.library_path)),
-        "OCOTILLO_BUILD_DIR": chosen.build_dir,
-        "OCOTILLO_PREBUILT": chosen.prebuilt,
-    }
-    for name, value in exported.items():
-        value = str(value) if value else None
-        _exported[name] = (value, _inherited(name))
-        if value:
-            os.environ[name] = value
-        else:
-            os.environ.pop(name, None)
     return chosen
 
 
@@ -151,17 +165,23 @@ def discover(script=None, *, library_path=(), build_dir=None, prebuilt=None,
     directory given, `OCOTILLO_BUILD_DIR`, the project's `.scheme-build`, or
     the user's cache directory.
     """
+    return _apply(runtime_settings(
+        script, library_path=library_path, build_dir=build_dir, prebuilt=prebuilt,
+        source_libraries=source_libraries,
+    ))
+
+
+def runtime_settings(script=None, *, library_path=(), build_dir=None, prebuilt=None,
+                     source_libraries=False):
+    """Discover runtime libraries without configuring the host or its children."""
     roots, packages, project = _search_paths(script, library_path, load_providers=True)
     if build_dir is None:
         build_dir = _inherited("OCOTILLO_BUILD_DIR") or None
     if build_dir is None and project is not None:
         build_dir = project / ".scheme-build"
-    return configure(
-        library_path=roots,
-        package_path=packages,
-        build_dir=build_dir,
-        prebuilt=prebuilt or _inherited("OCOTILLO_PREBUILT") or None,
-        source_libraries=source_libraries,
+    return _normalize(
+        Settings((), (), None, None), roots, packages, build_dir,
+        prebuilt or _inherited("OCOTILLO_PREBUILT") or None, source_libraries,
     )
 
 
@@ -280,9 +300,9 @@ def _project_table(file):
     return table
 
 
-def build_dir():
+def build_dir(configuration=None):
     """The directory that compiled libraries are kept in."""
-    chosen = settings().build_dir
+    chosen = (configuration or settings()).build_dir
     if chosen is not None:
         return chosen
     if sys.platform == "darwin":
@@ -379,29 +399,134 @@ def find(spec, *, configuration=None, watch=None):
     return Library(flat, None, None)
 
 
-def available(spec):
+# Stored in Scheme module globals so a procedure keeps its imports even after
+# its Python caller drops the session or starts another one.
+REGISTRY = names.PRIVATE + "library_registry"
+
+
+class LibraryProcedure(partial):
+    """A Python primitive that needs its importing Scheme library registry."""
+
+    def bind(self, registry):
+        if self not in registry.procedures:
+            registry.procedures[self] = partial(self.func, registry=registry)
+        return registry.procedures[self]
+
+
+class Registry:
+    """One embedded program's library instances, independent of sys.modules."""
+
+    def __init__(self):
+        self.configuration = None
+        self.modules = {}
+        self.procedures = {}
+        self.resolved = {}
+        self.keys = {}
+        self.loading = set()
+
+    def find(self, spec):
+        """Keep the first loaded instance when later files add search paths."""
+        return self.resolved.get(tuple(spec)) or find(spec, configuration=self.configuration)
+
+    def import_python(self, name):
+        """Resolve a Python import without consulting process-wide Scheme paths."""
+        with _python_import():
+            module = importlib.import_module(name)
+        if isinstance(getattr(module, "__loader__", None), _Loader):
+            raise ModuleNotFoundError(f"No library named {name!r}", name=name)
+        return module
+
+    def instantiate(self, library):
+        """Execute a source or prebuilt library once in this registry."""
+        name = library.name
+        if name in self.modules:
+            return self.modules[name]
+        if library.path is None and not _prebuilt(library, self):
+            return self.import_python(name)
+        spec = _module_spec(library, self.configuration)
+        module = importlib.util.module_from_spec(spec)
+        vars(module)[REGISTRY] = self
+        self.modules[name] = module
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            del self.modules[name]
+            raise
+        return module
+
+
+def _prebuilt(library, registry):
+    directory = registry.configuration.prebuilt
+    return directory is not None and (directory / f"{library.name}.py").is_file()
+
+
+# When a Scheme name falls back to a Python module, the global Scheme
+# finders must not select a different project's library.
+_python_only = ContextVar("python_only", default=False)
+
+
+@contextmanager
+def _python_import():
+    token = _python_only.set(True)
+    try:
+        yield
+    finally:
+        _python_only.reset(token)
+
+
+def module_globals(env, name):
+    """Resolve a generated reference in the importing module's registry."""
+    registry = env.get(REGISTRY)
+    if registry is None:
+        return vars(importlib.import_module(name))
+    if name in registry.modules:
+        return vars(registry.modules[name])
+    return vars(registry.import_python(name))
+
+
+def available(spec, registry=None):
     """Whether an import of the library that `spec` names would find it."""
-    found = _available(spec)
+    found = _available(spec, registry)
     record = _recording.get()
     if record is not None:
         record.available.append([list(spec), found])
     return found
 
 
-def _available(spec):
-    library = find(spec)
-    if library.path is not None or library.name in sys.modules:
+def python_available(name):
+    """Check for Python modules independently of the global Scheme finders."""
+    with _python_import():
+        spec = importlib.util.find_spec(name)
+        return spec is not None and not isinstance(spec.loader, _Loader)
+
+
+def _available(spec, registry=None):
+    library = registry.find(spec) if registry else find(spec)
+    if library.path is not None:
         return True
     try:
-        return importlib.util.find_spec(library.name) is not None
+        if registry is not None:
+            if library.name in registry.modules or _prebuilt(library, registry):
+                return True
+            return python_available(library.name)
+        return library.name in sys.modules or importlib.util.find_spec(library.name) is not None
     except (ImportError, ValueError):
         return False
 
 
-def load(spec):
+def _instance(spec, library, registry):
+    if registry is None:
+        return importlib.import_module(library.name)
+    module = registry.instantiate(library)
+    if not loading(module):
+        registry.resolved[tuple(spec)] = library
+    return module
+
+
+def load(spec, registry=None):
     """The module of the library that `spec` names, loaded if it wasn't."""
-    library = find(spec)
-    module = importlib.import_module(library.name)
+    library = registry.find(spec) if registry else find(spec)
+    module = _instance(spec, library, registry)
     record = _recording.get()
     # A module that Python found is a library too when it was compiled from
     # one, and its macros are as much a part of what imports it.
@@ -429,7 +554,8 @@ def forget():
 
 def loading(module):
     """Whether `module` is a library that is still being loaded."""
-    return module.__name__ in _loading
+    registry = vars(module).get(REGISTRY)
+    return module.__name__ in (registry.loading if registry else _loading)
 
 
 class _Finder:
@@ -440,6 +566,8 @@ class _Finder:
     """
 
     def find_spec(self, fullname, path=None, target=None):
+        if _python_only.get():
+            return None
         library = _located.get(fullname)
         if library is None:
             source = bundled_libraries().get(fullname)
@@ -458,6 +586,8 @@ class _ProjectFinder:
     """
 
     def find_spec(self, fullname, path=None, target=None):
+        if _python_only.get():
+            return None
         if not fullname.isidentifier() or fullname.startswith("_"):
             return None
         chosen = settings()
@@ -515,8 +645,8 @@ class _Loader:
         _load(module, self.library)
 
 
-def _module_spec(library):
-    chosen = settings()
+def _module_spec(library, configuration=None):
+    chosen = configuration or settings()
     if chosen.source_libraries:
         if library.path is None:
             raise ImportError(f"no Scheme source for {library.name}", name=library.name)
@@ -526,7 +656,7 @@ def _module_spec(library):
     prebuilt = chosen.prebuilt
     file = None if prebuilt is None else prebuilt / f"{library.name}.py"
     if file is None or not file.is_file():
-        file = build_dir() / f"{library.name}.py"
+        file = build_dir(chosen) / f"{library.name}.py"
     return importlib.util.spec_from_file_location(library.name, file, loader=_Loader(library))
 
 
@@ -596,40 +726,56 @@ def _load(module, library):
     """Run a library in its module: its cached Python, or its source compiled now."""
     name = module.__name__
     file = Path(module.__spec__.origin)
-    _loading.add(name)
+    registry = vars(module).get(REGISTRY)
+    chosen = registry.configuration if registry else settings()
+    keys = registry.keys if registry else _keys
+    loading = registry.loading if registry else _loading
+    loading.add(name)
     try:
-        if settings().source_libraries:
-            _keys[name] = _compile(module, library, file, write_cache=False)
+        if chosen.source_libraries:
+            keys[name] = _compile(module, library, file, write_cache=False)
             return
-        if file.parent == settings().prebuilt:
+        if file.parent == chosen.prebuilt:
             _run(module, file)
             return
         if library.path is None:
             raise ImportError(f"{name} is no longer in {file.parent}", name=name)
-        key = _current(library, file)
-        if key is None:
+        cached = _current(library, file, registry)
+        if cached is None:
             with _build_lock(file):
                 # Another process may have compiled it while this one waited.
-                key = _current(library, file)
-                if key is None:
-                    _keys[name] = _compile(module, library, file)
+                cached = _current(library, file, registry)
+                if cached is None:
+                    keys[name] = _compile(module, library, file)
                     return
-        _run(module, file)
-        _keys[name] = key
+        key, output = cached
+        _run(module, file, output if registry else None)
+        keys[name] = key
     finally:
-        _loading.discard(name)
+        loading.discard(name)
 
 
-def _run(module, file):
-    code = SourceFileLoader(module.__name__, str(file)).get_code(module.__name__)
+@lru_cache(maxsize=128)
+def _embedded_code(filename, output):
+    """Share compiled Python without retaining any session's globals."""
+    return compile(output, filename, "exec", dont_inherit=True)
+
+
+def _run(module, file, output=None):
+    if output is None:
+        code = SourceFileLoader(module.__name__, str(file)).get_code(module.__name__)
+    else:
+        # Another session with different dependencies may replace this
+        # cache file. Execute exactly the bytes that passed validation.
+        code = _embedded_code(str(file), output)
     # What the module reads as it runs is none of the business of a module
     # that is being compiled and imports it.
     with recording(None):
         exec(code, vars(module))
 
 
-def _current(library, file):
-    """The key of a library's cached Python, if compiling it now would make the same."""
+def _current(library, file, registry=None):
+    """A cache key and validated Python bytes, or None on a miss."""
     try:
         entry = json.loads(_manifest(file).read_bytes())
         if entry["compiler"] != compiler_signature() or entry["source"] != str(library.path):
@@ -637,17 +783,19 @@ def _current(library, file):
         for path, digest in entry["sources"].items():
             if _text_digest(Path(path).read_text("utf8")) != digest:
                 return None
-        if sha256(file.read_bytes()).hexdigest() != entry["output"]:
+        output = file.read_bytes()
+        if sha256(output).hexdigest() != entry["output"]:
             return None
         for spec, found in entry["available"]:
-            if _available(tuple(spec)) != found:
+            if _available(tuple(spec), registry) != found:
                 return None
         for name, (spec, key) in entry["imports"].items():
-            if key is None or find(tuple(spec)).name != name:
+            dependency = registry.find(spec) if registry else find(tuple(spec))
+            if key is None or dependency.name != name:
                 return None
-            if _key(importlib.import_module(name)) != key:
+            if _key(_instance(spec, dependency, registry)) != key:
                 return None
-        return entry["key"]
+        return entry["key"], output
     except Exception:
         # An unreadable entry, or a library of its that no longer loads:
         # compiling it again says what's wrong.
@@ -661,7 +809,8 @@ def _key(module):
     cache has for its file, where Python loaded it from there itself. One
     that was compiled ahead has a digest of its file for a key.
     """
-    key = _keys.get(module.__name__)
+    registry = vars(module).get(REGISTRY)
+    key = (registry.keys if registry else _keys).get(module.__name__)
     if key is None:
         with suppress(Exception):
             file = Path(module.__file__)

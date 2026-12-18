@@ -429,6 +429,8 @@ def cond_expand_body(clauses, form_name="cond-expand", else_q=None, *, library_a
 
 
 def cond_expand(form, rename, compare, *, library_available=None):
+    if library_available is None:
+        library_available = expand.transformer_library_available
     else_ = rename(_ELSE)
     body = cond_expand_body(_body(form), else_q=lambda name: compare(name, else_),
                             library_available=library_available)
