@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-18
+
 ### Added
 
 - [Embed Scheme in Python](docs/python.md#using-scheme-from-python) with
@@ -877,7 +879,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.9...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.9...v0.15.0
 [0.14.9]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.8...v0.14.9
 [0.14.8]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.7...v0.14.8
 [0.14.7]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.6...v0.14.7
