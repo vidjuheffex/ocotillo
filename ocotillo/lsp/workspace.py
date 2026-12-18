@@ -85,17 +85,11 @@ class WorkspaceExpander(AnalysisExpander):
     def __init__(self, *args):
         super().__init__(*args)
         self.written_imports = {}
-        self.written_exports = []
 
     def import_node(self, specs):
         node = super().import_node(specs)
         self.written_imports[node] = tuple(specs)
         return node
-
-    def export_spec(self, datum):
-        spec = super().export_spec(datum)
-        self.written_exports.append(datum)
-        return spec
 
 
 class WorkspaceAnalysis(ProjectAnalysis):
@@ -148,14 +142,13 @@ class WorkspaceAnalysis(ProjectAnalysis):
         if not isinstance(spec[1], str):
             self.record_import(inner)
         if operator == "prefix":
-            values, macros, _ = module._import_plan(
-                spec, origins=True, provider=self.provider)
+            values, macros, _ = self.import_plan(spec)
             self.transformed.update(self.origin_key(*origin) for _, origin in values.values())
             self.transformed.update(macros.values())
             return
         if isinstance(spec[1], str):
             return
-        plan = module._import_plan(spec[1], origins=True, provider=self.provider)
+        plan = self.import_plan(spec[1])
         if operator in ("only", "except"):
             for identifier in parts[2:]:
                 self.record(identifier, self.import_key(plan, identifier), "import")
@@ -182,7 +175,7 @@ class WorkspaceAnalysis(ProjectAnalysis):
         super().stage(expander, node)
         if type(node) is ir.Exports:
             env = expander.module
-            for datum in expander.written_exports:
+            for datum in expander.written_exports.values():
                 if expand.identifier_q(datum):
                     internal = external = datum
                 else:

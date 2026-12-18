@@ -8,7 +8,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from ocotillo import libraries, names
-from ocotillo.lang import expand, module
+from ocotillo.lang import expand
 from ocotillo.lang.completion import MAX_ITEMS, offset_at
 from ocotillo.lang.read import IncompleteInput, LocatedSourceReader
 from ocotillo.lang.source_cache import file_stamp
@@ -383,7 +383,7 @@ def import_items(project, probe, spec, marker, range_):
     else:
         return {}, False
     try:
-        values, macros, _ = module._import_plan(spec[1], origins=True, provider=project.provider)
+        values, macros, _ = project.import_plan(spec[1])
     except (SyntaxError, ImportError, NameError, OSError, ValueError, TypeError):
         return {}, True
     candidates = {}

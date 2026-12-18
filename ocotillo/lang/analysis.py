@@ -42,6 +42,14 @@ class AnalysisGap(SyntaxError):
     """Information would require executing code or dynamic discovery."""
 
 
+class IncompleteLibrary(AnalysisGap):
+    """The source was found but expansion didn't reach its exports."""
+
+
+# Only used in analysis provider tables, never installed as a binding.
+_UNKNOWN_EXPORT = object()
+
+
 class AnalysisLimit(RuntimeError):
     """Stop the snapshot, rather than continuing with an exhausted budget."""
 
@@ -77,6 +85,7 @@ class AnalysisExpander(expand.Expander):
                          observer=project.observe)
         self.project = project
         self.imports = {}
+        self.written_exports = {}
         self.macros = {}
 
     def toplevel(self, form):
@@ -111,7 +120,16 @@ class AnalysisExpander(expand.Expander):
                 raise AnalysisGap("compiled macro metadata needs source")
         elif (type(active) is not expand.Transformer
               or active.procedure not in self.project.trusted):
-            raise AnalysisGap(f"procedural macro not expanded: {active.name}")
+            keyword = (form.cdr.car if assignment else
+                       form.car if type(form) is expand.Pair else form)
+            self.project.diagnose(
+                self.filename, f"procedural macro not expanded: {active.name}",
+                self.project.span_of(keyword) or self.project.span_of(form),
+                code="analysis-gap", severity=3,
+            )
+            # The compiler scans body heads before expanding sibling definitions.
+            # Keep the operands opaque without unwinding that entire scan.
+            return ir.Const(())
         token = expand.macro_work.set(self.project.step)
         try:
             return super().invoke_macro(binding, form, env, assignment=assignment)
@@ -173,6 +191,11 @@ class AnalysisExpander(expand.Expander):
     def transformer(self, spec, env, name):
         macro, node = self._transformer_parts(spec, env, name)
         return macro or self.project.procedural(name, env, node)
+
+    def export_spec(self, datum):
+        spec = super().export_spec(datum)
+        self.written_exports[spec] = datum
+        return spec
 
     def syntax_declaration(self, identifier, name, macro, node, parameter, env=None):
         # Retain the actual parsed macro object, rather than serializing it
@@ -325,7 +348,7 @@ class ProjectAnalysis:
         self.complete = False
         if not recovered_list:
             self.receiver_types.inference_safe = False
-        if code in ("analysis-gap", "analysis-limit", "import-unavailable"):
+        if code in ("analysis-gap", "analysis-limit", "import-unavailable", "import-incomplete"):
             self.uncertain = True
         # Diagnostics from a macro's template belong to its written file.
         # Never attribute another source file's coordinates to the entry.
@@ -536,7 +559,7 @@ class ProjectAnalysis:
             provider, env = self.new_module(library_label(spec))
             self.run_forms(env, library.path, forms, positions)
             if module.EXPORT_TABLE not in env.globals:
-                raise AnalysisGap(f"library exports incomplete: {library_label(spec)}")
+                raise IncompleteLibrary(f"library exports incomplete: {library_label(spec)}")
             self.providers[spec] = provider
             return provider
         finally:
@@ -726,6 +749,44 @@ class ProjectAnalysis:
                 if type(macro) is expand.SyntaxRules:
                     item.signature = "\n".join(expand.source(pattern) for pattern, _ in macro.rules)
 
+    def stage_exports(self, expander, node):
+        """Publish independently known bindings even after an expansion gap."""
+        env = expander.module
+        if module.EXPORT_TABLE in env.globals:
+            raise AnalysisGap("multiple library declarations in one source module")
+        known = []
+        missing = set()
+        for spec in node.specs:
+            internal, external = (spec, spec) if isinstance(spec, str) else spec[1:]
+            name = names.munge(names.demunge(internal))
+            if name in env.globals or name in env.macros or name in env.binding_aliases:
+                known.append(spec)
+                continue
+            missing.add(names.munge(names.demunge(external)))
+            datum = expander.written_exports[spec]
+            identifier = datum if isinstance(spec, str) else datum.cdr.car
+            self.diagnose(expander.filename,
+                          f"cannot resolve exported identifier: {names.demunge(internal)}",
+                          self.span_of(identifier), code="analysis-gap", severity=3)
+        module.install_library_exports(env.globals, known, node.assigned)
+        env.globals[module.EXPORT_TABLE].update(dict.fromkeys(missing, _UNKNOWN_EXPORT))
+        if env.exported_properties:
+            env.exported_properties.update(dict.fromkeys(missing))
+
+    def import_plan(self, spec, *, site=None):
+        """Let the compiler select, rename and prefix even the unknown names."""
+        values, macros, provider = module._import_plan(spec, origins=True, provider=self.provider)
+        missing = [name for name, (value, _) in values.items() if value is _UNKNOWN_EXPORT]
+        if missing:
+            for name in missing:
+                del values[name]
+            if site is not None:
+                label = self.labels[ModuleEnv.of(vars(provider))]
+                unavailable = ", ".join(names.demunge(name) for name in missing)
+                self.diagnose(site[0], f"Unresolved imports from {label}: {unavailable}",
+                              site[1], code="import-incomplete", severity=3)
+        return values, macros, provider
+
     def stage_import(self, expander, node):
         env = expander.module
         cache = self.dependency_cache
@@ -739,7 +800,11 @@ class ProjectAnalysis:
         sites = []
         for spec, span in zip(node.specs, expander.imports.get(node, (None,) * len(node.specs))):
             try:
-                plan = module._import_plan(spec, origins=True, provider=self.provider)
+                plan = self.import_plan(spec, site=(expander.filename, span))
+            except IncompleteLibrary as error:
+                self.diagnose(expander.filename, str(error), span,
+                              code="import-incomplete", severity=3)
+                continue
             except (SyntaxError, ImportError, NameError, OSError, ValueError, TypeError) as error:
                 # Missing source/export metadata is not proof that the
                 # runtime cannot load this import.
@@ -793,11 +858,7 @@ class ProjectAnalysis:
                     if item is not None:
                         item.kind = "alias"
         elif kind is ir.Exports:
-            # No real library is loaded or published: these are fresh metadata
-            # modules registered exactly once in this snapshot.
-            if module.EXPORT_TABLE in env.globals:
-                raise AnalysisGap("multiple library declarations in one source module")
-            module.install_library_exports(env.globals, node.specs, node.assigned)
+            self.stage_exports(expander, node)
         # No emitter, eval, exec, runtime function or application call.
 
     def run_forms(self, env, path, forms, positions):
