@@ -100,6 +100,10 @@ def string_copy(value, start=0, end=None):
 
 
 def string_append(*strings):
+    if len(strings) == 2:
+        return MutableString(
+            string_text(strings[0], "string-append") + string_text(strings[1], "string-append")
+        )
     return MutableString(
         "".join(string_text(value, "string-append") for value in strings)
     )

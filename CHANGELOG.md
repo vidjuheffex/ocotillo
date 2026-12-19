@@ -9,6 +9,14 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Changed
+
+- Mutable strings keep their Python text until a partial edit needs a
+  character buffer. Repeated conversions to Python text reuse the latest
+  snapshot, and two-argument `string-append` joins its inputs directly.
+- Python's `copy.copy` now makes an independent copy of a mutable Scheme
+  string, including after edits.
+
 ## [0.15.1] - 2026-12-18
 
 ### Fixed
