@@ -24,7 +24,8 @@ minor number and anything else raises the patch number.
   a changed binding after `set!` or redefinition.
 - Compiled procedures can construct and inspect pairs directly with `cons`,
   `pair?`, `null?`, `car`, `cdr` and the two-step selectors such as `cadr`.
-  The compiler checks the current binding before using these shortcuts.
+  List and tree walks can share a pair type check across selectors on
+  the same local. Each call still checks the current procedure binding.
 - List builders that finish with `(cons head (self ...))` can now run in
   constant stack space. This includes eligible fixed-arity procedures and
   named `let` loops, even when the result has a dotted or shared tail.

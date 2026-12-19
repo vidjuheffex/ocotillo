@@ -91,6 +91,82 @@ class PairFastPathTests(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, "car expected a pair"):
             env["head"](Foreign())
 
+    def test_shared_checks_in_cached_code(self):
+        source = """
+            (define (tree p) (if (pair? p) (+ (car p) (cdr p)) 'leaf))
+            (define (items p) (if (null? p) 'empty (+ (car p) (cdr p))))
+        """
+        _, python = self.compile(source)
+        self.assertEqual(python.count("_Z_builtins_type(p)"), 2)
+        env = {"__name__": "replayed_checks"}
+        exec(python, env)
+        p = Pair(1, 2)
+        self.assertEqual(env["tree"](p), 3)
+        self.assertEqual(env["items"](p), 3)
+        self.assertEqual(str(env["tree"](0)), "leaf")
+        self.assertEqual(str(env["items"](())), "empty")
+
+        # Zero is true in Scheme. Replacing either predicate must still
+        # leave the exact type guard defined on entry to the selectors.
+        env["pair_Zq_"] = lambda x: 0
+        env["null_Zq_"] = lambda x: False
+        for name in ("tree", "items"):
+            self.assertEqual(env[name](p), 3)
+            with self.assertRaisesRegex(TypeError, "car expected a pair"):
+                env[name](0)
+
+        def change_tail(value):
+            env["cdr"] = lambda x: 40
+            return value.car
+
+        env["car"] = change_tail
+        self.assertEqual(env["items"](p), 41)
+        _, debug = self.compile(source, debug=True)
+        self.assertNotIn("_Z_pairs_Pair", debug)
+
+    def test_shared_checks_preserve_host_behavior(self):
+        class Derived(Pair):
+            def __eq__(self, other):
+                return 0
+
+        class Foreign:
+            car = 1
+            cdr = 2
+
+        env, python = self.compile("""
+            (define (read p)
+              (if (null? p) 'empty (if (pair? p) (+ (car p) (cdr p)) 'atom)))
+            (define (firsts p) (if (null? p) #f (+ (caar p) (cadr p))))
+        """)
+        self.assertEqual(python.count("_Z_builtins_type(p)"), 2)
+        self.assertEqual(str(env["read"](Derived(1, 2))), "empty")
+        self.assertEqual(str(env["read"](Foreign())), "atom")
+        self.assertEqual(env["firsts"](Pair(Pair(1, 2), Pair(3, 4))), 4)
+        with self.assertRaisesRegex(TypeError, "car expected a pair, got 3"):
+            env["firsts"](Pair(Pair(1, 2), 3))
+
+    def test_guard_scope_and_single_access(self):
+        env, python = self.compile("""
+            (define (discard p) (if (pair? p) 1 2) 3)
+            (define (single p) (if (null? p) #f (cdr p)))
+            (define (later p) (if (pair? p) (lambda () (+ (car p) (cdr p))) #f))
+            (define (switch p x)
+              (if (pair? p)
+                  (let ((a (car p))) (set! p x) (+ a (cdr p)))
+                  #f))
+        """)
+        self.assertNotIn("is_pair =", python)
+        p = Pair(1, 2)
+        later = env["later"](p)
+        p.car = 4
+        self.assertEqual(later(), 6)
+        with self.assertRaisesRegex(TypeError, "cdr expected a pair"):
+            env["switch"](p, False)
+        seen = []
+        env["pair_Zq_"] = seen.append
+        self.assertEqual(env["discard"](p), 3)
+        self.assertEqual(seen, [p])
+
     def test_distinct_bindings_arity_and_debugging(self):
         env, python = self.compile("""
             (import (prefix (only (srfi 101) cons car) random-))

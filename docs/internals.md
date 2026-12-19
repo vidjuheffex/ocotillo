@@ -119,6 +119,14 @@ Scheme forms into Python.
   Other receivers go through the checked selector. Renamed imports work
   the same way, and a replacement procedure receives the original operands.
   Top-level expressions and source debugging keep ordinary calls.
+- When a statement tests an unassigned local with `pair?` or `null?` and
+  at least two selectors use it, the compiler can share the exact `Pair`
+  check. A tree walk computes it in the true branch of `pair?`, since
+  `isinstance` also accepts subclasses. A list walk saves the check used by
+  `null?`, since a nonempty value can still be an atom. The check runs
+  again on each loop iteration. Each selector still checks its own binding,
+  reads the current fields and checks any inner receiver. This assumes
+  Python code leaves the cell's class unchanged during the branch.
 - Direct calls to ordinary vector and SRFI 160 read, length and effect-only
   write procedures can use guarded Python indexing, `len` and assignment.
   The compiler recognizes the actual procedure binding, not its spelling.

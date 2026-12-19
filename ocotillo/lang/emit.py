@@ -394,7 +394,7 @@ class _Scope:
 
     __slots__ = (
         "parent", "function", "documented", "variables", "free", "names",
-        "nonlocals", "global_variables", "global_names",
+        "nonlocals", "global_variables", "global_names", "pair_checks",
     )
 
     def __init__(self, parent):
@@ -411,6 +411,8 @@ class _Scope:
         self.nonlocals = set()
         self.global_variables = set()
         self.global_names = set()
+        # Exact-type tests on a local in a surrounding pair branch.
+        self.pair_checks = {}
 
     def own(self, variable):
         variable.owner = self
@@ -1057,6 +1059,11 @@ class Emitter:
         test = self.emit(node)
         if node.boolean:
             return test
+        if type(node) is ir.Call and node.pair_op == "pair_q" and type(test) is ast.IfExp:
+            # The fast path is isinstance, already a bool. Only the replacement
+            # procedure needs Scheme's truth test.
+            test.orelse = ast.Compare(test.orelse, [ast.IsNot()], [ast.Constant(False)])
+            return test
         # Only #f is false.
         return ast.Compare(test, [ast.IsNot()], [ast.Constant(False)])
 
@@ -1191,6 +1198,15 @@ class Emitter:
         self.pending.append(self._at(self._named(function, loop), node))
         return _call(self._reference(loop), fallback.func, *fallback.args)
 
+    def _pair_check(self, argument, checks, value, pair, *, negate=False):
+        """Record where an exact receiver check can be shared in this branch."""
+        if self.scope.pair_checks and type(argument) is ir.LocalRef:
+            uses = self.scope.pair_checks.get(argument.variable)
+            if uses is not None:
+                uses.append((checks, len(checks), negate))
+        kind = _call(self._runtime("builtins", "type"), value)
+        checks.append(ast.Compare(kind, [ast.IsNot() if negate else ast.Is()], [pair]))
+
     def _pair_call(self, node, fallback):
         """Specialize a recognized pair procedure while guarding its live binding."""
         op = node.pair_op
@@ -1221,15 +1237,13 @@ class Emitter:
             result = _call(self._runtime("builtins", "isinstance"), value, pair)
         elif op == "null_q":
             # Mirror null_q, including equality with () for host objects.
-            kind = _call(self._runtime("builtins", "type"), value)
-            result = ast.BoolOp(ast.And(), [
-                ast.Compare(kind, [ast.IsNot()], [pair]),
-                ast.Compare(value, [ast.Eq()], [ast.Tuple([], ast.Load())]),
-            ])
+            terms = []
+            self._pair_check(argument, terms, value, pair, negate=True)
+            terms.append(ast.Compare(value, [ast.Eq()], [ast.Tuple([], ast.Load())]))
+            result = ast.BoolOp(ast.And(), terms)
         else:
             # Selectors compose from right to left. Check each receiver before
             # reading its slot. Subclasses and bad inputs use the checked call.
-            type_fn = self._runtime("builtins", "type")
             result = value
             for index, step in enumerate(reversed(op[1:-1])):
                 receiver = result
@@ -1237,7 +1251,7 @@ class Emitter:
                     inner = self._temporary("pair_inner")
                     receiver = ast.NamedExpr(self.target(inner), result)
                     result = self._reference(inner)
-                checks.append(ast.Compare(_call(type_fn, receiver), [ast.Is()], [pair]))
+                self._pair_check(None if index else argument, checks, receiver, pair)
                 result = ast.Attribute(result, "car" if step == "a" else "cdr", ast.Load())
         test = checks[0] if len(checks) == 1 else ast.BoolOp(ast.And(), checks)
         return ast.IfExp(test, result, fallback)
@@ -1611,12 +1625,22 @@ class Emitter:
         if test.__class__ is ir.Const:
             self._statement(node.alternate if test.value is False else node.consequent, out, tail)
             return
+        variable = self._pair_local(test)
+        if variable is not None:
+            self.scope.pair_checks[variable] = []
         condition = self._test(test)
         self.flush(out)
         body = []
         self._statement(node.consequent, body, tail)
+        if variable is not None and test.pair_op == "pair_q":
+            # Leave non-pair leaves alone during a tree walk.
+            self._share_pair_checks(variable, body, 0)
         orelse = []
         self._statement(node.alternate, orelse, tail)
+        if variable is not None and test.pair_op == "null_q":
+            # null? already checks the exact type. Save it before the test
+            # so the flag is initialized even if null? has been rebound.
+            self._share_pair_checks(variable, out, len(out))
         if not tail.falls:
             # Every path of the consequent leaves, so the alternate needs no `else`.
             out.append(self._at(ast.If(condition, body, []), node))
@@ -1630,7 +1654,37 @@ class Emitter:
                 condition = ast.UnaryOp(ast.Not(), condition)
             out.append(self._at(ast.If(condition, orelse, []), node))
         else:
-            _EFFECT.value(condition.left if not test.boolean else condition, out)
+            if not test.boolean and type(condition) is ast.Compare:
+                condition = condition.left
+            _EFFECT.value(condition, out)
+
+    def _pair_local(self, test):
+        """Find a stable receiver of a pair predicate in this function."""
+        if (type(test) is not ir.Call or test.pair_op not in ("pair_q", "null_q")
+                or type(test.arguments[0]) is not ir.LocalRef
+                or self.scope.parent is None or self.debug_names):
+            return None
+        variable = test.arguments[0].variable
+        if (variable.references < 3 or variable.owner is not self.scope
+                or variable.assigned or variable.boxed
+                or variable in self.scope.pair_checks):
+            return None
+        return variable
+
+    def _share_pair_checks(self, variable, out, position):
+        """Replace repeated exact-type checks when at least two selectors use them."""
+        uses = self.scope.pair_checks.pop(variable)
+        if sum(not negate for _, _, negate in uses) < 2:
+            return
+        # A true pair? includes subclasses, and a false null? includes atoms.
+        # Share only the exact type check, never the predicate result or fields.
+        flag = self._temporary("is_pair")
+        kind = _call(self._runtime("builtins", "type"), self._local(variable))
+        exact = ast.Compare(kind, [ast.Is()], [self._runtime(_PAIRS, "Pair")])
+        out.insert(position, ast.Assign([self.target(flag)], exact))
+        for checks, index, negate in uses:
+            value = self._reference(flag)
+            checks[index] = ast.UnaryOp(ast.Not(), value) if negate else value
 
     # -- Procedures and loops -----------------------------------------------
 
