@@ -16,6 +16,9 @@ minor number and anything else raises the patch number.
   snapshot, and two-argument `string-append` joins its inputs directly.
 - Python's `copy.copy` now makes an independent copy of a mutable Scheme
   string, including after edits.
+- `reverse` and `append` build their results directly with constant auxiliary
+  space. `null?` skips structural comparison for ordinary pairs, and converting
+  Python lists, tuples and ranges to Scheme lists avoids an intermediate copy.
 
 ## [0.15.1] - 2026-12-18
 
