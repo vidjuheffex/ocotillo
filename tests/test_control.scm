@@ -112,6 +112,47 @@
      (if (= m 0) 'lambda-done (tc-lambda-loop (- m 1))))
    n))
 
+(define (tc-swap n a b)
+  (if (= n 0) (list a b) (tc-swap (- n 1) b a)))
+
+(define (tc-save n thunks)
+  (let ((here (* n 2)))
+    (if (= n 0)
+        (map (lambda (get) (get)) thunks)
+        (tc-save (- n 1) (cons (lambda () (list n here)) thunks)))))
+
+(define (tc-rebind n)
+  (if (= n 0) 'original (tc-rebind (- n 1))))
+
+(define (tc-select n)
+  (if (= n 0)
+      'original
+      (tc-select (begin (set! tc-select (lambda (k) 'replacement)) (- n 1)))))
+
+(test-group "self tail loops"
+  (test-equal "parameter updates are simultaneous" '(b a) (tc-swap 100001 'a 'b))
+  (test-equal "each closure retains its invocation's bindings"
+              '((1 2) (2 4) (3 6)) (tc-save 3 '()))
+  (test-equal "saved procedure calls the new binding" '(replacement 4)
+    (let ((saved tc-rebind))
+      (set! tc-rebind (lambda (n) (list 'replacement n)))
+      (saved 5)))
+  (test-equal "operator selected before an argument rebinds it" 'original (tc-select 1))
+  (test-equal "next call observes the new operator" 'replacement (tc-select 1))
+  (test-equal "assignment in a later argument preserves the earlier value" '(7 9)
+    (letrec ((walk (lambda (n x y)
+                     (if (= n 0)
+                         (list x y)
+                         (walk (- n 1) x (begin (set! x 9) x))))))
+      (walk 1 7 0)))
+  (test-equal "local recursive binding can change" 8
+    (letrec ((walk (lambda (n)
+                     (if (= n 0)
+                         0
+                         (begin (set! walk (lambda (k) (* k 2)))
+                                (walk (- n 1)))))))
+      (walk 5))))
+
 (test-group "tail calls"
   (test-equal "self tail call" 'done (tc-count-down 200000))
   (test-equal "named let 1,000,000 iterations"

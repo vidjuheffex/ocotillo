@@ -33,9 +33,10 @@ Ocotillo takes the Python program's time on `closures`, `fib`, `interop`,
 `mandelbrot` and `tailcall`, because it compiles them to much the same
 Python. It is slower in two places:
 
-- A procedure that makes a tail call returns the call to a trampoline, which
-  is the cost in `tak`, `mutual`, `mapfold` and `nqueens`. A named `let` is a
-  `while` loop instead, as in `tailcall`.
+- Mutual tail calls still use a trampoline. Since these measurements, the
+  compiler has learned to turn eligible self tail calls into loops, including
+  the fold in `mapfold`, the final call in `tak` and the safety check in
+  `nqueens`.
 - Pairs and mutable strings are objects of Ocotillo's runtime, and the Python
   program has the built-in `list` and `str`. That is the cost in `lists`,
   `deriv` and `strings`.
@@ -81,8 +82,13 @@ elements with non-tail calls. Embedded sessions keep the host's limit.
 
 ## Running it
 
+The newer `selftail` workload sums the same 300,000 integers as `tailcall`.
+Compare them to measure ordinary procedure recursion alongside a named
+`let` loop. The table above predates `selftail`.
+
 ```sh
 make bench
+make bench ARGS="selftail tailcall mapfold -i ocotillo"
 make bench ARGS="fib tak -i ocotillo -i calysto"
 make bench ARGS="--json results.json"
 ```

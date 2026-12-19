@@ -141,6 +141,14 @@ plain Python where it can (see `ocotillo/lang/emit.py`):
   and anything else with `eqv?`.
 - A procedure whose body makes no tail calls is the bare `def`. One that
   makes them has a decorator, which runs the calls it returns.
+- A fixed-arity procedure can turn direct calls to itself in tail position
+  into a Python `while` loop. The compiler checks the resolved binding and
+  arity. Each iteration saves the operator before evaluating the arguments,
+  updates the parameters together, and loops if the saved procedure is the
+  one that was called on entry. A replacement installed by `set!` or a new
+  definition receives the arguments through the trampoline. Captured locals
+  need fresh bindings on each call, so those procedures keep the trampoline.
+  Source debugging also keeps the original calls.
 - A tail call to a Python callable bound by a Scheme `import` (such as
   `cons` or `car`), or written as `module..name`, is a direct call. A
   Python callable can't continue a chain of Scheme tail calls, so this

@@ -143,6 +143,16 @@ def trampolined(raw):
     return wrapper
 
 
+def self_trampolined(raw):
+    """Give a self-tail loop its own procedure identity without a reference cycle."""
+    procedure = trampolined(raw)
+    # Only the compiler's private identity parameter is keyword-only. The
+    # active call or pending TailCall keeps the wrapper alive during the loop.
+    identity, = raw.__kwdefaults__
+    raw.__kwdefaults__[identity] = ref(procedure)
+    return procedure
+
+
 _INITIAL_TAG = object()
 
 

@@ -198,7 +198,7 @@ class Lambda(Node):
     `keywords` are keyword-only parameters, each false unless passed.
     """
 
-    __slots__ = ("parameters", "rest", "keywords", "body", "name", "doc")
+    __slots__ = ("parameters", "rest", "keywords", "body", "name", "doc", "simple")
 
     def __init__(self, parameters, rest, body, *, name=None, doc=None, keywords=None):
         self.parameters = parameters
@@ -207,6 +207,8 @@ class Lambda(Node):
         self.body = body
         self.name = name
         self.doc = doc
+        # Set by capture analysis when successive calls may reuse locals.
+        self.simple = False
         self.pos = None
 
 
