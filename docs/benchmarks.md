@@ -75,6 +75,10 @@ shown is the fastest call, by which point Calysto's JIT has compiled what it
 is going to. `startup` is timed from outside, as the fastest of ten new
 processes.
 
+The Ocotillo workload and compiler comparison workers use the same minimum
+Python recursion limit as the CLI (100,000). This lets `lists` sum 1,000
+elements with non-tail calls. Embedded sessions keep the host's limit.
+
 ## Running it
 
 ```sh
