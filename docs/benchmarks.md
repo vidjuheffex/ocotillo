@@ -91,12 +91,18 @@ the same 40 lists of 500 elements and checks the first two elements of
 each. The compiler now turns `range-list` into a loop by tail recursion
 modulo `cons`. The recursive addition in `sum-list` still uses the Python
 stack and preserves the order of floating-point additions. The table
-above predates `selftail` and `buildlist`.
+above predates `selftail`, `buildlist` and `callbacks`.
+
+`callbacks` passes literal lambdas to single-list `map` and `for-each`.
+It builds the input list before timing begins. In `mapfold`, the mapping
+procedure is a closure returned by `compose`, and the workload defines
+its own accumulator-first `fold`. Neither workload uses the SRFI 1 fold.
 
 ```sh
 make bench
 make bench ARGS="selftail tailcall mapfold -i ocotillo"
 make bench ARGS="buildlist lists -i ocotillo"
+make bench ARGS="callbacks mapfold -i ocotillo"
 make bench ARGS="fib tak -i ocotillo -i calysto"
 make bench ARGS="--json results.json"
 ```

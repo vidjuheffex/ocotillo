@@ -283,11 +283,8 @@ class _SelfTail(_Return):
         if changed is not None:
             rebound = ast.BoolOp(ast.Or(), [changed, rebound])
         self._guard(emitter, node, rebound, fallback, out)
-        # Python assigns chained targets left to right, linking the
-        # previous cell before moving the cursor to the new one.
-        cell = _call(emitter._runtime(_PAIRS, "Pair"), emitter._reference(head), ast.Constant(None))
-        link = ast.Attribute(emitter._reference(self.last), "cdr", ast.Store())
-        out.append(emitter._at(ast.Assign([link, emitter.target(self.last)], cell), node))
+        link = emitter._link_pair(self.last, emitter._reference(head), ast.Constant(None))
+        out.append(emitter._at(link, node))
         out.append(ast.Continue())
 
 
@@ -1101,6 +1098,8 @@ class Emitter:
         if node.tail and self.tail_ok:
             return self._tail_call(function, arguments)
         call = ast.Call(function, arguments, [])
+        if node.list_op is not None and not self.debug_names:
+            return self._list_call(node, call)
         if node.pair_op is not None and self.scope.parent is not None and not self.debug_names:
             return self._pair_call(node, call)
         if node.vector_access is not None:
@@ -1131,6 +1130,66 @@ class Emitter:
                 arguments[1:],
             )
         raise AssertionError(f"unknown primitive: {operator}")
+
+    def _link_pair(self, last, value, tail):
+        """Link a private result cell and advance the cursor, left to right."""
+        cell = _call(self._runtime(_PAIRS, "Pair"), value, tail)
+        link = ast.Attribute(self._reference(last), "cdr", ast.Store())
+        return ast.Assign([link, self.target(last)], cell)
+
+    def _list_call(self, node, fallback):
+        """Inline a literal callback into a single-list traversal."""
+        module, operation = node.list_op
+        item = ir.Variable("_Z_item")
+        seed = ir.Variable("_Z_seed")
+        folding = operation == "fold"
+        callback = loop_analysis.list_callback(
+            node.arguments[0], [item, seed] if folding else [item]
+        )
+        if callback is None:
+            return fallback
+
+        # A local function keeps the traversal in expression position. Passing
+        # all operands preserves their order even when one replaces the iterator.
+        proc = ir.Variable("_Z_proc")
+        step = ir.Variable("_Z_step")
+        items = ir.Variable("_Z_items")
+        parameters = [proc, step, seed, items] if folding else [proc, step, items]
+
+        def body(out):
+            changed = ast.Compare(self._reference(proc), [ast.IsNot()],
+                                  [self._runtime(module, operation)])
+            ordinary = _call(self._reference(proc), *map(self._reference, parameters[1:]))
+            out.append(ast.If(changed, [ast.Return(ordinary)], []))
+
+            def field(name):
+                return ast.Attribute(self._reference(items), name, ast.Load())
+
+            self.scope.own(item)
+            work = [ast.Assign([self.target(item)], field("car"))]
+            if operation == "for_each":
+                self._statement(callback, work, _EFFECT)
+                result = ast.Constant(None)
+            elif folding:
+                self._bind(seed, callback, work)
+                result = self._reference(seed)
+            else:
+                results = self._temporary("_Z_results")
+                last = self._temporary("_Z_last")
+                dummy = _call(self._runtime(_PAIRS, "Pair"), ast.Constant(None), self._literal(()))
+                out.append(ast.Assign([self.target(results), self.target(last)], dummy))
+                value = self._expression(callback, work)
+                work.append(self._link_pair(last, value, self._literal(())))
+                result = ast.Attribute(self._reference(results), "cdr", ast.Load())
+            work.append(ast.Assign([self.target(items)], field("cdr")))
+            test = ast.Compare(field("__class__"), [ast.Is()], [self._runtime(_PAIRS, "Pair")])
+            out.append(ast.While(test, work, []))
+            out.append(ast.Return(result))
+
+        loop = self._temporary("_Z_" + operation)
+        function = self._function(parameters, None, None, None, body)
+        self.pending.append(self._at(self._named(function, loop), node))
+        return _call(self._reference(loop), fallback.func, *fallback.args)
 
     def _pair_call(self, node, fallback):
         """Specialize a recognized pair procedure while guarding its live binding."""
@@ -1644,8 +1703,26 @@ class Emitter:
         if node.simple and node.rest is None and node.keywords is None and not self.debug_names:
             tail = _SelfTail(node, target)
 
+        # A closure that forwards its result to an immutable parameter of
+        # an enclosing procedure can select the calling convention once.
+        callback = None
+        call = node.body
+        if (tail is not None and type(call) is ir.Call and call.tail
+                and call.keywords is None and type(call.function) is ir.LocalRef):
+            variable = call.function.variable
+            if (not variable.assigned and variable.home is not node
+                    and type(variable.home) is ir.Lambda and variable in variable.home.parameters):
+                callback = ir.Variable("_Z_callback")
+
         def body(out):
-            if tail is None:
+            if callback is not None:
+                self.scope.own(callback)
+                direct = ir.Call(ir.LocalRef(callback), call.arguments)
+                direct.pos = call.pos
+                self._statement(direct, out, _RETURN)
+                # The selected callback can itself construct a pending call.
+                self.uses_tail = True
+            elif tail is None:
                 self._statement(node.body, out, _RETURN)
             else:
                 tail.body(self, out)
@@ -1659,6 +1736,10 @@ class Emitter:
             uses_tail = self.uses_tail
         finally:
             self.tail_ok, self.uses_tail = saved
+        if callback is not None:
+            select = self._runtime(_CONTROL, "callback_target")
+            function.args.kwonlyargs.append(self._argument(callback))
+            function.args.kw_defaults.append(_call(select, self.emit(call.function)))
         if tail is not None and tail.self_ref is not None:
             # The decorator fills this private default with a weak reference
             # to the procedure, including its trampoline when it has one.

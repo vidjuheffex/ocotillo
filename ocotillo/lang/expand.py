@@ -1728,6 +1728,8 @@ class Expander:
             operation = _PAIR_OPERATIONS.get(id(candidate))
             if operation is not None and len(arguments) == (2 if operation == "cons" else 1):
                 call.pair_op = operation
+            if len(arguments) in (2, 3) and type(arguments[0]) is ir.Lambda:
+                call.list_op = _list_operation(candidate, len(arguments))
         if (
             loop is not None
             and function.__class__ is ir.LocalRef
@@ -2332,6 +2334,21 @@ def _primitive(kind, operator, arguments):
         # chain.
         if count == 2 or (count > 2 and all(map(_atom_q, arguments))):
             return ir.Primitive(operator, arguments)
+    return None
+
+
+def _list_operation(candidate, arity):
+    """Recognize single-list procedures by the binding behind any import rename."""
+    if arity == 2:
+        from ocotillo.runtime import base_runtime
+
+        if candidate is base_runtime.map_ or candidate is base_runtime.for_each:
+            return candidate.__module__, candidate.__name__
+    else:
+        from ocotillo.runtime import srfi1_runtime
+
+        if candidate is srfi1_runtime.fold:
+            return candidate.__module__, candidate.__name__
     return None
 
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import builtins
 
+from ocotillo.runtime.arithmetic import add
 from ocotillo.runtime.pairs import Pair, py_to_list, scheme_append
 
 from ocotillo.runtime.base_runtime import equal_q
@@ -315,6 +316,12 @@ def count(pred, clist1, *clists):
 def fold(kons, knil, clist1, *clists):
     acc = knil
     if not clists:
+        # Keep SRFI 1's element-first order. Switch to the general procedure
+        # as soon as either operand needs Scheme or host numeric dispatch.
+        if kons is add and type(acc) is int:
+            while type(clist1) is Pair and type(clist1.car) is int:
+                acc = clist1.car + acc
+                clist1 = clist1.cdr
         while clist1.__class__ is Pair:
             acc = kons(clist1.car, acc)
             clist1 = clist1.cdr

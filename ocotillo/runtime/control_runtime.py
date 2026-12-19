@@ -28,7 +28,7 @@ from __future__ import annotations
 import inspect
 import sys
 import threading
-from functools import lru_cache
+from functools import lru_cache, partial
 from types import CellType, FunctionType
 from weakref import ref
 
@@ -98,6 +98,13 @@ def _is_trampoline(target):
 
 is_trampoline = _is_trampoline
 _GLOBALS = globals()
+
+
+def callback_target(procedure):
+    """Select direct invocation or a pending call for a fixed callback."""
+    if _is_trampoline(procedure):
+        return partial(TailCall, procedure)
+    return procedure
 
 
 def make_procedure(raw, name=None, *, qualname=None, doc=None):

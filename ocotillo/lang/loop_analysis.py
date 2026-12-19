@@ -1,4 +1,4 @@
-"""Conservative proofs over expanded named-let/do loops.
+"""Conservative proofs over expanded loops and list callbacks.
 
 The resolved IR, not source spellings, determines whether an induction
 variable remains an exact nonnegative integer. The emitter can use the
@@ -6,9 +6,62 @@ facts for guarded vector access without assuming anything about the
 receiver or the caller's actual run-time bound.
 """
 
+from copy import copy
 from dataclasses import dataclass
 
 from ocotillo.lang import ir
+
+
+def list_callback(procedure, parameters):
+    """Copy a small callback expression into a loop with fresh parameters.
+
+    Keep references to the enclosing bindings, including assignment targets.
+    The original lambda is still needed if the iterator has been replaced.
+    Exclude nested bindings and closures so no per-call location can escape.
+    """
+    if (procedure.rest is not None or procedure.keywords is not None
+            or len(parameters) != len(procedure.parameters)
+            or any(p.assigned or p.captured for p in procedure.parameters)):
+        return None
+    replacements = dict(zip(procedure.parameters, parameters))
+
+    def inline(node, *, inside_call=False):
+        kind = type(node)
+        if kind is ir.LocalRef:
+            if node.variable in replacements:
+                return ir.LocalRef(replacements[node.variable])
+            return node
+        if kind is ir.Const and node.literal_builder is not None:
+            return None
+        if kind in (ir.Const, ir.GlobalRef, ir.PyRef):
+            return node
+        if kind is ir.SetLocal:
+            value = inline(node.value, inside_call=inside_call)
+            if value is None:
+                return None
+            result = copy(node)
+            result.value = value
+            return result
+        if kind is ir.Call:
+            # Duplicating nested procedure calls in the fallback and the
+            # loop adds compilation cost for little saving in dispatch.
+            if (inside_call or node.keywords is not None
+                    or type(node.function) not in (ir.GlobalRef, ir.LocalRef, ir.PyRef)):
+                return None
+            inside_call = True
+        elif kind is not ir.Primitive:
+            return None
+        arguments = [inline(arg, inside_call=inside_call) for arg in node.arguments]
+        if any(arg is None for arg in arguments):
+            return None
+        result = copy(node)
+        result.arguments = arguments
+        if kind is ir.Call:
+            result.function = inline(node.function)
+            result.tail = False
+        return result
+
+    return inline(procedure.body)
 
 
 def _integer(node):
