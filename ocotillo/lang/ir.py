@@ -220,9 +220,11 @@ class Call(Node):
     whose tag this calls from a tail position of that named let's own body.
     `keywords` is a list of (Python name, value) pairs. `vector_access` is
     an optional (representation tag, operation) hint for guarded access.
+    `pair_op` names a recognized pair procedure in the runtime.
     """
 
-    __slots__ = ("function", "arguments", "tail", "continues", "keywords", "vector_access")
+    __slots__ = ("function", "arguments", "tail", "continues", "keywords",
+                 "vector_access", "pair_op")
 
     def __init__(self, function, arguments, *, tail=False, keywords=None):
         self.function = function
@@ -230,6 +232,7 @@ class Call(Node):
         self.tail = tail
         self.continues = None
         self.vector_access = None
+        self.pair_op = None
         self.keywords = keywords
         self.pos = None
 

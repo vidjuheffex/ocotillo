@@ -20,6 +20,7 @@ TEST_FILES = (
     # imports `dot-syntax`.
     TEST_DIR / "test_dotted_identifiers.scm",
     TEST_DIR / "test_scheme_base.scm",
+    TEST_DIR / "test_pair_fast_paths.scm",
     TEST_DIR / "test_base_syntax.scm",
     TEST_DIR / "test_literals.scm",
     TEST_DIR / "test_ports.scm",
