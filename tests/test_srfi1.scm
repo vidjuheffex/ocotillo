@@ -124,6 +124,31 @@
   (test-equal "count n-ary" 3 (count < '(1 2 4 8) '(2 4 6 8 10 12 14 16)))
   (test-equal "count circular" 2 (count < '(3 1 4 1) (circular-list 1 10))))
 
+(test-group "single-list callbacks"
+  (let* ((xs (list 1 2 3))
+         (scale 2)
+         (ys (map (lambda (x) (* x scale)) xs)))
+    (test-equal "captured factor" '(2 4 6) ys)
+    (set-car! ys 0)
+    (test-equal "fresh result pairs" '(1 2 3) xs))
+  (let ((seen '()))
+    (for-each (lambda (x) (set! seen (cons x seen))) '(a b c))
+    (test-equal "effects in order" '(c b a) seen))
+  (test-equal "one location per escaping closure" '(1 2 3)
+    (map (lambda (f) (f)) (map (lambda (x) (lambda () x)) '(1 2 3))))
+  (test-equal "element before accumulator" '(c b a)
+    (fold (lambda (x acc) (cons x acc)) '() '(a b c)))
+  (let ((seed (list 'seed)))
+    (test-eq "empty fold keeps seed" seed
+      (fold (lambda (x acc) (error "unexpected call")) seed '())))
+  (test-equal "integer prefix then fractions" 4 (fold + 0 '(1 2 1/2 1/2)))
+  (test-equal "inexact additions stay in order" 1.0 (fold + 0 '(1e16 -1e16 1.0)))
+  (test-equal "multiple lists still stop at the shortest" '(11 22)
+    (map (lambda (x y) (+ x y)) '(1 2 3) '(10 20)))
+  (test-equal "local iterator takes precedence" 15
+    (let ((map (lambda (f xs) (f (car xs)))))
+      (map (lambda (x) (* 3 x)) '(5 6)))))
+
 (test-begin "srfi-1 fold and map")
 (test-equal "fold sum" 10 (fold + 0 '(1 2 3 4)))
 (test-equal "fold reverse" '(3 2 1) (fold cons '() '(1 2 3)))

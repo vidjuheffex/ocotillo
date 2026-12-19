@@ -28,6 +28,9 @@ minor number and anything else raises the patch number.
 - List builders that finish with `(cons head (self ...))` can now run in
   constant stack space. This includes eligible fixed-arity procedures and
   named `let` loops, even when the result has a dotted or shared tail.
+- Single-list `map`, `for-each` and SRFI 1 `fold` can inline simple lambda
+  callbacks. Composed procedures avoid pending calls for fixed, plain
+  callbacks, and SRFI 1 `fold` with `+` adds integers directly.
 
 ## [0.15.1] - 2026-12-18
 

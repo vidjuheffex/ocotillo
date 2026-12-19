@@ -168,6 +168,20 @@ plain Python where it can (see `ocotillo/lang/emit.py`):
   its identity. With a nonempty chain, a pending tail call must finish
   before its result can become that cdr. The loop uses constant auxiliary
   space beyond the result.
+- For single-list `map`, `for-each` and SRFI 1 `fold`, the compiler can
+  put a literal lambda's expression inside the traversal loop. The loop
+  binds each element once and shares the callback's outer bindings. A
+  replacement iterator receives the original callback and arguments.
+  `map` links fresh pairs in order, and `fold` passes the element before
+  the accumulator. Nested procedure calls or bindings, escaping parameters,
+  rest arguments and source debugging keep the ordinary callback.
+  Single-list SRFI 1 `fold` with `+` adds exact Python integers directly
+  until it encounters another type.
+- A closure whose body calls an unassigned parameter of an enclosing
+  procedure, as in `(lambda (x) (f (g x)))`, can select how to call `f`
+  when the closure is created. It invokes a plain callback directly and
+  returns a pending call for a trampolined target. A parameter that can
+  change through `set!` is still read on each call.
 - A tail call to a Python callable bound by a Scheme `import` (such as
   `cons` or `car`), or written as `module..name`, is a direct call. A
   Python callable can't continue a chain of Scheme tail calls, so this
