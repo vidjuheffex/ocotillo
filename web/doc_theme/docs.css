@@ -117,6 +117,21 @@
 .manual-content pre code { color: inherit; }
 .manual-content table { display: block; overflow-x: auto; border-collapse: collapse; max-width: 100%; }
 .manual-content th, .manual-content td { border-bottom: 1px solid #c8cec4; text-align: left; padding: .55rem .65rem; }
+#benchmarks ~ table {
+  overflow-wrap: normal;
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+#benchmarks ~ table :is(th, td) { padding-inline: .45rem; }
+#benchmarks ~ table code { white-space: nowrap; }
+#benchmarks ~ table :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  background: var(--paper);
+}
+#benchmarks ~ table:first-of-type td:nth-child(2) { min-width: 10rem; }
+#benchmarks ~ table:first-of-type td:nth-child(n+4) { min-width: 5rem; }
 /* The manual can have one or two sidebars. Use the article's actual width. */
 .manual-content:has(> #known-limitations) > table :is(th, td):first-child {
   overflow-wrap: normal;

@@ -272,12 +272,11 @@ running it. Calysto is the one for re-entrant continuations, backtracking,
 and notebooks. Ocotillo is the one for R7RS programs and libraries, and for
 Scheme that Python imports as modules.
 
-The [benchmarks](docs/benchmarks.md) time fourteen small programs. As a
-geometric mean they take 4 times as long in Ocotillo as written by hand in
-Python, and 79 times as long in Calysto. Calysto's JIT is about as fast as
-Python on the procedures it compiles, and Calysto is faster than Ocotillo on
-two of the fourteen. The procedures its JIT doesn't compile make ten of them
-from a hundred to over a thousand times slower than Python.
+The [benchmarks](docs/benchmarks.md) compare 17 workloads on an Apple M3 Pro
+running CPython 3.12.14. Relative to hand-written Python, the geometric mean
+runtime was **3.3× for Ocotillo**, 90× for Calysto with its JIT and 785×
+without it. Calysto with its JIT was faster than Ocotillo on `tak` and
+`strings`. Startup is measured separately.
 
 ## More
 

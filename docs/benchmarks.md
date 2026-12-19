@@ -2,87 +2,128 @@
 
 `make bench` times a set of small programs under CPython, Ocotillo, and
 [Calysto Scheme](https://github.com/Calysto/calysto_scheme) 2.1.9 with its JIT
-on and off. Run it from the repository root. It takes about two minutes.
+on and off. A full run from the repository root takes about three minutes.
 
 ## Results
 
-These are the times of one call of each workload on an Apple M3 Pro with
-CPython 3.12.4. The number in parentheses is the time as a multiple of the
-Python program's.
+These measurements are from [Ocotillo `d635d31`](https://github.com/vidjuheffex/ocotillo/commit/d635d314658a9969d402aa5c19172a0920315ddb)
+on December 19, 2026, using an Apple M3 Pro, macOS 15.8.3 and arm64
+CPython 3.12.14. This revision includes six optimizations since 0.15.1.
+
+Across the 17 workloads, the geometric mean of Ocotillo’s runtime relative
+to hand-written Python was **3.3×**. The corresponding ratios for Calysto
+were **90×** with its JIT and **785×** without it. Each cell shows the
+fastest run and its ratio to CPython. The mean gives each workload equal
+weight and excludes startup.
 
 | Workload | What it measures | CPython | Ocotillo | Calysto (JIT) | Calysto (no JIT) |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `callcc` | Leaving a for-each early through an escaping continuation. | 1.10 ms | 8.02 ms (7.3x) | 614 ms (557x) | 760 ms (690x) |
-| `closures` | Creating closures and assigning the variables they capture. | 3.13 ms | 3.51 ms (1.1x) | 1,236 ms (395x) | 1,153 ms (369x) |
-| `deriv` | Symbolic differentiation: quoted data, symbols compared with eq?, and map. | 3.40 ms | 23.6 ms (6.9x) | 389 ms (114x) | 1,926 ms (566x) |
-| `fib` | Non-tail recursion and small-integer arithmetic. | 4.65 ms | 4.81 ms (1.0x) | 5.27 ms (1.1x) | 3,511 ms (756x) |
-| `interop` | Calling a Python function, math.isqrt, from a Scheme loop. | 4.35 ms | 4.82 ms (1.1x) | 2,639 ms (607x) | 2,632 ms (605x) |
-| `lists` | Building and walking lists: cons, append, reverse, length, and recursion on cdr. | 0.82 ms | 25.0 ms (30x) | 270 ms (328x) | 1,114 ms (1,357x) |
-| `mandelbrot` | Floating-point arithmetic in nested loops. | 2.00 ms | 2.06 ms (1.0x) | 433 ms (216x) | 2,461 ms (1,228x) |
-| `mapfold` | Higher-order procedures: map, a fold, and composed lambdas. | 2.43 ms | 26.7 ms (11x) | 926 ms (382x) | 1,680 ms (692x) |
-| `mutual` | Two procedures that tail-call each other 100,000 times. | 3.76 ms | 16.4 ms (4.4x) | 929 ms (247x) | 1,319 ms (350x) |
-| `nqueens` | Counting the solutions of the 8 queens puzzle with lists and backtracking. | 1.32 ms | 11.6 ms (8.8x) | 149 ms (113x) | 912 ms (694x) |
-| `sieve` | Sieve of Eratosthenes: vector reads and writes in nested loops. | 1.86 ms | 4.31 ms (2.3x) | 2,120 ms (1,139x) | 2,090 ms (1,123x) |
-| `strings` | Building strings: number->string, string-append, and string-length. | 1.67 ms | 42.6 ms (26x) | 20.0 ms (12x) | 817 ms (490x) |
-| `tailcall` | A counting loop written as a self tail call. | 6.74 ms | 6.95 ms (1.0x) | 14.0 ms (2.1x) | 5,435 ms (807x) |
-| `tak` | Takeuchi function: deeply nested calls with three arguments. | 1.29 ms | 7.05 ms (5.5x) | 1.34 ms (1.0x) | 1,030 ms (798x) |
-| | Geometric mean of the rows above, relative to CPython | 1.0x | 4.0x | 79x | 698x |
-| `startup` | A new process that loads the implementation and prints `(+ 1 2)`. | 22.6 ms | 49.2 ms (2.2x) | 29.5 ms (1.3x) | 28.1 ms (1.2x) |
+| `buildlist` | Build 40 lists of 500 cells | 0.33 ms | 1.93 ms (5.8x) | 227 ms (686x) | 393 ms (1,185x) |
+| `callbacks` | Square and sum 10,000 elements with literal lambdas | 0.36 ms | 1.48 ms (4.2x) | 728 ms (2,045x) | 768 ms (2,159x) |
+| `callcc` | Escape early from `for-each` | 1.23 ms | 8.46 ms (6.9x) | 645 ms (524x) | 795 ms (645x) |
+| `closures` | Create closures and update captured variables | 3.53 ms | 3.72 ms (1.1x) | 1,293 ms (366x) | 1,188 ms (337x) |
+| `deriv` | Differentiate symbolic expressions | 3.54 ms | 18.4 ms (5.2x) | 425 ms (120x) | 2,004 ms (566x) |
+| `fib` | Compute `(fib 25)` recursively | 5.16 ms | 5.15 ms (1.0x) | 6.00 ms (1.2x) | 3,720 ms (721x) |
+| `interop` | Call Python’s `math.isqrt` in a loop | 4.17 ms | 5.07 ms (1.2x) | 2,726 ms (653x) | 2,752 ms (660x) |
+| `lists` | Build, append, reverse and sum lists | 0.80 ms | 13.5 ms (17x) | 235 ms (292x) | 1,173 ms (1,459x) |
+| `mandelbrot` | Run floating-point loops | 2.02 ms | 2.05 ms (1.0x) | 437 ms (217x) | 2,558 ms (1,268x) |
+| `mapfold` | Map a composed closure and fold twice | 2.61 ms | 12.8 ms (4.9x) | 965 ms (370x) | 1,771 ms (679x) |
+| `mutual` | Make 100,000 mutual tail calls | 3.61 ms | 17.7 ms (4.9x) | 979 ms (272x) | 1,332 ms (370x) |
+| `nqueens` | Solve the eight queens puzzle | 1.39 ms | 5.62 ms (4.1x) | 154 ms (111x) | 993 ms (716x) |
+| `selftail` | Sum 300,000 integers with a recursive procedure | 6.73 ms | 9.41 ms (1.4x) | 14.5 ms (2.2x) | 5,995 ms (891x) |
+| `sieve` | Find primes using a vector | 1.89 ms | 7.46 ms (3.9x) | 2,221 ms (1,175x) | 2,201 ms (1,164x) |
+| `strings` | Convert integers and append strings | 1.75 ms | 23.0 ms (13x) | 22.3 ms (13x) | 873 ms (498x) |
+| `tailcall` | Sum 300,000 integers with a named `let` | 6.76 ms | 7.24 ms (1.1x) | 15.7 ms (2.3x) | 5,565 ms (823x) |
+| `tak` | Evaluate the recursive Takeuchi function | 1.38 ms | 5.22 ms (3.8x) | 1.65 ms (1.2x) | 1,074 ms (780x) |
+| | Geometric mean relative to CPython | 1.0x | 3.3x | 90x | 785x |
+| `startup` | Start a process and print the sum of 1 and 2 | 17.0 ms | 56.1 ms (3.3x) | 26.7 ms (1.6x) | 26.2 ms (1.5x) |
 
-Ocotillo takes the Python program's time on `closures`, `fib`, `interop`,
-`mandelbrot` and `tailcall`, because it compiles them to much the same
-Python. It is slower in two places:
+Ocotillo and hand-written Python were within 2% of each other on `fib` and
+`mandelbrot`. The largest gaps were `lists` (17×) and `strings` (13×).
+Calysto with its JIT was faster than Ocotillo on two workloads, `tak`
+and `strings`. On `strings` the difference was less than a millisecond.
 
-- Mutual tail calls still use a trampoline. Since these measurements, the
-  compiler has learned to turn eligible self tail calls into loops, including
-  the fold in `mapfold`, the final call in `tak` and the safety check in
-  `nqueens`.
-- Pairs and mutable strings are objects of Ocotillo's runtime, and the Python
-  program has the built-in `list` and `str`. That is the cost in `lists`,
-  `deriv` and `strings`.
+Restricting this run to the 14 workloads in the 0.15.1 repository gives 3.3× for
+Ocotillo, 81× for Calysto with its JIT and 703× without it.
 
-Calysto's JIT compiles `fib`, `tak` and the loop in `tailcall` to Python
-functions, and Calysto is faster than Ocotillo on `tak` and `strings`. The
-other ten workloads run partly or wholly in its interpreter, from a hundred
-to over a thousand times slower than the Python program. Among the things
-that keep a procedure out of the JIT are `set!`, `begin`, a call to a
-procedure it was passed, a call to a Python function, and `call/cc`. A named
-`let` makes a new procedure each time the procedure around it is called, and
-the JIT, which remembers what it compiled by procedure, starts again on each
-one. That is the cost in `mandelbrot`.
+## Change since 0.15.1
+
+Across all 17 workloads, the geometric mean runtime fell **29.7%**
+[between 0.15.1 and `d635d31`](https://github.com/vidjuheffex/ocotillo/compare/v0.15.1...d635d314658a9969d402aa5c19172a0920315ddb).
+On the original 14 workloads it fell **22.3%**. The biggest gain came from `selftail`,
+one of the three new workloads. Its ordinary recursive procedure now
+runs as a loop. Among the original programs, `mapfold` and `nqueens`
+each took less than half their previous time.
+
+This comparison uses **median** times from a separate run on the same
+machine. Both revisions ran the same 17 programs with the same recursion
+limit. Negative changes mean less elapsed time. Percentages use the
+measurements before rounding to two decimal places.
+
+| Workload | 0.15.1 runtime | `d635d31` runtime | Runtime change | Compile and setup change |
+| --- | ---: | ---: | ---: | ---: |
+| `selftail` | 63.14 ms | 9.36 ms | −85.2% | +36.4% |
+| `mapfold` | 29.79 ms | 13.55 ms | −54.5% | +43.0% |
+| `nqueens` | 12.53 ms | 5.78 ms | −53.9% | +66.0% |
+| `lists` | 27.32 ms | 13.94 ms | −49.0% | +64.6% |
+| `strings` | 42.42 ms | 23.12 ms | −45.5% | +2.8% |
+| `tak` | 8.03 ms | 5.43 ms | −32.3% | +26.5% |
+| `buildlist` | 3.02 ms | 2.11 ms | −30.2% | +87.7% |
+| `deriv` | 24.42 ms | 18.84 ms | −22.8% | +29.3% |
+| `callbacks` | 2.60 ms | 2.17 ms | −16.6% | +14.7% |
+| `tailcall` | 7.41 ms | 7.15 ms | −3.5% | −3.5% |
+| `closures` | 3.96 ms | 3.82 ms | −3.4% | +2.0% |
+| `callcc` | 8.76 ms | 8.73 ms | −0.3% | +8.2% |
+| `sieve` | 7.67 ms | 7.65 ms | −0.3% | 0.0% |
+| `fib` | 5.45 ms | 5.44 ms | −0.1% | +1.8% |
+| `mandelbrot` | 2.12 ms | 2.12 ms | −0.1% | +0.7% |
+| `interop` | 5.15 ms | 5.18 ms | +0.6% | +2.0% |
+| `mutual` | 18.98 ms | 19.42 ms | +2.3% | +0.8% |
+
+The geometric mean time for compilation and top-level setup rose **19.8%**.
+The median extra time across workloads was **0.074 ms**. For example, `buildlist` took
+0.49 ms to compile and set up in 0.15.1 and 0.91 ms at `d635d31`.
+Each subsequent call saved about 0.91 ms. The largest absolute setup
+increase was 0.70 ms for `nqueens`.
+
+The small increases on `interop` and `mutual` did not repeat. Both
+produced identical Python on the two revisions. A separate check with
+ten fresh processes per revision measured −0.8% and −1.1%, respectively.
+
+Startup was similar on both revisions. In a separate comparison with
+warm library caches, the median of ten new processes was 59.86 ms on
+0.15.1 and 59.44 ms on `d635d31`.
 
 ## How it's measured
 
-A workload is two files in `benchmarks/workloads`. `NAME.scm` is one Scheme
-source that Ocotillo and Calysto both load unchanged, so it uses only the
-forms the two share: Calysto 2.1.9 has no `do`, `when`, `values` or
-`define-record-type`. `NAME.py` is the same program written by hand in
-Python, with loops where the Scheme makes tail calls or recurs down a list,
-and Python lists where it has pairs. That column is a floor for code on this
-interpreter, not a third Scheme. `NAME.py` also has the value `run` must
-return.
+Ocotillo and Calysto load the same `NAME.scm` in `benchmarks/workloads`.
+The hand-written `NAME.py` supplies the CPython baseline and the expected
+return value. Python uses native lists where Scheme uses pairs, and loops
+for some recursive functions. The ratios therefore include differences in
+data representation and algorithm. The two Scheme implementations load
+separate import files for `interop`.
 
-`NAME.ocotillo.scm` and `NAME.calysto.scm`, where they exist, are loaded
-first. They hold what the two spell differently, which so far is the import
-in `interop`.
+For the cross-implementation table, each workload runs in a fresh process
+for each implementation. The runner checks every result and reports the
+fastest call to `run` after loading. It stops after at least three calls and
+one second of samples, or as soon as a call takes the elapsed time past
+five seconds. For `startup`, the runner times ten new processes from
+outside and reports the fastest one.
 
-The workloads are plain Scheme and aren't tuned for either implementation.
-Each one is meant to measure one thing, so `set!` is only in `closures`.
-
-Each implementation runs each workload in a process of its own. That process
-loads the workload, checks what `run` returns, and calls it for at least a
-second and at least three times, or until five seconds have passed. The time
-shown is the fastest call, by which point Calysto's JIT has compiled what it
-is going to. `startup` is timed from outside, as the fastest of ten new
-processes.
+For the release comparison, `benchmarks/compare_compiler.py` alternates
+fresh processes between revisions and checks each workload’s result.
+It warms the base library before measuring compilation and top-level
+evaluation. It measures execution separately in seven batches per
+workload. Each invocation reports medians over three trials per revision.
+The table uses the median of three such reports for each revision.
 
 The Ocotillo workload and compiler comparison workers use the same minimum
 Python recursion limit as the CLI (100,000). This lets `lists` sum 1,000
 elements with non-tail calls. Embedded sessions keep the host's limit.
 
-## Running it
+### Reading the workloads
 
-The newer `selftail` workload sums the same 300,000 integers as `tailcall`.
+`selftail` sums the same 300,000 integers as `tailcall`.
 Compare them to measure ordinary procedure recursion alongside a named
 `let` loop.
 
@@ -90,13 +131,14 @@ Compare them to measure ordinary procedure recursion alongside a named
 the same 40 lists of 500 elements and checks the first two elements of
 each. The compiler now turns `range-list` into a loop by tail recursion
 modulo `cons`. The recursive addition in `sum-list` still uses the Python
-stack and preserves the order of floating-point additions. The table
-above predates `selftail`, `buildlist` and `callbacks`.
+stack and preserves the order of floating-point additions.
 
 `callbacks` passes literal lambdas to single-list `map` and `for-each`.
 It builds the input list before timing begins. In `mapfold`, the mapping
 procedure is a closure returned by `compose`, and the workload defines
 its own accumulator-first `fold`. Neither workload uses the SRFI 1 fold.
+
+## Running it
 
 ```sh
 make bench
@@ -114,8 +156,8 @@ to standard error.
 The benchmark has an environment of its own in `benchmarks/.venv` and a build
 cache in `benchmarks/.scheme-build`. It runs on Python 3.12, since yasi,
 which Calysto depends on, doesn't build on Python 3.14.
-`make bench BENCH_PYTHON=3.13` picks another version. Check the platform that
-the last line of output names: an x86-64 Python on Apple silicon runs under
+`make bench BENCH_PYTHON=3.13` picks another version. Check the platform
+on the last line of output. An x86-64 Python on Apple silicon runs under
 Rosetta.
 
 `uv run python benchmarks/run.py` runs in the project's own environment,
@@ -134,8 +176,20 @@ runtime. The editor comparison measures actual stdio hover requests on a small
 document and a synthetic multi-library project. Timings are reported as medians,
 not hard pass/fail thresholds.
 
-For example, these historical commits reproduce the original compiler and
-initial language-server baselines:
+To repeat the release comparison, run the script from the revision being
+measured. It supplies the workloads for both checkouts, including programs
+added after the baseline release.
+
+```sh
+git worktree add --detach ../ocotillo-0151 v0.15.1
+for trial in 1 2 3; do
+  uv run --locked --python 3.12 python benchmarks/compare_compiler.py \
+    --baseline ../ocotillo-0151 > "comparison-$trial.log"
+done
+```
+
+The following historical commits reproduce the original compiler and
+initial language-server baselines.
 
 ```sh
 git worktree add --detach ../ocotillo-compiler-baseline a8a1e9e65e590d018bbfcb61619eec816a6d8668
