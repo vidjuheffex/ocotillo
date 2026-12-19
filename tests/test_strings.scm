@@ -25,6 +25,9 @@
   (test-assert "string>=? equal" (string>=? "abc" "abc"))
 
   (test-equal "substring" "ell" (substring "hello" 1 4))
+  (test-equal "append no strings" "" (string-append))
+  (test-error "append rejects a non-string first argument" TypeError (string-append 1 ""))
+  (test-error "append rejects a non-string second argument" TypeError (string-append "" #\a))
   (test-equal "string-append" "hello" (string-append "he" "ll" "o"))
 
   (test-equal "string->list" (list #\a #\b #\c) (string->list "abc"))
@@ -47,6 +50,25 @@
   (test-error "string-fill! immutable" TypeError (string-fill! "abc" #\z)))
 
 (test-group "mutable strings and distinct characters"
+  (let* ((source (string-copy "aλ"))
+         (single (string-append source))
+         (text (string-append source "😀!"))
+         (alias text))
+    (string-set! source 0 #\b)
+    (test-equal "one argument produces a fresh string" "aλ" single)
+    (test-equal "append snapshots its operands" "aλ😀!" text)
+    (string-set! alias 1 #\β)
+    (test-equal "index after mutation" #\β (string-ref text 1))
+    (test-equal "append reads modified text twice" "aβ😀!aβ😀!" (string-append text text))
+    (string-copy! text 1 alias 0 3)
+    (test-equal "overlap to the right" "aaβ😀" text)
+    (string-fill! alias #\λ 1 3)
+    (test-equal "fill after reading" "aλλ😀" text)
+    (string-copy! text 0 text 1 4)
+    (test-equal "overlap to the left" "λλ😀😀" text)
+    (test-equal "length counts code points" 4 (string-length alias))
+    (test-equal "append result mutates independently" "bλ" source))
+
   (let* ((text (string-copy "aλc"))
          (alias text)
          (copy (string-copy text))

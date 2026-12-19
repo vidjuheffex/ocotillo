@@ -60,12 +60,20 @@ class MutableString(UserString, EphemeronKey):
     __hash__ = None
 
     def __init__(self, text=""):
-        self._chars = list(str(text))
+        # Both str and list support indexing by code point. Keep the original
+        # string until a write needs a mutable buffer.
+        self._chars = self._text = str(text)
+
+    def __copy__(self):
+        # A shared list would let one copy invalidate the other's cached text.
+        return type(self)(self.data)
 
     @property
     def data(self):
         """Return a native Python string containing the current characters."""
-        return "".join(self._chars)
+        if self._text is None:
+            self._text = "".join(self._chars)
+        return self._text
 
     def __len__(self):
         return len(self._chars)
@@ -78,7 +86,18 @@ class MutableString(UserString, EphemeronKey):
 
     def replace_range(self, start, end, text):
         """Overwrite a validated range with the same number of characters."""
-        self._chars[start:end] = text
+        if start == 0 and end == len(self._chars):
+            self._chars = self._text = text
+            return
+        if start == end:
+            return
+        if isinstance(self._chars, str):
+            self._chars = list(self._chars)
+        if end == start + 1:
+            self._chars[start] = text
+        else:
+            self._chars[start:end] = text
+        self._text = None
 
 
 def string_q(value):
