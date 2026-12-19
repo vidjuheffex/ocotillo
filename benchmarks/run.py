@@ -117,6 +117,9 @@ LOADERS = {
 
 def worker(implementation, name, min_time, max_time):
     """Load a workload and time `run` until enough time or calls have passed."""
+    # Embedded compilers leave the recursion limit to their host. Match the CLI.
+    if implementation == "ocotillo" and sys.getrecursionlimit() < 100_000:
+        sys.setrecursionlimit(100_000)
     expected = runpy.run_path(str(WORKLOADS / f"{name}.py"))["EXPECTED"]
     began = time.perf_counter()
     run = LOADERS[implementation](name)

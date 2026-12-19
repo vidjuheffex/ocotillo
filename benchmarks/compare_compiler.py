@@ -36,6 +36,10 @@ def measure(fn, repeats=REPEATS):
 
 
 def worker(root, cache):
+    # Give every checkout the CLI's recursion budget for non-tail calls.
+    if sys.getrecursionlimit() < 100_000:
+        sys.setrecursionlimit(100_000)
+
     import ocotillo
     from ocotillo import libraries
     from ocotillo.lang import module
