@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-19
+
 ### Changed
 
 - Mutable strings keep their Python text until a partial edit needs a
@@ -912,7 +914,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.1...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.2...HEAD
+[0.15.2]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.1...v0.15.2
 [0.15.1]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.9...v0.15.0
 [0.14.9]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.8...v0.14.9
