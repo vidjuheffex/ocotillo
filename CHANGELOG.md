@@ -19,6 +19,9 @@ minor number and anything else raises the patch number.
 - `reverse` and `append` build their results directly with constant auxiliary
   space. `null?` skips structural comparison for ordinary pairs, and converting
   Python lists, tuples and ranges to Scheme lists avoids an intermediate copy.
+- The compiler turns eligible self tail calls in fixed-arity procedures into
+  loops, avoiding a pending call allocation on each step. Calls still follow
+  a changed binding after `set!` or redefinition.
 
 ## [0.15.1] - 2026-12-18
 

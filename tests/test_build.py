@@ -70,7 +70,8 @@ class BuildCacheTests(unittest.TestCase):
             self.assertEqual(output.read_bytes(), generated)
             self.assertEqual(manifest.read_bytes(), snapshot)
 
-            include.write_text("(define probe 3)\n(define (branch x) (if x (branch #f) 2))", "utf8")
+            # Use a higher-order tail call to exercise the ordinary trampoline.
+            include.write_text("(define probe 3)\n(define (branch x) (if x (x #f) 2))", "utf8")
             self.assertEqual(run(), "3")
             output.write_text("probe = -1", "utf8")
             self.assertEqual(run(), "3")

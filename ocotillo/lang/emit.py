@@ -3,10 +3,10 @@
 A Scheme procedure is a Python `def`, and the forms of its body are Python
 statements wherever Python has one for them:
 
-    (define (count-down n)              def count__down(n):
+    (define (forward f n)               def forward(f, n):
       (if (= n 0)                           if n == 0:
           'done                                 return _Z_symbol_done
-          (count-down (- n 1))))            return _Z_scheme_tail_call(count__down, n - 1)
+          (f (- n 1))))                     return _Z_scheme_tail_call(f, n - 1)
 
     (let ((x 1)) body)                  x = 1, then the body's statements
     (set! x 2)                          x = 2, with `nonlocal x` in a closure
@@ -173,6 +173,42 @@ class _Return:
 
     def after(self, out):
         pass
+
+
+class _SelfTail(_Return):
+    """A procedure return that can restart the current activation."""
+
+    def __init__(self, procedure, target):
+        self.procedure = procedure
+        self.target = target
+        self.identity = None
+
+    def matches(self, call):
+        if (not call.tail or call.keywords is not None
+                or len(call.arguments) != len(self.procedure.parameters)):
+            return False
+        function = call.function
+        if type(function) is ir.LocalRef:
+            return function.variable is self.target
+        return (type(function) is ir.GlobalRef and function.module is None
+                and function.name == self.target)
+
+    def again(self, emitter, call, out):
+        if self.identity is None:
+            self.identity = emitter._temporary("_Z_self")
+        # The operator is evaluated first. An argument may rebind it, and a
+        # saved alias may already refer to an older definition of this name.
+        callee = emitter._temporary("_Z_callee")
+        function = emitter._expression(call.function, out)
+        out.append(emitter._at(ast.Assign([emitter.target(callee)], function), call))
+        emitter._loop_updates(self.procedure, call, out)
+        changed = ast.Compare(
+            emitter._reference(callee), [ast.IsNot()], [emitter._reference(self.identity)]
+        )
+        arguments = [emitter._reference(p) for p in self.procedure.parameters]
+        fallback = emitter._tail_call(emitter._reference(callee), arguments)
+        out.append(emitter._at(ast.If(changed, [ast.Return(fallback)], []), call))
+        out.append(ast.Continue())
 
 
 class _Effect:
@@ -471,13 +507,15 @@ class Emitter:
             for _, item in node.items:
                 self._capture(item, closure, region)
         elif kind is ir.Lambda:
+            inner = _Region()
             for variable in node.parameters:
-                self._home(variable, node, None)
+                self._home(variable, node, inner)
             if node.rest is not None:
                 self._home(node.rest, node, None)
             for variable in node.keywords or ():
                 self._home(variable, node, None)
-            self._capture(node.body, node, None)
+            self._capture(node.body, node, inner)
+            node.simple = inner.simple()
         elif kind is ir.NamedLet:
             for value in node.values:
                 self._capture(value, closure, region)
@@ -1337,6 +1375,8 @@ class Emitter:
             self._loop(node, out, tail)
         elif kind is ir.Call and node.continues is not None:
             tail.again(self, node, out)
+        elif kind is ir.Call and type(tail) is _SelfTail and tail.matches(node):
+            tail.again(self, node, out)
         elif (tail is _EFFECT and kind is ir.Call and node.vector_access is not None
                 and node.vector_access[1] == "set"):
             expression = self._call_node(node, effect=True)
@@ -1461,17 +1501,40 @@ class Emitter:
 
     def _procedure(self, node, target):
         """The `def` of a procedure, as the variable or the module variable `target`."""
+        tail = _RETURN
+        if node.simple and node.rest is None and node.keywords is None and not self.debug_names:
+            tail = _SelfTail(node, target)
+
+        self_ref = None
+
+        def body(out):
+            nonlocal self_ref
+            work = []
+            self._statement(node.body, work, tail)
+            if tail is not _RETURN and tail.identity is not None:
+                # Resolve the weak reference once per invocation, outside the loop.
+                self_ref = self._temporary("_Z_self_ref")
+                out.append(ast.Assign([self.target(tail.identity)], _call(self._reference(self_ref))))
+                out.append(self._while(node, work))
+            else:
+                out.extend(work)
+
         saved = self.tail_ok, self.uses_tail
         self.tail_ok, self.uses_tail = True, False
         try:
             function = self._function(
-                node.parameters, node.rest, node.keywords, node.doc,
-                lambda out: self._statement(node.body, out, _RETURN),
+                node.parameters, node.rest, node.keywords, node.doc, body,
             )
             uses_tail = self.uses_tail
         finally:
             self.tail_ok, self.uses_tail = saved
-        if uses_tail:
+        if self_ref is not None:
+            # The decorator fills this private default with the wrapper's
+            # weak reference. The public procedure still takes positional args.
+            function.args.kwonlyargs.append(self._argument(self_ref))
+            function.args.kw_defaults.append(ast.Constant(None))
+            function.decorator_list.append(self._runtime(_CONTROL, "self_trampolined"))
+        elif uses_tail:
             # The body can return a pending tail call.
             function.decorator_list.append(self._runtime(_CONTROL, "trampolined"))
         return self._at(self._named(function, target), node)
@@ -1493,7 +1556,8 @@ class Emitter:
         for parameter, argument in zip(loop.parameters, call.arguments):
             if parameter is skip:
                 continue
-            if argument.__class__ is ir.LocalRef and argument.variable is parameter:
+            if (argument.__class__ is ir.LocalRef and argument.variable is parameter
+                    and not parameter.assigned):
                 continue
             targets.append(self.target(parameter))
             values.append(self.emit(argument))

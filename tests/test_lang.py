@@ -576,6 +576,60 @@ class ModuleTests(unittest.TestCase):
             "(#t 100000 done 100000)",
         )
 
+    def test_self_tail_loop_and_redefinition(self):
+        compiler = Compiler()
+        compiler.bootstrap()
+        emitted = compiler.run("""
+            (define (count n acc)
+              "Count steps."
+              (if (= n 0) acc (count (- n 1) (+ acc 1))))
+        """)
+        self.assertIn("while True:", emitted)
+        original = compiler.env["count"]
+        self.assertEqual(original.__doc__, "Count steps.")
+        # Returning an ordinary answer from the raw body proves that no
+        # pending tail call is needed, even for the first iteration.
+        self.assertEqual(original._scheme_raw(100000, 0), 100000)
+        compiler.run("(define (count n acc) (list n acc))")
+        self.assertEqual(write_string(original(10, 0)), "(9 1)")
+        with self.assertRaises(TypeError):
+            original(1)
+
+    def test_self_tail_local_branches(self):
+        compiler = Compiler()
+        compiler.bootstrap()
+        emitted = compiler.run("""
+            (define (check n)
+              (define (walk i)
+                (cond ((= i 0) 'done)
+                      ((< i 0) (walk (+ i 1)))
+                      (else (walk (- i 1)))))
+              (walk n))
+        """)
+        self.assertIn("while True:", emitted)
+        for n in (-5000, 5000):
+            self.assertEqual(write_string(compiler.env["check"](n)), "done")
+
+    def test_calls_that_require_fresh_bindings_or_ordinary_dispatch(self):
+        compiler = Compiler()
+        compiler.bootstrap()
+        emitted = compiler.run("""
+            (define (capture n saved)
+              (let ((x n))
+                (if (= n 0) saved (capture (- n 1) (cons (lambda () x) saved)))))
+            (define (shadow shadow n) (shadow shadow n))
+            (define (rest n . args) (if (= n 0) args (rest (- n 1) n)))
+            (define (wrong n) (wrong n n))
+            (define (sum n) (if (= n 0) 0 (+ n (sum (- n 1)))))
+        """)
+        self.assertNotIn("while True:", emitted)
+        self.assertEqual([f() for f in compiler.env["capture"](3, ())], [1, 2, 3])
+        self.assertEqual(compiler.env["shadow"](lambda f, n: n, 5), 5)
+        self.assertEqual(write_string(compiler.env["rest"](10)), "(1)")
+        with self.assertRaises(TypeError):
+            compiler.env["wrong"](0)
+        self.assertEqual(compiler.env["sum"](5), 15)
+
     def test_internal_definitions(self):
         self.assertEqual(
             evaluate(
