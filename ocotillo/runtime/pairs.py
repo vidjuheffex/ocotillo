@@ -60,6 +60,9 @@ def pair_q(value):
 
 
 def null_q(value):
+    # Ordinary pairs are never empty. Keep host objects' equality semantics.
+    if type(value) is Pair:
+        return False
     return value == ()
 
 
@@ -126,9 +129,13 @@ def list_star(*items):
 
 
 def py_to_list(items, tail=()):
+    # Other iterables, including subclasses with custom iteration, must be
+    # consumed in forward order before we can build the list backwards.
+    if type(items) not in (list, tuple, range):
+        items = builtins.list(items)
     result = tail
-    for item in reversed(builtins.list(items)):
-        result = cons(item, result)
+    for item in reversed(items):
+        result = Pair(item, result)
     return result
 
 
@@ -157,20 +164,46 @@ def list_ref(value, index):
     return car(value)
 
 
+def _proper_list_items(value, *, for_append=False):
+    """Yield elements while checking for cycles with a half-speed pointer."""
+    start = slow = value
+    while isinstance(value, Pair):
+        yield value.car
+        value = value.cdr
+        if not isinstance(value, Pair):
+            break
+        yield value.car
+        value = value.cdr
+        slow = slow.cdr
+        if value is slow:
+            raise ValueError('circular list')
+    if for_append:
+        if not null_q(value):
+            raise TypeError('append arguments before the last must be proper lists')
+    else:
+        _require_list_end(start, value)
+
+
 def scheme_append(*lists):
     if not lists:
         return ()
-    result = lists[-1]
-    for value in reversed(lists[:-1]):
-        items, tail = list_to_py(value, require_proper=False)
-        if not null_q(tail):
-            raise TypeError('append arguments before the last must be proper lists')
-        result = py_to_list(items, result)
-    return result
+    if len(lists) == 1:
+        return lists[0]
+    # Only write to new cells. The final argument is shared without traversal.
+    head = last = Pair(None, ())
+    for i in range(len(lists) - 1):
+        for item in _proper_list_items(lists[i], for_append=True):
+            last.cdr = Pair(item, ())
+            last = last.cdr
+    last.cdr = lists[-1]
+    return head.cdr
 
 
 def reverse(value):
-    return py_to_list(reversed(list_to_py(value)[0]))
+    result = ()
+    for item in _proper_list_items(value):
+        result = Pair(item, result)
+    return result
 
 
 def vector_q(value):
