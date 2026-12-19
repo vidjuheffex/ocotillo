@@ -84,11 +84,19 @@ elements with non-tail calls. Embedded sessions keep the host's limit.
 
 The newer `selftail` workload sums the same 300,000 integers as `tailcall`.
 Compare them to measure ordinary procedure recursion alongside a named
-`let` loop. The table above predates `selftail`.
+`let` loop.
+
+`buildlist` isolates the `range-list` construction in `lists`. It builds
+the same 40 lists of 500 elements and checks the first two elements of
+each. The compiler now turns `range-list` into a loop by tail recursion
+modulo `cons`. The recursive addition in `sum-list` still uses the Python
+stack and preserves the order of floating-point additions. The table
+above predates `selftail` and `buildlist`.
 
 ```sh
 make bench
 make bench ARGS="selftail tailcall mapfold -i ocotillo"
+make bench ARGS="buildlist lists -i ocotillo"
 make bench ARGS="fib tak -i ocotillo -i calysto"
 make bench ARGS="--json results.json"
 ```
