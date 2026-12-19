@@ -1,4 +1,5 @@
 (import (scheme base)
+        (rename (only (scheme base) cons) (cons tc-link))
         (only (ocotillo python) dot-syntax)
         (srfi 64)
         (srfi 177)
@@ -152,6 +153,55 @@
                          (begin (set! walk (lambda (k) (* k 2)))
                                 (walk (- n 1)))))))
       (walk 5))))
+
+(define (tc-build n tail)
+  (if (zero? n) tail (tc-link n (tc-build (- n 1) tail))))
+
+(define (tc-keep n done)
+  (cond ((zero? n) (done))
+        ((odd? n) (tc-keep (- n 1) done))
+        (else (cons n (tc-keep (- n 1) done)))))
+
+(define (tc-switch n)
+  (if (zero? n)
+      'end
+      (cons (begin
+              (when (= n 2) (set! tc-switch (lambda (i) (list 'new i))))
+              n)
+            (tc-switch (- n 1)))))
+
+(test-group "tail recursion modulo cons"
+  (test-equal "renamed cons" 20000 (length (tc-build 20000 '())))
+  (test-equal "named let with simultaneous updates" '(a b a b . end)
+    (let build ((n 4) (x 'a) (y 'b))
+      (if (zero? n) 'end (cons x (build (- n 1) y x)))))
+  (let* ((tail (list 'z))
+         (items (tc-build 2 tail)))
+    (test-eq "empty prefix" tail (tc-build 0 tail))
+    (test-eq "shared tail" tail (cddr items))
+    (set-car! items 'changed)
+    (test-equal "fresh mutable cells" '(changed 1 z) items)
+    (test-equal "independent invocations" '(2 1 z) (tc-build 2 tail)))
+  (test-equal "skip steps and finish with a tail call" '(6 4 2 . done)
+    (tc-keep 7 (lambda () (tc-count-down 20000))))
+  (test-equal "skip every step" 'done (tc-keep 1 (lambda () 'done)))
+  (test-equal "head changes the recursive binding" '(3 2 new 1) (tc-switch 3))
+  (test-equal "assigned named let tag follows its replacement" '(3 2 new 1)
+    (let build ((n 3))
+      (if (zero? n)
+          '()
+          (cons (begin
+                  (when (= n 2) (set! build (lambda (i) (list 'new i))))
+                  n)
+                (build (- n 1))))))
+  (test-equal "captured parameters keep their own locations" '(3 2 1)
+    (map (lambda (f) (f))
+         (let build ((n 3))
+           (if (zero? n) '() (cons (lambda () n) (build (- n 1)))))))
+  (test-equal "shadowed cons" 6
+    (let ((cons +))
+      (let build ((n 3))
+        (if (zero? n) 0 (cons n (build (- n 1))))))))
 
 (test-group "tail calls"
   (test-equal "self tail call" 'done (tc-count-down 200000))

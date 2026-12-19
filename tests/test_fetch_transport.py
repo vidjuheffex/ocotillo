@@ -27,6 +27,21 @@ from ocotillo.runtime.fetch_url import parse_http_url, resolve_http_url
 
 
 class FetchTransportTests(unittest.TestCase):
+    def test_configuration_uses_live_pair_constructor(self):
+        import ocotillo_fetch
+        from ocotillo.runtime.pairs import Pair, scheme_list
+        from ocotillo.runtime.symbols import string_to_symbol
+
+        # The configuration loop skips absent keys and builds a list of
+        # validated entries. A replacement constructor must see the list
+        # cell as well as the dotted entry inside it.
+        entry = Pair(string_to_symbol("redirect-limit"), 2)
+        options = scheme_list(entry)
+        with patch.object(ocotillo_fetch, "cons", wraps=ocotillo_fetch.cons) as constructor:
+            self.assertEqual(ocotillo_fetch.configuration(options, ()), options)
+        constructor.assert_any_call(entry.car, entry.cdr)
+        constructor.assert_any_call(entry, ())
+
     def test_framing_and_received_headers_on_all_native_transports(self):
         valid = {
             "length-list": b"abc", "length-empty-members": b"abc",

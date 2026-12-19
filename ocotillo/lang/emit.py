@@ -182,10 +182,13 @@ class _SelfTail(_Return):
         self.procedure = procedure
         self.target = target
         self.identity = None
+        self.self_ref = None
+        self.prefix = None
+        self.last = None
+        self.exits = []
 
     def matches(self, call):
-        if (not call.tail or call.keywords is not None
-                or len(call.arguments) != len(self.procedure.parameters)):
+        if call.keywords is not None or len(call.arguments) != len(self.procedure.parameters):
             return False
         function = call.function
         if type(function) is ir.LocalRef:
@@ -193,9 +196,51 @@ class _SelfTail(_Return):
         return (type(function) is ir.GlobalRef and function.module is None
                 and function.name == self.target)
 
-    def again(self, emitter, call, out):
+    def value(self, expression, out):
+        # An exit can precede the first cons branch in source order.
+        super().value(expression, out)
+        self.exits.append(out[-1])
+
+    def body(self, emitter, out):
+        """Wrap the body in a loop only when it has a matching recursive call."""
+        work = []
+        emitter._statement(self.procedure.body, work, self)
+        if self.identity is None:
+            out.extend(work)
+            return
+        if type(self.procedure) is ir.NamedLet:
+            # A named let already receives its procedure in the tag's cell.
+            identity = emitter._local(self.target)
+        else:
+            self.self_ref = emitter._temporary("_Z_self_ref")
+            identity = _call(emitter._reference(self.self_ref))
+        out.append(ast.Assign([emitter.target(self.identity)], identity))
+        if self.prefix is not None:
+            self._start_prefix(emitter, out)
+        out.append(emitter._while(self.procedure, work))
+
+    def _start_prefix(self, emitter, out):
+        """Start a private chain and attach the final value at every exit."""
+        dummy = _call(emitter._runtime(_PAIRS, "Pair"), ast.Constant(None), ast.Constant(None))
+        out.append(ast.Assign([emitter.target(self.prefix), emitter.target(self.last)], dummy))
+        finish = emitter._runtime(
+            _CONTROL, "finish_cons_tail" if emitter.uses_tail else "finish_cons"
+        )
+        for statement in self.exits:
+            statement.value = _call(
+                finish, emitter._reference(self.prefix), emitter._reference(self.last), statement.value
+            )
+
+    def _step(self, emitter, call, out):
+        """Save the operator, update the arguments, and prepare the identity check."""
         if self.identity is None:
             self.identity = emitter._temporary("_Z_self")
+        arguments = [emitter._reference(p) for p in self.procedure.parameters]
+        if type(self.procedure) is ir.NamedLet:
+            # _named_let only enables this loop for an unassigned lexical tag.
+            # Its entry identity is also the callee if cons has been rebound.
+            emitter._loop_updates(self.procedure, call, out)
+            return emitter._reference(self.identity), arguments, None
         # The operator is evaluated first. An argument may rebind it, and a
         # saved alias may already refer to an older definition of this name.
         callee = emitter._temporary("_Z_callee")
@@ -205,9 +250,44 @@ class _SelfTail(_Return):
         changed = ast.Compare(
             emitter._reference(callee), [ast.IsNot()], [emitter._reference(self.identity)]
         )
-        arguments = [emitter._reference(p) for p in self.procedure.parameters]
-        fallback = emitter._tail_call(emitter._reference(callee), arguments)
-        out.append(emitter._at(ast.If(changed, [ast.Return(fallback)], []), call))
+        return emitter._reference(callee), arguments, changed
+
+    def _guard(self, emitter, node, changed, fallback, out):
+        otherwise = []
+        self.value(emitter._at(fallback, node), otherwise)
+        out.append(emitter._at(ast.If(changed, otherwise, []), node))
+
+    def again(self, emitter, call, out):
+        callee, arguments, changed = self._step(emitter, call, out)
+        if changed is not None:
+            self._guard(emitter, call, changed, emitter._tail_call(callee, arguments), out)
+        out.append(ast.Continue())
+
+    def cons_step(self, emitter, node, out):
+        """Append one cell for (cons head (self ...)) and restart the loop."""
+        if self.prefix is None:
+            self.prefix = emitter._temporary("_Z_prefix")
+            self.last = emitter._temporary("_Z_last")
+        # The head can change both bindings. Save the constructor before
+        # evaluating the head and read the recursive procedure afterwards.
+        constructor = emitter._temporary("_Z_cons")
+        head = emitter._temporary("_Z_head")
+        emitter._bind(constructor, node.function, out)
+        emitter._bind(head, node.arguments[0], out)
+        callee, arguments, changed = self._step(emitter, node.arguments[1], out)
+        rebound = ast.Compare(
+            emitter._reference(constructor), [ast.IsNot()], [emitter._runtime(_PAIRS, "cons")]
+        )
+        fallback = _call(emitter._reference(constructor), emitter._reference(head),
+                         _call(callee, *arguments))
+        if changed is not None:
+            rebound = ast.BoolOp(ast.Or(), [changed, rebound])
+        self._guard(emitter, node, rebound, fallback, out)
+        # Python assigns chained targets left to right, linking the
+        # previous cell before moving the cursor to the new one.
+        cell = _call(emitter._runtime(_PAIRS, "Pair"), emitter._reference(head), ast.Constant(None))
+        link = ast.Attribute(emitter._reference(self.last), "cdr", ast.Store())
+        out.append(emitter._at(ast.Assign([link, emitter.target(self.last)], cell), node))
         out.append(ast.Continue())
 
 
@@ -532,10 +612,12 @@ class Emitter:
                     else:
                         region.blocked = True
             else:
-                self._home(node.tag, node, None)
+                inner = _Region()
+                self._home(node.tag, node, inner)
                 for variable in node.parameters:
-                    self._home(variable, node, None)
-                self._capture(node.body, node, None)
+                    self._home(variable, node, inner)
+                self._capture(node.body, node, inner)
+                node.simple = inner.simple()
         elif kind is ir.SetLocal:
             if node.variable.home is not closure:
                 node.variable.captured = True
@@ -1428,8 +1510,12 @@ class Emitter:
             self._loop(node, out, tail)
         elif kind is ir.Call and node.continues is not None:
             tail.again(self, node, out)
-        elif kind is ir.Call and type(tail) is _SelfTail and tail.matches(node):
+        elif kind is ir.Call and type(tail) is _SelfTail and node.tail and tail.matches(node):
             tail.again(self, node, out)
+        elif (kind is ir.Call and type(tail) is _SelfTail and node.pair_op == "cons"
+              and not node.tail and type(node.arguments[1]) is ir.Call
+              and tail.matches(node.arguments[1])):
+            tail.cons_step(self, node, out)
         elif (tail is _EFFECT and kind is ir.Call and node.vector_access is not None
                 and node.vector_access[1] == "set"):
             expression = self._call_node(node, effect=True)
@@ -1554,23 +1640,15 @@ class Emitter:
 
     def _procedure(self, node, target):
         """The `def` of a procedure, as the variable or the module variable `target`."""
-        tail = _RETURN
+        tail = None
         if node.simple and node.rest is None and node.keywords is None and not self.debug_names:
             tail = _SelfTail(node, target)
 
-        self_ref = None
-
         def body(out):
-            nonlocal self_ref
-            work = []
-            self._statement(node.body, work, tail)
-            if tail is not _RETURN and tail.identity is not None:
-                # Resolve the weak reference once per invocation, outside the loop.
-                self_ref = self._temporary("_Z_self_ref")
-                out.append(ast.Assign([self.target(tail.identity)], _call(self._reference(self_ref))))
-                out.append(self._while(node, work))
+            if tail is None:
+                self._statement(node.body, out, _RETURN)
             else:
-                out.extend(work)
+                tail.body(self, out)
 
         saved = self.tail_ok, self.uses_tail
         self.tail_ok, self.uses_tail = True, False
@@ -1581,12 +1659,13 @@ class Emitter:
             uses_tail = self.uses_tail
         finally:
             self.tail_ok, self.uses_tail = saved
-        if self_ref is not None:
-            # The decorator fills this private default with the wrapper's
-            # weak reference. The public procedure still takes positional args.
-            function.args.kwonlyargs.append(self._argument(self_ref))
+        if tail is not None and tail.self_ref is not None:
+            # The decorator fills this private default with a weak reference
+            # to the procedure, including its trampoline when it has one.
+            function.args.kwonlyargs.append(self._argument(tail.self_ref))
             function.args.kw_defaults.append(ast.Constant(None))
-            function.decorator_list.append(self._runtime(_CONTROL, "self_trampolined"))
+            decorator = "self_trampolined" if uses_tail else "self_bound"
+            function.decorator_list.append(self._runtime(_CONTROL, decorator))
         elif uses_tail:
             # The body can return a pending tail call.
             function.decorator_list.append(self._runtime(_CONTROL, "trampolined"))
@@ -1758,13 +1837,18 @@ class Emitter:
         tag = node.tag
         tag.boxed = True
         tag.cell = ir.Variable(tag.name)
+
+        def body(out):
+            if node.simple and not tag.assigned and not self.debug_names:
+                _SelfTail(node, tag).body(self, out)
+            else:
+                self._statement(node.body, out, _RETURN)
+
         saved = self.tail_ok, self.uses_tail
         self.tail_ok, self.uses_tail = True, False
         try:
             function = self._function(
-                node.parameters, None, None, None,
-                lambda out: self._statement(node.body, out, _RETURN),
-                first=tag.cell,
+                node.parameters, None, None, None, body, first=tag.cell,
             )
         finally:
             self.tail_ok, self.uses_tail = saved

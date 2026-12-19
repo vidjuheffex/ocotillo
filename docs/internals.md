@@ -158,6 +158,16 @@ plain Python where it can (see `ocotillo/lang/emit.py`):
   definition receives the arguments through the trampoline. Captured locals
   need fresh bindings on each call, so those procedures keep the trampoline.
   Source debugging also keeps the original calls.
+- Tail recursion modulo `cons` uses the same loop for a final expression
+  like `(cons x (build (+ x 1) end))` in `build`. This also works for a
+  named `let`. The emitter saves the constructor, evaluates the head, then
+  saves the recursive procedure and evaluates its arguments. If both
+  procedures still match, the loop links a fresh pair onto a private
+  chain. Otherwise it calls the saved procedures with those values.
+  The base case supplies the final cdr, so a dotted or shared tail keeps
+  its identity. With a nonempty chain, a pending tail call must finish
+  before its result can become that cdr. The loop uses constant auxiliary
+  space beyond the result.
 - A tail call to a Python callable bound by a Scheme `import` (such as
   `cons` or `car`), or written as `module..name`, is a direct call. A
   Python callable can't continue a chain of Scheme tail calls, so this

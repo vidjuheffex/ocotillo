@@ -143,14 +143,39 @@ def trampolined(raw):
     return wrapper
 
 
-def self_trampolined(raw):
-    """Give a self-tail loop its own procedure identity without a reference cycle."""
-    procedure = trampolined(raw)
+def _bind_self(raw, procedure):
     # Only the compiler's private identity parameter is keyword-only. The
-    # active call or pending TailCall keeps the wrapper alive during the loop.
+    # active call or pending TailCall keeps the procedure alive during the loop.
     identity, = raw.__kwdefaults__
     raw.__kwdefaults__[identity] = ref(procedure)
     return procedure
+
+
+def self_trampolined(raw):
+    """Give a self-tail loop its own procedure identity without a reference cycle."""
+    return _bind_self(raw, trampolined(raw))
+
+
+def self_bound(raw):
+    """Bind a loop that needs its identity but never returns pending calls."""
+    return _bind_self(raw, raw)
+
+
+def finish_cons(prefix, last, result):
+    """Attach a possibly dotted final result to fresh pairs built in order."""
+    last.cdr = result
+    return prefix.cdr
+
+
+def finish_cons_tail(prefix, last, result):
+    """Leave a tail call to the trampoline when there is no prefix to attach."""
+    if prefix is last:
+        return result
+    # A tail call in a base case supplies the final cdr. A pending call
+    # cannot be stored as data or handed back without its prefix.
+    while type(result) is TailCall:
+        result = result.procedure(*result.args)
+    return finish_cons(prefix, last, result)
 
 
 _INITIAL_TAG = object()

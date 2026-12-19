@@ -25,6 +25,9 @@ minor number and anything else raises the patch number.
 - Compiled procedures can construct and inspect pairs directly with `cons`,
   `pair?`, `null?`, `car`, `cdr` and the two-step selectors such as `cadr`.
   The compiler checks the current binding before using these shortcuts.
+- List builders that finish with `(cons head (self ...))` can now run in
+  constant stack space. This includes eligible fixed-arity procedures and
+  named `let` loops, even when the result has a dotted or shared tail.
 
 ## [0.15.1] - 2026-12-18
 
