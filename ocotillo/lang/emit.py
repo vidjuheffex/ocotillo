@@ -1019,6 +1019,8 @@ class Emitter:
         if node.tail and self.tail_ok:
             return self._tail_call(function, arguments)
         call = ast.Call(function, arguments, [])
+        if node.pair_op is not None and self.scope.parent is not None and not self.debug_names:
+            return self._pair_call(node, call)
         if node.vector_access is not None:
             return self._vector_access(node, arguments, call, effect=effect)
         return call
@@ -1047,6 +1049,57 @@ class Emitter:
                 arguments[1:],
             )
         raise AssertionError(f"unknown primitive: {operator}")
+
+    def _pair_call(self, node, fallback):
+        """Specialize a recognized pair procedure while guarding its live binding."""
+        op = node.pair_op
+        pair = self._runtime(_PAIRS, "Pair")
+        proc = self._temporary("pair_proc")
+        bound = ast.NamedExpr(self.target(proc), fallback.func)
+        fallback.func = self._reference(proc)
+        expected = self._runtime(_PAIRS, op)
+        if op == "cons":
+            # Select the constructor before either operand can change the binding.
+            test = ast.Compare(bound, [ast.Is()], [expected])
+            return ast.Call(ast.IfExp(test, pair, fallback.func), fallback.args, [])
+
+        value = fallback.args[0]
+        argument = node.arguments[0]
+        checks = []
+        if (type(argument) is not ir.LocalRef
+                or argument.variable.boxed or argument.variable.assigned):
+            # Evaluate the operator and operand exactly once, in that order,
+            # even if the operator has changed or the receiver is invalid.
+            receiver = self._temporary("pair_value")
+            capture = ast.NamedExpr(self.target(receiver), value)
+            checks.append(ast.Tuple([bound, capture], ast.Load()))
+            value = fallback.args[0] = self._reference(receiver)
+            bound = fallback.func
+        checks.append(ast.Compare(bound, [ast.Is()], [expected]))
+        if op == "pair_q":
+            result = _call(self._runtime("builtins", "isinstance"), value, pair)
+        elif op == "null_q":
+            # Mirror null_q, including equality with () for host objects.
+            kind = _call(self._runtime("builtins", "type"), value)
+            result = ast.BoolOp(ast.And(), [
+                ast.Compare(kind, [ast.IsNot()], [pair]),
+                ast.Compare(value, [ast.Eq()], [ast.Tuple([], ast.Load())]),
+            ])
+        else:
+            # Selectors compose from right to left. Check each receiver before
+            # reading its slot. Subclasses and bad inputs use the checked call.
+            type_fn = self._runtime("builtins", "type")
+            result = value
+            for index, step in enumerate(reversed(op[1:-1])):
+                receiver = result
+                if index:
+                    inner = self._temporary("pair_inner")
+                    receiver = ast.NamedExpr(self.target(inner), result)
+                    result = self._reference(inner)
+                checks.append(ast.Compare(_call(type_fn, receiver), [ast.Is()], [pair]))
+                result = ast.Attribute(result, "car" if step == "a" else "cdr", ast.Load())
+        test = checks[0] if len(checks) == 1 else ast.BoolOp(ast.And(), checks)
+        return ast.IfExp(test, result, fallback)
 
     def _vector_access(self, node, arguments, fallback, *, effect):
         """Guard native access, retaining the checked call for every other case.

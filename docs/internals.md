@@ -110,6 +110,15 @@ plain Python where it can (see `ocotillo/lang/emit.py`):
   operators, as are `=`, `<`, `>`, `<=`, and `>=` with two arguments, or
   more when every argument is a variable or number. None of these
   arithmetic specializations applies once the name is rebound.
+- Inside procedures, direct calls to the pair primitives from `(scheme base)`
+  check the current procedure against the runtime binding. A matching
+  `cons` constructs a `Pair` directly. `pair?` uses Python's `isinstance`,
+  and `null?` skips equality for ordinary pairs while preserving Python
+  equality with `()` for other values. `car`, `cdr`, `caar`, `cadr`, `cdar`
+  and `cddr` read fields only after checking each receiver's exact type.
+  Other receivers go through the checked selector. Renamed imports work
+  the same way, and a replacement procedure receives the original operands.
+  Top-level expressions and source debugging keep ordinary calls.
 - Direct calls to ordinary vector and SRFI 160 read, length and effect-only
   write procedures can use guarded Python indexing, `len` and assignment.
   The compiler recognizes the actual procedure binding, not its spelling.

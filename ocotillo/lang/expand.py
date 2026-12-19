@@ -1721,10 +1721,13 @@ class Expander:
                 tail = False
         call = ir.Call(function, arguments, tail=tail)
         if binding.__class__ is Global:
-            # Unlike arithmetic primitives, vector access retains the actual
-            # call as a fallback and guards its procedure identity at runtime.
+            # Pair and vector operations retain the original call as a
+            # fallback and check the procedure's identity at runtime.
             candidate = value if value is not MISSING else binding.value()
             call.vector_access = _vector_access(candidate, len(arguments))
+            operation = _PAIR_OPERATIONS.get(id(candidate))
+            if operation is not None and len(arguments) == (2 if operation == "cons" else 1):
+                call.pair_op = operation
         if (
             loop is not None
             and function.__class__ is ir.LocalRef
@@ -2330,6 +2333,12 @@ def _primitive(kind, operator, arguments):
         if count == 2 or (count > 2 and all(map(_atom_q, arguments))):
             return ir.Primitive(operator, arguments)
     return None
+
+
+_PAIR_OPERATIONS = {
+    id(getattr(pairs, name)): name
+    for name in ("cons", "pair_q", "null_q", "car", "cdr", "caar", "cadr", "cdar", "cddr")
+}
 
 
 _VECTOR_ACCESS = {

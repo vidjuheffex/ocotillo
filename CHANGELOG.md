@@ -22,6 +22,9 @@ minor number and anything else raises the patch number.
 - The compiler turns eligible self tail calls in fixed-arity procedures into
   loops, avoiding a pending call allocation on each step. Calls still follow
   a changed binding after `set!` or redefinition.
+- Compiled procedures can construct and inspect pairs directly with `cons`,
+  `pair?`, `null?`, `car`, `cdr` and the two-step selectors such as `cadr`.
+  The compiler checks the current binding before using these shortcuts.
 
 ## [0.15.1] - 2026-12-18
 
