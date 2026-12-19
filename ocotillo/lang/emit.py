@@ -235,6 +235,12 @@ class _SelfTail(_Return):
         """Save the operator, update the arguments, and prepare the identity check."""
         if self.identity is None:
             self.identity = emitter._temporary("_Z_self")
+        arguments = [emitter._reference(p) for p in self.procedure.parameters]
+        if type(self.procedure) is ir.NamedLet:
+            # _named_let only enables this loop for an unassigned lexical tag.
+            # Its entry identity is also the callee if cons has been rebound.
+            emitter._loop_updates(self.procedure, call, out)
+            return emitter._reference(self.identity), arguments, None
         # The operator is evaluated first. An argument may rebind it, and a
         # saved alias may already refer to an older definition of this name.
         callee = emitter._temporary("_Z_callee")
@@ -244,7 +250,6 @@ class _SelfTail(_Return):
         changed = ast.Compare(
             emitter._reference(callee), [ast.IsNot()], [emitter._reference(self.identity)]
         )
-        arguments = [emitter._reference(p) for p in self.procedure.parameters]
         return emitter._reference(callee), arguments, changed
 
     def _guard(self, emitter, node, changed, fallback, out):
@@ -254,7 +259,8 @@ class _SelfTail(_Return):
 
     def again(self, emitter, call, out):
         callee, arguments, changed = self._step(emitter, call, out)
-        self._guard(emitter, call, changed, emitter._tail_call(callee, arguments), out)
+        if changed is not None:
+            self._guard(emitter, call, changed, emitter._tail_call(callee, arguments), out)
         out.append(ast.Continue())
 
     def cons_step(self, emitter, node, out):
@@ -274,7 +280,9 @@ class _SelfTail(_Return):
         )
         fallback = _call(emitter._reference(constructor), emitter._reference(head),
                          _call(callee, *arguments))
-        self._guard(emitter, node, ast.BoolOp(ast.Or(), [changed, rebound]), fallback, out)
+        if changed is not None:
+            rebound = ast.BoolOp(ast.Or(), [changed, rebound])
+        self._guard(emitter, node, rebound, fallback, out)
         # Python assigns chained targets left to right, linking the
         # previous cell before moving the cursor to the new one.
         cell = _call(emitter._runtime(_PAIRS, "Pair"), emitter._reference(head), ast.Constant(None))
