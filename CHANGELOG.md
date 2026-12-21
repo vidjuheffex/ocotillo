@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.15.3] - 2026-12-21
+
 ### Fixed
 
 - Retranspiling an imported library now rebuilds its identifier properties.
@@ -920,7 +922,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.2...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.3...HEAD
+[0.15.3]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.2...v0.15.3
 [0.15.2]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.1...v0.15.2
 [0.15.1]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.0...v0.15.1
 [0.15.0]: https://github.com/vidjuheffex/ocotillo/compare/v0.14.9...v0.15.0
