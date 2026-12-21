@@ -1422,6 +1422,9 @@ class Expander:
         # What an earlier `define-library` of the module assigned isn't
         # known to be what this one will.
         module.assigned = set()
+        # A reloaded library reuses its module. Rebuild both local and imported
+        # SRFI 213 properties before any declaration can see the old expansion.
+        module.properties.clear()
         module.declaring = True
         try:
             for declaration in parts[1:]:
