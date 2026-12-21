@@ -9,6 +9,12 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Fixed
+
+- Retranspiling an imported library now rebuilds its identifier properties.
+  Class methods work in a fresh process using the cache, and reloading a
+  consumer after its provider no longer reports a spurious import conflict.
+
 ## [0.15.2] - 2026-12-19
 
 ### Changed

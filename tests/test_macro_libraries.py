@@ -268,6 +268,16 @@ LOOP_EXAMPLE = """
 """
 
 
+CLIP = """
+(define-library (demo clip)
+  (export play make-clip)
+  (import (scheme base) (only (ocotillo classes) define-class) (only builtins object))
+  (begin
+    (define-class (clip) (object)
+      (methods (play () 42)))))
+"""
+
+
 class MacroLibraryTests(unittest.TestCase):
     def setUp(self):
         temporary = TemporaryDirectory()
@@ -298,18 +308,21 @@ class MacroLibraryTests(unittest.TestCase):
             capture_output=True,
         )
         if check:
-            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result
+
+    def run_cached(self, source, *modules):
+        """Run a fresh process and check that it reused the compiled libraries."""
+        manifests = [self.build / ".manifest" / f"{module}.json" for module in modules]
+        compiled = [manifest.stat().st_mtime_ns for manifest in manifests]
+        output = self.run_program(source).stdout
+        self.assertEqual([manifest.stat().st_mtime_ns for manifest in manifests], compiled)
+        return output
 
     def run_twice(self, source, *modules):
         """The program's output, the same from compiled and from loaded libraries."""
         first = self.run_program(source).stdout
-        manifests = [self.build / ".manifest" / f"{module}.json" for module in modules]
-        compiled = [manifest.stat().st_mtime_ns for manifest in manifests]
-        second = self.run_program(source).stdout
-        # The second run compiled nothing.
-        self.assertEqual([manifest.stat().st_mtime_ns for manifest in manifests], compiled)
-        self.assertEqual(first, second)
+        self.assertEqual(first, self.run_cached(source, *modules))
         return first
 
     def test_low_level_templates_keep_their_lexical_bindings_on_reload(self):
@@ -618,6 +631,52 @@ class MacroLibraryTests(unittest.TestCase):
             result = self.run_program("(import (left) (right))", check=False)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("conflicting imported properties for item", result.stderr)
+
+    def test_retranspiled_class_imports_in_a_fresh_process(self):
+        clip = self.lib / "demo_clip.sld"
+        clip.write_text(CLIP, "utf8")
+        program = f"""
+            (import (scheme base) (scheme write) (only ocotillo transpile-scheme-file)
+                    (demo clip))
+            (write (play (make-clip)))
+            (transpile-scheme-file "{clip}" "" "{self.build}")
+        """
+        for _ in range(2):
+            self.assertEqual(self.run_program(program).stdout, "42")
+
+    def test_retranspile_provider_then_live_consumer(self):
+        clip = self.lib / "demo_clip.sld"
+        edited = self.root / "edited.sld"
+        consumer = self.lib / "demo_consumer.sld"
+        clip.write_text(CLIP, "utf8")
+        edited.write_text(CLIP.replace("42", "43"), "utf8")
+        consumer.write_text("""
+            (define-library (demo consumer)
+              (import (scheme base) (only (demo clip) play))
+              (export run)
+              (begin (define run play)))
+        """, "utf8")
+        self.run_program(f"""
+            (import (scheme base) (scheme process-context) (srfi 64)
+                    (only ocotillo transpile-scheme-file) (only shutil copyfile)
+                    (demo clip) (demo consumer))
+            (define (reload)
+              (transpile-scheme-file "{clip}" "" "{self.build}")
+              (transpile-scheme-file "{consumer}" "" "{self.build}"))
+            (test-begin "retranspile")
+            (test-equal 42 (run (make-clip)))
+            (reload)
+            (test-equal 42 (run (make-clip)))
+            (copyfile "{edited}" "{clip}")
+            (reload)
+            (test-equal 43 (run (make-clip)))
+            (test-end "retranspile")
+            (exit (test-exit-code))
+        """)
+        self.assertEqual(self.run_cached("""
+            (import (scheme base) (scheme write) (demo clip) (demo consumer))
+            (write (run (make-clip)))
+        """, clip.stem, consumer.stem), "43")
 
     def test_macro_retains_lexical_property_on_reload(self):
         (self.lib / "privateprops.sld").write_text("""
