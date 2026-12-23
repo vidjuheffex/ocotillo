@@ -1,6 +1,7 @@
 ;;> Initial SRFI 13 compatibility layer; additional procedures pending.
 (define-library (srfi 13)
-  (export string-compare string-compare-ci string= string<> string< string> string<= string>= string-ci= string-ci<> string-ci< string-ci> string-ci<= string-ci>=
+  (export string-prefix-length-ci string-suffix-length-ci string-prefix-ci? string-suffix-ci? string-contains-ci string-hash string-hash-ci
+          string-compare string-compare-ci string= string<> string< string> string<= string>= string-ci= string-ci<> string-ci< string-ci> string-ci<= string-ci>=
           string-every
           string-any
           string-index
@@ -88,4 +89,11 @@
     (define string-ci< ocotillo.runtime.srfi13_runtime..string_ci_lt)
     (define string-ci> ocotillo.runtime.srfi13_runtime..string_ci_gt)
     (define string-ci<= ocotillo.runtime.srfi13_runtime..string_ci_le)
-    (define string-ci>= ocotillo.runtime.srfi13_runtime..string_ci_ge)))
+    (define string-ci>= ocotillo.runtime.srfi13_runtime..string_ci_ge)
+    (define string-prefix-length-ci ocotillo.runtime.srfi13_runtime..string_prefix_length_ci)
+    (define string-suffix-length-ci ocotillo.runtime.srfi13_runtime..string_suffix_length_ci)
+    (define string-prefix-ci? ocotillo.runtime.srfi13_runtime..string_prefix_ci_q)
+    (define string-suffix-ci? ocotillo.runtime.srfi13_runtime..string_suffix_ci_q)
+    (define string-contains-ci ocotillo.runtime.srfi13_runtime..string_contains_ci)
+    (define string-hash ocotillo.runtime.srfi13_runtime..string_hash)
+    (define string-hash-ci ocotillo.runtime.srfi13_runtime..string_hash_ci)))
