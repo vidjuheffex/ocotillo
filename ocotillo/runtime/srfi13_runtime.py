@@ -4,7 +4,8 @@ from ocotillo.runtime import srfi152_runtime as shared
 from ocotillo.runtime.srfi14_runtime import char_set_contains_q, char_set_q
 from ocotillo.runtime.string_algorithms import _common_length
 from ocotillo.runtime.string_runtime import (
-    _mutable, _range, char_whitespace_q, string_append, string_copy_bang,
+    _mutable, _range, char_downcase, char_upcase, char_whitespace_q,
+    string_append, string_copy_bang,
 )
 from ocotillo.runtime.text import Character, MutableString, char_text, string_text
 
@@ -226,3 +227,45 @@ def string_append_shared(*strings):
     return string_append(*strings)
 string_concatenate_shared = shared.string_concatenate
 string_concatenate_reverse_shared = shared.string_concatenate_reverse
+
+
+def _case(text, proc):
+    return "".join(proc(Character(c)).value for c in text)
+
+
+def string_upcase(s, start=0, end=None):
+    return MutableString(_case(_bounded(s, start, end), char_upcase))
+
+
+def string_downcase(s, start=0, end=None):
+    return MutableString(_case(_bounded(s, start, end), char_downcase))
+
+
+def string_upcase_bang(s, start=0, end=None):
+    return _overwrite(s, start, end, lambda text: _case(text, char_upcase))
+
+
+def string_downcase_bang(s, start=0, end=None):
+    return _overwrite(s, start, end, lambda text: _case(text, char_downcase))
+
+
+def _titlecase(text):
+    result = []
+    in_word = False
+    for c in text:
+        if c.isalpha():
+            mapped = c.lower() if in_word else c.title()
+            result.append(mapped if len(mapped) == 1 else c)
+            in_word = True
+        else:
+            result.append(c)
+            in_word = False
+    return "".join(result)
+
+
+def string_titlecase(s, start=0, end=None):
+    return MutableString(_titlecase(_bounded(s, start, end)))
+
+
+def string_titlecase_bang(s, start=0, end=None):
+    return _overwrite(s, start, end, _titlecase)
