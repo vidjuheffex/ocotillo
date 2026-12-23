@@ -88,4 +88,16 @@
   (test-error (s:string-index "abc" #\a -1))
   (test-error (s:string-map char-upcase "abc" 0 4))
   (test-error (s:string-index "abc" 42)))
+(test-group "callback results"
+  (test-equal 'last (s:string-every (lambda (c) 'last) "ab"))
+  (test-equal 'found (s:string-any (lambda (c) 'found) "ab"))
+  (test-equal '(equal 2)
+    (s:string-compare-ci "AB" "ab"
+      (lambda (i) (list 'less i))
+      (lambda (i) (list 'equal i))
+      (lambda (i) (list 'greater i))))
+  (test-equal 42
+    (call/cc
+      (lambda (exit)
+        (s:string-every (lambda (c) (exit 42)) "a")))))
 (test-end "srfi-13")
