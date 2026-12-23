@@ -43,7 +43,7 @@
           string-fold
           string-fold-right
           reverse-list->string)
-  (import (only (scheme base) + = < cond let apply define define-syntax syntax-rules lambda let* if null? car cdr and <= exact-integer? unless error values call-with-values string? make-string string string-length string-ref string-set! string-append list->string string-fill! string->list string-copy string-copy!)
+  (import (only (scheme base) quote + = < cond let apply define define-syntax syntax-rules lambda let* if null? car cdr and <= exact-integer? unless error values call-with-values string? make-string string string-length string-ref string-set! string-append list->string string-fill! string->list string-copy string-copy!)
           ocotillo.lang.dot_syntax
           (only (srfi 152)
           string-null?
