@@ -44,19 +44,19 @@
 (define (sxml:attr-list-node obj)
   (if (and (not (null? (cdr obj)))
 	    (pair? (cadr obj)) 
-	    (eq? '^ (caadr obj)))
+	    (eq? '@ (caadr obj)))
 	 (cadr obj)
 	 #f))
 
 ; Returns attr-list wrapped in list
-;   or '((^)) if it is absent and aux-list is present 
+;   or '((@)) if it is absent and aux-list is present 
 ;   or '() if both lists are absent
 (define (sxml:attr-as-list obj)
   (cond
     ((sxml:attr-list-node obj)
      => list)
     ((sxml:aux-list-node obj)
-     '((^)))
+     '((@)))
     (else '())))
 
 
@@ -67,7 +67,7 @@
     (or (null? (cdr obj))
 	(null? (cddr obj))
 	(not (pair? (caddr obj)))
-	(not (eq? (caaddr obj) '^^)))
+	(not (eq? (caaddr obj) '@@)))
     #f
     (caddr obj)))
 
@@ -129,12 +129,12 @@
     (and (or 
 	   (and 
 	     (pair? (cadr obj)) 
-	     (eq? (caadr obj) '^))
-	   (not ((select-first-kid (ntype-names?? '(^ ^^))) obj)))
+	     (eq? (caadr obj) '@))
+	   (not ((select-first-kid (ntype-names?? '(@ @@))) obj)))
 	 (or (null? (cddr obj))
 	     (and (pair? (caddr obj)) 
-		  (eq? (caaddr obj) '^^))
-	     (not ((select-first-kid (ntype?? '^^)) obj))))))
+		  (eq? (caaddr obj) '@@))
+	     (not ((select-first-kid (ntype?? '@@)) obj))))))
 
 ; Returns #t if the given <obj> is normalized SXML element.
 ;  The element itself and all its nested elements have to be normalised.
@@ -268,39 +268,39 @@
 ; This function is faster than sxml:content
 (define (sxml:content-raw obj)
   ((if (and (not (null? (cdr obj))) 
-	    (pair? (cadr obj)) (eq? (caadr obj) '^))
+	    (pair? (cadr obj)) (eq? (caadr obj) '@))
      (if (and (not (null? (cddr obj))) 
-	      (pair? (caddr obj)) (eq? (caaddr obj) '^^))
+	      (pair? (caddr obj)) (eq? (caaddr obj) '@@))
        cdddr
        cddr)
      cdr) obj))
 
 
 ; Returns the list of attributes for given element or nodeset.
-; Analog of ((sxpath '(^ *)) obj)
+; Analog of ((sxpath '(@ *)) obj)
 ; Empty list is returned if there is no list of attributes.
 (define (sxml:attr-list-u obj)
-  (cond (((select-first-kid (ntype?? '^)) obj)
+  (cond (((select-first-kid (ntype?? '@)) obj)
 	 => cdr)
 	(else '())))
 
 ; Returns the list of auxiliary nodes for given element or nodeset.
-; Analog of ((sxpath '(^^ *)) obj)
+; Analog of ((sxpath '(@@ *)) obj)
 ; Empty list is returned if a list of auxiliary nodes is absent.
 (define (sxml:aux-list obj)
   (if
     (or (null? (cdr obj))
 	(null? (cddr obj))
 	(not (pair? (caddr obj)))
-	(not (eq? (caaddr obj) '^^)))
+	(not (eq? (caaddr obj) '@@)))
     '()
     (cdaddr obj)))  
 
 ; Returns the list of auxiliary nodes for given element or nodeset.
-; Analog of ((sxpath '(^^ *)) obj)
+; Analog of ((sxpath '(@@ *)) obj)
 ; Empty list is returned if a list of auxiliary nodes is absent.
 (define (sxml:aux-list-u obj)
-  (cond (((select-first-kid (ntype?? '^^)) obj)
+  (cond (((select-first-kid (ntype?? '@@)) obj)
 	 => cdr)
 	(else '())))
 
@@ -362,16 +362,16 @@
 	   (cond
 	     ((and (not (null? (cdr obj))) 
 		   (pair? (cadr obj))
-		   (eq? '^ (caadr obj)))
+		   (eq? '@ (caadr obj)))
 	      (cdadr obj))   ; fast track for normalized elements 
-	     ((eq? '^ (car obj))
+	     ((eq? '@ (car obj))
 	      (cdr obj))     ; if applied to attr-list
 	     (else (sxml:attr-list-u obj))))
      => cadr)
     (else #f)))
 
 ; Returns the list of namespaces for given element.
-; Analog of ((sxpath '(^^ *NAMESPACES* *)) obj)
+; Analog of ((sxpath '(@@ *NAMESPACES* *)) obj)
 ; Empty list is returned if there is no list of namespaces.
 (define (sxml:ns-list obj)
   (cond ((assv '*NAMESPACES* (sxml:aux-list obj))
@@ -380,7 +380,7 @@
 
 ; Returns the list of namespace-assoc's for given namespace-id in 
 ; SXML element <obj>.
-; Analog of ((sxpath '(^^ *NAMESPACES* namespace-id)) obj)
+; Analog of ((sxpath '(@@ *NAMESPACES* namespace-id)) obj)
 ; Empty list is returned if there is no namespace-assoc with namespace-id
 ; given.
 (define (sxml:ns-id->nodes obj namespace-id)
@@ -470,29 +470,29 @@
 	,@new-content))
 
 ; The resulting SXML element is normalized, if <new-attrlist> is empty,
-; the cadr of <obj> is (^)
+; the cadr of <obj> is (@)
 (define (sxml:change-attrlist obj new-attrlist)
   `(,(sxml:name obj) 
      ,@(cond 
 	 (new-attrlist
-	  `((^ ,@new-attrlist)))
+	  `((@ ,@new-attrlist)))
 	 ((sxml:aux-list-node obj)
-	   '((^)))
+	   '((@)))
 	 (else `()))
      ,@(sxml:aux-as-list obj)
      ,@(sxml:content obj)))
 
 ; The resulting SXML element is normalized, if <new-attrlist> is empty,
-; the cadr of <obj> is (^)
+; the cadr of <obj> is (@)
 ; Former name sxml:attrlist!
 (define (sxml:change-attrlist! obj new-attrlist)
   (set-cdr! obj 
 	`(
 	  ,@(cond 
 	      (new-attrlist
-		`((^ ,@new-attrlist)))
+		`((@ ,@new-attrlist)))
 	      ((sxml:aux-list-node obj)
-	       '((^)))
+	       '((@)))
 	      (else `()))
 	  ,@(sxml:aux-as-list obj)
 	  ,@(sxml:content obj))))
@@ -515,7 +515,7 @@
     (if (assq (car attr) attr-list) 
       #f
       `(,(sxml:name obj)
-	(^ ,@(cons attr attr-list))
+	(@ ,@(cons attr attr-list))
 	,@(sxml:aux-as-list obj)
 	,@(sxml:content obj)))))
 
@@ -530,7 +530,7 @@
       (begin
       (set-cdr! obj 
 	`(
-	(^ ,@(cons attr attr-list))
+	(@ ,@(cons attr attr-list))
 	,@(sxml:aux-as-list obj)
 	,@(sxml:content obj)))
       obj))))
@@ -547,7 +547,7 @@
 	((assv (car attr) attr-list) 
 	 => (lambda (y)
 	      `(,(sxml:name obj)
-		 (^ ,@(map
+		 (@ ,@(map
 			(lambda(at)
 			  (if
 			    (eq? at y)
@@ -579,7 +579,7 @@
       ((assv (car attr) attr-list) 
        => (lambda (y)
 	    `(,(sxml:name obj)
-	       (^ ,@(map
+	       (@ ,@(map
 		      (lambda(at)
 			(if
 			  (eq? at y)
@@ -591,7 +591,7 @@
 	       )))
       (else 
 	`(,(sxml:name obj)
-	   (^ ,@(cons attr attr-list)) 
+	   (@ ,@(cons attr attr-list)) 
 	   ,@(sxml:aux-as-list obj)
 	   ,@(sxml:content obj))))
     ))
@@ -604,7 +604,7 @@
        ((assv (car attr) attr-list) 
 	=> (lambda (x) (set-cdr! x (cdr attr))))
        (else (set-cdr! obj
-		       `((^ ,@(cons attr attr-list)) 
+		       `((@ ,@(cons attr attr-list)) 
 			 ,@(sxml:aux-as-list obj)
 			 ,@(sxml:content obj))))
    )))
@@ -612,16 +612,16 @@
 ; Returns SXML element <obj> with an auxiliary node <aux-node> added 
 (define (sxml:add-aux obj aux-node)
       `(,(sxml:name obj)
-	(^ ,@(sxml:attr-list obj))
-	(^^ ,@(cons aux-node (sxml:aux-list obj)))
+	(@ ,@(sxml:attr-list obj))
+	(@@ ,@(cons aux-node (sxml:aux-list obj)))
 	,@(sxml:content obj)))
 
 ; Add an auxiliary node <aux-node> for an element <obj>
 (define (sxml:add-aux! obj aux-node)
       (set-cdr! obj 
 	`(
-	(^ ,@(sxml:attr-list obj))
-	(^^ ,@(cons aux-node (sxml:aux-list obj)))
+	(@ ,@(sxml:attr-list obj))
+	(@@ ,@(cons aux-node (sxml:aux-list obj)))
 	,@(sxml:content obj)))
       obj)
 
@@ -755,10 +755,10 @@
     ((elt obj)
      (p '*TOP*)
      (at-aux (if (eq? (sxml:name obj) '*TOP*)
-		(list (cons '^^ (sxml:aux-list-u obj)))
+		(list (cons '@@ (sxml:aux-list-u obj)))
 		(list
-		  (cons '^ (sxml:attr-list obj))
-		  (cons '^^ (cons `(*PARENT* ,(lambda() (car top-ptr))) 
+		  (cons '@ (sxml:attr-list obj))
+		  (cons '@@ (cons `(*PARENT* ,(lambda() (car top-ptr))) 
 						 (sxml:aux-list obj))))))
      ) ; *TOP* is a parent for top-level element
     (let* ((h (list (sxml:name elt)))
@@ -770,8 +770,8 @@
 			 (((ntype?? '*) x)
 			  (rpt x h
 			       (list
-				 (cons '^ (sxml:attr-list x))
-				 (cons '^^ (cons `(*PARENT* ,(lambda() h)) 
+				 (cons '@ (sxml:attr-list x))
+				 (cons '@@ (cons `(*PARENT* ,(lambda() h)) 
 						 (sxml:aux-list x))))
 			       ))
 			 (else x)))
