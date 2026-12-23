@@ -1,10 +1,18 @@
-.PHONY: test test-lsp test-debugger bench
+.PHONY: test test-wak test-lsp test-debugger bench
 
 test:
 	uv run python -m ocotillo.test
 	uv run python -m unittest discover -s tests -p 'test_*.py'
+	$(MAKE) test-wak
 	$(MAKE) test-lsp
 	$(MAKE) test-debugger
+
+# Run standalone WAK programs in separate processes to isolate imports.
+test-wak:
+	@set -e; for test in tests/wak/*.scm; do \
+		echo "WAK: $test"; \
+		uv run ocotillo --library-path ocotillo "$test"; \
+	done
 
 # Keep compiler-analysis fixtures isolated from the runtime test process.
 test-lsp:
