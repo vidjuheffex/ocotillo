@@ -9,6 +9,10 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Add the SRFI 13 string library, sharing string algorithms with SRFI 152.
+
 ## [0.15.3] - 2026-12-21
 
 ### Fixed
