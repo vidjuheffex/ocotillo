@@ -43,7 +43,7 @@
           string-fold
           string-fold-right
           reverse-list->string)
-  (import (only (scheme base) + = cond let apply define define-syntax syntax-rules lambda let* if null? car cdr and <= exact-integer? unless error values call-with-values string? make-string string string-length string-ref string-set! string-append list->string string-fill! string->list string-copy string-copy!)
+  (import (only (scheme base) + = < cond let apply define define-syntax syntax-rules lambda let* if null? car cdr and <= exact-integer? unless error values call-with-values string? make-string string string-length string-ref string-set! string-append list->string string-fill! string->list string-copy string-copy!)
           ocotillo.lang.dot_syntax
           (only (srfi 152)
           string-null?
@@ -100,8 +100,22 @@
     (define string-trim ocotillo.runtime.srfi13_runtime..string_trim)
     (define string-trim-right ocotillo.runtime.srfi13_runtime..string_trim_right)
     (define string-trim-both ocotillo.runtime.srfi13_runtime..string_trim_both)
-    (define string-compare ocotillo.runtime.srfi13_runtime..string_compare)
-    (define string-compare-ci ocotillo.runtime.srfi13_runtime..string_compare_ci)
+    (define comparison-result ocotillo.runtime.srfi13_runtime..comparison_result)
+    (define comparison-result-ci ocotillo.runtime.srfi13_runtime..comparison_result_ci)
+    (define (string-compare s1 s2 less equal greater . bounds)
+      (call-with-values
+        (lambda () (apply comparison-result s1 s2 bounds))
+        (lambda (order index)
+          (cond ((< order 0) (less index))
+                ((= order 0) (equal index))
+                (else (greater index))))))
+    (define (string-compare-ci s1 s2 less equal greater . bounds)
+      (call-with-values
+        (lambda () (apply comparison-result-ci s1 s2 bounds))
+        (lambda (order index)
+          (cond ((< order 0) (less index))
+                ((= order 0) (equal index))
+                (else (greater index))))))
     (define string= ocotillo.runtime.srfi13_runtime..string_eq)
     (define string<> ocotillo.runtime.srfi13_runtime..string_ne)
     (define string< ocotillo.runtime.srfi13_runtime..string_lt)
