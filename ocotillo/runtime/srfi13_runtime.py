@@ -203,7 +203,9 @@ def string_reverse_bang(s, start=0, end=None):
 
 
 def substring_shared(s, start=0, end=None):
-    return MutableString(_bounded(s, start, end))
+    text = string_text(s, "substring/shared")
+    start, end = _range(text, start, end, "substring/shared")
+    return s if start == 0 and end == len(text) else MutableString(text[start:end])
 
 
 def xsubstring(s, first, last=None, start=0, end=None):
@@ -217,6 +219,10 @@ def string_xcopy_bang(target, at, s, first, last=None, start=0, end=None):
     return string_copy_bang(target, at, xsubstring(s, first, last, start, end))
 
 
-string_append_shared = string_append
+def string_append_shared(*strings):
+    if len(strings) == 1:
+        string_text(strings[0], "string-append/shared")
+        return strings[0]
+    return string_append(*strings)
 string_concatenate_shared = shared.string_concatenate
 string_concatenate_reverse_shared = shared.string_concatenate_reverse
