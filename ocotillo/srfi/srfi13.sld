@@ -1,6 +1,7 @@
 ;;> Initial SRFI 13 compatibility layer; additional procedures pending.
 (define-library (srfi 13)
-  (export string-every
+  (export string-compare string-compare-ci string= string<> string< string> string<= string>= string-ci= string-ci<> string-ci< string-ci> string-ci<= string-ci>=
+          string-every
           string-any
           string-index
           string-index-right
@@ -73,4 +74,18 @@
     (define string-delete ocotillo.runtime.srfi13_runtime..string_delete)
     (define string-trim ocotillo.runtime.srfi13_runtime..string_trim)
     (define string-trim-right ocotillo.runtime.srfi13_runtime..string_trim_right)
-    (define string-trim-both ocotillo.runtime.srfi13_runtime..string_trim_both)))
+    (define string-trim-both ocotillo.runtime.srfi13_runtime..string_trim_both)
+    (define string-compare ocotillo.runtime.srfi13_runtime..string_compare)
+    (define string-compare-ci ocotillo.runtime.srfi13_runtime..string_compare_ci)
+    (define string= ocotillo.runtime.srfi13_runtime..string_eq)
+    (define string<> ocotillo.runtime.srfi13_runtime..string_ne)
+    (define string< ocotillo.runtime.srfi13_runtime..string_lt)
+    (define string> ocotillo.runtime.srfi13_runtime..string_gt)
+    (define string<= ocotillo.runtime.srfi13_runtime..string_le)
+    (define string>= ocotillo.runtime.srfi13_runtime..string_ge)
+    (define string-ci= ocotillo.runtime.srfi13_runtime..string_ci_eq)
+    (define string-ci<> ocotillo.runtime.srfi13_runtime..string_ci_ne)
+    (define string-ci< ocotillo.runtime.srfi13_runtime..string_ci_lt)
+    (define string-ci> ocotillo.runtime.srfi13_runtime..string_ci_gt)
+    (define string-ci<= ocotillo.runtime.srfi13_runtime..string_ci_le)
+    (define string-ci>= ocotillo.runtime.srfi13_runtime..string_ci_ge)))
