@@ -1,4 +1,5 @@
-;;> Initial SRFI 13 compatibility layer; additional procedures pending.
+;;> Extended string operations with bounded searches, character-set criteria,
+;;> destructive updates and optional shared storage.
 (define-library (srfi 13)
   (export make-kmp-restart-vector kmp-step string-kmp-partial-search
           string-parse-start+end string-parse-final-start+end let-string-start+end check-substring-spec substring-spec-ok?
@@ -42,7 +43,7 @@
           string-fold
           string-fold-right
           reverse-list->string)
-  (import (only (scheme base) define define-syntax syntax-rules lambda let* if null? car cdr and <= exact-integer? unless error values call-with-values string? make-string string string-length string-ref string-set! string-append list->string string-fill! string->list string-copy string-copy!)
+  (import (only (scheme base) + = cond let apply define define-syntax syntax-rules lambda let* if null? car cdr and <= exact-integer? unless error values call-with-values string? make-string string string-length string-ref string-set! string-append list->string string-fill! string->list string-copy string-copy!)
           ocotillo.lang.dot_syntax
           (only (srfi 152)
           string-null?
@@ -68,8 +69,27 @@
           string-fold-right
           reverse-list->string))
   (begin
-    (define string-every ocotillo.runtime.srfi13_runtime..string_every)
-    (define string-any ocotillo.runtime.srfi13_runtime..string_any)
+    (define normalize-criterion ocotillo.runtime.srfi13_runtime..criterion)
+    (define (string-every criterion s . args)
+      (call-with-values
+        (lambda () (string-parse-final-start+end 'string-every s args))
+        (lambda (start end)
+          (let ((pred (normalize-criterion criterion)))
+            (let loop ((i start))
+              (cond ((= i end) #t)
+                    ((= (+ i 1) end) (pred (string-ref s i)))
+                    ((pred (string-ref s i)) (loop (+ i 1)))
+                    (else #f)))))))
+    (define (string-any criterion s . args)
+      (call-with-values
+        (lambda () (string-parse-final-start+end 'string-any s args))
+        (lambda (start end)
+          (let ((pred (normalize-criterion criterion)))
+            (let loop ((i start))
+              (cond ((= i end) #f)
+                    ((= (+ i 1) end) (pred (string-ref s i)))
+                    (else (let ((result (pred (string-ref s i))))
+                            (if result result (loop (+ i 1)))))))))))
     (define string-index ocotillo.runtime.srfi13_runtime..string_index)
     (define string-index-right ocotillo.runtime.srfi13_runtime..string_index_right)
     (define string-skip ocotillo.runtime.srfi13_runtime..string_skip)
