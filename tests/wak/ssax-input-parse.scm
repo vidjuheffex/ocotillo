@@ -1,0 +1,6 @@
+(import (except (scheme base) read-string) (wak ssax private input-parse))
+(let ((p (open-input-string "  abc,def")))
+  (unless (equal? (next-token '(#\space) '(#\,) "" p) "abc") (error "token"))
+  (unless (char=? (read-char p) #\,) (error "delimiter"))
+  (unless (equal? (read-string 10 p) "def") (error "short read"))
+  (unless (equal? (read-string 1 p) "") (error "EOF read")))
