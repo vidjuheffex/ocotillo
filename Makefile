@@ -10,8 +10,8 @@ test:
 # Run standalone WAK programs in separate processes to isolate imports.
 test-wak:
 	@set -e; for test in tests/wak/*.scm; do \
-		echo "WAK: $test"; \
-		uv run ocotillo --library-path ocotillo "$test"; \
+		echo "WAK: $$test"; \
+		uv run ocotillo --library-path ocotillo "$$test"; \
 	done
 
 # Keep compiler-analysis fixtures isolated from the runtime test process.
