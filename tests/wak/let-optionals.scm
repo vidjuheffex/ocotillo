@@ -1,0 +1,27 @@
+(import (scheme base) (wak private let-optionals))
+
+(define (check expected actual)
+  (unless (equal? expected actual)
+    (error "let-optionals mismatch" expected actual)))
+
+(define (example . args)
+  (let-optionals* args ((x 10) (y (+ x 1)))
+    (list x y)))
+(check '(10 11) (example))
+(check '(5 6) (example 5))
+(check '(5 7) (example 5 7))
+
+;; The test expression refers to the bound argument, not a predicate object.
+(define (checked . args)
+  (let-optionals* args ((x 10 (number? x) supplied))
+    (list x supplied)))
+(check '(10 #f) (checked))
+(check '(5 #t) (checked 5))
+(unless (guard (ex (else #t)) (checked "bad") #f)
+  (error "invalid optional argument accepted"))
+(unless (guard (ex (else #t)) (example 1 2 3) #f)
+  (error "extra arguments accepted"))
+(define (with-rest . args)
+  (let-optionals* args ((x 0) rest) (cons x rest)))
+(check '(1 2 3) (with-rest 1 2 3))
+(check '(0) (with-rest))
