@@ -28,9 +28,11 @@
   (test-equal 2 (s:string-suffix-length-ci "xAB" "Yab"))
   (test-assert (s:string-prefix-ci? "AB" "abc"))
   (test-assert (s:string-suffix-ci? "BC" "abc"))
-  (test-assert (s:string= "xab" "ab" 1 3))
-  (test-equal 1 (s:string< "ab" "ac"))
+  (test-equal #t (s:string= "xab" "ab" 1 3))
+  (test-equal #t (s:string< "ab" "ac"))
   (test-equal #f (s:string> "ab" "ac"))
+  (test-equal #t (s:string= "" ""))
+  (test-equal #t (s:string-ci= "ABC" "abc"))
   (test-equal 1 (s:string-compare "ab" "ac"
                   (lambda (i) i) (lambda (i) #f) (lambda (i) #f)))
   (test-equal (s:string-hash-ci "ABC" 101)
