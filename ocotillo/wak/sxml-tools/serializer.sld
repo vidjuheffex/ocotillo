@@ -54,6 +54,7 @@
     srl:sxml->html-noindent)
   (import
     (scheme base)
+    (scheme cxr)
     (scheme char)
     (scheme file)
     (scheme write)
