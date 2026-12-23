@@ -212,7 +212,7 @@
 (define (srl:empty-elem? elem)
   (or (null? (cdr elem))  ; just the name      
       (and (null? (cddr elem))  ; just the name and attributes
-           (pair? (cadr elem)) (eq? (caadr elem) '^))
+           (pair? (cadr elem)) (eq? (caadr elem) '@))
       (and (not (null? (cddr elem)))  ; name, attributes, and SXML 2.X aux-list
            (null? (cdddr elem))
            (pair? (caddr elem)) (eq? (caaddr elem) '^^))))
@@ -243,9 +243,9 @@
      (lambda (node) (and (pair? node) (eq? (car node) '*NAMESPACES*))))
     (append
      ((srl:select-kids  ; compatibility with SXML 3.0
-       (lambda (node) (and (pair? node) (eq? (car node) '^))))
+       (lambda (node) (and (pair? node) (eq? (car node) '@))))
       ((srl:select-kids
-        (lambda (node) (and (pair? node) (eq? (car node) '^))))
+        (lambda (node) (and (pair? node) (eq? (car node) '@))))
        elem))
      ((srl:select-kids  ; compatibility with SXML 2.X
        (lambda (node) (and (pair? node) (eq? (car node) '^^))))
@@ -260,7 +260,7 @@
       (lambda (node)
         ; After sequence normalization [1], the SXML 3.0 aux-list is used
         ; at the top-level
-        (and (pair? node) (eq? (car node) '^))))
+        (and (pair? node) (eq? (car node) '@))))
      doc))))
 
 ; Extract original prefix-binding from `namespace-assoc-lst'
@@ -287,7 +287,7 @@
           ((srl:select-kids
             (lambda (node) (and (pair? node) (eq? (car node) 'xml:space))))
            ((srl:select-kids
-             (lambda (node) (and (pair? node) (eq? (car node) '^))))
+             (lambda (node) (and (pair? node) (eq? (car node) '@))))
             elem)))))
     (cond
       ((null? xml-space-val)  ; no xml:space attribute
@@ -429,7 +429,7 @@
               (lambda (item)
                 (and (pair? item)
                      (or (eq? (car item) '^^)  ; aux-list in SXML 2.X
-                         (eq? (car item) '^)  ; aux-list in SXML 3.0
+                         (eq? (car item) '@)  ; aux-list in SXML 3.0
                          )))
               seq))
            (lambda (aux-lists body)
@@ -437,7 +437,7 @@
               (null? aux-lists)
               `(*TOP* ,@body)
               `(*TOP*
-                (^ ,@(srl:map-append cdr aux-lists))
+                (@ ,@(srl:map-append cdr aux-lists))
                 ,@body)))))))
     ; TODO: According to [1], if the normalized sequence does not have exactly
     ; one element node node child or has text node children, then the
@@ -839,10 +839,10 @@
                      (reverse
                       ((srl:select-kids 
                         (lambda (node)  ; not SXML 3.0 aux-list
-                          (and (pair? node) (not (eq? (car node) '^)))))
+                          (and (pair? node) (not (eq? (car node) '@)))))
                        ((srl:select-kids
                          (lambda (node)
-                           (and (pair? node) (eq? (car node) '^))))
+                           (and (pair? node) (eq? (car node) '@))))
                         elem))))
                     (start-tag
                      (if
@@ -968,7 +968,7 @@
                 (content ((srl:select-kids
                            (lambda (node)  ; TODO: support SXML entities
                              (not (and (pair? node)
-                                       (memq (car node) '(^ ^^ *ENTITY*))))))
+                                       (memq (car node) '(@ ^^ *ENTITY*))))))
                           node)))
             (call-with-values
              (lambda ()
@@ -1067,7 +1067,7 @@
                   (content ((srl:select-kids
                              (lambda (node)  ; TODO: support SXML entities
                                (not (and (pair? node)
-                                         (memq (car node) '(^ ^^ *ENTITY*))))))
+                                         (memq (car node) '(@ ^^ *ENTITY*))))))
                             node)))
               (call-with-values
                (lambda ()
@@ -1168,7 +1168,7 @@
            ((srl:select-kids  ; document node content
              (lambda (node)  ; TODO: support SXML entities
                (not (and
-                     (pair? node) (memq (car node) '(^ ^^ *ENTITY*))))))
+                     (pair? node) (memq (car node) '(@ ^^ *ENTITY*))))))
             doc))))
     (if (or (eq? method 'html) omit-xml-declaration?)
         (if (and indent (not (null? serialized-content)))
@@ -1196,7 +1196,7 @@
          ((srl:select-kids
            (lambda (node)  ; TODO: support SXML entities
              (not (and
-                   (pair? node) (memq (car node) '(^ ^^ *ENTITY*))))))
+                   (pair? node) (memq (car node) '(@ ^^ *ENTITY*))))))
           doc))
         (namespace-assoc (srl:ns-assoc-for-top doc)))
     (let ((ns-prefix-assig
@@ -1340,7 +1340,7 @@
 ;
 ; Example:
 ; (srl:parameterizable 
-;   '(tag (^ (attr "value")) (nested "text node") (empty))
+;   '(tag (@ (attr "value")) (nested "text node") (empty))
 ;   (current-output-port)
 ;   '(method . xml)  ; XML output method is used by default
 ;   '(indent . "\t")  ; use a single tabulation to indent nested elements
