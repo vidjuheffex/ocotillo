@@ -47,7 +47,7 @@
 ; <Nodelist> however is either an empty list, or a list whose head is not
 ; a symbol.  A symbol at the head of a node is either an XML name (in
 ; which case it's a tag of an XML element), or an administrative name
-; such as '^'.  This uniform list representation makes processing rather
+; such as '@'.  This uniform list representation makes processing rather
 ; simple and elegant, while avoiding confusion. The multi-branch tree
 ; structure formed by the mutually-recursive datatypes <Node> and
 ; <Nodelist> lends itself well to processing by functional languages.
@@ -111,9 +111,9 @@
    (and (pair? obj)
 	(symbol? (car obj))
 	(not (memq (car obj) 
-			   ; '(^ ^^ *PI* *COMMENT* *ENTITY* *NAMESPACES*)
+			   ; '(@ @@ *PI* *COMMENT* *ENTITY* *NAMESPACES*)
 			   ; the line above is a workaround for old SXML
-	'(^ ^^ *PI* *COMMENT* *ENTITY*)))))
+	'(@ @@ *PI* *COMMENT* *ENTITY*)))))
 
 ; The function ntype-names?? takes a list of acceptable node names as a
 ; criterion and returns a function, which, when applied to a node, 
@@ -133,7 +133,7 @@
 ; The criterion 'crit' is 
 ;  one of the following symbols:
 ;	id		- tests if the Node has the right name (id)
-;	^		- tests if the Node is an <attributes-list>
+;	@		- tests if the Node is an <attributes-list>
 ;	*		- tests if the Node is an <Element>
 ;	*TEXT*		- tests if the Node is a text node
 ;	*DATA*		- tests if the Node is a data node 
@@ -159,10 +159,10 @@
   (lambda (node)
     (and (pair? node)
 	 (not (memq (car node) 
-			 '(^ ^^ *PI* *COMMENT* *ENTITY*)))
+			 '(@ @@ *PI* *COMMENT* *ENTITY*)))
 	 (let ((nm (symbol->string (car node))))
 	   (cond 
-	     ((string-rindex nm #\:)	   
+	     ((string-rindex nm (lambda (ch) (char=? ch #\:)))	   
 	      => (lambda (pos) 
 	      (and 
 		(= pos (string-length ns-id))
@@ -422,7 +422,7 @@
 (define (sxml:node? node)
   (not (and 
 	 (pair? node)
-	 (memq (car node) '(^ ^^)))))
+	 (memq (car node) '(@ @@)))))
 
 ; Returns the list of attributes for a given SXML node
 ; Empty list is returned if the given node os not an element,
@@ -431,7 +431,7 @@
   (if (and  (sxml:element? obj) 
 	    (not (null? (cdr obj)))
 	    (pair? (cadr obj)) 
-	    (eq? '^ (caadr obj)))
+	    (eq? '@ (caadr obj)))
 	 (cdadr obj)
 	 '()))
 
