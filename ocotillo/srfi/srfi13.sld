@@ -1,6 +1,7 @@
 ;;> Initial SRFI 13 compatibility layer; additional procedures pending.
 (define-library (srfi 13)
-  (export string-prefix-length-ci string-suffix-length-ci string-prefix-ci? string-suffix-ci? string-contains-ci string-hash string-hash-ci
+  (export string-map string-for-each string-for-each-index string-map! string-reverse string-reverse! substring/shared xsubstring string-xcopy! string-append/shared string-concatenate/shared string-concatenate-reverse/shared
+          string-prefix-length-ci string-suffix-length-ci string-prefix-ci? string-suffix-ci? string-contains-ci string-hash string-hash-ci
           string-compare string-compare-ci string= string<> string< string> string<= string>= string-ci= string-ci<> string-ci< string-ci> string-ci<= string-ci>=
           string-every
           string-any
@@ -96,4 +97,16 @@
     (define string-suffix-ci? ocotillo.runtime.srfi13_runtime..string_suffix_ci_q)
     (define string-contains-ci ocotillo.runtime.srfi13_runtime..string_contains_ci)
     (define string-hash ocotillo.runtime.srfi13_runtime..string_hash)
-    (define string-hash-ci ocotillo.runtime.srfi13_runtime..string_hash_ci)))
+    (define string-hash-ci ocotillo.runtime.srfi13_runtime..string_hash_ci)
+    (define string-map ocotillo.runtime.srfi13_runtime..string_map)
+    (define string-for-each ocotillo.runtime.srfi13_runtime..string_for_each)
+    (define string-for-each-index ocotillo.runtime.srfi13_runtime..string_for_each_index)
+    (define string-map! ocotillo.runtime.srfi13_runtime..string_map_bang)
+    (define string-reverse ocotillo.runtime.srfi13_runtime..string_reverse)
+    (define string-reverse! ocotillo.runtime.srfi13_runtime..string_reverse_bang)
+    (define substring/shared ocotillo.runtime.srfi13_runtime..substring_shared)
+    (define xsubstring ocotillo.runtime.srfi13_runtime..xsubstring)
+    (define string-xcopy! ocotillo.runtime.srfi13_runtime..string_xcopy_bang)
+    (define string-append/shared ocotillo.runtime.srfi13_runtime..string_append_shared)
+    (define string-concatenate/shared ocotillo.runtime.srfi13_runtime..string_concatenate_shared)
+    (define string-concatenate-reverse/shared ocotillo.runtime.srfi13_runtime..string_concatenate_reverse_shared)))
