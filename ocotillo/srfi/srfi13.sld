@@ -1,0 +1,49 @@
+;;> Initial SRFI 13 compatibility layer; additional procedures pending.
+(define-library (srfi 13)
+  (export string-null?
+          string-tabulate
+          string-unfold
+          string-unfold-right
+          string-take
+          string-drop
+          string-take-right
+          string-drop-right
+          string-pad
+          string-pad-right
+          string-replace
+          string-prefix-length
+          string-suffix-length
+          string-prefix?
+          string-suffix?
+          string-contains
+          string-contains-right
+          string-concatenate
+          string-concatenate-reverse
+          string-join
+          string-fold
+          string-fold-right
+          reverse-list->string)
+  (import (only (srfi 152)
+          string-null?
+          string-tabulate
+          string-unfold
+          string-unfold-right
+          string-take
+          string-drop
+          string-take-right
+          string-drop-right
+          string-pad
+          string-pad-right
+          string-replace
+          string-prefix-length
+          string-suffix-length
+          string-prefix?
+          string-suffix?
+          string-contains
+          string-contains-right
+          string-concatenate
+          string-concatenate-reverse
+          string-join
+          string-fold
+          string-fold-right
+          reverse-list->string)))
