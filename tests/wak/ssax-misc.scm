@@ -1,0 +1,6 @@
+(import (scheme base) (wak ssax private misc))
+(unless (= (inc 1) 2) (error "inc"))
+(unless (= (dec 1) 0) (error "dec"))
+(unless (char=? (ascii->char 65) #\A) (error "ascii"))
+(unless (char=? (call-with-input-string "abc" read-char) #\a)
+  (error "input string"))
