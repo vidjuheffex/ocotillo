@@ -73,7 +73,7 @@ def _compare(s1, s2, start1=0, end1=None, start2=0, end2=None, *, insensitive=Fa
     start2, end2 = _range(b, start2, end2, "string comparison")
     a, b = a[start1:end1], b[start2:end2]
     if insensitive:
-        a, b = a.lower(), b.lower()
+        a, b = _fold_chars(a), _fold_chars(b)
     n = _common_length(a, b)
     return (a > b) - (a < b), start1 + n
 
@@ -107,3 +107,57 @@ string_ci_lt = _relation(lambda n: n < 0, True)
 string_ci_gt = _relation(lambda n: n > 0, True)
 string_ci_le = _relation(lambda n: n <= 0, True)
 string_ci_ge = _relation(lambda n: n >= 0, True)
+
+
+def _bounded(s, start, end):
+    text = string_text(s, "string operation")
+    start, end = _range(text, start, end, "string operation")
+    return text[start:end]
+
+
+def _fold_chars(text):
+    # Keep one code point per input character for index-returning operations.
+    return "".join(c.lower() if len(c.lower()) == 1 else c for c in text)
+
+
+def string_prefix_length_ci(s1, s2, start1=0, end1=None, start2=0, end2=None):
+    a = _fold_chars(_bounded(s1, start1, end1))
+    b = _fold_chars(_bounded(s2, start2, end2))
+    return _common_length(a, b)
+
+
+def string_suffix_length_ci(s1, s2, start1=0, end1=None, start2=0, end2=None):
+    a = _fold_chars(_bounded(s1, start1, end1))
+    b = _fold_chars(_bounded(s2, start2, end2))
+    return _common_length(a[::-1], b[::-1])
+
+
+def string_prefix_ci_q(s1, s2, start1=0, end1=None, start2=0, end2=None):
+    return _fold_chars(_bounded(s2, start2, end2)).startswith(
+        _fold_chars(_bounded(s1, start1, end1)))
+
+
+def string_suffix_ci_q(s1, s2, start1=0, end1=None, start2=0, end2=None):
+    return _fold_chars(_bounded(s2, start2, end2)).endswith(
+        _fold_chars(_bounded(s1, start1, end1)))
+
+
+def string_contains_ci(s1, s2, start1=0, end1=None, start2=0, end2=None):
+    a = _fold_chars(_bounded(s1, start1, end1))
+    b = _fold_chars(_bounded(s2, start2, end2))
+    index = a.find(b)
+    return start1 + index if index >= 0 else False
+
+
+def string_hash(s, bound=0, start=0, end=None):
+    if type(bound) is not int or bound < 0:
+        raise ValueError("expected a nonnegative exact integer hash bound")
+    result = 0
+    modulus = bound or (1 << 30)
+    for char in _bounded(s, start, end):
+        result = (result * 31 + ord(char)) % modulus
+    return result
+
+
+def string_hash_ci(s, bound=0, start=0, end=None):
+    return string_hash(_fold_chars(_bounded(s, start, end)), bound)
