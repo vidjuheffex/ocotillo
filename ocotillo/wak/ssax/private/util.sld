@@ -1,7 +1,7 @@
 ;; R7RS adaptation of SSAX utility procedures.
 (define-library (wak ssax private util)
   (export string->integer string-split make-char-quotator substring? string-whitespace?)
-  (import (scheme base) (scheme char) (only (srfi 13) string-contains))
+  (import (scheme base) (scheme char) (only (srfi 152) string-contains))
   (begin
     (define (substring? pattern str) (string-contains str pattern))
     (define (string-whitespace? str)
