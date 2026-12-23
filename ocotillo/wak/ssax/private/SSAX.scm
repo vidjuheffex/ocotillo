@@ -705,7 +705,7 @@
         (cond
           ((eof-object? c) #f)
           ((char-alphabetic? c) c)
-          ((string-index "0123456789.-_" c) c)
+          ((string-index "0123456789.-_" (lambda (ch) (char=? ch c))) c)
           (else #f)))
       port)))
 
