@@ -1,6 +1,7 @@
 """SRFI 13 adapters for the shared string algorithms."""
 
 from ocotillo.runtime import srfi152_runtime as shared
+from ocotillo.runtime.control_runtime import values
 from ocotillo.runtime.pairs import py_to_list
 from ocotillo.runtime.srfi14_runtime import GRAPHIC, WHITESPACE, char_set_contains_q, char_set_q
 from ocotillo.runtime.string_algorithms import _common_length
@@ -324,3 +325,11 @@ def string_kmp_partial_search(pat, rv, s, i, equal=char_eq_q,
         if i == len(rv):
             return -(pos + 1)
     return i
+
+
+def comparison_result(s1, s2, *bounds):
+    return values(*_compare(s1, s2, *bounds))
+
+
+def comparison_result_ci(s1, s2, *bounds):
+    return values(*_compare(s1, s2, *bounds, insensitive=True))
