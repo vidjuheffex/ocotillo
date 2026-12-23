@@ -215,7 +215,7 @@
            (pair? (cadr elem)) (eq? (caadr elem) '@))
       (and (not (null? (cddr elem)))  ; name, attributes, and SXML 2.X aux-list
            (null? (cdddr elem))
-           (pair? (caddr elem)) (eq? (caaddr elem) '^^))))
+           (pair? (caddr elem)) (eq? (caaddr elem) '@@))))
 
 ;-------------------------------------------------
 ; Handling SXML namespaces
@@ -248,7 +248,7 @@
         (lambda (node) (and (pair? node) (eq? (car node) '@))))
        elem))
      ((srl:select-kids  ; compatibility with SXML 2.X
-       (lambda (node) (and (pair? node) (eq? (car node) '^^))))
+       (lambda (node) (and (pair? node) (eq? (car node) '@@))))
       elem)))))
 
 ; Returns (listof <namespace-assoc>) for the SXML document node
@@ -428,7 +428,7 @@
              (srl:separate-list
               (lambda (item)
                 (and (pair? item)
-                     (or (eq? (car item) '^^)  ; aux-list in SXML 2.X
+                     (or (eq? (car item) '@@)  ; aux-list in SXML 2.X
                          (eq? (car item) '@)  ; aux-list in SXML 3.0
                          )))
               seq))
@@ -968,7 +968,7 @@
                 (content ((srl:select-kids
                            (lambda (node)  ; TODO: support SXML entities
                              (not (and (pair? node)
-                                       (memq (car node) '(@ ^^ *ENTITY*))))))
+                                       (memq (car node) '(@ @@ *ENTITY*))))))
                           node)))
             (call-with-values
              (lambda ()
@@ -1067,7 +1067,7 @@
                   (content ((srl:select-kids
                              (lambda (node)  ; TODO: support SXML entities
                                (not (and (pair? node)
-                                         (memq (car node) '(@ ^^ *ENTITY*))))))
+                                         (memq (car node) '(@ @@ *ENTITY*))))))
                             node)))
               (call-with-values
                (lambda ()
@@ -1168,7 +1168,7 @@
            ((srl:select-kids  ; document node content
              (lambda (node)  ; TODO: support SXML entities
                (not (and
-                     (pair? node) (memq (car node) '(@ ^^ *ENTITY*))))))
+                     (pair? node) (memq (car node) '(@ @@ *ENTITY*))))))
             doc))))
     (if (or (eq? method 'html) omit-xml-declaration?)
         (if (and indent (not (null? serialized-content)))
@@ -1196,7 +1196,7 @@
          ((srl:select-kids
            (lambda (node)  ; TODO: support SXML entities
              (not (and
-                   (pair? node) (memq (car node) '(@ ^^ *ENTITY*))))))
+                   (pair? node) (memq (car node) '(@ @@ *ENTITY*))))))
           doc))
         (namespace-assoc (srl:ns-assoc-for-top doc)))
     (let ((ns-prefix-assig
