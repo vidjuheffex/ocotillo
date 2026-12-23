@@ -1,6 +1,7 @@
 ;;> Initial SRFI 13 compatibility layer; additional procedures pending.
 (define-library (srfi 13)
-  (export string? make-string string string-length string-ref string-set! string-append list->string string-fill! string->list string-copy string-copy!
+  (export string-parse-start+end string-parse-final-start+end let-string-start+end check-substring-spec substring-spec-ok?
+          string? make-string string string-length string-ref string-set! string-append list->string string-fill! string->list string-copy string-copy!
           string-tokenize
           string-upcase string-downcase string-titlecase string-upcase! string-downcase! string-titlecase!
           string-map string-for-each string-for-each-index string-map! string-reverse string-reverse! substring/shared xsubstring string-xcopy! string-append/shared string-concatenate/shared string-concatenate-reverse/shared
@@ -40,7 +41,7 @@
           string-fold
           string-fold-right
           reverse-list->string)
-  (import (only (scheme base) define string? make-string string string-length string-ref string-set! string-append list->string string-fill! string->list string-copy string-copy!)
+  (import (only (scheme base) define define-syntax syntax-rules lambda let* if null? car cdr and <= exact-integer? unless error values call-with-values string? make-string string string-length string-ref string-set! string-append list->string string-fill! string->list string-copy string-copy!)
           ocotillo.lang.dot_syntax
           (only (srfi 152)
           string-null?
@@ -117,4 +118,35 @@
     (define string-upcase! ocotillo.runtime.srfi13_runtime..string_upcase_bang)
     (define string-downcase! ocotillo.runtime.srfi13_runtime..string_downcase_bang)
     (define string-titlecase! ocotillo.runtime.srfi13_runtime..string_titlecase_bang)
-    (define string-tokenize ocotillo.runtime.srfi13_runtime..string_tokenize)))
+    (define string-tokenize ocotillo.runtime.srfi13_runtime..string_tokenize)
+    (define (substring-spec-ok? s start end)
+      (and (string? s) (exact-integer? start) (exact-integer? end)
+           (<= 0 start end (string-length s))))
+    (define (check-substring-spec proc s start end)
+      (unless (substring-spec-ok? s start end)
+        (error "invalid substring specification" proc s start end)))
+    (define (string-parse-start+end proc s args)
+      (let* ((len (string-length s))
+             (start (if (null? args) 0 (car args)))
+             (tail (if (null? args) args (cdr args)))
+             (end (if (null? tail) len (car tail)))
+             (rest (if (null? tail) tail (cdr tail))))
+        (check-substring-spec proc s start end)
+        (values rest start end)))
+    (define (string-parse-final-start+end proc s args)
+      (call-with-values
+        (lambda () (string-parse-start+end proc s args))
+        (lambda (rest start end)
+          (unless (null? rest) (error "extra arguments" proc rest))
+          (values start end))))
+    (define-syntax let-string-start+end
+      (syntax-rules ()
+        ((_ (start end rest) proc s args body ...)
+         (call-with-values
+           (lambda () (string-parse-start+end proc s args))
+           (lambda (rest start end) body ...)))
+        ((_ (start end) proc s args body ...)
+         (call-with-values
+           (lambda () (string-parse-final-start+end proc s args))
+           (lambda (start end) body ...)))))
+  ))
