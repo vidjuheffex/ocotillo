@@ -34,6 +34,7 @@ class Srfi(NamedTuple):
 SRFIS = {
     1: Srfi("Lists", "Red"),
     8: Srfi("Receiving Multiple Values", "Yellow"),
+    13: Srfi("String libraries"),
     14: Srfi("Character Sets", "Red"),
     18: Srfi("Multithreading"),
     26: Srfi("Partial Application with cut and cute", "Yellow"),
