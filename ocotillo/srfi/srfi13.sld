@@ -1,6 +1,7 @@
 ;;> Initial SRFI 13 compatibility layer; additional procedures pending.
 (define-library (srfi 13)
-  (export string-parse-start+end string-parse-final-start+end let-string-start+end check-substring-spec substring-spec-ok?
+  (export make-kmp-restart-vector kmp-step string-kmp-partial-search
+          string-parse-start+end string-parse-final-start+end let-string-start+end check-substring-spec substring-spec-ok?
           string? make-string string string-length string-ref string-set! string-append list->string string-fill! string->list string-copy string-copy!
           string-tokenize
           string-upcase string-downcase string-titlecase string-upcase! string-downcase! string-titlecase!
@@ -149,4 +150,7 @@
          (call-with-values
            (lambda () (string-parse-final-start+end proc s args))
            (lambda (start end) body ...)))))
-  ))
+  
+    (define make-kmp-restart-vector ocotillo.runtime.srfi13_runtime..make_kmp_restart_vector)
+    (define kmp-step ocotillo.runtime.srfi13_runtime..kmp_step)
+    (define string-kmp-partial-search ocotillo.runtime.srfi13_runtime..string_kmp_partial_search)))
