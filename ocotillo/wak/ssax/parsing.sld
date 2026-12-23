@@ -1,6 +1,6 @@
 ;; Copyright 2009 Derick Eddington. MIT-style license in LICENSE.
 ;; R7RS adaptation of the upstream library declaration.
-;; Preserve the upstream SXML attribute marker ^ for now.
+;; Use the standard SXML attribute and namespace marker @.
 (define-library (wak ssax parsing)
   (export
     make-xml-token xml-token? xml-token-kind xml-token-head
