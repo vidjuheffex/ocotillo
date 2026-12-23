@@ -37,7 +37,7 @@
     (scheme base)
     (scheme cxr)
     (scheme char)
-    (rename (only (srfi 152) string-index-right)
+    (rename (only (srfi 152) string-index-right string-prefix?)
             (string-index-right string-rindex))
     (wak ssax private misc)
     (wak ssax private output)
