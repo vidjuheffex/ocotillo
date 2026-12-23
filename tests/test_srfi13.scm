@@ -54,4 +54,36 @@
   (test-assert (s:substring-spec-ok? "abc" 0 3))
   (test-equal #f (s:substring-spec-ok? "abc" 0 4))
   (test-equal #f (s:substring-spec-ok? "abc" 2 1)))
+(test-group "optional arguments"
+  (test-equal '(0 3)
+    (call-with-values
+      (lambda () (s:string-parse-final-start+end 'test "abc" '()))
+      list))
+  (test-equal '(1 3)
+    (call-with-values
+      (lambda () (s:string-parse-final-start+end 'test "abc" '(1)))
+      list))
+  (test-equal '((extra) 1 2)
+    (call-with-values
+      (lambda () (s:string-parse-start+end 'test "abc" '(1 2 extra)))
+      list))
+  (test-error (s:string-parse-final-start+end 'test "abc" '(0 2 extra)))
+  (test-error (s:check-substring-spec 'test "abc" 0 4)))
+(test-group "KMP"
+  (let ((rv (s:make-kmp-restart-vector "abc")))
+    (test-equal '#(-1 0 0) rv)
+    (test-equal 1 (s:kmp-step "abc" rv #\a 0 char=? 0))
+    (test-equal 0 (s:kmp-step "abc" rv #\x 1 char=? 0))
+    (test-equal 2 (s:string-kmp-partial-search "abc" rv "xxab" 0))
+    (test-equal -1 (s:string-kmp-partial-search "abc" rv "c" 2))))
+(test-group "Unicode and bounds"
+  (test-equal 1 (s:string-index "😀λx" #\λ))
+  (test-equal "Λ" (s:string-upcase "aλb" 1 2))
+  (test-equal "😀λ" (s:string-reverse "λ😀"))
+  (test-equal 1 (s:string-contains-ci "😀Λ" "λ"))
+  (test-equal "" (s:string-filter #\x "abc"))
+  (test-equal #f (s:string-index "" #\a))
+  (test-error (s:string-index "abc" #\a -1))
+  (test-error (s:string-map char-upcase "abc" 0 4))
+  (test-error (s:string-index "abc" 42)))
 (test-end "srfi-13")
