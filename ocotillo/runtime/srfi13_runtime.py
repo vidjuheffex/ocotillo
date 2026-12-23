@@ -3,8 +3,10 @@
 from ocotillo.runtime import srfi152_runtime as shared
 from ocotillo.runtime.srfi14_runtime import char_set_contains_q, char_set_q
 from ocotillo.runtime.string_algorithms import _common_length
-from ocotillo.runtime.string_runtime import _range, char_whitespace_q
-from ocotillo.runtime.text import Character, string_text
+from ocotillo.runtime.string_runtime import (
+    _mutable, _range, char_whitespace_q, string_append, string_copy_bang,
+)
+from ocotillo.runtime.text import Character, MutableString, char_text, string_text
 
 
 def criterion(value):
@@ -161,3 +163,60 @@ def string_hash(s, bound=0, start=0, end=None):
 
 def string_hash_ci(s, bound=0, start=0, end=None):
     return string_hash(_fold_chars(_bounded(s, start, end)), bound)
+
+
+def string_map(proc, s, start=0, end=None):
+    return MutableString("".join(
+        char_text(proc(Character(c)), "string-map")
+        for c in _bounded(s, start, end)))
+
+
+def string_for_each(proc, s, start=0, end=None):
+    for c in _bounded(s, start, end):
+        proc(Character(c))
+
+
+def string_for_each_index(proc, s, start=0, end=None):
+    for i in range(*_range(string_text(s, "string-for-each-index"),
+                           start, end, "string-for-each-index")):
+        proc(i)
+
+
+def _overwrite(s, start, end, transform):
+    target = _mutable(s, "string mutation")
+    start, end = _range(target, start, end, "string mutation")
+    target.replace_range(start, end, transform(target.data[start:end]))
+    return target
+
+
+def string_map_bang(proc, s, start=0, end=None):
+    return _overwrite(s, start, end, lambda text: "".join(
+        char_text(proc(Character(c)), "string-map!") for c in text))
+
+
+def string_reverse(s, start=0, end=None):
+    return MutableString(_bounded(s, start, end)[::-1])
+
+
+def string_reverse_bang(s, start=0, end=None):
+    return _overwrite(s, start, end, lambda text: text[::-1])
+
+
+def substring_shared(s, start=0, end=None):
+    return MutableString(_bounded(s, start, end))
+
+
+def xsubstring(s, first, last=None, start=0, end=None):
+    text = _bounded(s, start, end)
+    if last is None:
+        last = first + len(text)
+    return shared.string_replicate(MutableString(text), first, last)
+
+
+def string_xcopy_bang(target, at, s, first, last=None, start=0, end=None):
+    return string_copy_bang(target, at, xsubstring(s, first, last, start, end))
+
+
+string_append_shared = string_append
+string_concatenate_shared = shared.string_concatenate
+string_concatenate_reverse_shared = shared.string_concatenate_reverse
