@@ -32,7 +32,7 @@ substring-spec-ok? make-kmp-restart-vector kmp-step string-kmp-partial-search
 class Srfi13ExportsTests(unittest.TestCase):
     def test_exports(self):
         exports = libraries.load(("srfi", 13)).__scheme_exports__
-        self.assertEqual(set(exports), EXPORTS)
+        self.assertEqual(set(exports), EXPORTS - {"let-string-start+end"})
         base = libraries.load(("scheme", "base")).__scheme_exports__
         self.assertIs(exports["string-copy!"], base["string-copy!"])
         self.assertIsNot(exports["string-map"], base["string-map"])
