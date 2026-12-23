@@ -5,7 +5,7 @@ from ocotillo.runtime.pairs import py_to_list
 from ocotillo.runtime.srfi14_runtime import GRAPHIC, WHITESPACE, char_set_contains_q, char_set_q
 from ocotillo.runtime.string_algorithms import _common_length
 from ocotillo.runtime.string_runtime import (
-    _mutable, _range, char_downcase, char_upcase,
+    _mutable, _range, char_downcase, char_eq_q, char_upcase,
     string_append, string_copy_bang,
 )
 from ocotillo.runtime.text import Character, MutableString, char_text, string_text
@@ -287,3 +287,40 @@ def string_tokenize(s, token_set=GRAPHIC, start=0, end=None):
     if first is not None:
         tokens.append(MutableString(text[first:]))
     return py_to_list(tokens)
+
+
+def make_kmp_restart_vector(pat, equal=char_eq_q, start=0, end=None):
+    chars = list(map(Character, _bounded(pat, start, end)))
+    rv = [-1] * len(chars)
+    j = -1
+    for i in range(1, len(chars)):
+        while j >= 0 and equal(chars[i - 1], chars[j]) is False:
+            j = rv[j]
+        j += 1
+        rv[i] = rv[j] if equal(chars[i], chars[j]) is not False else j
+    return rv
+
+
+def kmp_step(pat, rv, c, i, equal, p_start):
+    text = string_text(pat, "kmp-step")
+    _range(text, p_start, p_start + len(rv), "kmp-step")
+    if type(i) is not int or not 0 <= i < len(rv):
+        raise ValueError("invalid KMP search state")
+    while i >= 0:
+        if equal(c, Character(text[p_start + i])) is not False:
+            return i + 1
+        i = rv[i]
+    return 0
+
+
+def string_kmp_partial_search(pat, rv, s, i, equal=char_eq_q,
+                              p_start=0, s_start=0, s_end=None):
+    text = string_text(s, "string-kmp-partial-search")
+    s_start, s_end = _range(text, s_start, s_end, "string-kmp-partial-search")
+    if type(i) is not int or not 0 <= i < len(rv):
+        raise ValueError("invalid KMP search state")
+    for pos in range(s_start, s_end):
+        i = kmp_step(pat, rv, Character(text[pos]), i, equal, p_start)
+        if i == len(rv):
+            return -(pos + 1)
+    return i
