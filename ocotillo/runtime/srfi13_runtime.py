@@ -1,10 +1,11 @@
 """SRFI 13 adapters for the shared string algorithms."""
 
 from ocotillo.runtime import srfi152_runtime as shared
-from ocotillo.runtime.srfi14_runtime import char_set_contains_q, char_set_q
+from ocotillo.runtime.pairs import py_to_list
+from ocotillo.runtime.srfi14_runtime import GRAPHIC, WHITESPACE, char_set_contains_q, char_set_q
 from ocotillo.runtime.string_algorithms import _common_length
 from ocotillo.runtime.string_runtime import (
-    _mutable, _range, char_downcase, char_upcase, char_whitespace_q,
+    _mutable, _range, char_downcase, char_upcase,
     string_append, string_copy_bang,
 )
 from ocotillo.runtime.text import Character, MutableString, char_text, string_text
@@ -57,15 +58,15 @@ def string_delete(pred, s, start=0, end=None):
     return shared.string_remove(criterion(pred), s, start, end)
 
 
-def string_trim(s, pred=char_whitespace_q, start=0, end=None):
+def string_trim(s, pred=WHITESPACE, start=0, end=None):
     return shared.string_trim(s, criterion(pred), start, end)
 
 
-def string_trim_right(s, pred=char_whitespace_q, start=0, end=None):
+def string_trim_right(s, pred=WHITESPACE, start=0, end=None):
     return shared.string_trim_right(s, criterion(pred), start, end)
 
 
-def string_trim_both(s, pred=char_whitespace_q, start=0, end=None):
+def string_trim_both(s, pred=WHITESPACE, start=0, end=None):
     return shared.string_trim_both(s, criterion(pred), start, end)
 
 
@@ -120,7 +121,7 @@ def _bounded(s, start, end):
 
 def _fold_chars(text):
     # Keep one code point per input character for index-returning operations.
-    return "".join(c.lower() if len(c.lower()) == 1 else c for c in text)
+    return "".join(char_downcase(char_upcase(Character(c))).value for c in text)
 
 
 def string_prefix_length_ci(s1, s2, start1=0, end1=None, start2=0, end2=None):
@@ -269,3 +270,20 @@ def string_titlecase(s, start=0, end=None):
 
 def string_titlecase_bang(s, start=0, end=None):
     return _overwrite(s, start, end, _titlecase)
+
+def string_tokenize(s, token_set=GRAPHIC, start=0, end=None):
+    if not char_set_q(token_set):
+        raise TypeError("string-tokenize expected a character set")
+    text = _bounded(s, start, end)
+    tokens = []
+    first = None
+    for i, c in enumerate(text):
+        if char_set_contains_q(token_set, Character(c)):
+            if first is None:
+                first = i
+        elif first is not None:
+            tokens.append(MutableString(text[first:i]))
+            first = None
+    if first is not None:
+        tokens.append(MutableString(text[first:]))
+    return py_to_list(tokens)
