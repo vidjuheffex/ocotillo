@@ -57,6 +57,9 @@
   (test-equal #f (s:substring-spec-ok? "abc" 0 4))
   (test-equal #f (s:substring-spec-ok? "abc" 2 1)))
 (test-group "optional arguments"
+  (test-equal '(1 2)
+    (s:let-string-start+end (start end) 'test "abc" '(1 2)
+      (list start end)))
   (test-equal '(0 3)
     (call-with-values
       (lambda () (s:string-parse-final-start+end 'test "abc" '()))
