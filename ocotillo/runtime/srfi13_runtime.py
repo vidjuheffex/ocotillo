@@ -94,8 +94,8 @@ def string_compare_ci(s1, s2, less, equal, greater, *bounds):
 
 def _relation(predicate, insensitive=False):
     def compare(s1, s2, *bounds):
-        order, index = _compare(s1, s2, *bounds, insensitive=insensitive)
-        return index if predicate(order) else False
+        order, _ = _compare(s1, s2, *bounds, insensitive=insensitive)
+        return predicate(order)
     return compare
 
 
