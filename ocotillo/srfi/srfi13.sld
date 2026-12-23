@@ -1,6 +1,8 @@
 ;;> Initial SRFI 13 compatibility layer; additional procedures pending.
 (define-library (srfi 13)
-  (export string-upcase string-downcase string-titlecase string-upcase! string-downcase! string-titlecase!
+  (export string? make-string string string-length string-ref string-set! string-append list->string string-fill! string->list string-copy string-copy!
+          string-tokenize
+          string-upcase string-downcase string-titlecase string-upcase! string-downcase! string-titlecase!
           string-map string-for-each string-for-each-index string-map! string-reverse string-reverse! substring/shared xsubstring string-xcopy! string-append/shared string-concatenate/shared string-concatenate-reverse/shared
           string-prefix-length-ci string-suffix-length-ci string-prefix-ci? string-suffix-ci? string-contains-ci string-hash string-hash-ci
           string-compare string-compare-ci string= string<> string< string> string<= string>= string-ci= string-ci<> string-ci< string-ci> string-ci<= string-ci>=
@@ -32,14 +34,13 @@
           string-prefix?
           string-suffix?
           string-contains
-          string-contains-right
           string-concatenate
           string-concatenate-reverse
           string-join
           string-fold
           string-fold-right
           reverse-list->string)
-  (import (only (scheme base) define)
+  (import (only (scheme base) define string? make-string string string-length string-ref string-set! string-append list->string string-fill! string->list string-copy string-copy!)
           ocotillo.lang.dot_syntax
           (only (srfi 152)
           string-null?
@@ -58,7 +59,6 @@
           string-prefix?
           string-suffix?
           string-contains
-          string-contains-right
           string-concatenate
           string-concatenate-reverse
           string-join
@@ -116,4 +116,5 @@
     (define string-titlecase ocotillo.runtime.srfi13_runtime..string_titlecase)
     (define string-upcase! ocotillo.runtime.srfi13_runtime..string_upcase_bang)
     (define string-downcase! ocotillo.runtime.srfi13_runtime..string_downcase_bang)
-    (define string-titlecase! ocotillo.runtime.srfi13_runtime..string_titlecase_bang)))
+    (define string-titlecase! ocotillo.runtime.srfi13_runtime..string_titlecase_bang)
+    (define string-tokenize ocotillo.runtime.srfi13_runtime..string_tokenize)))
