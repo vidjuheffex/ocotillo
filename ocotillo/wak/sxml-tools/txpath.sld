@@ -56,7 +56,8 @@
     (scheme read)
     (rename (only (scheme base) exact inexact)
             (exact inexact->exact) (inexact exact->inexact))
-    (only (srfi 152) string-prefix? string-index-right)
+    (rename (only (srfi 13) string-index-right string-prefix-ci?)
+            (string-index-right string-rindex))
     (wak sxml-tools xpath-parser)
     (wak sxml-tools sxml-tools)
     (wak sxml-tools sxpath-ext)
@@ -64,10 +65,5 @@
     (wak ssax private output)
     (wak ssax private util))
 
-  (begin
-    (define (string-rindex str ch)
-      (string-index-right str (lambda (c) (char=? c ch))))
-    (define (string-prefix-ci? prefix str)
-      (string-prefix? (string-foldcase prefix) (string-foldcase str))))
   (include "upstream/txpath.scm")
 )
