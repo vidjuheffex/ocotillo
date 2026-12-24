@@ -33,6 +33,7 @@ class Srfi(NamedTuple):
 # and the SRFIs that supply Ocotillo's Yellow features.
 SRFIS = {
     1: Srfi("Lists", "Red"),
+    2: Srfi("AND-LET*: Conditional Bindings"),
     8: Srfi("Receiving Multiple Values", "Yellow"),
     14: Srfi("Character Sets", "Red"),
     18: Srfi("Multithreading"),
