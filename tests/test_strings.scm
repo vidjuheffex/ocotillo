@@ -112,3 +112,16 @@
     (display #\! out)
     (test-equal "write names the character and display emits it" "#\\space!"
                 (get-output-string out))))
+
+
+(test-group "Unicode simple character case mappings"
+  (test-eqv #\i (char-downcase #\x0130))
+  (test-eqv #\x1f88 (char-upcase #\x1f80))
+  (test-eqv #\x00df (char-upcase #\x00df))
+  (test-eqv #\x00df (char-foldcase #\x1e9e))
+  (test-eqv #\x03c3 (char-foldcase #\x03c2))
+  (test-eqv #\x0130 (char-foldcase #\x0130))
+  (test-assert (char-ci=? #\x1e9e #\x00df))
+  (test-assert (char-ci=? #\x03c2 #\x03c3))
+  (test-equal "SS" (string-upcase "ß"))
+  (test-equal "i̇" (string-downcase "İ")))
