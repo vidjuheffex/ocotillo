@@ -105,4 +105,14 @@
     (call/cc
       (lambda (exit)
         (s:string-every (lambda (c) (exit 42)) "a")))))
+(test-group "Unicode simple case mappings"
+  (test-equal "i" (s:string-downcase "İ"))
+  (test-equal "ß" (s:string-upcase "ß"))
+  (test-equal "ᾈ" (s:string-upcase "ᾀ"))
+  (test-equal "ǅ" (s:string-titlecase "ǆ"))
+  (test-equal "中A" (s:string-titlecase "中a"))
+  (test-equal #t (s:string-ci= "İ" "i"))
+  (let ((s (string-copy "İß")))
+    (s:string-downcase! s)
+    (test-equal "iß" s)))
 (test-end "srfi-13")
