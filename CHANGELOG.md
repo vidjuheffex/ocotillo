@@ -9,6 +9,11 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- `(srfi 2)` provides `and-let*` for sequential conditional bindings and
+  short-circuit evaluation.
+
 ## [0.15.3] - 2026-12-21
 
 ### Fixed
