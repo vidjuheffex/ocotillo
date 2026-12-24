@@ -13,6 +13,7 @@ minor number and anything else raises the patch number.
 
 - `(srfi 2)` provides `and-let*` for sequential conditional bindings and
   short-circuit evaluation.
+- Add the SRFI 13 string library, sharing string algorithms with SRFI 152.
 
 ### Fixed
 
