@@ -11,7 +11,15 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- `(srfi 2)` provides `and-let*` for sequential conditional bindings and
+  short-circuit evaluation.
 - Add the SRFI 13 string library, sharing string algorithms with SRFI 152.
+
+### Fixed
+
+- Use Unicode 17.0.0 simple case mappings for `char-upcase`,
+  `char-downcase`, `char-foldcase`, and case-insensitive character comparisons.
+  String case conversion continues to use full Unicode mappings.
 
 ## [0.15.3] - 2026-12-21
 
