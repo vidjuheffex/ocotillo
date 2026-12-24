@@ -23,14 +23,6 @@ def criterion(value):
     raise TypeError("expected a character, character set or procedure")
 
 
-def string_every(pred, s, start=0, end=None):
-    return shared.string_every(criterion(pred), s, start, end)
-
-
-def string_any(pred, s, start=0, end=None):
-    return shared.string_any(criterion(pred), s, start, end)
-
-
 def string_index(s, pred, start=0, end=None):
     return shared.string_index(s, criterion(pred), start, end)
 
@@ -81,16 +73,6 @@ def _compare(s1, s2, start1=0, end1=None, start2=0, end2=None, *, insensitive=Fa
         a, b = _fold_chars(a), _fold_chars(b)
     n = _common_length(a, b)
     return (a > b) - (a < b), start1 + n
-
-
-def string_compare(s1, s2, less, equal, greater, *bounds):
-    order, index = _compare(s1, s2, *bounds)
-    return (less, equal, greater)[order + 1](index)
-
-
-def string_compare_ci(s1, s2, less, equal, greater, *bounds):
-    order, index = _compare(s1, s2, *bounds, insensitive=True)
-    return (less, equal, greater)[order + 1](index)
 
 
 def _relation(predicate, insensitive=False):
