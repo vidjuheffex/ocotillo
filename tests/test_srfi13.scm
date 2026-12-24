@@ -115,4 +115,27 @@
   (let ((s (string-copy "İß")))
     (s:string-downcase! s)
     (test-equal "iß" s)))
+(test-group "callback tail recursion"
+  (test-equal 'done
+    (let loop ((n 5000))
+      (if (= n 0) 'done
+          (s:string-every (lambda (c) (loop (- n 1))) "a"))))
+  (test-equal 'done
+    (let loop ((n 5000))
+      (if (= n 0) 'done
+          (s:string-any (lambda (c) (loop (- n 1))) "a"))))
+  (test-equal 'done
+    (let loop ((n 5000))
+      (if (= n 0) 'done
+          (s:string-compare "a" "a"
+            (lambda (i) #f)
+            (lambda (i) (loop (- n 1)))
+            (lambda (i) #f)))))
+  (test-equal 'done
+    (let loop ((n 5000))
+      (if (= n 0) 'done
+          (s:string-compare-ci "A" "a"
+            (lambda (i) #f)
+            (lambda (i) (loop (- n 1)))
+            (lambda (i) #f))))))
 (test-end "srfi-13")
