@@ -21,7 +21,7 @@
     (scheme cxr)
     (scheme char)
     (scheme write)
-    (wak sxml-tools private and-let)
+    (srfi 2)
     (wak sxml-tools xpath-parser)
     (wak ssax private output))
                 
