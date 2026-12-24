@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ocotillo.runtime._unicode_simple_case import FOLD, LOWER, UPPER
 from ocotillo.runtime.pairs import list_to_py, py_to_list
 from ocotillo.runtime.text import (
     Character,
@@ -239,22 +240,22 @@ def digit_value(char):
     return int(char) if char.isdecimal() else False
 
 
-def _single_char(result, original):
-    # Case mappings like "ß" -> "SS" aren't single characters; R7RS char
-    # procedures return the character unchanged then.
-    return Character(result) if len(result) == 1 else original
+def _simple_case(char, mapping, who):
+    code = ord(char_text(char, who))
+    return Character(chr(mapping.get(code, code)))
 
 
 def char_upcase(char):
-    return _single_char(char_text(char, "char-upcase").upper(), char)
+    return _simple_case(char, UPPER, "char-upcase")
 
 
 def char_downcase(char):
-    return _single_char(char_text(char, "char-downcase").lower(), char)
+    return _simple_case(char, LOWER, "char-downcase")
 
 
 def char_foldcase(char):
-    return _single_char(char_text(char, "char-foldcase").casefold(), char)
+    return _simple_case(char, FOLD, "char-foldcase")
+
 
 
 def string_upcase(value):
@@ -269,11 +270,15 @@ def string_foldcase(value):
     return MutableString(string_text(value, "string-foldcase").casefold())
 
 
-char_ci_eq_q = _char_comparison("char-ci=?", _eq, str.casefold)
-char_ci_lt_q = _char_comparison("char-ci<?", _lt, str.casefold)
-char_ci_gt_q = _char_comparison("char-ci>?", _gt, str.casefold)
-char_ci_le_q = _char_comparison("char-ci<=?", _le, str.casefold)
-char_ci_ge_q = _char_comparison("char-ci>=?", _ge, str.casefold)
+def _simple_fold_text(text):
+    return text.translate(FOLD)
+
+
+char_ci_eq_q = _char_comparison("char-ci=?", _eq, _simple_fold_text)
+char_ci_lt_q = _char_comparison("char-ci<?", _lt, _simple_fold_text)
+char_ci_gt_q = _char_comparison("char-ci>?", _gt, _simple_fold_text)
+char_ci_le_q = _char_comparison("char-ci<=?", _le, _simple_fold_text)
+char_ci_ge_q = _char_comparison("char-ci>=?", _ge, _simple_fold_text)
 
 string_ci_eq_q = _comparison("string-ci=?", _eq, str.casefold)
 string_ci_lt_q = _comparison("string-ci<?", _lt, str.casefold)
