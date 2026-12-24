@@ -9,6 +9,11 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- `(srfi 2)` provides `and-let*` for sequential conditional bindings and
+  short-circuit evaluation.
+
 ### Fixed
 
 - Use Unicode 17.0.0 simple case mappings for `char-upcase`,
