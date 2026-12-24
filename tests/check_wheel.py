@@ -243,6 +243,13 @@ def main():
 (display (textual-append (string-join '("a" "λ") "") (text #\\x1f600)))
 """)
         check(run("ocotillo", texts) == "aλ😀", "installed string and text libraries")
+        srfi13 = write("plain/srfi13.scm", """
+(import (scheme base) (scheme write) (prefix (srfi 13) s:))
+(display (s:string-contains-ci "xABC" "ab"))
+(display (cond-expand (srfi-13 "yes") (else "no")))
+""")
+        check(run("ocotillo", srfi13) == "1yes", "installed SRFI 13 and feature")
+
         formatting = write("plain/formatting.scm", """
 (import (scheme base) (scheme write) (srfi 48))
 (display (format "~a ~x ~0,2F" "format" 255 1/3))
