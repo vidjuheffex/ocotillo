@@ -1,0 +1,20 @@
+;;> Sequential conditional bindings and short-circuit evaluation.
+(define-library (srfi 2)
+  (export and-let*)
+  (import (scheme base))
+  (begin
+    (define-syntax and-let*
+      (syntax-rules ()
+        ((_ ()) #t)
+        ((_ () body body* ...) (let () body body* ...))
+        ((_ ((name expr)))
+         (let ((name expr)) name))
+        ((_ ((expr))) expr)
+        ((_ (name)) name)
+        ((_ ((name expr) rest ...) body ...)
+         (let ((name expr))
+           (and name (and-let* (rest ...) body ...))))
+        ((_ ((expr) rest ...) body ...)
+         (and expr (and-let* (rest ...) body ...)))
+        ((_ (name rest ...) body ...)
+         (and name (and-let* (rest ...) body ...)))))))
