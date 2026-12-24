@@ -1,12 +1,13 @@
 """SRFI 13 adapters for the shared string algorithms."""
 
 from ocotillo.runtime import srfi152_runtime as shared
+from ocotillo.runtime._unicode_simple_case import LOWER, TITLE, UPPER, is_cased
 from ocotillo.runtime.control_runtime import values
 from ocotillo.runtime.pairs import py_to_list
 from ocotillo.runtime.srfi14_runtime import GRAPHIC, WHITESPACE, char_set_contains_q, char_set_q
 from ocotillo.runtime.string_algorithms import _common_length
 from ocotillo.runtime.string_runtime import (
-    _mutable, _range, char_downcase, char_eq_q, char_upcase,
+    _mutable, _range, char_eq_q,
     string_append, string_copy_bang,
 )
 from ocotillo.runtime.text import Character, MutableString, char_text, string_text
@@ -104,7 +105,7 @@ def _bounded(s, start, end):
 
 def _fold_chars(text):
     # Keep one code point per input character for index-returning operations.
-    return "".join(char_downcase(char_upcase(Character(c))).value for c in text)
+    return text.translate(UPPER).translate(LOWER)
 
 
 def string_prefix_length_ci(s1, s2, start1=0, end1=None, start2=0, end2=None):
@@ -214,36 +215,32 @@ string_concatenate_reverse_shared = shared.string_concatenate_reverse
 
 
 def _case(text, proc):
-    return "".join(proc(Character(c)).value for c in text)
+    return text.translate(proc)
 
 
 def string_upcase(s, start=0, end=None):
-    return MutableString(_case(_bounded(s, start, end), char_upcase))
+    return MutableString(_case(_bounded(s, start, end), UPPER))
 
 
 def string_downcase(s, start=0, end=None):
-    return MutableString(_case(_bounded(s, start, end), char_downcase))
+    return MutableString(_case(_bounded(s, start, end), LOWER))
 
 
 def string_upcase_bang(s, start=0, end=None):
-    return _overwrite(s, start, end, lambda text: _case(text, char_upcase))
+    return _overwrite(s, start, end, lambda text: _case(text, UPPER))
 
 
 def string_downcase_bang(s, start=0, end=None):
-    return _overwrite(s, start, end, lambda text: _case(text, char_downcase))
+    return _overwrite(s, start, end, lambda text: _case(text, LOWER))
 
 
 def _titlecase(text):
     result = []
-    in_word = False
+    previous_cased = False
     for c in text:
-        if c.isalpha():
-            mapped = c.lower() if in_word else c.title()
-            result.append(mapped if len(mapped) == 1 else c)
-            in_word = True
-        else:
-            result.append(c)
-            in_word = False
+        mapping = LOWER if previous_cased else TITLE
+        result.append(chr(mapping.get(ord(c), ord(c))))
+        previous_cased = is_cased(c)
     return "".join(result)
 
 
