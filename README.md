@@ -171,6 +171,10 @@ and both the runtime and language server discover them without loading
 provider Python code. See the [packaging guide](docs/packaging.md) for a
 complete example, publishing to PyPI and editable-install configuration.
 
+[Run the frame clock example](docs/packaging.md#run-the-frame-clock-example)
+to build a wheel and use the same Scheme procedure from Python, a Qt
+desktop app and a local HTTP server.
+
 ## Using Akku packages
 
 Programs and the REPL import the R7RS libraries that
