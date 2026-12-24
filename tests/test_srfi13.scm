@@ -5,6 +5,8 @@
         (srfi 64))
 
 (test-begin "srfi-13")
+(test-assert (cond-expand (srfi-13 #t) (else #f)))
+(test-assert (cond-expand ((library (srfi 13)) #t) (else #f)))
 (test-group "character criteria"
   (test-equal 2 (s:string-index "aab" #\b))
   (test-equal 0 (s:string-index "abc" char-set:letter))
