@@ -31,7 +31,7 @@
     (scheme cxr)
     (rename (only (scheme base) inexact) (inexact exact->inexact))
     (only (srfi 1) filter)
-    (srfi 2)
+    (wak sxml-tools private and-let)
     (wak ssax private output))
                 
   (include "upstream/xpath-parser.scm")
