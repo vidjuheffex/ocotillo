@@ -207,7 +207,7 @@
      ((eqv? n 1) (list (car nodelist)))
      ((negative? n) ((node-pos (+ n 1 (length nodelist))) nodelist))
      (else
-      (assert (positive? n))
+      (unless (positive? n) (error "node-pos requires a positive position" n))
       ((node-pos (dec n)) (cdr nodelist))))))
 
 ; filter:: Converter -> Converter
