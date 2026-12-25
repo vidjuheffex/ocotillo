@@ -1,7 +1,7 @@
 ;; See file htmlprag.ss for legal info.
 ;; $Id: test-htmlprag.ss,v 1.3 2009/11/08 08:24:11 neilpair Exp $
 
-(import (scheme base) (scheme write) (wak htmlprag))
+(import (scheme base) (scheme write) (htmlprag))
 (define-syntax testeez
   (syntax-rules ()
     ((_ name body ...) (begin body ...))))
