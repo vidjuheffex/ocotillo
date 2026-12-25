@@ -335,7 +335,11 @@ def bundled_libraries():
     """The source files of the libraries in the package, by module name."""
     global _bundled
     if _bundled is None:
-        _bundled = {path.stem: path for path in sorted(package_dir().glob("*/*.sld"))}
+        _bundled = {
+            path.stem: path
+            for path in sorted(package_dir().glob("*/*.sld"))
+            if path.parent.name != "wak"
+        }
     return _bundled
 
 
