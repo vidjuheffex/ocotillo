@@ -1,7 +1,7 @@
 ;; Copyright 2009 Derick Eddington.  My MIT-style license is in the file named
 ;; LICENSE from the original collection this file is distributed with.
 
-(define-library (wak htmlprag)
+(define-library (htmlprag)
   (export
    html->shtml
    html->sxml
