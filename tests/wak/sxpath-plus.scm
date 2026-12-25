@@ -37,6 +37,6 @@
                               (group (item "C") (item "D")))
        ((sxpath+ ((group (item)))) nested-tree))
 (check "nested path and positional reducer" '((item "B"))
-       ((sxpath+ (((group 1) item) 2)) nested-tree))
+       ((sxpath+ ((((group 1) item) 2))) nested-tree))
 (check "multiple reducers" '((group (item "C") (item "D")))
        ((sxpath+ ((group (item) 2))) nested-tree))
