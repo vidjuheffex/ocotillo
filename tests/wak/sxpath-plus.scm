@@ -1,6 +1,6 @@
 (import (scheme base)
-        (wak sxml-tools sxpath)
-        (wak sxml-tools sxpath-plus))
+        (sxml sxpath)
+        (sxml sxpath-plus))
 (define tree '(root (item "A") (item "B") (group (item "C"))))
 (define (check name expected actual)
   (unless (equal? expected actual) (error name expected actual)))
