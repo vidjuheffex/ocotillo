@@ -1,5 +1,5 @@
 (import (scheme base) (scheme write)
-        (wak ssax private error) (wak ssax raise))
+        (ssax private error) (ssax raise))
 (unless (guard (ex ((error-object? ex)
                     (string=? (error-object-message ex) "bad42")))
           ((make-errorer 'test) "bad" 42)
