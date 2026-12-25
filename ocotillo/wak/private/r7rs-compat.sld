@@ -1,4 +1,4 @@
-(define-library (wak private r7rs-compat)
+(define-library (sxml private r7rs-compat)
   (export define define-syntax syntax-rules lambda quote quasiquote unquote
     unquote-splicing if cond case else => and or begin let let* letrec letrec*
     let-values let*-values define-values set! do
