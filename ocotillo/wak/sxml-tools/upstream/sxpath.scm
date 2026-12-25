@@ -78,7 +78,7 @@
       ((eq? '// (car path))
        (if (or (null? (cdr path))
                (not (symbol? (cadr path)))
-               (eq? (cadr path) '^))
+               (eq? (cadr path) '@))
            (loop (cons (sxml:descendant-or-self sxml:node?)
                        converters)
                  (cons #f root-vars)
@@ -204,10 +204,10 @@
 	      (cons (sxml:attr nd (car lpr))
 		    nd))
 	    ; Selects elements with ID attributes
-	    ;  using (lpath ,(node-self (sxpath '(^ attrname))))
+	    ;  using (lpath ,(node-self (sxpath '(@ attrname))))
 	    ((sxpath (reverse (cons 
 			  (lambda(n r+v)
-			   ((node-self (sxpath `(^ ,(car lpr)))) n))
+			   ((node-self (sxpath `(@ ,(car lpr)))) n))
 				(cddr lpr)))) node))   
 	  ))
       lpaths)))
