@@ -1,6 +1,6 @@
 (import (scheme base)
-        (wak ssax parsing)
-        (wak sxml-tools sxpathlib))
+        (ssax parsing)
+        (sxml sxpathlib))
 
 (define (check name expected actual)
   (unless (equal? expected actual)
