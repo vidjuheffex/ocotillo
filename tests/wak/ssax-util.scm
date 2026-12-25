@@ -1,4 +1,4 @@
-(import (scheme base) (wak ssax private util))
+(import (scheme base) (ssax private util))
 (unless (equal? (string-split ":a::" '(#\:)) '("" "a" "" "")) (error "split"))
 (unless (equal? (string-split " a b  " '() 1) '("a b  ")) (error "limit"))
 (unless (= (string->integer "123" 0 3) 123) (error "integer"))
