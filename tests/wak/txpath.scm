@@ -1,7 +1,7 @@
 (import (scheme base)
-        (wak ssax parsing)
-        (wak sxml-tools txpath)
-        (wak sxml-tools sxpath))
+        (ssax parsing)
+        (sxml txpath)
+        (sxml sxpath))
 (define (check name expected actual)
   (unless (equal? expected actual) (error name expected actual)))
 (define tree
