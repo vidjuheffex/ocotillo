@@ -1,0 +1,18 @@
+(import (scheme base)
+        (wak ssax parsing)
+        (wak sxml-tools txpath)
+        (wak sxml-tools sxpath))
+(define (check name expected actual)
+  (unless (equal? expected actual) (error name expected actual)))
+(define tree
+  (ssax:xml->sxml
+   (open-input-string "<root><item id='1'>Alpha</item><item id='2'>Beta</item></root>")
+   '()))
+(define items '((item (@ (id "1")) "Alpha") (item (@ (id "2")) "Beta")))
+(check "absolute path" items ((txpath "/root/item") tree))
+(check "descendant path" items ((txpath "//item") tree))
+(check "position predicate" (list (cadr items)) ((txpath "//item[2]") tree))
+(check "attribute predicate" (list (car items)) ((txpath "//item[@id='1']") tree))
+(check "starts-with" (list (car items)) ((txpath "//item[starts-with(., 'Al')]") tree))
+(check "native SXPath" items ((sxpath '(root item)) tree))
+(check "string SXPath" items ((sxpath "/root/item") tree))
