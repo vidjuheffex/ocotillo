@@ -2,7 +2,7 @@
 ;; BSD-3-clause; see LICENSE.
 ;; Adapted from WAK Common private/let-optionals.sls.
 ;; Upstream revision 353719d22054a0dc604c7d81b036b74432477de6.
-(define-library (wak private let-optionals)
+(define-library (sxml private let-optionals)
   (export let-optionals*)
   (import (scheme base))
   (begin
