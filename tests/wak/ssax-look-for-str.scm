@@ -1,4 +1,4 @@
-(import (scheme base) (wak ssax private look-for-str))
+(import (scheme base) (ssax private look-for-str))
 (let ((p (open-input-string "bacacab!")))
   (unless (= 7 (find-string-from-port? "acab" p))
     (error "overlapping match"))
