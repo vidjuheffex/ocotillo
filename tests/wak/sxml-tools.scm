@@ -1,6 +1,6 @@
 (import (scheme base)
-        (wak ssax parsing)
-        (wak sxml-tools sxml-tools))
+        (ssax parsing)
+        (sxml sxml-tools))
 (define (check name expected actual)
   (unless (equal? expected actual) (error name expected actual)))
 (define node
