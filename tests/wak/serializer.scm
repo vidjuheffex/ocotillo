@@ -1,4 +1,4 @@
-(import (scheme base) (scheme write) (wak sxml-tools serializer))
+(import (scheme base) (scheme write) (sxml serializer))
 (define (check expected actual)
   (unless (equal? expected actual)
     (error "SRL serialization mismatch" expected actual)))
