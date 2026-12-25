@@ -52,14 +52,10 @@ ocotillo = [
     "scheme/*",
     "srfi/*",
     "extensions/*.sld",
-    "wak/**/*.sld",
     "xml/**/*.sld",
     "xml/**/*.scm",
     "xml/**/LICENSE",
     "xml/**/LICENSE-*",
-    "wak/**/*.scm",
-    "wak/**/LICENSE",
-    "wak/**/LICENSE-*",
 ]
 
 # The table makes this checkout a project, which keeps the libraries compiled
