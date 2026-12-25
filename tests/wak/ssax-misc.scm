@@ -1,4 +1,4 @@
-(import (scheme base) (wak ssax private misc))
+(import (scheme base) (ssax private misc))
 (unless (= (inc 1) 2) (error "inc"))
 (unless (= (dec 1) 0) (error "dec"))
 (unless (char=? (ascii->char 65) #\A) (error "ascii"))
