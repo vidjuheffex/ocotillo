@@ -56,7 +56,7 @@
     (scheme read)
     (rename (only (scheme base) exact inexact)
             (exact inexact->exact) (inexact exact->inexact))
-    (rename (only (srfi 13) string-index-right string-prefix-ci?)
+    (rename (only (srfi 13) string-index-right string-prefix-ci? string-prefix?)
             (string-index-right string-rindex))
     (wak sxml-tools xpath-parser)
     (wak sxml-tools sxml-tools)
