@@ -1,4 +1,4 @@
-(import (scheme base) (wak ssax private define-opt))
+(import (scheme base) (ssax private define-opt))
 (define-opt (example x (optional (y 2) z)) (list x y z))
 (unless (equal? (example 1) '(1 2 #f)) (error "defaults"))
 (unless (equal? (example 1 3 4) '(1 3 4)) (error "arguments"))
