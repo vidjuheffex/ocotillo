@@ -81,23 +81,8 @@
 
 ; optimized (string-rindex name #\:)
 ; returns position of a separator between namespace-id and LocalName
-(define sxml:find-name-separator
-  (lambda (stx)
-    (syntax-case stx ()
-      [(ctxt len)
-       (datum->syntax #'ctxt
-         `(let rpt ((pos (dec ,(syntax->datum #'len)))) 
-            (cond
-              ((negative? pos) #f) 	
-              ((char=? #\: (string-ref name pos)) pos)
-              (else (rpt (dec pos))))))])))
-#;(define-macro (sxml:find-name-separator len)
-  `(let rpt ((pos (dec ,len))) 
-     (cond
-       ((negative? pos) #f) 	
-       ((char=? #\: (string-ref name pos)) pos)
-       (else (rpt (dec pos))))))
-  
+(define (sxml:find-name-separator name)
+  (string-index-right name #\:))
 
 ; sxml error message
 (define (sxml:error . messages)
@@ -206,7 +191,7 @@
   (let* ((name (symbol->string (car obj)))
 	 (len (string-length name)))
     (cond
-      ((sxml:find-name-separator len)
+      ((sxml:find-name-separator name)
        => (lambda (pos) 
 	    (substring name (+ pos 1) len)))
       (else name))))
@@ -215,7 +200,7 @@
 (define (sxml:name->ns-id sxml-name)
   (let* ((name (symbol->string sxml-name)))
     (cond
-      ((sxml:find-name-separator (string-length name))
+      ((sxml:find-name-separator name)
        => (lambda (pos) 
 	    (substring name  0 pos)))
       (else #f))))
