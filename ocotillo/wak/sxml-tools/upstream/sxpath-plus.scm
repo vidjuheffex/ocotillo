@@ -35,12 +35,10 @@
 
 ; dispatch on a number (node-pos) reducer pattern
 (define-syntax analyze-red1
-  (lambda (stx)
-    (syntax-case stx ()
-		 ((_ num nsenv env)
-		  (number? (syntax-object->datum (syntax num)))
-		  (syntax (node-pos num))))))
-  
+  (syntax-rules ()
+    ((_ num nsenv env)
+     (node-pos 'num))))
+
 ; analyze a "reducer"
 (define-syntax analyze-reduce
   (syntax-rules ()
@@ -53,62 +51,46 @@
   
 ; dispatch on string or symbol within a location step
 (define-syntax analyze-1
-  (lambda (stx)
-    (syntax-case stx ()
-		 ((_ sym nsenv env)
-		  (identifier? (syntax sym))
-		  (syntax (select-kids (ntype?? 'sym))))
-		 ((_ str nsenv env)
-		  (string? (syntax-object->datum (syntax str)))
-		  (syntax (lambda (nodeset)
-			    ((txpath str nsenv) nodeset env)))))))
-  
+  (syntax-rules ()
+    ((_ item nsenv env)
+     (let ((datum 'item))
+       (cond
+         ((symbol? datum) (select-kids (ntype?? datum)))
+         ((string? datum)
+          (lambda (nodeset) ((txpath datum nsenv) nodeset env)))
+         (else (error "Invalid SXPath+ location step" datum)))))))
+
 ; transform a single location step
 (define-syntax analyze-step
-  (lambda (stx)
-    (syntax-case stx (// *OR* *NOT* ns-id:* unquote)
-      ((_ // nsenv env)
-       (syntax (node-or (node-self (ntype?? '*ANY*))
-			(node-closure (ntype?? '*ANY*)))))
-      ((_ (*OR* item ...) nsenv env)
-       (syntax (select-kids (ntype-names?? '(item ...)))))
-      ((_ (*NOT* item ...) nsenv env)
-       (syntax (select-kids (sxml:invert (ntype-names?? '(item ...))))))
-      ; eq? and equal? must be matched in a non-hygienic way
-      ; in PLT, can use module-or-top-identifier=? for these comparisons
-      ((_ (sym-equal? (unquote x)) nsenv env)
-       (eq? 'equal? (syntax-object->datum (syntax sym-equal?)))
-       (syntax (select-kids (node-equal? x))))
-      ((_ (sym-equal? x) nsenv env)
-       (eq? 'equal? (syntax-object->datum (syntax sym-equal?)))
-       (syntax (select-kids (node-equal? 'x))))
-      ((_ (sym-eq? (unquote x)) nsenv env)
-       (eq? 'eq? (syntax-object->datum (syntax sym-eq?)))
-       (syntax (select-kids (node-eq? x))))
-      ((_ (sym-eq? x) nsenv env)
-       (eq? 'eq? (syntax-object->datum (syntax sym-eq?)))
-       (syntax (select-kids (node-eq? 'x))))
-      ((_ (ns-id:* x) nsenv env)
-       (syntax (select-kids (ntype-namespace-id?? x))))
-      ; exp must evaluate to a procedure (nodeset -> env) -> nodeset
-      ; this is done to be consistent with current sxpath function
-      ; in the past, this would have been a procedure nodeset -> nodeset
-      ((_ (unquote exp) nsenv env)
-       (syntax (lambda (nodeset)
-		 (exp nodeset env))))
-      ((_ ((step ...) reducer ...) nsenv env)
-       (syntax (node-reduce (analyze-path (step ...) nsenv env)
-			    (analyze-reduce reducer nsenv env) ...)))
-      ((_ (() reducer ...) nsenv env)
-       (syntax (node-reduce (analyze-path () nsenv env)
-			    (analyze-reduce reducer nsenv env) ...)))
-      ; this should actually verify that sym is an identifier!!!
-      ((_ (sym reducer ...) nsenv env)
-       (syntax (node-reduce (analyze-1 sym nsenv env)
-			    (analyze-reduce reducer nsenv env) ...)))
-      ((_ item nsenv env)
-       (syntax (analyze-1 item nsenv env))))))
-  
+  (syntax-rules (// *OR* *NOT* ns-id:* unquote eq? equal?)
+    ((_ // nsenv env)
+     (node-or (node-self (ntype?? '*ANY*))
+              (node-closure (ntype?? '*ANY*))))
+    ((_ (*OR* item ...) nsenv env)
+     (select-kids (ntype-names?? '(item ...))))
+    ((_ (*NOT* item ...) nsenv env)
+     (select-kids (sxml:complement (ntype-names?? '(item ...)))))
+    ((_ (equal? (unquote x)) nsenv env)
+     (select-kids (node-equal? x)))
+    ((_ (equal? x) nsenv env)
+     (select-kids (node-equal? 'x)))
+    ((_ (eq? (unquote x)) nsenv env)
+     (select-kids (node-eq? x)))
+    ((_ (eq? x) nsenv env)
+     (select-kids (node-eq? 'x)))
+    ((_ (ns-id:* x) nsenv env)
+     (select-kids (ntype-namespace-id?? x)))
+    ((_ (unquote exp) nsenv env)
+     (lambda (nodeset) (exp nodeset env)))
+    ((_ ((step ...) reducer ...) nsenv env)
+     (node-reduce (analyze-path (step ...) nsenv env)
+                  (analyze-reduce reducer nsenv env) ...))
+    ((_ (sym reducer ...) nsenv env)
+     (node-reduce (analyze-1 sym nsenv env)
+                  (analyze-reduce reducer nsenv env) ...))
+    ((_ item nsenv env)
+     (analyze-1 item nsenv env))))
+
 ; transform a location path
 (define-syntax analyze-path
   (syntax-rules ()
@@ -129,6 +111,6 @@
 		       ((analyze-path path nsenv
 				      (if (null? var-binding) 
 					'()  
-					(cadr var-binding))
+					(car var-binding))
 				      ) node))))))
   
