@@ -135,7 +135,7 @@
 (define (sxml:core-id arg-func)
   (lambda (nodeset root-node context var-binding)
     (let* ((id-nset ((sxml:child (ntype?? 'id-index))
-                     ((sxml:child (ntype?? '^^)) root-node))))
+                     ((sxml:child (ntype?? '@@)) root-node))))
       (if
        (null? id-nset)  ; no id-index
        '()  ; ID function returns an empty nodeset
@@ -931,7 +931,7 @@
                          number-lst))))
            (lambda (nodeset root-node context var-binding)
              (let ((id-nset ((sxml:child (ntype?? 'id-index))
-                             ((sxml:child (ntype?? '^^)) root-node))))
+                             ((sxml:child (ntype?? '@@)) root-node))))
                (if
                 (null? id-nset)  ; no id-index
                 '()
