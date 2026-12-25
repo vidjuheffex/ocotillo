@@ -18,3 +18,10 @@
 (check "add attribute" "en" (sxml:attr (sxml:add-attr node '(lang "en")) 'lang))
 (check "duplicate attribute" #f (sxml:add-attr node '(id "99")))
 (check "original unchanged" "42" (sxml:attr node 'id))
+
+(check "qualified local name" "item" (sxml:ncname '(urn:example:item)))
+(check "unqualified local name" "item" (sxml:ncname '(item)))
+(check "namespace ID" "urn:example" (sxml:name->ns-id 'urn:example:item))
+(check "no namespace ID" #f (sxml:name->ns-id 'item))
+(check "auxiliary filtering" '((meta "a") (meta "b"))
+       (sxml:aux-nodes '(item (@) (@@ (meta "a") (other "c") (meta "b"))) 'meta))
