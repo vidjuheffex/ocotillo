@@ -55,6 +55,7 @@ ocotillo = [
     "wak/**/*.sld",
     "wak/**/*.scm",
     "wak/**/LICENSE",
+    "wak/**/LICENSE-*",
 ]
 
 # The table makes this checkout a project, which keeps the libraries compiled
