@@ -1,4 +1,4 @@
-(import (scheme base) (wak private let-optionals))
+(import (scheme base) (sxml private let-optionals))
 
 (define (check expected actual)
   (unless (equal? expected actual)
