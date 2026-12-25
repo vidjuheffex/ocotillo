@@ -292,6 +292,20 @@ def main():
 
         check_lsp(root, env, write, check)
         check(compiled(home) == first, "the LSP wrote to the execution cache")
+        # Exercise the bundled XML ecosystem from the installed wheel.
+        xml = package / "xml"
+        for relative in (
+            "htmlprag/LICENSE-LGPL", "htmlprag/LICENSE-X11",
+            "private/LICENSE", "ssax/LICENSE", "sxml-tools/LICENSE",
+        ):
+            check((xml / relative).is_file(), f"missing XML license: {relative}")
+        check(not (package / "wak").exists(), "obsolete WAK package assets")
+        sources = sorted((CHECKOUT / "tests" / "wak").glob("*.scm"))
+        check(bool(sources), "missing XML regression programs")
+        for source in sources:
+            program = write(f"xml-tests/{source.name}", source.read_text())
+            run("ocotillo", program)
+
         check(sorted(package.rglob("*")) == installed, f"a run wrote in {package}")
     print(f"Ocotillo {dist.version} runs as installed in {package}.")
 
