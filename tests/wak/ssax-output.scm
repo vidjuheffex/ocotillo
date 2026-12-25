@@ -1,4 +1,4 @@
-(import (scheme base) (scheme write) (wak ssax private output))
+(import (scheme base) (scheme write) (ssax private output))
 (let ((out (open-output-string)) (err (open-output-string)))
   (parameterize ((current-output-port out) (current-error-port err))
     (cout "a" 1 (lambda () (display "b")))
