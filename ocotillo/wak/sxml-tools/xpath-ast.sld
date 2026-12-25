@@ -22,6 +22,7 @@
     (scheme char)
     (scheme write)
     (srfi 2)
+    (only (srfi 1) filter)
     (wak sxml-tools xpath-parser)
     (wak ssax private output))
                 
