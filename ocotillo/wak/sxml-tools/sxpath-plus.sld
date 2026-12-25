@@ -1,6 +1,0 @@
-(define-library (wak sxml-tools sxpath-plus)
-  (export analyze-red1 analyze-reduce analyze-1 analyze-step analyze-path sxpath+)
-  (import (scheme base)
-          (wak sxml-tools sxpathlib)
-          (only (wak sxml-tools txpath) txpath))
-  (include "upstream/sxpath-plus.scm"))
