@@ -16,3 +16,12 @@
 (check "starts-with" (list (car items)) ((txpath "//item[starts-with(., 'Al')]") tree))
 (check "native SXPath" items ((sxpath '(root item)) tree))
 (check "string SXPath" items ((sxpath "/root/item") tree))
+
+(check "count" 2 ((sxml:xpath-expr "count(/root/item)") tree))
+(check "arithmetic" 7 ((sxml:xpath-expr "1 + 2 * 3") tree))
+(check "attribute selection" '((id "1") (id "2")) ((txpath "//item/@id") tree))
+(check "following sibling" (list (cadr items))
+       ((txpath "//item[@id='1']/following-sibling::item") tree))
+(check "union" items ((txpath "//item[@id='1'] | //item[@id='2']") tree))
+(check "variable predicate" (list (cadr items))
+       ((txpath "//item[@id=$wanted]") tree '((wanted . "2"))))
