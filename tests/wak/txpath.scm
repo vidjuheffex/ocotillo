@@ -22,6 +22,6 @@
 (check "attribute selection" '((id "1") (id "2")) ((txpath "//item/@id") tree))
 (check "following sibling" (list (cadr items))
        ((txpath "//item[@id='1']/following-sibling::item") tree))
-(check "union" items ((txpath "//item[@id='1'] | //item[@id='2']") tree))
+(check "union" items ((sxml:xpath-expr "//item[@id='1'] | //item[@id='2']") tree))
 (check "variable predicate" (list (cadr items))
        ((txpath "//item[@id=$wanted]") tree '((wanted . "2"))))
