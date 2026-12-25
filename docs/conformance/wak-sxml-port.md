@@ -15,7 +15,7 @@ Inventory actual dependencies, including any HTMLPrag imports, before selecting 
 
 ## Porting policy
 
-Preserve upstream library names and public procedure names. Prefer unchanged implementation bodies and R7RS library declarations; isolate unavoidable compatibility adaptations. Audit R6RS condition handling, ports, mutable pairs, Unicode/string operations, macro semantics, include paths, and SRFI dependencies. Avoid importing a full R6RS compatibility layer solely for this port. Document any intentional semantic deviations.
+Preserve upstream public procedure names and algorithms. Use native R7RS library names `(htmlprag)`, `(ssax ...)`, and `(sxml ...)` rather than the WAK packaging namespace. Prefer unchanged implementation bodies and R7RS library declarations; isolate unavoidable compatibility adaptations. Audit R6RS condition handling, ports, mutable pairs, Unicode/string operations, macro semantics, include paths, and SRFI dependencies. Avoid importing a full R6RS compatibility layer solely for this port. Document any intentional semantic deviations.
 
 ## Implementation sequence
 
@@ -33,8 +33,8 @@ Preserve upstream library names and public procedure names. Prefer unchanged imp
 - Upstream tests and added regression tests pass under Ocotillo and Chibi, or documented portability blockers are resolved before claiming cross-implementation support.
 - Existing Ocotillo tests and packaging checks pass.
 - No duplicate per-project Scribble parser or SXML implementation is required.
-- No new public API or namespace is invented for existing upstream functionality.
+- No new public procedure API is invented for existing upstream functionality; library names follow the native namespaces above.
 
 ## Status
 
-Design proposal only. No upstream source has been imported and no compatibility tests have been run. The dependency and licensing audit is the first implementation task.
+SSAX, SXML tree utilities, SRL serialization, XPath/SXPath and HTMLPrag have been imported. Native library declarations and regression tests are present. Remaining upstream libraries, cross-implementation testing, installed-wheel verification and final CI validation are outstanding.
