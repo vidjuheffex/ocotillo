@@ -1,0 +1,6 @@
+(define-library (sxml sxpath-plus)
+  (export analyze-red1 analyze-reduce analyze-1 analyze-step analyze-path sxpath+)
+  (import (scheme base)
+          (sxml sxpathlib)
+          (only (sxml txpath) txpath))
+  (include "sxml-tools/upstream/sxpath-plus.scm"))
