@@ -1,7 +1,7 @@
 (import (scheme base)
         (scheme write)
-        (wak ssax parsing)
-        (wak sxml-tools serializer))
+        (ssax parsing)
+        (sxml serializer))
 
 (define (parse xml)
   (ssax:xml->sxml (open-input-string xml) '()))
