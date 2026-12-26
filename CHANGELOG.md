@@ -9,8 +9,6 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
-## [0.15.4] - 2026-12-23
-
 ### Added
 
 - Add [XML and HTML processing](docs/libraries.md#process-xml-and-html)
@@ -20,6 +18,11 @@ minor number and anything else raises the patch number.
   and XML or HTML output. [`(ocotillo xml)`](docs/libraries.md#load-linked-documents-and-dtds)
   enables opt-in file and HTTP(S) loading for XLink and external DTD ID
   declarations.
+
+## [0.15.4] - 2026-12-23
+
+### Added
+
 - `(srfi 2)` provides `and-let*` for sequential conditional bindings and
   short-circuit evaluation.
 - Add the SRFI 13 string library, sharing string algorithms with SRFI 152.
