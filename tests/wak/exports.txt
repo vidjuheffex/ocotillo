@@ -27,6 +27,11 @@ xml-token-head xml-token-kind xml-token?
 ssax raise
 parser-error ssax:warn
 
+ssax sxpath
+map-union node-closure node-eq? node-equal? node-filter node-join node-or node-parent
+node-pos node-reduce node-reverse node-self node-trace node-typeof? nodeset? select-kids
+sxpath take-after take-until
+
 ssax tree-trans
 SRV:send-reply foldts post-order pre-post-order replace-range
 

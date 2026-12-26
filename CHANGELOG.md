@@ -11,8 +11,11 @@ minor number and anything else raises the patch number.
 
 ### Added
 
-- Port the SXML context-aware XPath and XLink library, including
-  in-memory XLink parsing and traversal of already-loaded documents.
+- Add [XML and HTML processing](docs/libraries.md#process-xml-and-html)
+  with SSAX, HTMLPrag and SXML Tools. The libraries support ID indexes,
+  XPath and SXPath queries, in-memory XLink traversal, distinct document
+  order, lazy queries, structural guides, document edits, STX templates
+  and XML or HTML output.
 - `(srfi 2)` provides `and-let*` for sequential conditional bindings and
   short-circuit evaluation.
 - Add the SRFI 13 string library, sharing string algorithms with SRFI 152.

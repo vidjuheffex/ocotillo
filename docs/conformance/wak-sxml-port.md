@@ -25,6 +25,7 @@ and R6RS library versions are omitted.
 | SSAX | `(ssax parsing)`, `(ssax raise)` | Ported with R7RS diagnostics |
 | SSAX tree transformations | `(ssax tree-trans)` | Ported, sharing the `SRV:send-reply` binding with `(sxml fragments)` |
 | SSAX HTML authoring | `(ssax html)` | Ported with both private rule libraries and the original output-port API |
+| Historical SSAX queries | `(ssax sxpath)` | Ported from `SXPath-old.scm`, sharing 14 equivalent combinators with `(sxml sxpathlib)` |
 | Historical SSAX extensions | `(ssax multi-parser)` | Ported with private primitive and ID libraries |
 | HTMLPrag | `(htmlprag)` | Ported with standard SXML markers for parsing and emission |
 
@@ -71,11 +72,15 @@ keeps the element as the parent of each attribute, and accepts scalar
 arguments to `id()`. Streaming guides preserve resolved SSAX name pairs.
 Tree guides use the namespace-qualified symbols already in the tree.
 
+The historical SSAX selector passes one argument to embedded procedures.
+Its wildcard skips both attribute and auxiliary lists. Prefix this library
+when using it alongside `(sxml sxpath)`, which also exports `sxpath`.
+
 ## Verification
 
 `make test-wak` runs the standalone regression programs, including the
-adapted HTMLPrag and SSAX suites. `tests/wak/exports.txt` records the
-public names from the pinned WAK declarations. `tests/test_xml_exports.py`
+adapted HTMLPrag and four SSAX suites. `tests/wak/exports.txt` records the
+public names from all 24 pinned WAK declarations. `tests/test_xml_exports.py`
 compares these with loaded procedure and syntax exports.
 
 To replay the additional Gambit suites, download the archive linked above
