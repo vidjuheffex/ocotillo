@@ -52,6 +52,10 @@ SRFI 275 and traverses documents already in memory. Automatic resource
 loading, including `sxml:document`, signals an error. SSAX reports parser
 errors using R7RS errors and sends warnings to the current error port.
 
+The historical `(ssax html)` authoring rules keep WAK's file-existence
+check. The `fileref` rule labels every existing file as under 1 KiB.
+Use SRFI 170 when an accurate file size is required.
+
 ### Scheme and runtime
 
 | Area | Compatibility or portability caveat |

@@ -24,6 +24,7 @@ and R6RS library versions are omitted.
 | SXML Tools, stylesheets | `stx-engine` | Ported with symbol and procedure matchers. Procedure matchers require parent links |
 | SSAX | `(ssax parsing)`, `(ssax raise)` | Ported with R7RS diagnostics |
 | SSAX tree transformations | `(ssax tree-trans)` | Ported, sharing the `SRV:send-reply` binding with `(sxml fragments)` |
+| SSAX HTML authoring | `(ssax html)` | Ported with both private rule libraries and the original output-port API |
 | Historical SSAX extensions | `(ssax multi-parser)` | Ported with private primitive and ID libraries |
 | HTMLPrag | `(htmlprag)` | Ported with standard SXML markers for parsing and emission |
 
