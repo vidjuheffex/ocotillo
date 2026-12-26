@@ -351,6 +351,36 @@ print("Chain released")
         (file-info-directory? (file-info "/tmp" #t)) (read-u8 port)))`);
   assert.match(await transcript.textContent(), /\(0 0 \(-5 7\) #t 43\)\n$/);
 
+  const xmlURL = new URL("example.xml", page.url()).href;
+  await page.context().route(xmlURL, route => route.fulfill({
+    contentType: "application/xml", body: "<root>loaded</root>",
+  }), { times: 1 });
+  await enter(`(import (ocotillo xml) (only (sxml xpath-context--xlink) sxml:document))
+(let ((url ${JSON.stringify(xmlURL)}))
+  (parameterize ((current-xml-resource-loader
+                  (lambda (kind uri)
+                    (and (eq? kind 'document) (equal? uri url) (fetch-xml-resource uri)))))
+    (equal? '(*TOP* (root "loaded")) (sxml:document url))))`);
+  assert.match(await transcript.textContent(), /\n#t\n$/);
+
+  // Pass parser-created nodes through the bundled Scheme libraries in Pyodide.
+  await enter(`(import (ssax parsing) (htmlprag) (sxml ddo-txpath)
+               (sxml modif) (sxml serializer))
+(let* ((doc (ssax:xml->sxml (open-input-string "<r><i id='x'>A</i></r>") '()))
+       (edit (sxml:modify '("//i[@id]" rename b)))
+       (result ((ddo:xpath-expr "//b | /r/b") (edit doc))))
+  (list (srl:sxml->html-noindent (car result))
+        (length ((ddo:txpath "//a[@href]") (html->sxml "<a href='u'>Go</a>")))))`);
+  assert.ok((await transcript.textContent()).endsWith('("<b id=\\"x\\">A</b>" 1)\n'));
+
+  await enter(`(import (scheme lazy) (sxml lazy-xpath) (sxml guides) (sxml stx-engine))
+(let* ((tree (list '*TOP* (list 'p "A") (delay '(p "B"))))
+       (nodes (lazy:result->list ((lazy:txpath "/p") tree)))
+       (rules (sxml:stylesheet
+                (list 'p (lambda (node templates root env) (cons 'b (cdr node)))))))
+  (list (sxml-guide-flat nodes) (stx:apply-templates nodes rules tree #f)))`);
+  assert.ok((await transcript.textContent()).endsWith('(((p)) ((b "A") (b "B")))\n'));
+
   // Packed numeric vectors must retain their Scheme types when pickled in
   // the browser worker, including the complex interleaved representation.
   await enter(`(import (prefix (only pickle dumps loads) pv:)

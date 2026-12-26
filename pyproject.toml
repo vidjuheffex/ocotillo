@@ -47,7 +47,17 @@ version = { attr = "ocotillo.__version__" }
 include = ["ocotillo*"]
 
 [tool.setuptools.package-data]
-ocotillo = ["browser_workers.js", "scheme/*", "srfi/*", "extensions/*.sld"]
+ocotillo = [
+    "browser_workers.js",
+    "scheme/*",
+    "srfi/*",
+    "extensions/*.sld",
+    "xml/**/*.sld",
+    "xml/**/*.scm",
+    "xml/**/COPYING",
+    "xml/**/LICENSE",
+    "xml/**/LICENSE-*",
+]
 
 # The table makes this checkout a project, which keeps the libraries compiled
 # while working on it in `.scheme-build` here.

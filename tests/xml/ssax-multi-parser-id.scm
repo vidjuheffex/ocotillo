@@ -1,0 +1,13 @@
+(import (scheme base) (scheme write) (ssax private multi-parser-id))
+(define (check expected actual)
+  (unless (equal? expected actual) (error "SSAX ID mismatch" expected actual)))
+(check '((item key))
+       (id:process-prolog
+        (open-input-string "<!DOCTYPE root [<!ATTLIST item key ID #REQUIRED>]><root/>")))
+(let* ((element '(item (@ (key "one"))))
+       (seed (id:make-seed '((item key)) '()))
+       (result (id:finish-element-handler 'item '((key . "one")) seed element)))
+  (check (list (cons "one" element)) (id:seed-index result))
+  (check (list 'id-index (cons "one" element)) (id:ending-action result)))
+(check '() (id:read-external-dtd "https://example.org/external.dtd"))
+(display "SSAX ID tests passed\n")

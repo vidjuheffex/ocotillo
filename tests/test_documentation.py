@@ -172,10 +172,15 @@ class DocumentationTests(unittest.TestCase):
             reference_index = (output / "reference" / "index.md").read_text()
             from ocotillo import libraries
 
-            private_modules = {"ocotillo_show_core", "ocotillo_show_columns"}
+            private_modules = {"ocotillo_show_core", "ocotillo_show_columns",
+                               "ssax_private_util", "sxml_private_strings"}
             public_modules = {lib["module"] for lib in inventory["libraries"]}
             self.assertTrue(private_modules <= set(libraries.bundled_libraries()))
             self.assertTrue(private_modules.isdisjoint(public_modules))
+            self.assertIn("## XML and HTML", reference_index)
+            self.assertTrue({"ssax_parsing", "htmlprag", "sxml_ddo_axes"} <= public_modules)
+            self.assertFalse(any(module.startswith(("ssax_private_", "sxml_private_"))
+                                 for module in public_modules))
             for module in private_modules:
                 self.assertFalse((output / "reference" / f"{module}.md").exists())
                 self.assertNotIn(f"{module}.md", reference_index)

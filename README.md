@@ -196,6 +196,16 @@ The browser REPL installs Akku packages with
 `(install-scheme-package '(srfi 8))`. [The REPL](docs/repl.md#akku-packages)
 has the details.
 
+## XML and HTML
+
+Ocotillo bundles 24 public XML and HTML libraries. Parse XML with
+`(ssax parsing)` or HTML with `(htmlprag)`, query the resulting Scheme
+lists with XPath or SXPath, and render them with `(sxml serializer)`.
+Use [`(ocotillo xml)`](docs/libraries.md#load-linked-documents-and-dtds)
+to allow specific external documents and DTDs.
+See the [worked example](docs/libraries.md#process-xml-and-html) and
+[library inventory](docs/conformance/wak-sxml-port.md).
+
 ## R7RS-large progress
 
 The table tracks library names selected by the published [Red Edition](https://small.r7rs.org/wiki/RedEdition/)
@@ -311,5 +321,10 @@ Third-party material retains its existing licenses:
   [web/doc_sources/chibi/COPYING](web/doc_sources/chibi/COPYING).
 - The pinned R7RS report retains its own attribution and adaptation permission,
   described in [web/doc_sources/README.md](web/doc_sources/README.md).
+- The XML sources retain their component notices for
+  [SSAX](ocotillo/xml/ssax/LICENSE), [SXML Tools](ocotillo/xml/sxml-tools/LICENSE)
+  and [WAK Common](ocotillo/xml/private/LICENSE). HTMLPrag includes its
+  [attribution](ocotillo/xml/htmlprag/COPYING), [LGPL](ocotillo/xml/htmlprag/LICENSE-LGPL)
+  and [X11](ocotillo/xml/htmlprag/LICENSE-X11) licenses.
 
 Previously released versions retain their original license terms.

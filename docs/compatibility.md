@@ -38,6 +38,28 @@ See [Using libraries](libraries.md#import-a-library) for opt-in SRFI imports.
 
 ## Known limitations
 
+### XML and HTML
+
+The [XML libraries](libraries.md#process-xml-and-html) use Scheme lists and
+the SXML symbols `@` and `@@`. Readers that reject a bare `@` can spell
+these symbols `|@|` and `|@@|`. Use `sxml:aux-list-u` for documents
+where `@@` follows `*TOP*` directly. The fast normalized accessors expect
+an attribute list before the auxiliary list.
+
+By default, SSAX indexes internal ID declarations, ignores external DTDs
+and XLink traverses documents in memory. Explicit document loads require
+[a scoped loader](libraries.md#load-linked-documents-and-dtds). External
+DTD support reads ID declarations only. Parameter entities and general
+DTD validation are outside its scope. SSAX reports parser errors using
+R7RS errors and sends warnings to the current error port.
+
+The bundled file and HTTP(S) helpers buffer UTF-8 text. In the browser,
+Fetch is subject to CORS and can follow redirects before Scheme sees the
+response. Use a local mapping when every destination must be approved
+before a request. See the [Fetch limitations](fetch-futures.md).
+
+### Scheme and runtime
+
 | Area | Compatibility or portability caveat |
 | --- | --- |
 | Continuations | `call/cc` is escape-only. Invoking a continuation after its dynamic extent or from another thread raises `ContinuationError`. Re-entrant continuation-based coroutines are unsupported; [SRFI 158](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi158/) provides another coroutine mechanism. |

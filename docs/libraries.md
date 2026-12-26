@@ -39,6 +39,101 @@ For procedural macros and syntax extensions, see [SRFI 211](https://vidjuheffex.
 [identifier aliases (SRFI 212)](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi212/) and
 [identifier properties (SRFI 213)](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi213/).
 
+## Process XML and HTML
+
+SSAX parses XML from a port. HTMLPrag accepts HTML from a string or port,
+including fragments with missing end tags. Both produce SXML lists. A
+document starts with `*TOP*`, attributes live under `@`, and auxiliary
+data such as ID indexes lives under `@@`.
+
+```scheme
+(import (scheme base) (scheme write)
+        (ssax parsing) (sxml ddo-txpath) (sxml modif) (sxml serializer))
+
+(define doc
+  (ssax:xml->sxml
+    (open-input-string "<page><title id='intro'>A &amp; B</title></page>")
+    '()))
+(define heading (sxml:modify '("/page/title" rename h1)))
+(define select (ddo:txpath "//h1[@id=$key]"))
+(define nodes (select (heading doc) '((key . "intro"))))
+(display (srl:sxml->html-noindent (car nodes)))
+; <h1 id="intro">A &amp; B</h1>
+```
+
+Compile a selector once and apply it to multiple trees. For example,
+`(select (html->sxml "<h1 id='intro'>Hello</h1>") '((key . "intro")))`
+uses the same selector after importing `(htmlprag)`. Use `ddo:xpath-expr`
+for a union or a scalar expression such as `count(//h1)`. Distinct document
+order keeps two identical siblings separate and returns a node reached
+by both branches of a union once.
+
+`sxml:modify` shares untouched subtrees with its input. Use `sxml:modify!`
+only on a tree you own. After a structural edit, rebuild any indexes or
+parent pointers that refer to the original nodes.
+
+For input containing delayed subtrees, import `(scheme lazy)` and
+`(sxml lazy-xpath)`. A promise may produce one node or a list of siblings.
+
+```scheme
+(define tree (list '*TOP* (list 'r '(i "A") (delay '((i "B") (i "C"))))))
+(define results ((lazy:txpath "/r/i") tree))
+(lazy:car results)                         ; (i "A")
+(lazy:result->list (lazy:cdr results))     ; ((i "B") (i "C"))
+```
+
+Use `lazy:null?` to test for an empty result. Counting or materializing
+all matches forces deferred portions. SSAX's `ssax:xml->sxml` builds an
+ordinary tree. For a structural summary directly from an input port,
+use `xml-guide-flat` from `(sxml guides)`.
+
+See the [XML library inventory](conformance/wak-sxml-port.md) for
+query, transformation, serialization and parser entry points.
+
+### Load linked documents and DTDs
+
+A loader decides which documents and external DTDs the parser may read.
+This example allows one HTTPS document and maps its relative `ids.dtd`
+reference to a trusted local file. Replace the two URIs and path with
+your own resources.
+
+```scheme
+(import (scheme base) (ocotillo xml) (sxml xpath-context--xlink))
+
+(define entry "https://example.org/books/catalog.xml")
+(define (load-book-resource purpose uri)
+  (cond ((and (eq? purpose 'document) (equal? uri entry))
+         (fetch-xml-resource uri))
+        ((and (eq? purpose 'dtd) (equal? uri "https://example.org/books/ids.dtd"))
+         (read-xml-resource "schema/ids.dtd"))
+        (else #f)))
+
+(parameterize ((current-xml-resource-loader load-book-resource))
+  (xlink:get-document-by-uri entry))
+```
+
+Use `xlink:get-document-by-uri` for ID indexing and link metadata, or
+`sxml:document` for a plain XML or HTML tree. To follow links one level,
+call `((xlink:get-documents-with-params '(docs 1)) entry)` in the same
+scope and allow the target URIs in the loader. For an existing input
+port, set `current-xml-base-uri` to the document URI around the call to
+`xlink:parser`. SRFI 275 resolves relative references against that base.
+
+The loader receives `'document` or `'dtd` and a URI string. Return `#f` to
+decline, or a pair such as `(cons 'xml text)` or `(cons 'html text)`.
+An unavailable DTD contributes no ID declarations. An unavailable
+document yields `#f` and an XLink diagnostic. With no loader installed,
+explicit document loads raise an error.
+
+Both helpers read UTF-8, including an optional byte order mark. The HTTP
+helper uses the response media type and falls back to the filename.
+It returns `#f` for unsuccessful HTTP statuses. Fetch errors propagate.
+The default response limit is 8 MiB per request. Set
+`fetch-max-response-bytes` from `(ocotillo fetch)` to change it.
+Desktop requests reject redirects. [Browser restrictions](compatibility.md#xml-and-html)
+apply. Choose trusted local paths explicitly and check the purpose and URI
+before calling either helper.
+
 ## Find and install libraries
 
 | Source | How to use it |
