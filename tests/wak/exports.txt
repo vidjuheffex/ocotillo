@@ -59,6 +59,9 @@ sxml fragments
 SRV:send-reply sxml:clean-feed sxml:clean-fragments sxml:display-feed
 sxml:display-fragments sxml:fragments->http sxml:shtml->http
 
+sxml guides
+add-lp dgs:find dgs:fold dgs:version sxml-guide sxml-guide-flat xml-guide-flat
+
 sxml modif
 modif:delete modif:delete-undeep modif:insert-following modif:insert-into
 modif:insert-preceding modif:rename sxml:assert-proper-attribute sxml:clone
