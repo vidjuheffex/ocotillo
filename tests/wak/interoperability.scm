@@ -1,5 +1,6 @@
 (import (scheme base) (scheme cxr) (scheme process-context) (srfi 64)
-        (ssax parsing) (htmlprag) (sxml sxml-tools) (sxml sxpath)
+        (ssax parsing) (ssax multi-parser) (htmlprag)
+        (sxml sxml-tools) (sxml sxpath) (sxml ddo-txpath)
         (sxml txpath) (sxml serializer) (sxml xlink-parser)
         (sxml xpath-context--xlink))
 
@@ -23,6 +24,20 @@
                      (xlink:arcs-uris (xlink:arcs-declared-here linked))))
 (test-equal base (xlink:get-uri linked))
 (test-equal markup (srl:sxml->xml-noindent linked))
+
+;; The multi-parser can put @@ directly after *TOP*, without an empty @.
+;; Use the universal accessor for these non-normalized documents.
+(for-each
+  (lambda (options)
+    (let* ((parse (apply ssax:multi-parser options))
+           (doc (parse (open-input-string
+                  "<!DOCTYPE r [<!ATTLIST i id ID #REQUIRED>]><r><i id='a'>A</i></r>")))
+           (item (car ((ddo:txpath "/r/i") doc)))
+           (index (assq 'id-index (sxml:aux-list-u doc))))
+      (test-assert (eq? item (cdadr index)))
+      (test-assert (eq? item (car ((ddo:xpath-expr "id('a')") doc))))
+      (test-equal "<r><i id=\"a\">A</i></r>" (srl:sxml->xml-noindent doc))))
+  '((id) (parent id) (id xlink) (parent id xlink)))
 
 ;; Exercise the same SRFI 275 path used when assigning a base to parsed arcs.
 (for-each

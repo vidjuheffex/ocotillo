@@ -351,6 +351,16 @@ print("Chain released")
         (file-info-directory? (file-info "/tmp" #t)) (read-u8 port)))`);
   assert.match(await transcript.textContent(), /\(0 0 \(-5 7\) #t 43\)\n$/);
 
+  // Pass parser-created nodes through the bundled Scheme libraries in Pyodide.
+  await enter(`(import (ssax parsing) (htmlprag) (sxml ddo-txpath)
+               (sxml modif) (sxml serializer))
+(let* ((doc (ssax:xml->sxml (open-input-string "<r><i id='x'>A</i></r>") '()))
+       (edit (sxml:modify '("//i[@id]" rename b)))
+       (result ((ddo:xpath-expr "//b | /r/b") (edit doc))))
+  (list (srl:sxml->html-noindent (car result))
+        (length ((ddo:txpath "//a[@href]") (html->sxml "<a href='u'>Go</a>")))))`);
+  assert.ok((await transcript.textContent()).endsWith('("<b id=\\"x\\">A</b>" 1)\n'));
+
   // Packed numeric vectors must retain their Scheme types when pickled in
   // the browser worker, including the complex interleaved representation.
   await enter(`(import (prefix (only pickle dumps loads) pv:)
