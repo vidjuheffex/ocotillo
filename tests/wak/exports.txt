@@ -22,6 +22,9 @@ xml-token-head xml-token-kind xml-token?
 ssax raise
 parser-error ssax:warn
 
+ssax tree-trans
+SRV:send-reply foldts post-order pre-post-order replace-range
+
 sxml ddo-axes
 ddo:ancestor ddo:ancestor-or-self ddo:ancestor-or-self-pos ddo:ancestor-pos
 ddo:attr-child ddo:attribute ddo:attrs-and-values ddo:child ddo:child-pos ddo:descendant
