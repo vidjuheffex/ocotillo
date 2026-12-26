@@ -47,4 +47,4 @@
   (test-equal (list (cdaar positions) (cdadar positions))
               (map cdr (cadr positions))))
 (test-end "DDO axes")
-(exit (test-exit-code runner))
+(exit (zero? (test-runner-fail-count runner)))

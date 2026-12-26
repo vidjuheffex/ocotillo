@@ -9,6 +9,7 @@
 (test-equal '((root (item (@ (key "x")) "hello") (item "bye")))
             ((draft:xpath "/root/item[@key='x']/parent::*") tree))
 (test-equal '(("x")) (map cdr ((draft:xpath "/root/item/@key") tree)))
+(test-equal '((item "bye")) ((draft:xpath "//item[starts-with(., 'by')]") tree))
 (test-equal 2 ((draft:xpath-expr "count(/root/item)") tree))
 (let* ((ctx (car ((txpath/c "/root/item[1]" 2) tree))))
   (test-assert (sxml:context? ctx))
@@ -46,4 +47,4 @@
 (test-error "resource retrieval not implemented" #t
             (sxml:document "https://example.org/doc.xml"))
 (test-end "XPath context and XLink")
-(exit (test-exit-code runner))
+(exit (zero? (test-runner-fail-count runner)))

@@ -28,7 +28,7 @@
   (import
     (scheme base)
     (scheme char)
-    (scheme cxr)
+    (scheme cxr) (scheme write)
     (rename (only (scheme base) inexact) (inexact exact->inexact))
     (only (srfi 1) filter)
     (srfi 2)

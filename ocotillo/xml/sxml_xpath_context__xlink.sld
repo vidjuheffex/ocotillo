@@ -167,7 +167,7 @@
     (rename (only (scheme base) exact inexact)
             (exact inexact->exact) (inexact exact->inexact))
     (only (srfi 1) filter)
-    (rename (only (srfi 13) string-index-right)
+    (rename (only (srfi 13) string-index-right string-prefix? string-prefix-ci?)
             (string-index-right string-rindex))
     (srfi 2)
     (htmlprag)

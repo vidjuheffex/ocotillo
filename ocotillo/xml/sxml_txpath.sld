@@ -52,7 +52,7 @@
     (scheme cxr)
     (scheme char)
     (scheme inexact)
-    (scheme write)
+    (scheme write) (scheme process-context)
     (scheme read)
     (rename (only (scheme base) exact inexact)
             (exact inexact->exact) (inexact exact->inexact))

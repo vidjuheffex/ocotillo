@@ -17,9 +17,9 @@
 ;
 ; Like normal sxpath calls, one can unquote to embedded an expression result in 
 ; the path expression:
-;   (sxpath+ (// (chapter (^ (equal? ,a-node)))))
+;   (sxpath+ (// (chapter (@ (equal? ,a-node)))))
 ; or to embedded a procedure:
-;   (sxpath+ (,(lift (node-parent tree)) ^ name))
+;   (sxpath+ (,(lift (node-parent tree)) @ name))
 ; 
 ; Note: location step functions  are required to take 2 parameters 
 ; (a node-or-nodeset  and environment of variable bindings). 

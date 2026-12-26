@@ -94,22 +94,22 @@
 
  (test/equal ""
              (html->shtml "<hr noshade>")
-             `(,shtml-top-symbol (hr (^ (noshade)))))
+             `(,shtml-top-symbol (hr (@ (noshade)))))
  (test/equal ""
              (html->shtml "<hr noshade/>")
-             `(,shtml-top-symbol (hr (^ (noshade)))))
+             `(,shtml-top-symbol (hr (@ (noshade)))))
  (test/equal ""
              (html->shtml "<hr noshade />")
-             `(,shtml-top-symbol (hr (^ (noshade)))))
+             `(,shtml-top-symbol (hr (@ (noshade)))))
  (test/equal ""
              (html->shtml "<hr noshade / >")
-             `(,shtml-top-symbol (hr (^ (noshade)))))
+             `(,shtml-top-symbol (hr (@ (noshade)))))
  (test/equal ""
              (html->shtml "<hr noshade=1 />")
-             `(,shtml-top-symbol (hr (^ (noshade "1")))))
+             `(,shtml-top-symbol (hr (@ (noshade "1")))))
  (test/equal ""
              (html->shtml "<hr noshade=1/>")
-             `(,shtml-top-symbol (hr (^ (noshade "1/")))))
+             `(,shtml-top-symbol (hr (@ (noshade "1/")))))
 
  (test/equal ""
              (html->shtml "<q>aaa<p/>bbb</q>ccc</p>ddd")
@@ -180,7 +180,7 @@
                "ebayLogo_38x16.gif\" border=0 width=\"38\" height=\"16\" "
                "HSPACE=5 VSPACE=0\">2</FONT>"))
              `(,shtml-top-symbol
-               (img (^
+               (img (@
                      (src
                       "http://e.e/aw/pics/listings/ebayLogo_38x16.gif")
                      (border "0") (width "38") (height "16")
@@ -189,10 +189,10 @@
 
  (test/equal ""
              (html->shtml "<aaa bbb=ccc\"ddd>eee")
-             `(,shtml-top-symbol (aaa (^ (bbb "ccc") (ddd)) "eee")))
+             `(,shtml-top-symbol (aaa (@ (bbb "ccc") (ddd)) "eee")))
  (test/equal ""
              (html->shtml "<aaa bbb=ccc \"ddd>eee")
-             `(,shtml-top-symbol (aaa (^ (bbb "ccc") (ddd)) "eee")))
+             `(,shtml-top-symbol (aaa (@ (bbb "ccc") (ddd)) "eee")))
 
  (test/equal ""
              (html->shtml
@@ -203,7 +203,7 @@
                "broken HTML.<br>Yes it is.</Body></HTML>"))
              `(,shtml-top-symbol
                (html (head (title "My Title"))
-                     (body (^ (bgcolor "white") (foo "42"))
+                     (body (@ (bgcolor "white") (foo "42"))
                            "This is a "
                            (b (i "bold-italic"))
                            " test of "
@@ -231,7 +231,7 @@
                "xml:lang=\"en\" "
                "lang=\"en\">"))
              `(,shtml-top-symbol
-               (html (^ (xmlns "http://www.w3.org/1999/xhtml")
+               (html (@ (xmlns "http://www.w3.org/1999/xhtml")
                         (xml:lang "en") (lang "en")))))
 
  (test/equal
@@ -243,10 +243,10 @@
     "<html:body><html:p>Moved to <html:a href=\"http://frob.com\">"
     "here.</html:a></html:p></html:body></html:html>"))
   `(,shtml-top-symbol
-    (html (^ (xmlns:html "http://www.w3.org/TR/REC-html40"))
+    (html (@ (xmlns:html "http://www.w3.org/TR/REC-html40"))
           (head (title "Frobnostication"))
           (body (p "Moved to "
-                   (a (^ (href "http://frob.com"))
+                   (a (@ (href "http://frob.com"))
                       "here."))))))
 
  (test/equal ""
@@ -258,13 +258,13 @@
                "<HTML:A HREF=\"/cgi-bin/ResStatus\">Check Status</HTML:A>"
                "<DEPARTURE>1997-05-24T07:55:00+1</DEPARTURE></RESERVATION>"))
              `(,shtml-top-symbol
-               (reservation (^ (,(string->symbol "xmlns:HTML")
+               (reservation (@ (,(string->symbol "xmlns:HTML")
                                 "http://www.w3.org/TR/REC-html40"))
-                            (name (^ (class "largeSansSerif"))
+                            (name (@ (class "largeSansSerif"))
                                   "Layman, A")
-                            (seat (^ (class "Y") (class "largeMonotype"))
+                            (seat (@ (class "Y") (class "largeMonotype"))
                                   "33B")
-                            (a (^ (href "/cgi-bin/ResStatus"))
+                            (a (@ (href "/cgi-bin/ResStatus"))
                                "Check Status")
                             (departure "1997-05-24T07:55:00+1"))))
 
@@ -278,9 +278,9 @@
     " still &lt; bold </b></body><P> But not done yet..."))
   `(,shtml-top-symbol
     (html (head (title) (title "whatever"))
-          (body (a (^ (href "url")) "link")
-                (p (^ (align "center"))
-                   (ul (^ (compact) (style "aa"))))
+          (body (a (@ (href "url")) "link")
+                (p (@ (align "center"))
+                   (ul (@ (compact) (style "aa"))))
                 (p "BLah"
                    (,shtml-comment-symbol " comment <comment> ")
                    " "
@@ -332,16 +332,16 @@
 
  (test/equal ""
              (html->shtml "<foo bar=\"baz\">blort")
-             `(,shtml-top-symbol (foo (^ (bar "baz")) "blort")))
+             `(,shtml-top-symbol (foo (@ (bar "baz")) "blort")))
  (test/equal ""
              (html->shtml "<foo bar='baz'>blort")
-             `(,shtml-top-symbol (foo (^ (bar "baz")) "blort")))
+             `(,shtml-top-symbol (foo (@ (bar "baz")) "blort")))
  (test/equal ""
              (html->shtml "<foo bar=\"baz'>blort")
-             `(,shtml-top-symbol (foo (^ (bar "baz'>blort")))))
+             `(,shtml-top-symbol (foo (@ (bar "baz'>blort")))))
  (test/equal ""
              (html->shtml "<foo bar='baz\">blort")
-             `(,shtml-top-symbol (foo (^ (bar "baz\">blort")))))
+             `(,shtml-top-symbol (foo (@ (bar "baz\">blort")))))
 
  (test/equal ""
              (html->shtml (string-append "<p>A</p>"
@@ -464,13 +464,13 @@
 
  (test/equal ""
              (html->shtml "<xmp x=42 ")
-             `(,shtml-top-symbol (xmp (^ (x "42")))))
+             `(,shtml-top-symbol (xmp (@ (x "42")))))
  (test/equal ""
-             (html->shtml "<xmp x= ")   `(,shtml-top-symbol (xmp (^ (x)))))
+             (html->shtml "<xmp x= ")   `(,shtml-top-symbol (xmp (@ (x)))))
  (test/equal ""
-             (html->shtml "<xmp x ")    `(,shtml-top-symbol (xmp (^ (x)))))
+             (html->shtml "<xmp x ")    `(,shtml-top-symbol (xmp (@ (x)))))
  (test/equal ""
-             (html->shtml "<xmp x")     `(,shtml-top-symbol (xmp (^ (x)))))
+             (html->shtml "<xmp x")     `(,shtml-top-symbol (xmp (@ (x)))))
 
  (test/equal ""
              (html->shtml "<script>xxx")
@@ -481,14 +481,14 @@
 
  (test/equal ""
              (html->shtml "<html xml:lang=\"en\" lang=\"en\">")
-             `(,shtml-top-symbol (html (^ (xml:lang "en") (lang "en")))))
+             `(,shtml-top-symbol (html (@ (xml:lang "en") (lang "en")))))
 
  (test/equal ""
              (html->shtml "<a href=/foo.html>")
-             `(,shtml-top-symbol (a (^ (href "/foo.html")))))
+             `(,shtml-top-symbol (a (@ (href "/foo.html")))))
  (test/equal ""
              (html->shtml "<a href=/>foo.html")
-             `(,shtml-top-symbol (a (^ (href "/")) "foo.html")))
+             `(,shtml-top-symbol (a (@ (href "/")) "foo.html")))
 
  ;; TODO: Add verbatim-pair cases with attributes in the end tag.
 
@@ -502,30 +502,30 @@
              (shtml->html '(br "CONTENT")) "<br />")
 
  (test/equal ""
-             (shtml->html `(hr (^ (clear "all"))))
+             (shtml->html `(hr (@ (clear "all"))))
              "<hr clear=\"all\" />")
 
  (test/equal ""
-             (shtml->html `(hr (^ (noshade))))
+             (shtml->html `(hr (@ (noshade))))
              "<hr noshade />")
  (test/equal ""
-             (shtml->html `(hr (^ (noshade #t))))
+             (shtml->html `(hr (@ (noshade #t))))
              "<hr noshade />") ;; TODO: Maybe lose this test.
  (test/equal ""
-             (shtml->html `(hr (^ (noshade "noshade"))))
+             (shtml->html `(hr (@ (noshade "noshade"))))
              "<hr noshade=\"noshade\" />")
 
  (test/equal ""
-             (shtml->html `(hr (^ (aaa "bbbccc"))))
+             (shtml->html `(hr (@ (aaa "bbbccc"))))
              "<hr aaa=\"bbbccc\" />")
  (test/equal ""
-             (shtml->html `(hr (^ (aaa "bbb'ccc"))))
+             (shtml->html `(hr (@ (aaa "bbb'ccc"))))
              "<hr aaa=\"bbb'ccc\" />")
  (test/equal ""
-             (shtml->html `(hr (^ (aaa "bbb\"ccc"))))
+             (shtml->html `(hr (@ (aaa "bbb\"ccc"))))
              "<hr aaa='bbb\"ccc' />")
  (test/equal ""
-             (shtml->html `(hr (^ (aaa "bbb\"ccc'ddd"))))
+             (shtml->html `(hr (@ (aaa "bbb\"ccc'ddd"))))
              "<hr aaa=\"bbb&quot;ccc'ddd\" />")
 
  (test/equal "" (shtml->html '(& "copy"))                   "&copy;")

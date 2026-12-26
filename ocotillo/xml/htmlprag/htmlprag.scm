@@ -193,7 +193,7 @@
 ;;; @lisp
 ;;; (define input (open-input-string "<a href=\"foo\">bar</a>"))
 ;;; (define next  (make-html-tokenizer input #f))
-;;; (next) @result{} (a (^ (href "foo")))
+;;; (next) @result{} (a (@ (href "foo")))
 ;;; (next) @result{} "bar"
 ;;; (next) @result{} (*END* a)
 ;;; (next) @result{} ()
@@ -331,11 +331,11 @@
            (make-start-token
             (if normalized?
                 (lambda (name ns attrs)
-                  (list name (cons '^ attrs)))
+                  (list name (cons '@ attrs)))
                 (lambda (name ns attrs)
                   (if (null? attrs)
                       (list name)
-                      (list name (cons '^ attrs))))))
+                      (list name (cons '@ attrs))))))
 
            (make-empty-token
             (lambda (name ns attrs)
@@ -347,13 +347,13 @@
                 (lambda (name ns attrs)
                   (list shtml-end-symbol
                         name
-                        (cons '^ attrs)))
+                        (cons '@ attrs)))
                 (lambda (name ns attrs)
                   (if (null? attrs)
                       (list shtml-end-symbol name)
                       (list shtml-end-symbol
                             name
-                            (cons '^ attrs))))))
+                            (cons '@ attrs))))))
 
            (make-comment-token
             (lambda (str) (list shtml-comment-symbol str)))
@@ -364,7 +364,7 @@
            (scan-qname
             ;; TODO: Make sure we don't accept local names that have "*", since
             ;; this can break SXML tools.  Have to validate this afterwards if
-            ;; "verbatim-safe?".  Also check for "^" and maybe "^^".  Check
+            ;; "verbatim-safe?".  Also check for "@" and maybe "@@".  Check
             ;; qname parsing code, especially for verbatim mode.  This is
             ;; important!
             (lambda (verbatim-safe?)
@@ -937,7 +937,7 @@
 ;;;
 ;;; @lisp
 ;;; (tokenize-html (open-input-string "<a href=\"foo\">bar</a>") #f)
-;;; @result{} ((a (^ (href "foo"))) "bar" (*END* a))
+;;; @result{} ((a (@ (href "foo"))) "bar" (*END* a))
 ;;; @end lisp
 
 (define (tokenize-html in normalized?)
@@ -1226,9 +1226,9 @@
 ;;; @result{}
 ;;; (*TOP* (html (head (title) (title "whatever"))
 ;;;              (body "\n"
-;;;                    (a (^ (href "url")) "link")
-;;;                    (p (^ (align "center"))
-;;;                       (ul (^ (compact) (style "aa")) "\n"))
+;;;                    (a (@ (href "url")) "link")
+;;;                    (p (@ (align "center"))
+;;;                       (ul (@ (compact) (style "aa")) "\n"))
 ;;;                    (p "BLah"
 ;;;                       (*COMMENT* " comment <comment> ")
 ;;;                       " "
@@ -1348,7 +1348,7 @@
                           (for-each do-thing (cdr thing)))
                          ((eq? head shtml-empty-symbol)
                           #f)
-                         ((eq? head '^)
+                         ((eq? head '@)
                           (error 'write-shtml-as-html
                                  "illegal position of SHTML attributes: ~S"
                                  thing))
@@ -1378,14 +1378,14 @@
                                   (and (list? second)
                                        (not (null? second))
                                        (eq? (car second)
-                                            '^)
+                                            '@)
                                        (begin (for-each do-attr (cdr second))
                                               (set! rest (cdr rest))))))
                             (if (memq head
                                       %empty-elements)
                                 ;; TODO: Error-check to make sure the element
                                 ;; has no content other than attributes.  We
-                                ;; have to test for cases like: (br (^) ()
+                                ;; have to test for cases like: (br (@) ()
                                 ;; (()))
                                 (display " />" out)
                                 (begin (display #\> out)
@@ -1482,7 +1482,7 @@
                     (error 'write-shtml-as-html
                            "invalid name in SHTML attribute: ~S"
                            attr))
-                (or (eq? name '^)
+                (or (eq? name '@)
                     (begin
                       (display #\space out)
                       (display name    out)
@@ -1525,7 +1525,7 @@
 ;;; @lisp
 ;;; (write-shtml-as-html
 ;;;  '((html (head (title "My Title"))
-;;;          (body (^ (bgcolor "white"))
+;;;          (body (@ (bgcolor "white"))
 ;;;                (h1 "My Heading")
 ;;;                (p "This is a paragraph.")
 ;;;                (p "This is another paragraph.")))))
