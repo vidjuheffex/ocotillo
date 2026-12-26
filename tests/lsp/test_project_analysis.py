@@ -74,6 +74,34 @@ class ProjectTests(unittest.TestCase):
                 Path(range_["file"]).read_text(encoding="utf-8"))
         return text[range_["start"]:range_["end"]]
 
+    def test_record_exports_use_compiler_signatures_and_source_identity(self):
+        self.write("types.sld", """(define-library (types)
+  (export new pair? left set-left! empty?)
+  (import (rename (scheme base) (define-record-type record)))
+  (begin
+    (record pair new pair? (a left set-left!) (b right))
+    (record empty #f empty?)))""")
+        project = self.analyze("""(define-library (view)
+  (import (prefix (types) p:))
+  (export (rename p:new create) p:pair? p:left p:set-left! p:empty?))""")
+        self.assertTrue(project.complete, project.diagnostics)
+        found = [project.describe(export.key) for export in project.entry_exports]
+        self.assertEqual([item["signature"] for item in found],
+                         ["(new a b)", "(pair? obj)", "(left record)",
+                          "(set-left! record value)", "(empty? obj)"])
+        for item in found:
+            self.assertEqual(item["kind"], "procedure")
+            self.assertEqual(item["origin"], "(types)")
+            self.assertEqual(self.text_at(project, item["definition"]), item["name"])
+
+    def test_case_lambda_signatures_preserve_each_arity(self):
+        project = self.analyze("""(import (scheme base) (scheme case-lambda))
+(define lookup (case-lambda (() #f) ((name . rest) name)))
+(lookup)""")
+        item = self.binding(project, "(lookup)", "lookup")["binding"]
+        self.assertEqual(item["signature"], "(lookup)")
+        self.assertEqual(item["overloads"], ["(lookup)", "(lookup name . rest)"])
+
     def test_property_expressions_are_analyzed_without_execution(self):
         project = self.analyze("""(import (scheme base) (srfi 213))
 (define target 0)

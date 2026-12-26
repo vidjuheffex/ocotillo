@@ -154,9 +154,11 @@ Library annotations use the same syntax:
 
 The installed `(chibi scribble)` parser and `(ocotillo scribble)` source
 and rendering procedures also power [ocotillo docs](libraries.md#generate-an-api-reference).
-The manual adds compiler binding origins, standards, guides and site navigation.
-The renderer
-supports `\var`, `\code`, `\bold`, `\italic`, `\emph`, `\codeblock`,
+Both the CLI and the manual use the language server's non-executing compiler
+analysis to recover signatures and comments from expanded definitions. The
+manual also loads the bundled libraries to verify exports and adds standards,
+guides and site navigation. The renderer supports `\var`, `\code`, `\bold`,
+`\italic`, `\emph`, `\codeblock`,
 `\example`, `\ref{identifier}` and `\hyperlink["https://example.com"]{label}`.
 The same convention works for procedures, macros, syntax parameters and
 named values. Scheme and Python docstrings provide a fallback.
