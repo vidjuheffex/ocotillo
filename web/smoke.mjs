@@ -361,6 +361,14 @@ print("Chain released")
         (length ((ddo:txpath "//a[@href]") (html->sxml "<a href='u'>Go</a>")))))`);
   assert.ok((await transcript.textContent()).endsWith('("<b id=\\"x\\">A</b>" 1)\n'));
 
+  await enter(`(import (scheme lazy) (sxml lazy-xpath) (sxml guides) (sxml stx-engine))
+(let* ((tree (list '*TOP* (list 'p "A") (delay '(p "B"))))
+       (nodes (lazy:result->list ((lazy:txpath "/p") tree)))
+       (rules (sxml:stylesheet
+                (list 'p (lambda (node templates root env) (cons 'b (cdr node)))))))
+  (list (sxml-guide-flat nodes) (stx:apply-templates nodes rules tree #f)))`);
+  assert.ok((await transcript.textContent()).endsWith('(((p)) ((b "A") (b "B")))\n'));
+
   // Packed numeric vectors must retain their Scheme types when pickled in
   // the browser worker, including the complex interleaved representation.
   await enter(`(import (prefix (only pickle dumps loads) pv:)
