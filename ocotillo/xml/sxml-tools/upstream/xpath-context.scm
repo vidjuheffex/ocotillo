@@ -868,38 +868,11 @@
 
 ; normalize-space(string?)
 (define (draft:core-normalize-space num-anc . arg-func)  ; optional argument
-  (if (null? arg-func)  ; no argument supplied
-      (lambda (nodeset position+size var-binding)
-        (let rpt ((src (string-split
-                        (sxml:string (draft:contextset->nodeset nodeset))
-                        sxml:whitespace))
-                  (res '()))
-          (cond
-            ((null? src)
-             (apply string-append (reverse res)))
-            ((= (string-length (car src)) 0)  ; empty string
-             (rpt (cdr src) res))
-            ((null? res)
-             (rpt (cdr src) (cons (car src) res)))
-            (else
-             (rpt (cdr src) (cons (car src) (cons " " res)))))))
-      (let ((func (car arg-func)))
-        (lambda (nodeset position+size var-binding)
-          (let rpt ((src (string-split
-                          (sxml:string
-                           (draft:contextset->nodeset
-                            (func nodeset position+size var-binding)))
-                          sxml:whitespace))
-                    (res '()))
-            (cond
-              ((null? src)
-               (apply string-append (reverse res)))
-              ((= (string-length (car src)) 0)  ; empty string
-               (rpt (cdr src) res))
-              ((null? res)
-               (rpt (cdr src) (cons (car src) res)))
-              (else
-               (rpt (cdr src) (cons (car src) (cons " " res))))))))))
+  (lambda (nodeset position+size var-binding)
+    (normalize-xml-space
+      (sxml:string
+       (draft:contextset->nodeset
+         (if (null? arg-func) nodeset ((car arg-func) nodeset position+size var-binding)))))))
 
 ; translate(string, string, string)
 (define (draft:core-translate num-anc arg-func1 arg-func2 arg-func3)

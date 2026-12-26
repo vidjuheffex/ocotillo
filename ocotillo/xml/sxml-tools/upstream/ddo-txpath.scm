@@ -11,18 +11,7 @@
 
 ; Implement 'or' as a function, so that we could 'apply' it
 (define (ddo:or . args)
-  (if (null? args) #f (or (car args) (apply ddo:or (cdr args)))))
-
-;(define (ddo:foldl op init lst)
-;  (if (null? lst)
-;      init
-;      (ddo:foldl op (op (car lst) init) (cdr lst))))
-
-(define (ddo:foldr op init lst)
-  (if (null? lst)
-      init
-      (op (car lst)
-          (ddo:foldr op init (cdr lst)))))
+  (find (lambda (value) value) args))
 
 ; Definition of types
 (define ddo:type-nodeset 'ddo:type-nodeset)
@@ -544,11 +533,6 @@
 ; Such an optimization allows achieving a polinomial-time complexity for any
 ; XPath expression
 
-#;
-(define (ddo:generate-pred-id)
-  (string->symbol
-   (string-append "*predicate-" (symbol->string (gensym)) "*")))
-
 ;-------------------------------------------------
 ; Search for predicate values
 ; Predicate values are added to var-binding
@@ -712,58 +696,15 @@
                 pos-lst)))))))))
    context-set))
 
-; DL: obsolete
-;; Evaluates all predicates specified in deep-predicates
-;;  deep-predicates ::= (listof (list  pred-id  requires-position?  impl))
-;; Returns var-bindings extended with predicate values evaluated
-;; ATTENTION: in deep-predicates, each predicate must come after a predicate it
-;; is dependent on.
-;(define (ddo:evaluate-deep-predicates deep-predicates doc var-binding)
-;  (let* ((context-set (ddo:all-contexts-in-doc doc))
-;         (max-size (if
-;                    ; position-required? for at least one deep predicate
-;                    (not (null? (filter cadr deep-predicates)))
-;                    (length context-set)
-;                    1  ; dummy
-;                    )))
-;    (let iter-preds ((deep-predicates deep-predicates)
-;                     (var-binding var-binding))
-;      (if
-;       (null? deep-predicates)  ; iteration is over
-;       var-binding
-;       (iter-preds
-;        (cdr deep-predicates)
-;        (cons
-;         (if
-;          (cadar deep-predicates)  ; requires-position?
-;          (ddo:construct-pred-values-pos (caar deep-predicates)  ; pred-id
-;                                         (caddar deep-predicates)  ; pred-impl
-;                                         context-set
-;                                         var-binding max-size)
-;          (ddo:construct-pred-values (caar deep-predicates)  ; pred-id
-;                                     (caddar deep-predicates)  ; pred-impl
-;                                     context-set
-;                                     var-binding))
-;         var-binding))))))
-
-
-;=========================================================================
 ; Optimization for achieving constant access time to XPath variables
 
 ; Allocates the new vector from `vect' with the exception of position `k' which
 ; is replaced with `obj'
 (define (ddo:vector-copy-set vect k obj)
-  (let loop ((src (vector->list vect))
-             (pos 0)
-             (res '()))
-    (if
-     (null? src)  ; iteration is over
-     (list->vector (reverse res))
-     (loop (cdr src)
-           (+ pos 1)
-           (cons
-            (if (= pos k) obj (car src))
-            res)))))
+  (let ((copy (vector-copy vect)))
+    (when (and (integer? k) (<= 0 k) (< k (vector-length vect)))
+      (vector-set! copy (exact k) obj))
+    copy))
 
 ; Extends `var-binding' with a vector data structure for binding variable
 ; values and values for deep predicates.

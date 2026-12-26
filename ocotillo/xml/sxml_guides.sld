@@ -12,5 +12,6 @@
     xml-guide-flat)
   (import
     (scheme base) (only (srfi 1) filter)
+    (rename (only (srfi 1) fold-right find) (fold-right dgs:fold) (find dgs:find))
     (ssax parsing) (only (ssax private output) nl))
   (include "sxml-tools/upstream/guides.scm"))

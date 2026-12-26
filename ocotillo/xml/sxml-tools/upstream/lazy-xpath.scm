@@ -25,53 +25,11 @@
 
 ; Implement 'or' as a function, so that we could 'apply' it
 (define (lazy:or . args)
-  (if (null? args) #f (or (car args) (apply lazy:or (cdr args)))))
+  (find (lambda (value) value) args))
 
 ;=========================================================================
 ; Misc helpers for working with a lazy nodeset
 
-; Escaping the ## for some Scheme implementations
-#;(cond-expand
- (gambit
-  ; The following macro constructs Gambit-specific ids on the fly
-  ; Borrowed from "http.scm"
-  (define-macro (_gid id)
-    (string->symbol (string-append "##" (symbol->string id))))
-  )
- (chicken
-  ; The following macro encapsulates the function ##sys#structure?
-  ; Thanks to Thomas Chust and Felix Winkelmann for the explanation of
-  ; qualified symbols in Chicken
-  (define-macro (chk:sys-structure?)
-    (string->symbol
-     (string-append (string (integer->char 3)) "sys" "structure?")))
-  )
- (else
-  #t))
-
-; Predicate for detecting a promise
-; There is no such a predicate in R5RS, so different Scheme implementations
-; use different names for this functionality
-#;(define lazy:promise?
-  (cond-expand
-   (plt promise?)
-   (bigloo
-    procedure?   ; ATTENTION: returns #t in more general situations
-    )
-   (chicken
-    ; Thanks to Zbigniew Szadkowski <zbigniewsz@gmail.com>
-    ; for the insight of this function
-    (lambda (p) ((chk:sys-structure?) p 'promise))
-    )
-   (gambit
-    (_gid promise?)
-    )
-   (else
-    (lambda (obj) #f)   ; ATTENTION: just makes the approach applicable for
-                        ; conventional SXML documents
-   )))
-
-;-------------------------------------------------
 ; Lazy analogues for common list operations
 
 ; Checks whether the nodeset is empty
@@ -875,7 +833,7 @@
   (cond
     ((number? obj) obj)
     ((string? obj)
-     (let ((nmb (call-with-input-string obj read)))
+     (let ((nmb (call-with-port (open-input-string obj) read)))
        (if (number? nmb)
 	 nmb
 	 0))) ; NaN
@@ -1317,38 +1275,11 @@
 
 ; normalize-space(string?)
 (define (lazy:core-normalize-space num-anc . arg-func)  ; optional argument
-  (if (null? arg-func)  ; no argument supplied
-      (lambda (nodeset position+size var-binding)
-        (let rpt ((src (string-split
-                        (lazy:string (lazy:contextset->nodeset nodeset))
-                        sxml:whitespace))
-                  (res '()))
-          (cond
-            ((null? src)
-             (apply string-append (reverse res)))
-            ((= (string-length (car src)) 0)  ; empty string
-             (rpt (cdr src) res))
-            ((null? res)
-             (rpt (cdr src) (cons (car src) res)))
-            (else
-             (rpt (cdr src) (cons (car src) (cons " " res)))))))
-      (let ((func (car arg-func)))
-        (lambda (nodeset position+size var-binding)
-          (let rpt ((src (string-split
-                          (lazy:string
-                           (lazy:contextset->nodeset
-                            (func nodeset position+size var-binding)))
-                          sxml:whitespace))
-                    (res '()))
-            (cond
-              ((null? src)
-               (apply string-append (reverse res)))
-              ((= (string-length (car src)) 0)  ; empty string
-               (rpt (cdr src) res))
-              ((null? res)
-               (rpt (cdr src) (cons (car src) res)))
-              (else
-               (rpt (cdr src) (cons (car src) (cons " " res))))))))))
+  (lambda (nodeset position+size var-binding)
+    (normalize-xml-space
+      (lazy:string
+       (lazy:contextset->nodeset
+         (if (null? arg-func) nodeset ((car arg-func) nodeset position+size var-binding)))))))
 
 ; translate(string, string, string)
 (define (lazy:core-translate num-anc arg-func1 arg-func2 arg-func3)

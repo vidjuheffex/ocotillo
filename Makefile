@@ -1,16 +1,16 @@
-.PHONY: test test-wak test-lsp test-debugger bench
+.PHONY: test test-xml test-lsp test-debugger bench
 
 test:
 	uv run python -m ocotillo.test
 	uv run python -m unittest discover -s tests -p 'test_*.py'
-	$(MAKE) test-wak
+	$(MAKE) test-xml
 	$(MAKE) test-lsp
 	$(MAKE) test-debugger
 
-# Run standalone WAK programs in separate processes to isolate imports.
-test-wak:
-	@set -e; for test in tests/wak/*.scm; do \
-		echo "WAK: $$test"; \
+# Run standalone XML programs in separate processes to isolate imports.
+test-xml:
+	@set -e; for test in tests/xml/*.scm; do \
+		echo "XML: $$test"; \
 		uv run ocotillo --library-path ocotillo "$$test"; \
 	done
 

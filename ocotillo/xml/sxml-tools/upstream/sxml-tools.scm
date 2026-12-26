@@ -18,27 +18,6 @@
 ;==============================================================================
 ; Auxiliary functions.
 
-; unlike filter-map from SRFI-1 this function uses separate predicate 
-; and mapping functions. 
-; Applies proc to  all the elements of source list that satisfy the predicate 
-; and return the list of the results.
-(define (filter-and-map pred proc lis)			
-  (let rpt ((l lis))		
-    (if (null? l)
-      '()
-      (if (pred (car l))
-	(cons (proc (car l)) (rpt (cdr l)))
-	(rpt (cdr l))))))
-      
-; Applies pred to every member of lst and yields #t if all the results
-; are #t
-(define (check-list pred lst) 
-  (cond
-    ((null? lst) #t)
-    ((pred (car lst))
-     (check-list pred (cdr lst)))
-    (else #f)))
-
 ; Returns attr-list node for a given obj 
 ;   or #f if it is absent
 (define (sxml:attr-list-node obj)
@@ -126,7 +105,7 @@
 (define (sxml:normalized? obj)
     (and
       (sxml:shallow-normalized? obj)
-    (check-list
+    (every
       (lambda(x)
 	(if
 	   (sxml:element? x)
@@ -151,7 +130,7 @@
 (define (sxml:minimized? obj)
     (and
       (sxml:shallow-minimized? obj)
-    (check-list
+    (every
       (lambda(x)
 	(if
 	   (sxml:element? x)

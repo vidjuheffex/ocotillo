@@ -10,27 +10,6 @@
   (string-append " $Revision: 2.4 $" nl " $Date: 2003/12/08 02:07:23 $"))
 
 ;------------------------------------------------------------------------------
-; Customized versions of SRFI-1 functions
-
-; right fold
-(define (dgs:fold op init seq)
-  (if (null? seq)
-    init
-    (op (car seq)
-	(dgs:fold op init (cdr seq)))))
-
-; find from SRFI-1 optimized for speed
-(define (dgs:find pred seq)
-  (cond
-    ((let lp ((seq seq))
-    (and (pair? seq)
-	 (if (pred (car seq))
-	   seq
-	     (lp (cdr seq)))))
-     => car)
-    (else #f)))
-
-;------------------------------------------------------------------------------
 ; DataGuide management
 
 ; Add location path <lp> in <tree>

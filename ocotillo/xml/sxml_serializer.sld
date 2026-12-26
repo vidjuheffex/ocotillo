@@ -58,7 +58,12 @@
     (scheme char)
     (scheme file)
     (scheme write)
-    (only (srfi 1) filter))
+    (only (srfi 1) filter)
+    (rename (only (srfi 1) partition) (partition srl:separate-list))
+    (rename (only (srfi 1) append-map find-tail)
+            (append-map srl:map-append) (find-tail srl:mem-pred))
+    (rename (only (srfi 152) string-concatenate)
+            (string-concatenate srl:apply-string-append)))
 
   (begin
     (define (assertion-violation who message . irritants)

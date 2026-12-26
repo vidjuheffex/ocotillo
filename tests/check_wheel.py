@@ -306,8 +306,12 @@ def main():
                 asset = xml / relative
                 check(asset.is_file() and asset.read_bytes() == source.read_bytes(),
                       f"missing or changed XML asset: {relative}")
+        for asset in xml.rglob("*"):
+            if asset.suffix in {".scm", ".sld"}:
+                relative = asset.relative_to(xml)
+                check((xml_source / relative).is_file(), f"obsolete XML source: {relative}")
         check(not (package / "wak").exists(), "obsolete WAK package assets")
-        sources = sorted((CHECKOUT / "tests" / "wak").glob("*.scm"))
+        sources = sorted((CHECKOUT / "tests" / "xml").glob("*.scm"))
         check(bool(sources), "missing XML regression programs")
         for source in sources:
             program = write(f"xml-tests/{source.name}", source.read_text())

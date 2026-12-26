@@ -173,7 +173,7 @@ class DocumentationTests(unittest.TestCase):
             from ocotillo import libraries
 
             private_modules = {"ocotillo_show_core", "ocotillo_show_columns",
-                               "ssax_private_util", "sxml_private_let_optionals"}
+                               "ssax_private_util", "sxml_private_strings"}
             public_modules = {lib["module"] for lib in inventory["libraries"]}
             self.assertTrue(private_modules <= set(libraries.bundled_libraries()))
             self.assertTrue(private_modules.isdisjoint(public_modules))

@@ -19,19 +19,17 @@
     ssax:reverse-collect-str ssax:reverse-collect-str-drop-ws
     ssax:xml->sxml SSAX:XML->SXML)
   (import
-    (except (scheme base) error read-string)
-    (scheme char) (scheme cxr) (scheme write)
-    (only (srfi 1) cons*)
+    (except (scheme base) error)
+    (scheme char) (scheme cxr)
+    (only (srfi 1) cons* fold fold-right)
     (only (srfi 152) string-null? string-index)
     (rename (only (srfi 152) string-concatenate string-concatenate-reverse)
             (string-concatenate string-concatenate/shared)
             (string-concatenate-reverse string-concatenate-reverse/shared))
     (ssax raise)
-    (ssax private define-opt)
     (ssax private input-parse)
     (ssax private look-for-str)
     (ssax private output)
-    (ssax private misc)
     (ssax private error)
     (ssax private util))
   (begin

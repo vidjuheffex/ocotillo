@@ -63,7 +63,7 @@
     (sxml sxpath-ext)
     (sxml sxpathlib)
     (ssax private output)
-    (ssax private util))
+    (sxml private strings))
 
   (include "sxml-tools/upstream/txpath.scm")
 )

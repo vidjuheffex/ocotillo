@@ -14,60 +14,6 @@
 ; Prefix for global identifiers in this module is `srl:'
 ; short for "serialization"
 
-; Requires: function `filter' from SRFI-1
-;           syntax `cond-expand' from SRFI-0
-; In particular, for PLT, `filter' can be acquired as follows: 
-;(require (lib "filter.ss" "srfi/1"))
-
-;==========================================================================
-; Basic
-
-; `map' and `append' in a single pass:
-; (srl:map-append func lst) = (apply append (map func lst))
-; A simplified analogue of `map-union' from "sxpathlib.scm"
-(define (srl:map-append func lst)
-  (if (null? lst)
-      lst
-      (append (func (car lst))
-              (srl:map-append func (cdr lst)))))
-
-; procedure srl:apply-string-append :: STR-LST -> STRING
-; str-lst ::= (listof string)
-; Concatenates `str-lst' members into a single string
-; (srl:apply-string-append str-lst) = (apply string-append str-lst)
-(define (srl:apply-string-append str-lst)
-  (apply string-append str-lst))
-#;(cond-expand
- (chicken
-  ; In Chicken, procedures are generally limited to 126 arguments
-  ; http://www.call-with-current-continuation.org/
-  ; Due to this Chicken limitation, we cannot apply `string-append' directly
-  ; for a potentially long `str-lst'
-  
-  ; Similar to R5RS 'list-tail' but returns the new list consisting of the
-  ; first 'k' members of 'lst'
-  (define (srl:list-head lst k)
-    (if (or (null? lst) (zero? k))
-        '()
-        (cons (car lst) (srl:list-head (cdr lst) (- k 1)))))
-
-  ; Because of Chicken 126-argument limitation, I do not care of intermediate
-  ; garbage produced in the following solution:
-  (define (srl:apply-string-append str-lst)
-    (cond
-      ((null? str-lst) "")
-      ((null? (cdr str-lst)) (car str-lst))
-      (else  ; at least two members
-       (let ((middle (inexact->exact (round (/ (length str-lst) 2)))))
-         (string-append
-          (srl:apply-string-append (srl:list-head str-lst middle))
-          (srl:apply-string-append (list-tail str-lst middle)))))))
-  )
- (else
-  (define (srl:apply-string-append str-lst)
-    (apply string-append str-lst))
-  ))
-
 ; Analogue of `assoc'
 ; However, search is performed by `cdr' of each alist member and `string=?' is
 ; used for comparison
@@ -79,30 +25,9 @@
 
 ; Analogue of `member' for strings that uses case insensitive comparison
 (define (srl:member-ci str lst)
-  (cond
-    ((null? lst) #f)
-    ((string-ci=? str (car lst)) lst)
-    (else (srl:member-ci str (cdr lst)))))
+  (member str lst string-ci=?))
 
-; Analogue of `member'
-; The end of the `lst' is returned, from the first member that satisfies
-; the `pred?'
-(define (srl:mem-pred pred? lst)
-  (cond
-    ((null? lst) #f)
-    ((pred? (car lst)) lst)
-    (else (srl:mem-pred pred? (cdr lst)))))
-
-;-------------------------------------------------
-; Borrowed from "char-encoding.scm"
-
-; The newline character
-(define srl:char-nl (integer->char 10))
-#;(cond-expand
- ((or scheme48 scsh)
-  (define srl:char-nl (ascii->char 10)))
- (else
-  (define srl:char-nl (integer->char 10))))
+(define srl:char-nl #\newline)
 
 ; A string consisting of a single newline character
 (define srl:newline (string srl:char-nl))
@@ -120,27 +45,6 @@
       (filter test-pred? (cdr node)))
      (else
       (srl:map-append (srl:select-kids test-pred?) node)))))
-
-;-------------------------------------------------
-; Borrowed from "modif.scm"
-
-;  Separates the list into two lists with respect to the predicate
-;  Returns:  (values  res-lst1  res-lst2)
-; res-lst1 - contains all members from the input lst that satisfy the pred?
-; res-lst2 - contains the remaining members of the input lst
-(define (srl:separate-list pred? lst)
-  (let loop ((lst lst)
-             (satisfy '())
-             (rest '()))
-    (cond
-      ((null? lst)
-       (values (reverse satisfy) (reverse rest)))
-      ((pred? (car lst))   ; the first member satisfies the predicate
-       (loop (cdr lst)
-             (cons (car lst) satisfy) rest))
-      (else
-       (loop (cdr lst)
-             satisfy (cons (car lst) rest))))))
 
 ;-------------------------------------------------
 ; Borrowed from "fragments.scm"
@@ -1173,9 +1077,6 @@
     (if (or (eq? method 'html) omit-xml-declaration?)
         (if (and indent (not (null? serialized-content)))
             ; Remove the starting newline
-            ; ATTENTION: beware of `Gambit cadar bug':
-            ; http://mailman.iro.umontreal.ca/pipermail/gambit-list/
-            ;   2005-July/000315.html
             (cons (cadar serialized-content) (cdr serialized-content))
             serialized-content)
         (list (srl:make-xml-decl version standalone) serialized-content))))

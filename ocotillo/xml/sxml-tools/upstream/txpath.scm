@@ -343,35 +343,10 @@
 
 ; normalize-space(string?)
 (define (sxml:core-normalize-space . arg-func)  ; optional argument
-  (if (null? arg-func)  ; no argument supplied
-      (lambda (nodeset root-node context var-binding)
-        (let rpt ((src (string-split (sxml:string nodeset) sxml:whitespace))
-                  (res '()))
-          (cond
-            ((null? src)
-             (apply string-append (reverse res)))
-            ((= (string-length (car src)) 0)  ; empty string
-             (rpt (cdr src) res))
-            ((null? res)
-             (rpt (cdr src) (cons (car src) res)))
-            (else
-             (rpt (cdr src) (cons (car src) (cons " " res)))))))
-      (let ((func (car arg-func)))
-        (lambda (nodeset root-node context var-binding)
-          (let rpt ((src (string-split
-                          (sxml:string
-                           (func nodeset root-node context var-binding))
-                          sxml:whitespace))
-                    (res '()))
-            (cond
-              ((null? src)
-               (apply string-append (reverse res)))
-              ((= (string-length (car src)) 0)  ; empty string
-               (rpt (cdr src) res))
-              ((null? res)
-               (rpt (cdr src) (cons (car src) res)))
-              (else
-               (rpt (cdr src) (cons (car src) (cons " " res))))))))))
+  (lambda (nodeset root-node context var-binding)
+    (normalize-xml-space
+      (sxml:string
+       (if (null? arg-func) nodeset ((car arg-func) nodeset root-node context var-binding))))))
 
 ; translate(string, string, string)
 (define (sxml:core-translate arg-func1 arg-func2 arg-func3)

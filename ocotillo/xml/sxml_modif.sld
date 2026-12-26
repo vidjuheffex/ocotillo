@@ -25,7 +25,8 @@
     sxml:nodes-to-mutate
     sxml:modify!)
   (import
-    (scheme base) (scheme cxr) (only (srfi 1) filter) (srfi 2)
+    (scheme base) (scheme cxr) (only (srfi 1) filter)
+    (rename (only (srfi 1) partition) (partition sxml:separate-list)) (srfi 2)
     (sxml sxpathlib)
     (sxml xpath-context--xlink)
     (sxml ddo-txpath)

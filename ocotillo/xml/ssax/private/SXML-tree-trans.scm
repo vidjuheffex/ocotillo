@@ -1,17 +1,6 @@
 ;               XML/HTML processing in Scheme
 ;               SXML expression tree transformers
 ;
-; IMPORT
-; A prelude appropriate for your Scheme system
-;       (myenv-bigloo.scm, myenv-mit.scm, etc.)
-;
-; EXPORT
-; (provide SRV:send-reply
-;          post-order pre-post-order replace-range)
-;
-; See vSXML-tree-trans.scm for the validation code, which also
-; serves as usage examples.
-;
 ; $Id: SXML-tree-trans.scm,v 1.6 2003/04/25 19:16:15 oleg Exp $
 
 

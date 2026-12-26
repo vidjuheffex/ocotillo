@@ -21,24 +21,6 @@
   (cerr nl)
   #f)
 
-;  Separates the list into two lists with respect to the predicate
-;  Returns:  (values  res-lst1  res-lst2)
-; res-lst1 - contains all members from the input lst that satisfy the pred?
-; res-lst2 - contains the remaining members of the input lst
-(define (sxml:separate-list pred? lst)
-  (let loop ((lst lst)
-             (satisfy '())
-             (rest '()))
-    (cond
-      ((null? lst)
-       (values (reverse satisfy) (reverse rest)))
-      ((pred? (car lst))   ; the first member satisfies the predicate
-       (loop (cdr lst)
-             (cons (car lst) satisfy) rest))
-      (else
-       (loop (cdr lst)
-             satisfy (cons (car lst) rest))))))
-
 ;-------------------------------------------------
 ; Miscellaneous helpers
 

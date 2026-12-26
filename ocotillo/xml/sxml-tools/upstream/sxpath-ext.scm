@@ -51,7 +51,7 @@
   (cond
     ((number? obj) obj)
     ((string? obj)
-     (let ((nmb (call-with-input-string obj read)))
+     (let ((nmb (call-with-port (open-input-string obj) read)))
        (if (number? nmb)
 	 nmb
 	 0))) ; NaN
@@ -142,32 +142,10 @@
       '()
       (cons (car lst) (sxml:list-head (cdr lst) (- k 1)))))
 
-; Implements merge-sort of the given lst
-; Returns the sorted list, the smallest member first
-; less-than?-pred ::= (lambda (obj1 obj2) ...)
-; less-than?-pred returns #t if obj1<obj2 with respect to the given ordering
-(define (sxml:merge-sort less-than?-pred lst)
-  (letrec
-      ((merge-sorted-lists
-        ; Merges 2 sorted lists into one sorted list
-        (lambda (lst1 lst2)
-          (cond
-            ((null? lst1) lst2)
-            ((null? lst2) lst1)
-            ; both lists are non-null here
-            ((less-than?-pred (car lst1) (car lst2))
-             (cons (car lst1)
-                   (merge-sorted-lists (cdr lst1) lst2)))
-            (else
-             (cons (car lst2)
-                   (merge-sorted-lists lst1 (cdr lst2))))))))
-    (if
-     (or (null? lst) (null? (cdr lst)))  ; already sorted
-     lst
-     (let ((middle (inexact->exact (round (/ (length lst) 2)))))
-       (merge-sorted-lists
-        (sxml:merge-sort less-than?-pred (sxml:list-head lst middle))
-        (sxml:merge-sort less-than?-pred (list-tail lst middle)))))))
+; The original merge takes the right-hand element on ties.
+(define (sxml:merge-sort less? lst)
+  (if (or (null? lst) (null? (cdr lst))) lst
+      (list-stable-sort less? (reverse lst))))
 
 ; Implementation of XPath equality comparison for 2 string-sets with
 ; merge-sort join algorithm

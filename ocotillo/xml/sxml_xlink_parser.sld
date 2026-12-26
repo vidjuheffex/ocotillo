@@ -76,12 +76,19 @@
     SHTML->SHTML+xlink)
   (import (scheme base) (scheme cxr) (scheme char) (scheme write)
           (only (srfi 1) cons* filter)
-          (rename (only (srfi 13) string-index-right) (string-index-right string-rindex))
+          (rename (only (srfi 13) string-index string-index-right) (string-index-right string-rindex))
           (only (srfi 192) port-has-port-position? port-position)
           (only (srfi 275 uri) string->uri uri->string)
           (only (srfi 275 normalize) resolve-uri)
-          (sxml sxpathlib) (ssax private output) (ssax private util))
+          (sxml sxpathlib) (ssax private output))
   (begin
+    ;; Preserve the fragment verbatim for XPointer, including any further #.
+    (define (split-href href)
+      (let ((i (string-index href #\#)))
+        (if i
+            (values (and (positive? i) (substring href 0 i))
+                    (substring href (+ i 1) (string-length href)))
+            (values href #f))))
     (define (ar:resolve-uri-according-base base reference)
       (uri->string (resolve-uri (string->uri base) (string->uri reference)))))
   (include "sxml-tools/upstream/xlink-parser.scm"))

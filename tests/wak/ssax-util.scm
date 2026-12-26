@@ -1,7 +1,0 @@
-(import (scheme base) (ssax private util))
-(unless (equal? (string-split ":a::" '(#\:)) '("" "a" "" "")) (error "split"))
-(unless (equal? (string-split " a b  " '() 1) '("a b  ")) (error "limit"))
-(unless (= (string->integer "123" 0 3) 123) (error "integer"))
-(unless (= (substring? "rat" "pirate") 2) (error "substring"))
-(unless (string-whitespace? " \t") (error "whitespace"))
-(unless (equal? ((make-char-quotator '((#\& . "&amp;"))) "a&b") '("a" "&amp;" "b")) (error "quote"))

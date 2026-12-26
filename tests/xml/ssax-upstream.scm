@@ -6,12 +6,13 @@
         (rename (only (srfi 152) string-concatenate string-concatenate-reverse string-null?)
                 (string-concatenate string-concatenate/shared)
                 (string-concatenate-reverse string-concatenate-reverse/shared))
-        (only (ssax private misc) call-with-input-string char-tab char-return)
         (only (ssax private input-parse) next-token)
         (only (ssax private output) nl))
 
 (test-begin "Upstream SSAX parser")
 (define runner (test-runner-current))
+(define (call-with-input-string str proc)
+  (call-with-port (open-input-string str) proc))
 (define-syntax run-test
   (syntax-rules () ((_ expr ...) (begin expr ...))))
 (define-syntax assert
@@ -81,8 +82,8 @@
 		   (cons
 		     (case cchar
 		       ((#\n) (string #\newline))
-		       ((#\r) (string char-return))
-		       ((#\t) (string char-tab))
+		       ((#\r) (string #\return))
+		       ((#\t) (string #\tab))
 		       ((#\%) "%")
 		       (else (error "bad %-char in unesc-string:" cchar)))
 		     frags))))))))))

@@ -39,7 +39,6 @@
     (scheme char)
     (rename (only (srfi 13) string-index-right string-prefix?)
             (string-index-right string-rindex))
-    (ssax private misc)
     (ssax private output)
     (rename (only (scheme write) write)
             (write pp)))

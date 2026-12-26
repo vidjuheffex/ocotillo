@@ -693,21 +693,6 @@
 
 
 ;==========================================================================
-; Excluding documents from linked-docs
-; TODO: to be implemented later
-
-; Returns all SXLink arcs encountered in the document. This envolves:
-;  a) declared here arcs,
-;  b) outgoing arcs, and
-;  c) embedded arcs
-; Returns (listof sxlink-arcs)
-;(define (xlink:arcs-all doc)
-
-; Returns linked-docs 
-;(define (xlink:exclude-documents linked-docs uri . uris)
-  
-
-;==========================================================================
 ; High-level API functions
 
 ; Parameterized with options, returns
@@ -882,7 +867,6 @@
                 arcs-to)))
             ((select-kids (ntype?? '*TEXT*))
              ((select-kids (ntype?? 'uri)) arcs-to)))))))
-    ;(pp req-docs)
     (map-union
      (lambda (arc-to)
        (let ((nodes-nset
@@ -899,9 +883,6 @@
                 (xpointer-nset
                  ((select-kids (ntype?? '*TEXT*))
                   ((select-kids (ntype?? 'xpointer)) arc-to))))
-            ;(pp doc)            
-            ;(display xpointer-nset)
-            ;(newline)
             (cond
               ((not doc)  ; document couldn't be loaded
                '())

@@ -180,7 +180,7 @@
     (sxml xlink-parser)
     (ssax parsing)
     (ssax multi-parser)
-    (ssax private util)
+    (sxml private strings)
     (ssax private output)
     (only (ssax private resource) call-with-xml-document))
   (include "sxml-tools/upstream/xpath-context.scm"

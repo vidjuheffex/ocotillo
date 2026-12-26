@@ -215,7 +215,7 @@
                (cond
                  ((not (or with-parent? with-id? with-xlink?))
                   (lambda (elem-gi attributes namespaces parent-seed seed)
-                    (let ((children (reverse-collect-str-drop-ws (get-sxml-seed seed)))
+                    (let ((children (ssax:reverse-collect-str-drop-ws (get-sxml-seed seed)))
                           (attrs
                            (attlist-fold
                             (lambda (attr accum)
@@ -234,7 +234,7 @@
                         (get-sxml-seed parent-seed))))))
                  ((and with-parent? (not (or with-id? with-xlink?)))  ; parent
                   (lambda (elem-gi attributes namespaces parent-seed seed)
-                    (let((children (reverse-collect-str-drop-ws (get-sxml-seed seed)))
+                    (let((children (ssax:reverse-collect-str-drop-ws (get-sxml-seed seed)))
                          (attrs
                           (attlist-fold
                            (lambda (attr accum)
@@ -255,7 +255,7 @@
                        ))))
                  ((and with-id? (not (or with-parent? with-xlink?)))  ; id
                   (lambda (elem-gi attributes namespaces parent-seed seed)
-                    (let((children (reverse-collect-str-drop-ws (get-sxml-seed seed)))
+                    (let((children (ssax:reverse-collect-str-drop-ws (get-sxml-seed seed)))
                          (attrs
                           (attlist-fold
                            (lambda (attr accum)
@@ -278,7 +278,7 @@
                           elem-gi attributes (get-id-seed seed) element))))))
                  ((and with-parent? with-id? (not with-xlink?))  ; parent, id
                   (lambda (elem-gi attributes namespaces parent-seed seed)
-                    (let((children (reverse-collect-str-drop-ws (get-sxml-seed seed)))
+                    (let((children (ssax:reverse-collect-str-drop-ws (get-sxml-seed seed)))
                          (attrs
                           (attlist-fold
                            (lambda (attr accum)
@@ -299,7 +299,7 @@
                           elem-gi attributes (get-id-seed seed) element))))))
                  ((and with-id? with-xlink? (not with-parent?))  ; id, xlink
                   (lambda (elem-gi attributes namespaces parent-seed seed)
-                    (let((children (reverse-collect-str-drop-ws (get-sxml-seed seed)))
+                    (let((children (ssax:reverse-collect-str-drop-ws (get-sxml-seed seed)))
                          (attrs
                           (attlist-fold
                            (lambda (attr accum)
@@ -325,7 +325,7 @@
                  (get-xlink-seed seed) element))))))   
           ((and with-parent? with-id? with-xlink?)  ; parent, id, xlink
            (lambda (elem-gi attributes namespaces parent-seed seed)
-             (let((children (reverse-collect-str-drop-ws (get-sxml-seed seed)))
+             (let((children (ssax:reverse-collect-str-drop-ws (get-sxml-seed seed)))
                   (attrs
                    (attlist-fold
                     (lambda (attr accum)

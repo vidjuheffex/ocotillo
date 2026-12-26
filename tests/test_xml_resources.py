@@ -44,8 +44,6 @@ class XmlResourceTests(unittest.TestCase):
             worker = threading.Thread(target=server.serve_forever)
             worker.start()
             try:
-                for size in (0, 1023, 1024, 1025):
-                    Path(tmp, str(size)).write_bytes(b"a" * size)
                 Path(tmp, "local.html").write_bytes(b"\xef\xbb\xbf<p>local")
                 result = subprocess.run(
                     [sys.executable, "-m", "ocotillo", str(Path(__file__).with_name("xml_resources.scm")),

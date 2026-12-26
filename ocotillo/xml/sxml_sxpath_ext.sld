@@ -37,11 +37,10 @@
     (scheme inexact)
     (scheme write)
     (scheme read)
-    (rename (only (scheme base) exact inexact)
-            (exact inexact->exact) (inexact exact->inexact))
+    (only (srfi 132) list-stable-sort)
+    (rename (only (scheme base) inexact) (inexact exact->inexact))
     (sxml sxpathlib)
     (sxml sxml-tools)
-    (ssax private misc)
     (ssax private output))
     
   (include "sxml-tools/upstream/sxpath-ext.scm")

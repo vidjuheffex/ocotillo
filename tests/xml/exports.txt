@@ -6,11 +6,6 @@ shtml-entity-value shtml-named-char-id shtml-numeric-char-id shtml-pi-symbol
 shtml-start-symbol shtml-text-symbol shtml-token-kind shtml-top-symbol tokenize-html
 write-shtml-as-html
 
-ssax html
-SXML->HTML alist-conv-rules enattr entag find-Header generic-web-rules make-footer
-make-header make-navbar string->goodHTML universal-conversion-rules
-universal-protected-rules
-
 ssax parsing
 SSAX:XML->SXML attlist->alist attlist-add attlist-fold attlist-null? attlist-remove-top
 make-empty-attlist make-xml-token name-compare ssax:Prefix-XML ssax:S-chars
@@ -26,11 +21,6 @@ xml-token-head xml-token-kind xml-token?
 
 ssax raise
 parser-error ssax:warn
-
-ssax sxpath
-map-union node-closure node-eq? node-equal? node-filter node-join node-or node-parent
-node-pos node-reduce node-reverse node-self node-trace node-typeof? nodeset? select-kids
-sxpath take-after take-until
 
 ssax tree-trans
 SRV:send-reply foldts post-order pre-post-order replace-range

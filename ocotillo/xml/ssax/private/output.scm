@@ -16,5 +16,4 @@
             args)
   (newline (current-error-port)))
 
-;(##define-macro (nl) '(newline))
 (define nl (string #\newline))

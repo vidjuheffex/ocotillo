@@ -73,7 +73,7 @@
     (scheme char)
     (scheme write)
     (scheme process-context)
-    (only (srfi 1) filter)
+    (only (srfi 1) filter every)
     (only (srfi 13) string-index-right)
     (sxml sxpathlib)
     (ssax private output)

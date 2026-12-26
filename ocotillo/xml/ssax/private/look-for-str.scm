@@ -10,7 +10,7 @@
                         (let ((c (peek-char <input-port>)))
                           (if (eof-object? c) #f c)))))
        (next-char (lambda () (read-char <input-port>)
-                    (set! no-chars-read (inc no-chars-read))))
+                    (set! no-chars-read (+ no-chars-read 1))))
        (match-1st-char
         (lambda ()
           (let ((c (my-peek-char)))
@@ -28,7 +28,7 @@
                      (if (not (char=? c (string-ref str pos-to-match)))
                          (backtrack 1 pos-to-match)
                          (begin (next-char)
-                                (match-other-chars (inc pos-to-match)))))))))
+                                (match-other-chars (+ pos-to-match 1)))))))))
        (backtrack
         (lambda (i matched-substr-len)
           (let ((j (- matched-substr-len i)))
@@ -39,7 +39,7 @@
                       (match-other-chars j)
                       (if (char=? (string-ref str k)
                                   (string-ref str (+ i k)))
-                          (loop (inc k))
-                          (backtrack (inc i) matched-substr-len)))))))))
+                          (loop (+ k 1))
+                          (backtrack (+ i 1) matched-substr-len)))))))))
     (match-1st-char)))
 (define find-string-from-port? MISCIO:find-string-from-port?)

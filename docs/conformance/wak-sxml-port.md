@@ -1,4 +1,4 @@
-# WAK SXML port
+# XML and HTML library provenance
 
 Ocotillo bundles the Scheme implementations under native R7RS import
 names. The [usage guide](../libraries.md#process-xml-and-html) walks
@@ -24,21 +24,20 @@ and R6RS library versions are omitted.
 | SXML Tools, stylesheets | `stx-engine` | Ported with symbol and procedure matchers. Procedure matchers require parent links |
 | SSAX | `(ssax parsing)`, `(ssax raise)` | Ported with R7RS diagnostics |
 | SSAX tree transformations | `(ssax tree-trans)` | Ported, sharing the `SRV:send-reply` binding with `(sxml fragments)` |
-| SSAX HTML authoring | `(ssax html)` | Ported with both private rule libraries and the original output-port API |
-| Historical SSAX queries | `(ssax sxpath)` | Ported from `SXPath-old.scm`, sharing 14 equivalent combinators with `(sxml sxpathlib)` |
-| Historical SSAX extensions | `(ssax multi-parser)` | Ported with private primitive and ID libraries |
+| SSAX HTML authoring | `(ssax html)` | Excluded. The page layout rules are specific to the author's website. Use `(sxml serializer)` for HTML output |
+| Legacy SSAX queries | `(ssax sxpath)` | Excluded. Ocotillo supports `(sxml sxpath)` with different wildcard and embedded procedure conventions |
+| SSAX extensions | `(ssax multi-parser)` | Ported for ID indexing, parent links and XLink |
 | HTMLPrag | `(htmlprag)` | Ported with standard SXML markers for parsing and emission |
 
-WAK Common contains only private infrastructure. The optional argument
-macro is private. R7RS supplies `include` and `define-values` directly.
+WAK Common has no public libraries. Its optional argument macros are
+unused. R7RS supplies `include` and `define-values` directly.
 The R6RS include helpers, implementation-specific file lookup and
 installation scripts are excluded because Ocotillo loads R7RS libraries.
 The historical Gambit HTTP client and other platform glue are excluded.
 The additional [`(ocotillo xml)`](../libraries.md#load-linked-documents-and-dtds)
 extension supplies opt-in file and Fetch helpers. A shared private library
 passes the resource type and text to XLink together so a type check does
-not require a separate request. SSAX HTML uses SRFI 170 file metadata
-when available and otherwise counts bytes using R7RS binary ports.
+not require a separate request.
 URI resolution uses SRFI 275, and diagnostics use SRFI 192 when the port
 supports positions.
 
@@ -51,10 +50,13 @@ supports positions.
 * [WAK Common](https://gitlab.com/wak/wak-common/-/tree/353719d22054a0dc604c7d81b036b74432477de6)
   at `353719d22054a0dc604c7d81b036b74432477de6`.
 * [WAK HTMLPrag 0.19](https://gitlab.com/weinholt/wak-htmlprag/-/tree/9a12716f904d1450b3ce71bd913cb399b6f1615f)
-  at `9a12716f904d1450b3ce71bd913cb399b6f1615f`.
+  at `9a12716f904d1450b3ce71bd913cb399b6f1615f`. Its upstream history
+  credits Alejandro Forero Cuervo, Maurice Davis, Peter Barabas and
+  Scott G. Miller for suggestions, reports and fixes.
 * [SSAX-SXML for Gambit, 2006-05-29](https://sourceforge.net/projects/ssax/files/ssax-sxml-gambit/2006.05.29/ssax-sxml-gambit-060529.tgz/download)
-  supplies `ssax-prim.scm`, `id.scm` and `multi-parser.scm`. The originals
-  in commit `144fca9` match the archive. Library imports replace Gambit includes.
+  supplies `id.scm` and `multi-parser.scm`. The originals
+  in commit `144fca9` match the archive. The multi-parser shares
+  name conversion and text collection with SSAX.
 
 The Scheme bodies retain their source notices. Derick Eddington's MIT-style
 notices are in the SSAX and SXML Tools directories. WAK Common's MIT and
@@ -77,16 +79,13 @@ keeps the element as the parent of each attribute, and accepts scalar
 arguments to `id()`. Streaming guides preserve resolved SSAX name pairs.
 Tree guides use the namespace-qualified symbols already in the tree.
 
-The historical SSAX selector passes one argument to embedded procedures.
-Its wildcard skips both attribute and auxiliary lists. Prefix this library
-when using it alongside `(sxml sxpath)`, which also exports `sxpath`.
-
 ## Verification
 
-`make test-wak` runs the standalone regression programs, including the
-adapted HTMLPrag and four SSAX suites. `tests/wak/exports.txt` records the
-public names from all 24 pinned WAK declarations. `tests/test_xml_exports.py`
-compares these with loaded procedure and syntax exports.
+`make test-xml` runs the XML programs under Ocotillo, including the
+adapted HTMLPrag, SSAX parser and tree transformation suites.
+`tests/xml/exports.txt` records the public names from the 22 retained
+WAK declarations. `tests/test_xml_exports.py` compares these with
+loaded procedure and syntax exports.
 
 To replay the additional Gambit suites, download the archive linked above
 and run the following commands at the repository root. The preparation
@@ -95,29 +94,13 @@ uses the case-sensitive WAK node tests.
 
 ```sh
 out=$(mktemp -d)
-uv run python tests/wak/prepare_gambit.py ssax-sxml-gambit-060529.tgz "$out"
+uv run python tests/xml/prepare_gambit.py ssax-sxml-gambit-060529.tgz "$out"
 for suite in "$out"/*.scm; do
     uv run ocotillo "$suite" || exit 1
 done
 ```
 
-### Cross-implementation checks
-
-Chibi Scheme at `f5ef85c5146869f921785a172fee22c5b69cf88b` was exercised
-with declarations staged at their hierarchical import paths and includes
-relative to each declaration. HTMLPrag and SRL run directly. SSAX uses
-the portable SRFI 152 implementation. XPath checks used temporary
-adapters for the required SRFI 13 procedures, Chibi URI handling and
-ports without positions. These adapters are outside the distribution.
-
-The six additional Gambit suites passed on both interpreters. The Chibi
-adapters do not provide full SRFI 275 resolution for fragment-only,
-query-only, empty and parent-directory references or SRFI 192 positioning
-on bytevector ports. Those tests require the real dependencies. This
-check does not establish general R7RS portability.
-
 ## Follow-up
 
-The shared Scribble work can use one copy of the existing Chibi parser
-and transform its output with these libraries. Sharing that parser and
-migrating Shotgun and other documentation consumers are separate work.
+Sharing the Scribble parser and migrating documentation consumers
+such as Shotgun are separate work.

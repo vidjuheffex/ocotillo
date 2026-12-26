@@ -145,15 +145,7 @@
      (not href)   ; the link is untraversable
      sxlink-arcs  ; no arc added
      (call-with-values
-      (lambda ()
-        (let ((lst (string-split href (list #\#) 2)))
-          (cond
-            ((= (length lst) 1)  ; no XPointer fragment identifier
-             (values (car lst) #f))
-            ((= (string-length (car lst)) 0)  ; addresses the same document
-             (values #f (cadr lst)))
-            (else
-             (values (car lst) (cadr lst))))))
+      (lambda () (split-href href))
       (lambda (uri-ending fragment)
         (cons
          `(,(if (equal? arcrole xlink:linkbase-uri)
@@ -312,13 +304,8 @@
         position "locator element doesn't have an xlink:href attribute")
        locators+resources)
       (else
-       (let ((lst (string-split href (list #\#) 2)))
-         (call-with-values
-          (lambda ()
-            (cond
-              ((= (length lst) 1) (values (car lst) #f))
-              ((= (string-length (car lst)) 0) (values #f (cadr lst)))
-              (else (values (car lst) (cadr lst)))))
+       (call-with-values
+          (lambda () (split-href href))
           (lambda (uri fragment)
             (cons
              (xlink:make-locator-or-resource
@@ -327,7 +314,7 @@
                 ,@(if fragment `((xpointer ,fragment)) '())
                 ,@(if role `((role ,role)) '())
                 ,@(if title `((title ,title)) '())))
-             locators+resources))))))))
+             locators+resources)))))))
 
 ; Adds information concerning XLink resource element to 'locators+resources'
 (define (xlink:add-resource xlink-values element sxpointer locators+resources)
@@ -887,28 +874,8 @@
 ;------------------------------------------------
 ; Functions dealing with position
 
-; Returns posiotion of a port
-; NOTE: Specific for different Scheme implementations
 (define (xlink:get-port-position port)
-  (if (port-has-port-position? port)
-    (port-position port)
-    "unknown")
-  #;(cond-expand         
-   (bigloo
-    (string-append "position " (number->string (input-port-position port))))
-   (chicken
-    (string-append
-     "line " (number->string (receive (row col) (port-position port) row))))
-   (gambit
-    ; DL: was
-    ;(string-append "line " (number->string (port-input-line-count port)))
-    (string-append "position "
-                   (number->string (input-port-byte-position port))))
-   (guile
-    (string-append "line " (number->string (port-line port))))
-   (plt
-    (string-append "position " (number->string (file-position port))))
-   (else "unknown")))
+  (if (port-has-port-position? port) (port-position port) "unknown"))
 
 ; This function displays an error message. #t is returned
 ;  position - position within a file
@@ -1224,17 +1191,7 @@
                   (null? href)  ; <A> doesn't contain href attribute
                   '()
                   (call-with-values
-                   (lambda ()
-                     (let ((lst (string-split (car href) (list #\#) 2)))
-                       (cond
-                         ((null? lst)  ; (car href)=""  - the real situation
-                          (values (car href) #f))
-                         ((= (length lst) 1)  ; no anchor
-                          (values (car lst) #f))
-                         ((= (string-length (car lst)) 0)
-                          (values #f (cadr lst)))
-                         (else
-                          (values (car lst) (cadr lst))))))
+                   (lambda () (split-href (car href)))
                    (lambda (uri-ending fragment)
                      `((simple
                         (from

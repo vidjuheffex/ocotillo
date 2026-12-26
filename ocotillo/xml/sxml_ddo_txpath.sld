@@ -73,7 +73,8 @@
     ddo:sxpath)
   (import
     (scheme base) (scheme cxr) (scheme lazy)
-    (only (srfi 1) filter) (srfi 2)
+    (only (srfi 1) filter find) (srfi 2)
+    (rename (only (srfi 1) fold-right) (fold-right ddo:foldr))
     (sxml sxpath-ext)
     (sxml sxpathlib)
     (sxml txpath)
