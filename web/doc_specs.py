@@ -221,5 +221,5 @@ def credits():
         ("R7RS", "Alex Shinn, John Cowan and Arthur A. Gleckler (editors).\n\n"
          + report_permission()),
     ]
-    result.append(("Chibi Scribble", (SOURCES / "chibi" / "COPYING").read_text(encoding="utf-8")))
+    result.append(("Chibi Scribble", (SOURCES.parents[1] / "ocotillo" / "chibi" / "COPYING").read_text(encoding="utf-8")))
     return result

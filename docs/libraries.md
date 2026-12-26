@@ -39,6 +39,69 @@ For procedural macros and syntax extensions, see [SRFI 211](https://vidjuheffex.
 [identifier aliases (SRFI 212)](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi212/) and
 [identifier properties (SRFI 213)](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi213/).
 
+## Generate an API reference
+
+Put `;;>` comments directly above the library declaration and each definition.
+Indentation before the marker is optional. A blank source line ends a comment
+block. Use an empty `;;>` line to start a new paragraph.
+
+```scheme
+;;> Arithmetic helpers.
+(define-library (example math)
+  (export square fourth-power)
+  (import (scheme base))
+  (begin
+    ;;> Multiply \var{x} by itself.
+    (define (square x) (* x x))
+
+    ;;> Apply \ref{square} twice.
+    ;;> \example[(fourth-power 3)]
+    (define (fourth-power x) (square (square x)))))
+```
+
+Save this as `src/example/math.sld`. Run the following command offline after
+installing Ocotillo.
+
+```sh
+ocotillo docs --source src --output docs/reference
+```
+
+This writes `docs/reference/index.md`. Add that path relative to your MkDocs
+docs directory to `nav` and enable `fenced_code` and `attr_list`. Keep the
+generated page separate from handwritten guides. For a specific URL, use
+`--output docs/api-reference.md`. Existing destination files are replaced.
+Repeat `--source` to combine several files or directories on one page. Use
+`--format html` for an HTML article or `--format xml` for XML.
+
+The command reads `.sld` files and follows local includes. It lists every
+explicit export, including renamed bindings. A reference such as
+`\ref{square}` links within the library. Use `\ref["(example math)"]{square}`
+to name another library in the build. Unknown targets and unsupported
+commands fail the build. See [supported markup](development.md#generating-the-documentation)
+and [extraction limits](compatibility.md#documentation).
+
+### Work with the SXML
+
+`(chibi scribble)` exports the original `scribble-parse` and `scribble-read`
+port procedures. For rendering, pass a markup string to `(ocotillo scribble)`.
+The result is ordinary SXML, ready for queries and transformations.
+
+```scheme
+(import (scheme base) (scheme write)
+        (ocotillo scribble) (sxml modif))
+
+(define fragment (scribble->sxml "Use \\bold{care}."))
+(define emphasize (sxml:modify '("//strong" rename em)))
+(display (documentation->html (emphasize fragment)))
+; Use <em>care</em>.
+```
+
+For complete library source strings, pass a list of `documentation-source`
+results to `documentation-reference`. Render the resulting `*TOP*` tree with
+`documentation->html`, `documentation->xml` or `documentation->markdown`.
+The CLI handles file discovery and include expansion. The Scheme procedure
+reports include directives as data.
+
 ## Process XML and HTML
 
 SSAX parses XML from a port. HTMLPrag accepts HTML from a string or port,

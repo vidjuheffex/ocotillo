@@ -363,6 +363,10 @@ print("Chain released")
     (equal? '(*TOP* (root "loaded")) (sxml:document url))))`);
   assert.match(await transcript.textContent(), /\n#t\n$/);
 
+  await enter(String.raw`(import (ocotillo scribble))
+(documentation->html (scribble->sxml "\\bold{offline}"))`);
+  assert.ok((await transcript.textContent()).endsWith('"<strong>offline</strong>"\n'));
+
   // Pass parser-created nodes through the bundled Scheme libraries in Pyodide.
   await enter(`(import (ssax parsing) (htmlprag) (sxml ddo-txpath)
                (sxml modif) (sxml serializer))

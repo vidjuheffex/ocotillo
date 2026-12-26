@@ -164,6 +164,11 @@ can invoke its Scheme methods directly, including overrides.
 
 ## Creating and distributing Scheme libraries
 
+Generate [API documentation](docs/libraries.md#generate-an-api-reference)
+from `;;>` comments with `ocotillo docs --source src --output docs/reference`.
+The bundled `(chibi scribble)` and `(ocotillo scribble)` libraries support
+SXML processing and Markdown, HTML and XML output.
+
 Package reusable Scheme libraries in Python wheels and install them with
 `pip` or `uv`. Declare their source directories using the
 `ocotillo.library_sources` entry-point group (Ocotillo 0.9.2 and later),

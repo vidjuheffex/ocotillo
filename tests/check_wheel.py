@@ -291,6 +291,12 @@ def main():
         check(compiled(home) == first, "the Akku project wrote to the user's cache")
 
         check_lsp(root, env, write, check)
+        check((package / "chibi/COPYING").is_file(), "missing Chibi license")
+        source = write("documented/words.sld", ";;> A useful library.\n" + WORDS.lstrip())
+        run("ocotillo", "docs", "--source", source, "--output", root / "manual")
+        reference = (root / "manual/index.md").read_text()
+        check("A useful library." in reference and "<code>hello</code>" in reference,
+              "installed Scribble documentation generator")
         check(compiled(home) == first, "the LSP wrote to the execution cache")
         # Exercise the bundled XML ecosystem from the installed wheel.
         xml = package / "xml"

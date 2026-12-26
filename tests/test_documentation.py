@@ -8,9 +8,9 @@ import sys
 import tempfile
 import unittest
 
-from web.doc_inventory import definitions, preceding_comment
-from web.doc_specs import REPORT_ARCHIVE, SRFIS, load_specs, standard, verify_sources
-from web.build_docs import formals, guide_links, reference_label, reference_module, ROOT, SOURCES
+from web.doc_inventory import definitions
+from web.doc_specs import REPORT_ARCHIVE, SOURCES, SRFIS, load_specs, standard, verify_sources
+from web.build_docs import formals, guide_links, reference_label, reference_module, ROOT
 
 
 class DocumentationTests(unittest.TestCase):
@@ -63,8 +63,6 @@ class DocumentationTests(unittest.TestCase):
         self.assertEqual(reference_label(["ocotillo", "fetch"]), "(ocotillo fetch)")
 
     def test_source_helpers(self):
-        self.assertEqual(preceding_comment([";;> A", "  ;;> B", "(define x 1)"], 3), "A\nB")
-        self.assertEqual(preceding_comment([";;> Not adjacent", "", "(define x 1)"], 3), "")
         self.assertEqual(formals("f", "args"), "(f . args)")
         self.assertEqual(formals("f", "(a b . rest)"), "(f a b . rest)")
         self.assertIn("https://github.com/", guide_links("[source](../README.md)"))
@@ -84,6 +82,69 @@ class DocumentationTests(unittest.TestCase):
             )
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn("TOTAL: 106 FAILURES: 0", run.stdout)
+
+    def test_documentation_cli(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            src = root / "src"
+            src.mkdir()
+            (src / "fragment.sld").write_text("(import (scheme base))")
+            (src / "example.sld").write_text(
+                r'''(define-library (demo core)
+  (import (deliberately unavailable))
+  (include-library-declarations "exports.inc")
+  (include-ci "procedures.scm")
+  (begin (error "must never run")))
+(define-library (demo)
+  (import (prefix (only (demo core) square) core:))
+  (export (rename core:square sq)))''')
+            (src / "exports.inc").write_text("(export square)")
+            (src / "procedures.scm").write_text(
+                r'''  ;;> See \ref{square}, \ref["(demo)"]{sq} and \code{<x>}.
+  (define (SQUARE X) (* X X))
+  (define private 0)''')
+            command = [sys.executable, "-m", "ocotillo", "docs", "--source", str(src)]
+            for backend, extension in [("markdown", "md"), ("html", "html"), ("xml", "xml")]:
+                with self.subTest(backend=backend):
+                    dest = root / "reference"
+                    run = subprocess.run(
+                        [*command, "--format", backend, "--output", str(dest)],
+                        cwd=ROOT, capture_output=True, text=True, timeout=60,
+                    )
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    page = (dest / f"index.{extension}").read_text()
+                    self.assertIn("(square x)", page)
+                    self.assertIn("(sq x)", page)
+                    self.assertNotIn("private", page)
+                    self.assertIn("&lt;x&gt;", page)
+                    self.assertEqual(page.count('href="#'), 6)
+                    for target in re.findall(r'href="#([^"]+)"', page):
+                        self.assertIn(f"{{#{target}}}" if backend == "markdown"
+                                      else f'id="{target}"', page)
+                    if backend == "xml":
+                        from xml.etree import ElementTree
+
+                        self.assertEqual(ElementTree.fromstring(page).tag, "article")
+
+    def test_bad_reference_leaves_existing_page_alone(self):
+        with tempfile.TemporaryDirectory() as directory:
+            src = Path(directory) / "input.sld"
+            page = Path(directory) / "index.md"
+            page.write_text("existing page")
+            for contents, expected in [
+                ('(define-library (a) (include "input.sld"))', "circular"),
+                (";;> See \\ref{absent}.\n(define-library (a))", "Unresolved"),
+                ("(define-library (a)) (define-library (a))", "Duplicate"),
+            ]:
+                src.write_text(contents)
+                run = subprocess.run(
+                    [sys.executable, "-m", "ocotillo", "docs", "-s", str(src), "-o", str(page)],
+                    cwd=ROOT, capture_output=True, text=True, timeout=60,
+                )
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertIn(expected, run.stderr)
+                self.assertEqual(page.read_text(), "existing page")
+
 
     def test_generated_reference(self):
         with tempfile.TemporaryDirectory() as directory:
