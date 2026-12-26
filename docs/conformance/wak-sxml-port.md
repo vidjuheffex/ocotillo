@@ -1,48 +1,110 @@
-# WAK SXML ecosystem: R7RS port proposal
+# WAK SXML port
 
-## Goal
+Ocotillo bundles the Scheme implementations under native R7RS import
+names. The [usage guide](../libraries.md#process-xml-and-html) walks
+through parsing, selecting, editing and rendering a document.
+[Standards & Compatibility](../compatibility.md#xml-and-html) describes
+normalization and resource access.
 
-Bring the complete WAK SXML ecosystem to Ocotillo as a portable R7RS port, not an Ocotillo-specific rewrite or a reduced HTML-only dialect. Use SXML 3.0 and the original SRL serializer as the foundation for subsequent Scribble tooling.
+## Source inventory
 
-## Upstream and scope
+Each name in the SXML Tools rows below is an import under `(sxml ...)`.
+The other rows give the complete import name. The WAK packaging prefix
+and R6RS library versions are omitted.
 
-- [wak-sxml-tools](https://akkuscm.org/packages/wak-sxml-tools/): audit every library in the upstream package, including serialization, tree utilities, XPath and transformation facilities.
-- [wak-ssax](https://akkuscm.org/packages/wak-ssax/): XML parsing dependency.
-- [wak-common](https://akkuscm.org/packages/wak-common/): required compatibility utilities.
-- [SXML specification](https://okmij.org/ftp/Scheme/SXML.html): representation and semantics.
+| Upstream component | Native libraries | Disposition |
+| --- | --- | --- |
+| SXML Tools, tree and output | `sxml-tools`, `fragments`, `serializer` | Ported, including SRL XML and HTML output |
+| SXML Tools, queries | `sxpathlib`, `sxpath`, `sxpath-ext`, `sxpath-plus`, `txpath` | Ported, with the SXPath Plus macros adapted to R7RS |
+| SXML Tools, XPath internals | `xpath-parser`, `xpath-ast` | Ported as public parser and syntax tree interfaces |
+| SXML Tools, linking | `xlink-parser`, `xpath-context--xlink` | Ported with in-memory traversal. The combined library avoids circular imports |
+| SXML Tools, ordered queries | `ddo-axes`, `ddo-txpath` | Ported, preserving node identity and distinct document order |
+| SXML Tools, editing and summaries | `modif`, `guides` | Ported, including destructive edits and streaming guides |
+| SXML Tools, delayed queries | `lazy-xpath` | Ported using R7RS promises |
+| SSAX | `(ssax parsing)`, `(ssax raise)` | Ported with R7RS diagnostics |
+| Historical SSAX extensions | `(ssax multi-parser)` | Ported with private primitive and ID libraries |
+| HTMLPrag | `(htmlprag)` | Ported with standard SXML markers for parsing and emission |
 
-Inventory actual dependencies, including any HTMLPrag imports, before selecting a pinned upstream revision. Verify license notices for each component and preserve them in source and distributions. Do not assume that package-level metadata covers every upstream file.
+WAK Common contains only private infrastructure. The optional argument
+macro is private. R7RS supplies `include` and `define-values` directly.
+The R6RS include helpers, implementation-specific file lookup and
+installation scripts are excluded because Ocotillo loads R7RS libraries.
+The historical Gambit HTTP client and other platform glue are excluded.
+URI resolution uses SRFI 275, and diagnostics use SRFI 192 when the port
+supports positions.
 
-## Porting policy
+## Provenance and adaptations
 
-Preserve upstream public procedure names and algorithms. Use native R7RS library names `(htmlprag)`, `(ssax ...)`, and `(sxml ...)` rather than the WAK packaging namespace. Prefer unchanged implementation bodies and R7RS library declarations; isolate unavoidable compatibility adaptations. Audit R6RS condition handling, ports, mutable pairs, Unicode/string operations, macro semantics, include paths, and SRFI dependencies. Avoid importing a full R6RS compatibility layer solely for this port. Document any intentional semantic deviations.
+* [WAK SXML Tools](https://gitlab.com/wak/wak-sxml-tools/-/tree/5c1473052d306536f770b065ed65e72df4c5c16c)
+  at `5c1473052d306536f770b065ed65e72df4c5c16c`.
+* [WAK SSAX](https://gitlab.com/wak/wak-ssax/-/tree/1f7fad4bb6092d17a0123b31cdab048385d98662)
+  at `1f7fad4bb6092d17a0123b31cdab048385d98662`.
+* [WAK Common](https://gitlab.com/wak/wak-common/-/tree/353719d22054a0dc604c7d81b036b74432477de6)
+  at `353719d22054a0dc604c7d81b036b74432477de6`.
+* [WAK HTMLPrag 0.19](https://gitlab.com/weinholt/wak-htmlprag/-/tree/9a12716f904d1450b3ce71bd913cb399b6f1615f)
+  at `9a12716f904d1450b3ce71bd913cb399b6f1615f`.
+* [SSAX-SXML for Gambit, 2006-05-29](https://sourceforge.net/projects/ssax/files/ssax-sxml-gambit/2006.05.29/ssax-sxml-gambit-060529.tgz/download)
+  supplies `ssax-prim.scm`, `id.scm` and `multi-parser.scm`. The originals
+  in commit `144fca9` match the archive. Library imports replace Gambit includes.
 
-## Implementation sequence
+The Scheme bodies retain their source notices. Derick Eddington's MIT-style
+notices are in the SSAX and SXML Tools directories. WAK Common's MIT and
+BSD notices are in `private/LICENSE`. HTMLPrag ships `COPYING`,
+`LICENSE-LGPL` and `LICENSE-X11`. These notices apply to their respective
+components. The installed-wheel test compares each XML source and notice
+with the checkout.
 
-1. Pin upstream revisions and inventory all libraries, imports, licenses and tests.
-2. Port the required WAK common utilities and SSAX; resolve remaining dependencies.
-3. Port every public WAK SXML Tools library, including the original serializer.
-4. Run upstream tests on Ocotillo and a second R7RS implementation (prefer Chibi). Add regression tests for XML namespaces, mixed content, processing instructions, comments, escaping, Unicode, XPath and transformations. Test malformed input and external entity behavior; avoid network access by default in documentation builds.
-5. Verify bundled-library discovery, installed-wheel imports, license distribution and offline operation. Keep runtime and browser compatibility claims limited to tested configurations.
-6. Document public libraries and examples. Consider upstreaming the portable changes separately.
-7. In a follow-up, bundle the existing pinned Chibi Scribble parser once and build reusable Scribble transformations and documentation tooling on top of SXML. Update Shotgun's draft documentation PR to consume the shared tooling instead of vendoring a parser.
+The port restores [SXML](https://okmij.org/ftp/Scheme/SXML.html) attribute
+and auxiliary markers throughout. DDO axes expect distinct document order
+on input. The singleton `preceding` case now returns document order too.
+WAK exports `ddo:generate-pred-id` but disables its definition. A local
+counter supplies successive symbols while compiled predicates retain
+upstream vector offsets. Cloning recurses through every sibling so edits
+to a clone cannot mutate later siblings of the original.
 
-## Acceptance criteria
+Lazy XPath uses `promise?`, `delay` and `force` from `(scheme lazy)`.
+It preserves remaining siblings when a promise returns multiple nodes,
+keeps the element as the parent of each attribute, and accepts scalar
+arguments to `id()`. Streaming guides preserve resolved SSAX name pairs.
+Tree guides use the namespace-qualified symbols already in the tree.
 
-- All upstream public libraries are accounted for; exclusions require explicit rationale.
-- Upstream tests and added regression tests pass under Ocotillo and Chibi, or documented portability blockers are resolved before claiming cross-implementation support.
-- Existing Ocotillo tests and packaging checks pass.
-- No duplicate per-project Scribble parser or SXML implementation is required.
-- No new public procedure API is invented for existing upstream functionality; library names follow the native namespaces above.
+## Verification
 
-## Status
+`make test-wak` runs the standalone regression programs, including the
+adapted HTMLPrag and SSAX suites. `tests/wak/exports.txt` records the
+public names from the pinned WAK declarations. `tests/test_xml_exports.py`
+compares these with loaded procedure and syntax exports.
 
-SSAX, SXML tree utilities, SRL serialization, XPath/SXPath and HTMLPrag have been imported. Native library declarations and regression tests are present. Remaining upstream libraries, cross-implementation testing, installed-wheel verification and final CI validation are outstanding.
+To replay the additional Gambit suites, download the archive linked above
+and run the following commands at the repository root. The preparation
+script checks the archive digest, adapts the test macros to SRFI 64 and
+uses the case-sensitive WAK node tests.
 
-The combined `(sxml xpath-context--xlink)` library preserves upstream
-XPath context tracking and XLink APIs, using standard SXML `@`/ `@@`
-markers shared with SSAX. Parsing, querying, and traversing already-loaded
-SXML documents do not need a transport. As in the WAK source, automatic
-resource loading (including `sxml:document` and loading new linked
-documents by URI) is not implemented; those operations signal an error.
-External DTD fetching is also outside the current port.
+```sh
+out=$(mktemp -d)
+uv run python tests/wak/prepare_gambit.py ssax-sxml-gambit-060529.tgz "$out"
+for suite in "$out"/*.scm; do
+    uv run ocotillo "$suite" || exit 1
+done
+```
+
+### Cross-implementation checks
+
+Chibi Scheme at `f5ef85c5146869f921785a172fee22c5b69cf88b` was exercised
+with declarations staged at their hierarchical import paths and includes
+relative to each declaration. HTMLPrag and SRL run directly. SSAX uses
+the portable SRFI 152 implementation. XPath checks used temporary
+adapters for the required SRFI 13 procedures, Chibi URI handling and
+ports without positions. These adapters are outside the distribution.
+
+The six additional Gambit suites passed on both interpreters. The Chibi
+adapters do not provide full SRFI 275 resolution for fragment-only,
+query-only, empty and parent-directory references or SRFI 192 positioning
+on bytevector ports. Those tests require the real dependencies. This
+check does not establish general R7RS portability.
+
+## Follow-up
+
+The shared Scribble work can use one copy of the existing Chibi parser
+and transform its output with these libraries. Sharing that parser and
+migrating Shotgun and other documentation consumers are separate work.

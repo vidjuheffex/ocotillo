@@ -39,6 +39,57 @@ For procedural macros and syntax extensions, see [SRFI 211](https://vidjuheffex.
 [identifier aliases (SRFI 212)](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi212/) and
 [identifier properties (SRFI 213)](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi213/).
 
+## Process XML and HTML
+
+SSAX parses XML from a port. HTMLPrag accepts HTML from a string or port,
+including fragments with missing end tags. Both produce SXML lists. A
+document starts with `*TOP*`, attributes live under `@`, and auxiliary
+data such as ID indexes lives under `@@`.
+
+```scheme
+(import (scheme base) (scheme write)
+        (ssax parsing) (sxml ddo-txpath) (sxml modif) (sxml serializer))
+
+(define doc
+  (ssax:xml->sxml
+    (open-input-string "<page><title id='intro'>A &amp; B</title></page>")
+    '()))
+(define heading (sxml:modify '("/page/title" rename h1)))
+(define select (ddo:txpath "//h1[@id=$key]"))
+(define nodes (select (heading doc) '((key . "intro"))))
+(display (srl:sxml->html-noindent (car nodes)))
+; <h1 id="intro">A &amp; B</h1>
+```
+
+Compile a selector once and apply it to multiple trees. For example,
+`(select (html->sxml "<h1 id='intro'>Hello</h1>") '((key . "intro")))`
+uses the same selector after importing `(htmlprag)`. Use `ddo:xpath-expr`
+for a union or a scalar expression such as `count(//h1)`. Distinct document
+order keeps two identical siblings separate and returns a node reached
+by both branches of a union once.
+
+`sxml:modify` shares untouched subtrees with its input. Use `sxml:modify!`
+only on a tree you own. After a structural edit, rebuild any indexes or
+parent pointers that refer to the original nodes.
+
+For input containing delayed subtrees, import `(scheme lazy)` and
+`(sxml lazy-xpath)`. A promise may produce one node or a list of siblings.
+
+```scheme
+(define tree (list '*TOP* (list 'r '(i "A") (delay '((i "B") (i "C"))))))
+(define results ((lazy:txpath "/r/i") tree))
+(lazy:car results)                         ; (i "A")
+(lazy:result->list (lazy:cdr results))     ; ((i "B") (i "C"))
+```
+
+Use `lazy:null?` to test for an empty result. Counting or materializing
+all matches forces deferred portions. SSAX's `ssax:xml->sxml` builds an
+ordinary tree. For a structural summary directly from an input port,
+use `xml-guide-flat` from `(sxml guides)`.
+
+See the [XML library inventory](conformance/wak-sxml-port.md) for
+query, transformation, serialization and parser entry points.
+
 ## Find and install libraries
 
 | Source | How to use it |

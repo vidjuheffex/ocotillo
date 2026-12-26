@@ -38,6 +38,22 @@ See [Using libraries](libraries.md#import-a-library) for opt-in SRFI imports.
 
 ## Known limitations
 
+### XML and HTML
+
+The [XML libraries](libraries.md#process-xml-and-html) use Scheme lists and
+the SXML symbols `@` and `@@`. Readers that reject a bare `@` can spell
+these symbols `|@|` and `|@@|`. Use `sxml:aux-list-u` for documents
+where `@@` follows `*TOP*` directly. The fast normalized accessors expect
+an attribute list before the auxiliary list.
+
+The SSAX multi-parser can index IDs declared in an internal DTD subset.
+External DTD retrieval is disabled. XLink resolves URI references with
+SRFI 275 and traverses documents already in memory. Automatic resource
+loading, including `sxml:document`, signals an error. SSAX reports parser
+errors using R7RS errors and sends warnings to the current error port.
+
+### Scheme and runtime
+
 | Area | Compatibility or portability caveat |
 | --- | --- |
 | Continuations | `call/cc` is escape-only. Invoking a continuation after its dynamic extent or from another thread raises `ContinuationError`. Re-entrant continuation-based coroutines are unsupported; [SRFI 158](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi158/) provides another coroutine mechanism. |
