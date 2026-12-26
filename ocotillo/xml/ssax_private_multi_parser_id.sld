@@ -9,9 +9,6 @@
           id:make-seed id:seed-attrs id:seed-index id:new-level-seed-handler
           id:finish-element-handler id:doctype-handler id:ending-action)
   (import (scheme base) (scheme char) (scheme cxr) (scheme file)
-          (only (srfi 1) cons*) (sxml sxpathlib) (ssax private output))
-  (begin
-    ;; External resources are not fetched automatically. A resolver can
-    ;; be supplied by a later resource-loading integration.
-    (define (open-input-resource uri) #f))
+          (only (srfi 1) cons*) (sxml sxpathlib) (ssax private output)
+          (ssax private resource))
   (include "ssax/upstream/id.scm"))

@@ -398,13 +398,11 @@
 ;  uri-string - a URI for the document location (a string)
 ; 'id-attrs' are returned as a result
 (define (id:read-document-declaration uri-string)
-  (let((port (open-input-resource uri-string)))
-    (if(not port)
-       '()  ; a situation of an error
-       (let((id-attrs (id:unite-id-attrs (id:process-prolog port))))
-         (close-input-port port)
-         id-attrs))))
-
+  (if (current-xml-resource-loader)
+      (or (call-with-xml-document uri-string
+            (lambda (port type uri) (id:unite-id-attrs (id:process-prolog port))))
+          '())
+      '()))
 
 ;------------------------------------------------
 ; The second step - creating an 'id-index' using 'id-attrs'

@@ -18,10 +18,23 @@
           (ssax private output)
           (ssax private misc)
           (ssax private util))
+  (cond-expand
+    ((library (srfi 170))
+     (import (only (srfi 170) file-info file-info:size))
+     (begin
+       (define (OS:file-length filename)
+         (and (file-exists? filename) (file-info:size (file-info filename #t))))))
+    (else
+     (begin
+       (define (OS:file-length filename)
+         (and (file-exists? filename)
+              (call-with-port (open-binary-input-file filename)
+                (lambda (port)
+                  (let loop ((size 0))
+                    (let ((chunk (read-bytevector 8192 port)))
+                      (if (eof-object? chunk) size
+                          (loop (+ size (bytevector-length chunk)))))))))))))
   (begin
-    ;; As in WAK, the file-reference rules only check for existence.
-    (define (OS:file-length filename)
-      (if (file-exists? filename) 1 0))
     (define error (make-errorer "(ssax private to-html-ext)"))
     (define (assert condition)
       (or condition (error "Assertion failed"))))

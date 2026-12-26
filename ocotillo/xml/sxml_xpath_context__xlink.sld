@@ -181,13 +181,7 @@
     (ssax parsing)
     (ssax multi-parser)
     (ssax private util)
-    (ssax private output))
-  ;; The WAK port leaves resource resolution unimplemented.
-  ;; The in-memory APIs do not require this transport.
-  (begin
-    (define (open-input-resource . args)
-      (error "open-input-resource: resource loading is not implemented" args))
-    (define (ar:resource-type . args)
-      (error "ar:resource-type: resource loading is not implemented" args)))
+    (ssax private output)
+    (only (ssax private resource) call-with-xml-document))
   (include "sxml-tools/upstream/xpath-context.scm"
            "sxml-tools/upstream/xlink.scm"))

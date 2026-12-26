@@ -343,7 +343,7 @@
                  (car (reverse (string-split pathname '(#\/))))
                  "</a> ["
                  (let ((file-size (OS:file-length pathname)))
-                   (if (not (positive? file-size))
+                   (if (not file-size)
                        (error "File not found: " pathname))
                    (cond
                     ((< file-size 1024) "&lt;1K")
@@ -355,7 +355,7 @@
      (textref
        . ,(lambda (tag pathname title . descr)
             (let ((file-size (OS:file-length pathname)))
-              (if (not (positive? file-size))
+              (if (not file-size)
                   (error "File not found: " pathname))
               (list "<a href=\"" pathname "\">" title
                     "</a> <font size=\"-1\">[plain text file]</font><br>" nl

@@ -152,25 +152,12 @@
 ; In case of an error (resource doesn't exist or its type is unsupported), an
 ; error is signalled with 'xlink:api-error' and #f is returned.
 (define (xlink:get-document-by-uri req-uri)
-  (case (ar:resource-type req-uri)
-    ((#f)  ; resource doesn't exist
-     (xlink:api-error "resource doesn't exist: " req-uri)
-     #f)
-    ((xml plain unknown)
-     (let* ((port (open-input-resource req-uri))
-            (doc (xlink:parser port)))
-       (close-input-port port)
-       (xlink:set-uri req-uri doc)))
-    ((html)
-     (let* ((port (open-input-resource req-uri))
-            (doc (html->sxml port)))
-       (close-input-port port)
-       (SHTML->SHTML+xlink
-        (xlink:set-uri req-uri doc))))    
-    (else  ; unknown resource type
-     (xlink:api-error "resource type not supported: " req-uri)
-     #f)))
-
+  (or (call-with-xml-document req-uri
+        (lambda (port type uri)
+          (if (eq? type 'html)
+              (SHTML->SHTML+xlink (xlink:set-uri uri (html->sxml port)))
+              (xlink:set-uri uri (xlink:parser port)))))
+      (begin (xlink:api-error "resource unavailable: " req-uri) #f)))
 
 ;==========================================================================
 ; Loading multiple documents by their URIs
@@ -803,30 +790,13 @@
 ;
 ; Result: the SXML representation for the requested document
 (define (sxml:document req-uri . namespace-prefix-assig)
-  (case (ar:resource-type req-uri)
-    ((#f)  ; resource doesn't exist
-     (xlink:api-error "resource doesn't exist: " req-uri)
-     #f)
-    ((xml plain unknown)
-     (let* ((port (open-input-resource req-uri))
-            (doc (ssax:xml->sxml
-                  port
-                  (if (null? namespace-prefix-assig)
-                      namespace-prefix-assig
-                      (car namespace-prefix-assig)))))
-       (close-input-port port)
-       doc   ; DL: can also add URI: (xlink:set-uri req-uri doc)
-       ))
-    ((html)
-     (let* ((port (open-input-resource req-uri))
-            (doc (html->sxml port)))
-       (close-input-port port)
-       doc   ; DL: can also add URI: (xlink:set-uri req-uri doc)
-       ))
-    (else  ; unknown resource type
-     (xlink:api-error "resource type not supported: " req-uri)
-     #f)))
-
+  (or (call-with-xml-document req-uri
+        (lambda (port type uri)
+          (if (eq? type 'html)
+              (html->sxml port)
+              (ssax:xml->sxml port (if (null? namespace-prefix-assig)
+                                      '() (car namespace-prefix-assig))))))
+      (begin (xlink:api-error "resource unavailable: " req-uri) #f)))
 
 ;==========================================================================
 ; SXPath-related stuff

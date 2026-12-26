@@ -43,8 +43,8 @@
   (test-assert (member "https://example.org/target.xml"
                        (xlink:arcs-uris (xlink:arcs-declared-here linked)))))
 
-;; No implicit file or network fetch (the upstream WAK transport is a stub).
-(test-error "resource retrieval not implemented" #t
+;; No implicit file or network fetch.
+(test-error "resource retrieval disabled" #t
             (sxml:document "https://example.org/doc.xml"))
 (test-end "XPath context and XLink")
 (exit (zero? (test-runner-fail-count runner)))

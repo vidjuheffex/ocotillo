@@ -90,6 +90,50 @@ use `xml-guide-flat` from `(sxml guides)`.
 See the [XML library inventory](conformance/wak-sxml-port.md) for
 query, transformation, serialization and parser entry points.
 
+### Load linked documents and DTDs
+
+A loader decides which documents and external DTDs the parser may read.
+This example allows one HTTPS document and maps its relative `ids.dtd`
+reference to a trusted local file. Replace the two URIs and path with
+your own resources.
+
+```scheme
+(import (scheme base) (ocotillo xml) (sxml xpath-context--xlink))
+
+(define entry "https://example.org/books/catalog.xml")
+(define (load-book-resource purpose uri)
+  (cond ((and (eq? purpose 'document) (equal? uri entry))
+         (fetch-xml-resource uri))
+        ((and (eq? purpose 'dtd) (equal? uri "https://example.org/books/ids.dtd"))
+         (read-xml-resource "schema/ids.dtd"))
+        (else #f)))
+
+(parameterize ((current-xml-resource-loader load-book-resource))
+  (xlink:get-document-by-uri entry))
+```
+
+Use `xlink:get-document-by-uri` for ID indexing and link metadata, or
+`sxml:document` for a plain XML or HTML tree. To follow links one level,
+call `((xlink:get-documents-with-params '(docs 1)) entry)` in the same
+scope and allow the target URIs in the loader. For an existing input
+port, set `current-xml-base-uri` to the document URI around the call to
+`xlink:parser`. SRFI 275 resolves relative references against that base.
+
+The loader receives `'document` or `'dtd` and a URI string. Return `#f` to
+decline, or a pair such as `(cons 'xml text)` or `(cons 'html text)`.
+An unavailable DTD contributes no ID declarations. An unavailable
+document yields `#f` and an XLink diagnostic. With no loader installed,
+explicit document loads raise an error.
+
+Both helpers read UTF-8, including an optional byte order mark. The HTTP
+helper uses the response media type and falls back to the filename.
+It returns `#f` for unsuccessful HTTP statuses. Fetch errors propagate.
+The default response limit is 8 MiB per request. Set
+`fetch-max-response-bytes` from `(ocotillo fetch)` to change it.
+Desktop requests reject redirects. [Browser restrictions](compatibility.md#xml-and-html)
+apply. Choose trusted local paths explicitly and check the purpose and URI
+before calling either helper.
+
 ## Find and install libraries
 
 | Source | How to use it |

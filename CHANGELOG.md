@@ -15,7 +15,9 @@ minor number and anything else raises the patch number.
   with SSAX, HTMLPrag and SXML Tools. The libraries support ID indexes,
   XPath and SXPath queries, in-memory XLink traversal, distinct document
   order, lazy queries, structural guides, document edits, STX templates
-  and XML or HTML output.
+  and XML or HTML output. [`(ocotillo xml)`](docs/libraries.md#load-linked-documents-and-dtds)
+  enables opt-in file and HTTP(S) loading for XLink and external DTD ID
+  declarations. SSAX HTML file references report actual file sizes.
 - `(srfi 2)` provides `and-let*` for sequential conditional bindings and
   short-circuit evaluation.
 - Add the SRFI 13 string library, sharing string algorithms with SRFI 152.

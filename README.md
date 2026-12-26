@@ -198,9 +198,11 @@ has the details.
 
 ## XML and HTML
 
-Ocotillo bundles 25 public XML and HTML libraries. Parse XML with
+Ocotillo bundles 26 public XML and HTML libraries. Parse XML with
 `(ssax parsing)` or HTML with `(htmlprag)`, query the resulting Scheme
 lists with XPath or SXPath, and render them with `(sxml serializer)`.
+Use [`(ocotillo xml)`](docs/libraries.md#load-linked-documents-and-dtds)
+to allow specific external documents and DTDs.
 See the [worked example](docs/libraries.md#process-xml-and-html) and
 [library inventory](docs/conformance/wak-sxml-port.md).
 

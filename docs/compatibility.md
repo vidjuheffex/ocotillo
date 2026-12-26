@@ -46,15 +46,17 @@ these symbols `|@|` and `|@@|`. Use `sxml:aux-list-u` for documents
 where `@@` follows `*TOP*` directly. The fast normalized accessors expect
 an attribute list before the auxiliary list.
 
-The SSAX multi-parser can index IDs declared in an internal DTD subset.
-External DTD retrieval is disabled. XLink resolves URI references with
-SRFI 275 and traverses documents already in memory. Automatic resource
-loading, including `sxml:document`, signals an error. SSAX reports parser
-errors using R7RS errors and sends warnings to the current error port.
+By default, SSAX indexes internal ID declarations, ignores external DTDs
+and XLink traverses documents in memory. Explicit document loads require
+[a scoped loader](libraries.md#load-linked-documents-and-dtds). External
+DTD support reads ID declarations only. Parameter entities and general
+DTD validation are outside its scope. SSAX reports parser errors using
+R7RS errors and sends warnings to the current error port.
 
-The historical `(ssax html)` authoring rules keep WAK's file-existence
-check. The `fileref` rule labels every existing file as under 1 KiB.
-Use SRFI 170 when an accurate file size is required.
+The bundled file and HTTP(S) helpers buffer UTF-8 text. In the browser,
+Fetch is subject to CORS and can follow redirects before Scheme sees the
+response. Use a local mapping when every destination must be approved
+before a request. See the [Fetch limitations](fetch-futures.md).
 
 ### Scheme and runtime
 

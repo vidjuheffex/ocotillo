@@ -34,6 +34,11 @@ macro is private. R7RS supplies `include` and `define-values` directly.
 The R6RS include helpers, implementation-specific file lookup and
 installation scripts are excluded because Ocotillo loads R7RS libraries.
 The historical Gambit HTTP client and other platform glue are excluded.
+The additional [`(ocotillo xml)`](../libraries.md#load-linked-documents-and-dtds)
+extension supplies opt-in file and Fetch helpers. A shared private library
+passes the resource type and text to XLink together so a type check does
+not require a separate request. SSAX HTML uses SRFI 170 file metadata
+when available and otherwise counts bytes using R7RS binary ports.
 URI resolution uses SRFI 275, and diagnostics use SRFI 192 when the port
 supports positions.
 

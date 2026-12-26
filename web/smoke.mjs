@@ -351,6 +351,18 @@ print("Chain released")
         (file-info-directory? (file-info "/tmp" #t)) (read-u8 port)))`);
   assert.match(await transcript.textContent(), /\(0 0 \(-5 7\) #t 43\)\n$/);
 
+  const xmlURL = new URL("example.xml", page.url()).href;
+  await page.context().route(xmlURL, route => route.fulfill({
+    contentType: "application/xml", body: "<root>loaded</root>",
+  }), { times: 1 });
+  await enter(`(import (ocotillo xml) (only (sxml xpath-context--xlink) sxml:document))
+(let ((url ${JSON.stringify(xmlURL)}))
+  (parameterize ((current-xml-resource-loader
+                  (lambda (kind uri)
+                    (and (eq? kind 'document) (equal? uri url) (fetch-xml-resource uri)))))
+    (equal? '(*TOP* (root "loaded")) (sxml:document url))))`);
+  assert.match(await transcript.textContent(), /\n#t\n$/);
+
   // Pass parser-created nodes through the bundled Scheme libraries in Pyodide.
   await enter(`(import (ssax parsing) (htmlprag) (sxml ddo-txpath)
                (sxml modif) (sxml serializer))
