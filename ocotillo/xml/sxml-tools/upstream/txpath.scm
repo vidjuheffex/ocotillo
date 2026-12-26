@@ -47,9 +47,9 @@
 ; Auxilliary
 
 ; Runtime errors handler (unbound variable, bad argument, etc).
-; It may be re-defined (say, like a warning) without 'exit',  and evaluation will 
+; It may be re-defined (say, like a warning) without 'exit',  and evaluation will
 ; be continued.
-; In this case, a default value (usually empty nodeset or 0) is returned by 
+; In this case, a default value (usually empty nodeset or 0) is returned by
 ; a sub-expression which caused an XPath/XPointer runtime error.
 (define (sxml:xpointer-runtime-error . text)
   (apply cerr (append (list "XPath/XPointer runtime error: ") text (list nl)))
@@ -64,18 +64,18 @@
 (define (sxml:xpath-nodeset-filter preds-list nodeset root-node var-binding)
   (let rpt ((nodeset nodeset)
 	    (ps preds-list))
-    (if (null? ps) 
+    (if (null? ps)
       nodeset
       (let lab ((nset nodeset)
 		(res '())
-		(pos 1)) 
+		(pos 1))
 	(if (null? nset)
 	  (rpt (reverse res) (cdr ps))
 	  (let* ((size (length nodeset))
-		 (val ((car ps) 
-		       (list (car nset)) 
-		       root-node 
-		       (cons pos size) 
+		 (val ((car ps)
+		       (list (car nset))
+		       root-node
+		       (cons pos size)
 		       var-binding)))
 	    (lab (cdr nset)
 		 (if (if (number? val)
@@ -87,7 +87,7 @@
 
 
 ; A helper for arithmetic expressions
-;   sxml:parse-additive-expr and sxml:parse-multiplicative-expr 
+;   sxml:parse-additive-expr and sxml:parse-multiplicative-expr
 (define (sxml:arithmetic-eval unary-expr-res-lst op-lst add-on)
   (lambda (nodeset root-node context var-binding)
     (let rpt
@@ -164,7 +164,7 @@
               ((null? obj) "")  ; an empty nodeset
               ((not (nodeset? obj))
                (sxml:xpointer-runtime-error
-                "NAME function - an argument is not a nodeset")              
+                "NAME function - an argument is not a nodeset")
                "")
               ((not (pair? (car obj))) "")  ; no name
               (else
@@ -242,7 +242,7 @@
         (sxml:string nodeset))
       (let ((func (car arg-func)))
         (lambda (nodeset root-node context var-binding)
-          (sxml:string 
+          (sxml:string
            (func nodeset root-node context var-binding))))))
 
 ; concat(string, string, string*)
@@ -273,7 +273,7 @@
                  (arg-func2 nodeset root-node context var-binding))))
       (if (substring? str2 str1) #t #f)  ; must return a boolean
       )))
-  
+
 ; substring-before(string, string)
 (define (sxml:core-substring-before arg-func1 arg-func2)
   (lambda (nodeset root-node context var-binding)
@@ -385,7 +385,7 @@
                       (rpt (cdr lst1) res))))
             (else
              (rpt (cdr lst1) (cons (car lst1) res)))))))))
-  
+
 
 ;-------------------------------------------------
 ; 4.3 Boolean Functions
@@ -393,13 +393,13 @@
 ; boolean(object)
 (define (sxml:core-boolean arg-func)
   (lambda (nodeset root-node context var-binding)
-    (sxml:boolean 
+    (sxml:boolean
      (arg-func nodeset root-node context var-binding))))
 
 ; not(boolean)
 (define (sxml:core-not arg-func)
   (lambda (nodeset root-node context var-binding)
-    (not (sxml:boolean 
+    (not (sxml:boolean
           (arg-func nodeset root-node context var-binding)))))
 
 ; true()
@@ -446,7 +446,7 @@
                 (lambda (node) (cons node lng))
                 ((sxml:child sxml:node?) (caar pairs)))
                (cdr pairs)))))))))))
-  
+
 
 ;-------------------------------------------------
 ; 4.4 Number Functions
@@ -458,7 +458,7 @@
         (sxml:number nodeset))
       (let ((func (car arg-func)))
         (lambda (nodeset root-node context var-binding)
-          (sxml:number 
+          (sxml:number
            (func nodeset root-node context var-binding))))))
 
 ; sum(node-set)
@@ -481,7 +481,7 @@
 (define (sxml:core-floor arg-func)
   (lambda (nodeset root-node context var-binding)
     (inexact->exact
-     (floor (sxml:number 
+     (floor (sxml:number
              (arg-func nodeset root-node context var-binding))))))
 
 ; ceiling(number)
@@ -506,7 +506,7 @@
 (define sxml:classic-params
   `(
     ; For XPath axes, the result is returned in the form of the pair
-    ; (cons  (lambda ...)  root-node-required)  
+    ; (cons  (lambda ...)  root-node-required)
     ;  (lambda ...) - one of the axis functions
     ;  root-node-required - a boolean value
     ; If root-node-required = #t, lambda's signature is
@@ -543,7 +543,7 @@
        ,(lambda (add-on) (cons sxml:preceding-sibling #t)))
       (self
        ,(lambda (add-on) (cons sxml:filter #f)))))
-    
+
     ; For NodeTests, the result is
     ;  (lambda (node) ...)  - a node test function
     ; or 'txp:semantic-error (namely, for point and range)
@@ -581,7 +581,7 @@
        ,(lambda (add-on)
           (txp:signal-semantic-error
            "range() NodeTest is not supported by this implementation")))))
-    
+
     ;-------------
     ; The remaining parameter values return the following
     ; (lambda (nodeset root-node context var-binding) - an SXPath-like
@@ -591,7 +591,7 @@
     ;  context - the context of the node; list of two elements - (position size)
     ;  position - context position (a number)
     ;  size - context size (a number)
-    
+
     ; Parse step implementation
     (step
      ((common
@@ -607,7 +607,7 @@
              (lambda (nodeset root-node context var-binding)
                (map-union
                 (lambda (node)
-                  (sxml:xpath-nodeset-filter 
+                  (sxml:xpath-nodeset-filter
                    predicate-res-lst
                    ((if root-node-required
                         ((axis node-test-res) root-node)
@@ -618,7 +618,7 @@
       (range-to
        ,(lambda (expr-res predicate-res-lst add-on)
           (txp:signal-semantic-error "range-to function not implemented")))))
-    
+
     ; Relative location path implementation
     (relative-lpath
      ,(lambda (step-res-lst add-on)
@@ -632,12 +632,12 @@
                  nset
                  (rpt ((car fs) nset root-node context var-binding)
                       (cdr fs))))))))
-    
+
     ; Location path implementation
     (location-path
      ((bare-slash
        ,(lambda (add-on)
-          (lambda (nodeset root-node context var-binding) root-node)))       
+          (lambda (nodeset root-node context var-binding) root-node)))
       (slash
        ,(lambda (relative-lpath-res add-on)
           (lambda (nodeset root-node context var-binding)
@@ -648,14 +648,14 @@
             (relative-lpath-res
              ((sxml:descendant-or-self sxml:node?) root-node)
              root-node context var-binding))))))
-    
+
     ; Predicate implementation
     ; Note that (according to specification) a Predicate must return a number
     ; or a boolean value. However, the return value type is not checked in this
     ; function. This is performed in functions that use 'parse-predicate'
     (predicate
      ,(lambda (expr-res add-on) expr-res))  ; similar to identity function
-    
+
     ; Variable reference implementation
     (variable-ref
      ,(lambda (var-name-string add-on)
@@ -667,7 +667,7 @@
               (else
                (sxml:xpointer-runtime-error "unbound variable - " name)
                '()))))))
-    
+
     ; Function call implementation
     (function-call
      ,(lambda (fun-name-string arg-res-lst add-on)
@@ -719,7 +719,7 @@
            (else  ; function definition not found
             (txp:signal-semantic-error
              "function call to an unknown function - " fun-name-string))))))
-    
+
     ; Primary expression
     (primary-expr
      ((literal
@@ -739,12 +739,12 @@
              predicate-res-lst
              (cond
                ((nodeset? nodeset) nodeset)
-               (else 
-                (sxml:xpointer-runtime-error 
+               (else
+                (sxml:xpointer-runtime-error
                  "expected - nodeset instead of " nodeset)
                 '()))
              root-node var-binding)))))
-    
+
     ; Path expression
     (path-expr
      ((slash
@@ -752,11 +752,11 @@
           (lambda (nodeset root-node context var-binding)
             (let ((nset
                    (filter-expr-res nodeset root-node context var-binding)))
-              (let ((nset 
+              (let ((nset
                      (cond
                        ((nodeset? nset) nset)
-                       (else 
-                        (sxml:xpointer-runtime-error 
+                       (else
+                        (sxml:xpointer-runtime-error
                          "expected - nodeset instead of " nset)
                         '()))))
                 (relative-lpath-res nset root-node context var-binding))))))
@@ -765,17 +765,17 @@
           (lambda (nodeset root-node context var-binding)
             (let ((nset
                    (filter-expr-res nodeset root-node context var-binding)))
-              (let ((nset 
+              (let ((nset
                      (cond
                        ((nodeset? nset) nset)
-                       (else 
-                        (sxml:xpointer-runtime-error 
+                       (else
+                        (sxml:xpointer-runtime-error
                          "expected - nodeset instead of " nset)
                         '()))))
                 (let ((nset ((sxml:descendant-or-self sxml:node?) nset)))
                   (relative-lpath-res
                    nset root-node context var-binding)))))))))
-    
+
     ; Union expression
     (union-expr
      ,(lambda (path-expr-res-lst add-on)
@@ -787,16 +787,16 @@
              res
              (let ((nset ((car fs) nodeset root-node context var-binding)))
                (rpt
-                (append 
+                (append
                  res
                  (cond
                    ((not (nodeset? nset))
-                    (sxml:xpointer-runtime-error 
+                    (sxml:xpointer-runtime-error
                      "expected - nodeset instead of " nset)
                     '())
                    (else nset)))
                 (cdr fs))))))))
-    
+
     ; Unary expression
     (unary-expr
      ,(lambda (union-expr-res num-minuses add-on)
@@ -807,7 +807,7 @@
             (lambda (nodeset root-node context var-binding)
               (- (sxml:number
                   (union-expr-res nodeset root-node context var-binding)))))))
-    
+
     ; Different operations
     (operations
      ((* ,(lambda (add-on) *))
@@ -821,11 +821,11 @@
       (>= ,(lambda (add-on) (sxml:relational-cmp >=)))
       (= ,(lambda (add-on) sxml:equal?))
       (!= ,(lambda (add-on) sxml:not-equal?))))
-    
+
     ; Additive and multiplicative expressions
     (mul-expr ,sxml:arithmetic-eval)
     (add-expr ,sxml:arithmetic-eval)
-    
+
     ; Relational expression
     (relational-expr
      ,(lambda (additive-expr-res-lst cmp-op-lst add-on)
@@ -840,8 +840,8 @@
                       res
                       ((car fs) nodeset root-node context var-binding))
                      (cdr fs)
-                     (cdr ops)))))))        
-    
+                     (cdr ops)))))))
+
     ; Equality expression
     (equality-expr
      ,(lambda (relational-expr-res-lst cmp-op-lst add-on)
@@ -852,12 +852,12 @@
                     (ops cmp-op-lst))
             (if (null? fs)
                 res
-                (rpt ((car ops) 
-                      res 
+                (rpt ((car ops)
+                      res
                       ((car fs) nodeset root-node context var-binding))
                      (cdr fs)
                      (cdr ops)))))))
-    
+
     ; And-expression
     ; Note that according to 3.4 in XPath specification, the right operand
     ; is not evaluated if the left operand evaluates to false
@@ -870,10 +870,10 @@
               ((not (sxml:boolean
                      ((car fs) nodeset root-node context var-binding))) #f)
               (else (rpt (cdr fs))))))))
-    
+
     ; Or-expression
     (or-expr
-     ,(lambda (and-expr-res-lst add-on)    
+     ,(lambda (and-expr-res-lst add-on)
         (lambda (nodeset root-node context var-binding)
           (let rpt ((fs and-expr-res-lst))
             (cond
@@ -881,7 +881,7 @@
               ((sxml:boolean
                 ((car fs) nodeset root-node context var-binding)) #t)
               (else (rpt (cdr fs))))))))
-    
+
     ; Full XPointer
     (full-xptr
      ,(lambda (expr-res-lst add-on)
@@ -893,7 +893,7 @@
                   (if (null? nset)
                       (rpt (cdr fs))
                       nset)))))))
-    
+
     ; XPointer child sequence
     (child-seq
      ((with-name
@@ -931,7 +931,7 @@
                   (let rpt ((nodeset nodeset) (res '()))
                     (if (null? nodeset)
                         res
-                        (let rpt2 ((nset (list (car nodeset))) 
+                        (let rpt2 ((nset (list (car nodeset)))
                                    (fs funcs))
                           (if (null? fs)
                               (rpt (cdr nodeset) (append res nset))
@@ -939,9 +939,9 @@
                   (let rpt ((nodeset nodeset) (fs funcs))
                     (if (null? fs)
                         nodeset
-                        (rpt ((car fs) nodeset) (cdr fs)))))))))))                
+                        (rpt ((car fs) nodeset) (cdr fs)))))))))))
     ))
-     
+
 ;=========================================================================
 ; Highest level API functions
 
@@ -956,7 +956,7 @@
 ;  prefix - a symbol
 ;  uri - a string
 ;
-; The returned result:   (lambda (node . var-binding) ...)  
+; The returned result:   (lambda (node . var-binding) ...)
 ;                   or   #f
 ;  #f - signals of a parse error (error message is printed as a side effect
 ; during parsing)
@@ -969,7 +969,7 @@
 ;  var-name - (a symbol) a name of a variable
 ;  value - its value. The value can have the following type: boolean, number,
 ; string, nodeset. NOTE: a node must be represented as a singleton nodeset
-; 
+;
 ; Administrative SXPath variables:
 ;  *ROOT* - if presented in the 'var-binding', its value (a node or a nodeset)
 ; specifies the root of the SXML document
@@ -1019,7 +1019,7 @@
                         (else node))
                   (cons 1 1)
                   var-binding)))))))))
-              
+
 (define sxml:xpath
   (sxml:api-helper (cadr (assq 'xpath sxml:classic-res))))
 (define sxml:xpointer
@@ -1050,7 +1050,7 @@
 ;  prefix - a symbol
 ;  uri - a string
 ;
-; The returned result:   (cons (lambda (node . id-index) ...)  
+; The returned result:   (cons (lambda (node . id-index) ...)
 ;                              index-required )
 ;                   or   #f
 ;  #f - signals of a parse error (error message is printed as a side effect
@@ -1072,7 +1072,7 @@
              (let ((node (as-nodeset node)))
                (res node node (cons 1 1) '())))
            #t)))))
-     
+
 (define sxml:xpath+index
   (sxml:api-index-helper (cadr (assq 'xpath sxml:classic-res))))
 (define sxml:xpointer+index

@@ -33,6 +33,6 @@
     (only (srfi 1) filter)
     (srfi 2)
     (ssax private output))
-                
+
   (include "sxml-tools/upstream/xpath-parser.scm")
 )

@@ -1,5 +1,5 @@
 ;; $Id: fragments.scm,v 1.1 2004/01/20 19:04:43 kl Exp kl $
-;   1. sxml:display-fragments is  SRV:send-reply from SXML-tree-trans 
+;   1. sxml:display-fragments is  SRV:send-reply from SXML-tree-trans
 ;   2. sxml:clean-fragments is sxml:clean-feed from sxml-tools.scm
 ;   3. sxml:shtml->http and sxml:fragments->http wrappers for PLT and other
 ;      web servers
@@ -36,8 +36,8 @@
 (define SRV:send-reply sxml:display-fragments)
 (define sxml:display-feed sxml:display-fragments)
 
-; It may be considered as a variant of sxml:display-fragments (SRV:send-reply) 
-; While the original function displays fragments, this one returns the list 
+; It may be considered as a variant of sxml:display-fragments (SRV:send-reply)
+; While the original function displays fragments, this one returns the list
 ; of meaningful fragments and filter out the garbage.
 (define (sxml:clean-fragments . fragments)
   (reverse
@@ -47,13 +47,13 @@
 	((not (car fragments)) (loop (cdr fragments) result))
 	((null? (car fragments)) (loop (cdr fragments) result))
 	((pair? (car fragments))
-	 (loop (cdr fragments) 
+	 (loop (cdr fragments)
 	       (loop (car fragments) result)))
 	((procedure? (car fragments))
-	 (loop (cdr fragments) 
+	 (loop (cdr fragments)
 	       (cons ((car fragments)) result)))
 	(else
-	  (loop (cdr fragments) 
+	  (loop (cdr fragments)
 		(cons (car fragments) result)))))))
 
 ; Alias for backward compatibility

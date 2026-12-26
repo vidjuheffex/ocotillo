@@ -15,7 +15,7 @@
 ; 'SSAX:XML->SXML+xlink' has a complicated seed which consists of ten elements:
 ;  xlink:seed = (list  mode  sxlink-arcs  sxpointer  stack
 ;                      locators+resources  arcs  declared-labels)
-; 
+;
 ; 1. mode = 'general, 'extended or 'none. They have the following meaning:
 ;  - 'general - there are no XLink elements among current element's ancestors.
 ; So, 'extended' or 'simple' elements are expected (others don't have any XLink
@@ -25,7 +25,7 @@
 ;  - 'none - no XLink elements are expected niether in the current element
 ; nor in any of its descendants
 ;
-; 2. sxlink-arcs - contains information extracted from XLink elements. 
+; 2. sxlink-arcs - contains information extracted from XLink elements.
 ;  sxlink-arcs = (list  sxlink-arc
 ;                          sxlink-arc
 ;                          ...)
@@ -34,7 +34,7 @@
 ; 3. Reverse S-expression representation for XPointer ChildSeq for a currently
 ; processed element
 ;  sxpointer ::= (listof number)
-; For example, '(5 4 1) corresponds to "/1/4/5"  
+; For example, '(5 4 1) corresponds to "/1/4/5"
 ;
 ; 4. stack - a list of stack-elements. This list has the following semantics:
 ; - new stack-element is added when the beginning of each element is processed
@@ -45,7 +45,7 @@
 ;  stack-element = (list  position  xlink-values)
 ;  position - a position within a file
 ;  xlink-values = (list  type  href  role  arcrole  show  actuate  label  from  to)
-; where, for example, 'type' is the value of xlink:type attribute or #f if 
+; where, for example, 'type' is the value of xlink:type attribute or #f if
 ; there is no such attribute
 ;
 ; The other parameters of the seed are presented when an extended link is
@@ -61,7 +61,7 @@
 ;  locator-or-resource = (list  uri  fragment  role  label
 ;                               position  element)
 ;  label - a string representing the value of xlink:label attribute, or #f if
-; this attribute was omitted 
+; this attribute was omitted
 ;
 ; 6. arcs - information about arce defined within an extended link. This info
 ; is converted into an 'sxlink-arcs' parameter when the end-tag for an
@@ -72,7 +72,7 @@
 ;  arc-info = (list  arcrole  show  actuate  from  to
 ;                    position  element)
 ;  from - a string representing the value of xlink:from attribute, or #f if
-; this attribute was omitted 
+; this attribute was omitted
 ;  to - the same for an xlink:to attribute
 ;
 ; 7. declared-labels - labels declared within an extended link. This parameter
@@ -196,7 +196,7 @@
         (resource?
          (lambda (locator-or-resource)
            ; Resource iff info contains subelement 'nodes
-           (assq 'nodes (xlink:resource-data locator-or-resource)))))    
+           (assq 'nodes (xlink:resource-data locator-or-resource)))))
     (let loop ((arcs arcs)
                (sxlink-arcs sxlink-arcs))
       (if
@@ -209,7 +209,7 @@
            (map-join
             (lambda (starting ending)
               `(,(cond  ; determining arc name
-                   ((xlink:arc-info-linkbase arc-info)                    
+                   ((xlink:arc-info-linkbase arc-info)
                     'linkbase)
                    ((and (resource? starting)
                          (not (resource? ending)))
@@ -250,7 +250,7 @@
 ; Reverse S-expression representation for XPointer ChildSeq for a currently
 ; processed element
 ;  sxpointer ::= (listof number)
-; For example, '(5 4 1) corresponds to "/1/4/5"  
+; For example, '(5 4 1) corresponds to "/1/4/5"
 
 (define (xlink:sxpointer->childseq sxpointer)
   (apply
@@ -430,11 +430,11 @@
 
 ; The function checks the following XLink constraint
 ;  Constraint: label, from, and to xlink-values
-;  The value of a label, from, or to attribute must be an NCName. If a value 
+;  The value of a label, from, or to attribute must be an NCName. If a value
 ;  is supplied for a from or to attribute, it must correspond to the same value
 ;  for some label attribute on a locator- or resource-type element that appears
-;  as a direct child inside the same extended-type element as does the arc-type 
-;  element. 
+;  as a direct child inside the same extended-type element as does the arc-type
+;  element.
 ; Error message is displayed if some label was undeclared.
 ; The function always returns #t.
 ; It is called at the end-tag of an extended link element
@@ -446,7 +446,7 @@
      (let((arc-info (car arcs)))
        (let((from (xlink:arc-info-from arc-info))
             (to (xlink:arc-info-to arc-info))
-            (position (xlink:arc-info-position arc-info)))       
+            (position (xlink:arc-info-position arc-info)))
          (when (and from (not (member from declared-labels)))
            (xlink:parser-error position "label not defined - xlink:from=" from))
          (when (and to (not (member to declared-labels)))
@@ -499,7 +499,7 @@
 
 ; The function is given a list called 'attributes' (in SSAX parser). This list
 ; has the form
-;  attributes = (list  attribute  
+;  attributes = (list  attribute
 ;                      attribute
 ;                      ...)
 ;  attribute = (cons  (cons  namespace-prefix  attribute-name)
@@ -515,10 +515,10 @@
     (if(null? attributes)  ; the attribute list is over
        (xlink:construct-xlink-values
         type href role arcrole title show actuate label from to)
-       (let ((attribute (car attributes)))                  
+       (let ((attribute (car attributes)))
          (if
           (not (pair? (car attribute)))  ; attribute doesn't have namespace
-          (loop (cdr attributes) 
+          (loop (cdr attributes)
                 type href role arcrole title show actuate label from to)
           (let ((namespace-prefix (caar attribute))
                 (attribute-name (cdar attribute))
@@ -534,11 +534,11 @@
                (loop (cdr attributes)
                      type href role arcrole title show actuate label from to)
                (case attribute-name
-                 ((type) (loop (cdr attributes) attribute-value href role 
+                 ((type) (loop (cdr attributes) attribute-value href role
                                arcrole title show actuate label from to))
                  ((href) (loop (cdr attributes) type attribute-value role
                                arcrole title show actuate label from to))
-                 ((role) (loop (cdr attributes) type href attribute-value 
+                 ((role) (loop (cdr attributes) type href attribute-value
                                arcrole title show actuate label from to))
                  ((arcrole)
                   (loop (cdr attributes) type href role attribute-value title
@@ -609,7 +609,7 @@
                  (loop (cdr attr-list)
                        type href role arcrole title show actuate label from to)
                  (case local
-                   ((type) (loop (cdr attr-list) attribute-value href role 
+                   ((type) (loop (cdr attr-list) attribute-value href role
                                  arcrole title show actuate label from to))
                    ((href) (loop (cdr attr-list) type attribute-value role
                                  arcrole title show actuate label from to))
@@ -628,9 +628,9 @@
                                   show actuate attribute-value from to))
                    ((from) (loop (cdr attr-list) type href role arcrole title
                                  show actuate label attribute-value to))
-                   ((to) (loop (cdr attr-list) type href role arcrole title show 
+                   ((to) (loop (cdr attr-list) type href role arcrole title show
                                actuate label from attribute-value))
-                   (else (loop (cdr attr-list) type href role arcrole title show 
+                   (else (loop (cdr attr-list) type href role arcrole title show
                                actuate label from to))))))))))))))
 
 ;------------------------------------------------
@@ -641,20 +641,20 @@
 ;  valid-xlink-values - a list of xlink-values which are allowed for this attribute
 ;  attr-name - a string denotating a name of an attribute (for a message)
 ;  position - position within a file
-; Function always returns #t. 
+; Function always returns #t.
 ; Side effects: function "cerr"s a message if 'value' is not #f and not within
 ; 'valid-xlink-values'
 (define (xlink:check-helper value valid-xlink-values attr-name position)
   (cond
     ((not value) )  ; a value is #f - a correct situation
     ((not (member value valid-xlink-values))
-     (xlink:parser-error position "unexpected attribute value - " 
+     (xlink:parser-error position "unexpected attribute value - "
                   attr-name "=" value))
     (else #t)))
 
 ;  xlink-values = (type href role arcrole show actuate label from to)
-; where, for example, 'type' is the value of xlink:type attribute or #f if 
-; there is no such attribute (this datatype is a result 
+; where, for example, 'type' is the value of xlink:type attribute or #f if
+; there is no such attribute (this datatype is a result
 ; of 'read-xlink-attributes' function)
 ;  position - position within a file
 ;
@@ -666,9 +666,9 @@
 ;  If a value is supplied for a show attribute, it must be one of the xlink-values
 ;  "new", "replace", "embed", "other", and "none".
 ;  3. Constraint: actuate Value
-;  If a value is supplied for an actuate attribute, it must be be one of the 
+;  If a value is supplied for an actuate attribute, it must be be one of the
 ;  xlink-values "onLoad", "onRequest", "other", and "none".
-; 
+;
 ; The result is always #t
 ; Side effects - error messages (printed by
 ; an 'xlink:check-helper' function above)
@@ -686,7 +686,7 @@
                       '("onLoad" "onRequest" "other" "none")
                       "xlink:actuate"
                       position))
-    
+
 
 ;=========================================================================
 ; Functions which perform starting and ending actions for XLink elements
@@ -695,7 +695,7 @@
 ; (smth-start position xlink-values xlink:seed)
 ;  position - position within a file
 ;  xlink-values = (list  type  href  role  arcrole  show  actuate  label  from  to)
-; where, for example, 'type' is the value of xlink:type attribute or #f if 
+; where, for example, 'type' is the value of xlink:type attribute or #f if
 ; there is no such attribute
 ;  xlink:seed = (list  mode  sxlink-arcs  sxpointer  stack
 ;                      locators+resources  arcs  declared-labels)
@@ -712,7 +712,7 @@
 ; might have such a meaning
 
 (define (xlink:general-start position xlink-values seed)
-  (let((sxlink-arcs (xlink:seed-sxlink-arcs seed))       
+  (let((sxlink-arcs (xlink:seed-sxlink-arcs seed))
        (sxpointer (xlink:seed-sxpointer seed))
        (stack (cons (list position xlink-values) (xlink:seed-stack seed))))
     (xlink:make-small-seed
@@ -735,7 +735,7 @@
 
 (define (xlink:none-end parent-seed seed element)
   parent-seed)
-  
+
 ;------------------------------------------------
 ; A simple-link element
 
@@ -748,7 +748,7 @@
     (let ((position (car stack-element))
           (xlink-values (cadr stack-element)))
       (let ((mode (xlink:seed-mode parent-seed))
-            (sxlink-arcs (xlink:add-simple 
+            (sxlink-arcs (xlink:add-simple
                              xlink-values element position
                              (xlink:seed-sxpointer parent-seed)
                              (xlink:seed-sxlink-arcs parent-seed)))
@@ -756,7 +756,7 @@
              (xlink:sxpointer4sibling (xlink:seed-sxpointer parent-seed)))
             (stack (xlink:seed-stack parent-seed)))
         (xlink:make-small-seed
-         mode sxlink-arcs sxpointer stack)))))          
+         mode sxlink-arcs sxpointer stack)))))
 
 ;------------------------------------------------
 ; An extended-link element
@@ -774,8 +774,8 @@
           (xlink-values (cadr stack-element)))
       (let ((locators+resources (xlink:seed-locators+resources seed))
             (arcs (xlink:add-default-arc element (xlink:seed-arcs seed)))
-            (declared-labels (xlink:seed-declared-labels seed)))           
-        (xlink:all-labels-declared arcs declared-labels)      
+            (declared-labels (xlink:seed-declared-labels seed)))
+        (xlink:all-labels-declared arcs declared-labels)
         (let ((mode (xlink:seed-mode parent-seed))
               (sxlink-arcs
                (xlink:add-extended
@@ -796,7 +796,7 @@
 
 (define (xlink:locator-start position xlink-values seed)
   (let ((stack (cons (list position xlink-values) (xlink:seed-stack seed))))
-    (xlink:make-small-seed 'none '() '() stack)))  
+    (xlink:make-small-seed 'none '() '() stack)))
 
 (define (xlink:locator-end parent-seed seed element)
   (let ((stack-element (car (xlink:seed-stack seed))))
@@ -807,12 +807,12 @@
             (sxpointer
              (xlink:sxpointer4sibling (xlink:seed-sxpointer parent-seed)))
             (stack (xlink:seed-stack parent-seed))
-            (locators+resources 
+            (locators+resources
              (xlink:add-locator xlink-values position element
                                 (xlink:seed-locators+resources parent-seed)))
             (arcs (xlink:seed-arcs parent-seed))
-            (declared-labels 
-             (xlink:add-declared-label 
+            (declared-labels
+             (xlink:add-declared-label
               xlink-values (xlink:seed-declared-labels parent-seed))))
         (xlink:make-full-seed mode sxlink-arcs sxpointer stack
                               locators+resources arcs declared-labels)))))
@@ -833,7 +833,7 @@
              (sxpointer
               (xlink:sxpointer4sibling (xlink:seed-sxpointer parent-seed)))
              (stack (xlink:seed-stack parent-seed))
-             (locators+resources 
+             (locators+resources
               (xlink:add-resource xlink-values element sxpointer
                                   (xlink:seed-locators+resources parent-seed)))
              (arcs (xlink:seed-arcs parent-seed))
@@ -859,7 +859,7 @@
             (sxpointer
              (xlink:sxpointer4sibling (xlink:seed-sxpointer parent-seed)))
             (stack (xlink:seed-stack parent-seed))
-            (locators+resources (xlink:seed-locators+resources parent-seed))           
+            (locators+resources (xlink:seed-locators+resources parent-seed))
             (arcs (xlink:add-arc xlink-values position element
                                  (xlink:seed-arcs parent-seed)))
             (declared-labels
@@ -1015,14 +1015,14 @@
      (lambda () (process-nodeset sxlink-arcs '()))
      (lambda (new-sxlink-arcs dummy)
        new-sxlink-arcs))))
-                 
+
 
 ;=========================================================================
 ; Core features of the parser
 
 ;------------------------------------------------
 ; Handler units for SSAX multi-parser
-              
+
 ; This function is called by the NEW-LEVEL-SEED handler
 ; A new 'xlink:seed' is returned
 (define (xlink:new-level-seed-handler port attributes namespaces seed)
@@ -1045,11 +1045,11 @@
            ((arc) (xlink:arc-start position xlink-values seed))
            (else (xlink:none-start position xlink-values seed))))
         ((none) (xlink:none-start position xlink-values seed))
-        (else 
-         (xlink:parser-error position "internal processor error - mode=" 
+        (else
+         (xlink:parser-error position "internal processor error - mode="
                       mode)
          (xlink:none-start position xlink-values seed))))))
-  
+
 ; This function is called by the FINISH-ELEMENT handler
 ; A new 'xlink:seed' is returned
 (define (xlink:finish-element-handler parent-seed seed element)
@@ -1060,27 +1060,27 @@
         ((general)
          (case (if type (string->symbol type) type)
            ((simple) (xlink:simple-end parent-seed seed element))
-           ((extended) (xlink:extended-end parent-seed 
+           ((extended) (xlink:extended-end parent-seed
                                            seed element))
            ((none) (xlink:none-end parent-seed seed element))
            (else (xlink:general-end parent-seed seed element))))
         ((extended)
          (case (if type (string->symbol type) type)
-           ((locator) (xlink:locator-end parent-seed 
+           ((locator) (xlink:locator-end parent-seed
                                          seed element))
-           ((resource) (xlink:resource-end parent-seed 
+           ((resource) (xlink:resource-end parent-seed
                                            seed element))
            ((arc) (xlink:arc-end parent-seed seed element))
            (else (xlink:none-end parent-seed seed element))))
         ((none) (xlink:none-end parent-seed seed element))
-        (else 
-         (xlink:parser-error 0 "internal processor error - mode=" 
+        (else
+         (xlink:parser-error 0 "internal processor error - mode="
                       mode)
          (xlink:none-end parent-seed seed element))))))
 
 ; Constructs the member of an axuiliary list
 (define (xlink:ending-action xlink:seed)
-  (let ((sxlink-arcs (reverse (xlink:seed-sxlink-arcs xlink:seed))))    
+  (let ((sxlink-arcs (reverse (xlink:seed-sxlink-arcs xlink:seed))))
     `(sxlink
       (declared-here ,@sxlink-arcs))))
 
@@ -1178,7 +1178,7 @@
   (letrec
       ((tree-walk
         ; Returns (listof sxlink-arc)
-        (lambda (node sxpointer)          
+        (lambda (node sxpointer)
           (let loop
             ((sxlink-arcs
               (if

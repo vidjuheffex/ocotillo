@@ -62,7 +62,7 @@
        ,(lambda (add-on) 'traverse))
       (traverse-arc
        ,(lambda (add-on) 'traverse-arc))))
-        
+
     ; Node test
     (node-test
      ((star
@@ -74,7 +74,7 @@
        ,(lambda (uri local-name add-on)
           (if (not uri)
               `((local-name ,local-name))
-              `((namespace-uri ,uri) (local-name ,local-name)))))      
+              `((namespace-uri ,uri) (local-name ,local-name)))))
       (comment
        ,(lambda (add-on) '((comment))))
       (text
@@ -90,7 +90,7 @@
        ,(lambda (add-on) '((point))))
       (range
        ,(lambda (add-on) '((range))))))
-            
+
     ; Location step
     (step
      ((common
@@ -104,19 +104,19 @@
           `(range-to
             (expr ,expr-res)
             ,@predicate-res-lst)))))
-    
+
     ; Relative location path
     (relative-lpath
      ,(lambda (step-res-lst add-on)
         (cons 'relative-location-path step-res-lst)))
-    
+
     ; Location path
     (location-path
      ((bare-slash
        ,(lambda (add-on) '(absolute-location-path)))
       (slash
        ,(lambda (relative-lpath-res add-on)
-          (cons 'absolute-location-path (cdr relative-lpath-res))))                
+          (cons 'absolute-location-path (cdr relative-lpath-res))))
       (double-slash
        ,(lambda (relative-lpath-res add-on)
           `(absolute-location-path
@@ -124,17 +124,17 @@
              (axis-specifier (descendant-or-self))
              (node-test (node)))
             ,@(cdr relative-lpath-res))))))
-    
+
     ; Predicate
     (predicate
      ,(lambda (expr-res add-on)
         (list 'predicate expr-res)))
-    
+
     ; Variable reference
     (variable-ref
      ,(lambda (var-name-string add-on)
         `(variable-reference ,var-name-string)))
-    
+
     ; Function call
     (function-call
      ,(lambda (fun-name-string arg-res-lst add-on)
@@ -143,12 +143,12 @@
           ,@(map
              (lambda (arg-res) `(argument ,arg-res))
              arg-res-lst))))
-                
+
     ; Primary expression
     (primary-expr
      ((literal
        ,(lambda (literal add-on)
-          `(literal ,literal)))      
+          `(literal ,literal)))
       (number
        ,(lambda (number add-on)
           `(number ,number)))))
@@ -159,7 +159,7 @@
         `(filter-expr
           (primary-expr ,primary-expr-res)
           ,@predicate-res-lst)))
-    
+
     ; Path expression
     (path-expr
      ((slash
@@ -179,12 +179,12 @@
              (axis-specifier (descendant-or-self))
              (node-test (node)))
             ,@(cdr relative-lpath-res))))))
-    
+
     ; Union expression
     (union-expr
      ,(lambda (path-expr-res-lst add-on)
-        (cons 'union-expr path-expr-res-lst)))            
-    
+        (cons 'union-expr path-expr-res-lst)))
+
     ; Unary expression
     (unary-expr
      ,(lambda (union-expr-res num-minuses add-on)
@@ -192,13 +192,13 @@
                    (res union-expr-res))
           (if (= n 0) res
               (loop (- n 1) (list '- res))))))
-    
+
     ; Different operations
     (operations
      ((* ,(lambda (add-on) '*))
       (div ,(lambda (add-on) 'div))
       (mod ,(lambda (add-on) 'mod))
-      
+
       (+ ,(lambda (add-on) '+))
       (- ,(lambda (add-on) '-))
       (< ,(lambda (add-on) '<))
@@ -207,32 +207,32 @@
       (>= ,(lambda (add-on) '>=))
       (= ,(lambda (add-on) '=))
       (!= ,(lambda (add-on) '!=))))
-    
+
     ; Additive and multiplicative expressions
     (mul-expr ,txp:ast-operation-helper)
     (add-expr ,txp:ast-operation-helper)
-    
+
     ; Relational expression
     (relational-expr ,txp:ast-operation-helper)
-    
+
     ; Equality expression
     (equality-expr ,txp:ast-operation-helper)
-    
+
     ; And-expression
     (and-expr
      ,(lambda (equality-expr-res-lst add-on)
         (cons 'and equality-expr-res-lst)))
-    
+
     ; Or-expression
     (or-expr
      ,(lambda (and-expr-res-lst add-on)
         (cons 'or and-expr-res-lst)))
-    
+
     ; Full XPointer
     (full-xptr
      ,(lambda (expr-res-lst add-on)
         (cons 'full-xptr expr-res-lst)))
-    
+
     ; XPointer child sequence
     (child-seq
      ((with-name
@@ -249,7 +249,7 @@
                  (lambda (num) (list 'number num))
                  number-lst))))))
     ))
-     
+
 (define txp:ast-res (txp:parameterize-parser txp:ast-params))
 
 ;-------------------------------------------------
@@ -276,7 +276,7 @@
                 '())))
       (if (txp:error? res)  ; error detected
           #f res))))
-              
+
 (define txp:xpath->ast
   (txp:ast-api-helper (cadr (assq 'xpath txp:ast-res))))
 (define txp:xpointer->ast
@@ -301,7 +301,7 @@
     (if
      (string? path)  ; Just a textual XPath
      (txp:expr->ast path ns-binding)
-     (let loop ((ast-steps '())              
+     (let loop ((ast-steps '())
                 (path path))
        (cond
          ((null? path)  ; parsing is finished
@@ -316,10 +316,10 @@
           (loop (cons (list 'lambda-step (car path))
                       ast-steps)
                 (cdr path)))
-         ((assq (car path) `((// . descendant-or-self) 
+         ((assq (car path) `((// . descendant-or-self)
                              (,(string->symbol "..") . parent)
                              ;; TODO: probably need to think of a replacement for ..
-                             ))          
+                             ))
           => (lambda (pair)
                      (loop (cons
                             `(step (axis-specifier (,(cdr pair)))
@@ -385,7 +385,7 @@
                     ((select (txp:sxpath->ast (caar path) ns-binding)))
                     (loop
                      (cons `(filter-expr
-                             (primary-expr ,select)                       
+                             (primary-expr ,select)
                              ,@(reverse filters))
                            ast-steps)
                      (cdr path)))))

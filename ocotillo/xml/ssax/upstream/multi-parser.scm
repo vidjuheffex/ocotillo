@@ -10,7 +10,7 @@
 ;   lisovsky@acm.org      Kirill Lisovsky
 ;   lizorkin@hotbox.ru    Dmitry Lizorkin
 ;
-; Primary features: 
+; Primary features:
 ;             '()
 ;             '(parent)
 ;             '(id)
@@ -23,11 +23,11 @@
 
 ;------------------------------------------------
 ; Parent-related part of the seed
-;  It is a list of one element: 
+;  It is a list of one element:
 ;      a function of no arguments which returns a pointer to element's parent
 ;      or '*TOP-PTR* symbol for a root SXML element
 ; Duuring an element construction it may be just a pointer to parents head,
-; because a parent itself may be under construction at the moment. 
+; because a parent itself may be under construction at the moment.
 
 ; This function is called by the NEW-LEVEL-SEED handler
 ;  elem-name = (if(symbol? elem-gi) elem-gi (RES-NAME->SXML elem-gi)
@@ -53,7 +53,7 @@
             `(@@ (*PARENT* ,parent-ptr))
             children))
       head))
-   
+
 ;=========================================================================
 ; A seed
 ;  seed = (list  original-seed  parent:seed  id:seed  xlink:seed)
@@ -80,14 +80,14 @@
 
 ; Seed constructor. #f seeds will be omitted.
 (define (make-seed . seeds)
-   (let rpt 
-     ((s (cdr seeds)) (rzt (list (car seeds)))) 
-     (cond 
+   (let rpt
+     ((s (cdr seeds)) (rzt (list (car seeds))))
+     (cond
        ((null? s) (reverse rzt))
-       ((car s) (rpt (cdr s) 
+       ((car s) (rpt (cdr s)
 		     (cons (car s) rzt)))
        (else (rpt (cdr s) rzt)))))
-     
+
 ;=========================================================================
 ; This is a multi parser constructor function
 
@@ -95,25 +95,25 @@
 ; corresponding feature, #f - otherwise
 ;  ns - for future development. Is not used anywhere in the function
 (define (ssax:multi-parser . req-features)
-  (let ((ns-assig '()) 
+  (let ((ns-assig '())
         (with-parent?  (memq 'parent req-features))
         (with-id?      (memq 'id req-features))
         (with-xlink?   (memq 'xlink req-features)))
     (call-with-values
-     (lambda () (values 
-                 (if with-parent?  
+     (lambda () (values
+                 (if with-parent?
                      cadr (bad-accessor 'par))
                  (if with-id?
                      (if with-parent? caddr cadr)
                      (bad-accessor 'id))
                  (if with-xlink?
-                     (cond 
+                     (cond
                        ((and with-parent? with-id?)
                         cadddr)
                        ((or with-parent? with-id?)
                         caddr)
                        (else cadr))
-                     (bad-accessor 'xlink))))     
+                     (bad-accessor 'xlink))))
      (lambda (get-pptr-seed get-id-seed get-xlink-seed)
        (let ((initial-seed  ; Initial values for specialized seeds
               (make-seed
@@ -150,11 +150,11 @@
                  (else
                   (cerr "ending-actions NIY: " with-parent? with-id? with-xlink? nl)
                   (exit))))
-              
-              
+
+
               ;------------------------------------
               ; Some handlers
-              
+
               ; A special function
               ; When given an input port, it becomes a handler for a NEW-LEVEL-SEED
               (new-level-seed-handler
@@ -167,8 +167,8 @@
                   (lambda(port)
                     (lambda (elem-gi attributes namespaces expected-content seed)
                       (make-seed
-                       '() 
-                       (and with-parent? 
+                       '()
+                       (and with-parent?
                             (parent:new-level-seed-handler
                              (if (symbol? elem-gi)
                                  elem-gi
@@ -208,8 +208,8 @@
                         port attributes namespaces (get-xlink-seed seed))))))
                  (else (cerr "new-level NIY: " with-parent? with-id? with-xlink? nl)
                        (exit))))
-              
-              
+
+
               ; A special handler function for a FINISH-ELEMENT
               (finish-element-handler
                (cond
@@ -219,14 +219,14 @@
                           (attrs
                            (attlist-fold
                             (lambda (attr accum)
-                              (cons (list 
+                              (cons (list
                                      (if (symbol? (car attr)) (car attr)
                                          (RES-NAME->SXML (car attr)))
                                      (cdr attr)) accum))
                             '() attributes)))
                       (list ; make-seed
                        (cons
-                        (cons 
+                        (cons
                          (if (symbol? elem-gi) elem-gi
                              (RES-NAME->SXML elem-gi))
                          (if (null? attrs) children
@@ -238,7 +238,7 @@
                          (attrs
                           (attlist-fold
                            (lambda (attr accum)
-                             (cons (list 
+                             (cons (list
                                     (if (symbol? (car attr)) (car attr)
                                         (RES-NAME->SXML (car attr)))
                                     (cdr attr)) accum))
@@ -246,7 +246,7 @@
                       (list ; make-seed
                        (cons
                         (parent:construct-element
-                         (get-pptr-seed parent-seed) 
+                         (get-pptr-seed parent-seed)
                          (get-pptr-seed seed)
                          attrs children)
                         (get-sxml-seed parent-seed))
@@ -259,17 +259,17 @@
                          (attrs
                           (attlist-fold
                            (lambda (attr accum)
-                             (cons (list 
+                             (cons (list
                                     (if (symbol? (car attr)) (car attr)
                                         (RES-NAME->SXML (car attr)))
                                     (cdr attr)) accum))
                            '() attributes)))
-                      (let((element 
-                            (cons 
-                             (if(symbol? elem-gi) 
+                      (let((element
+                            (cons
+                             (if(symbol? elem-gi)
                                 elem-gi
                                 (RES-NAME->SXML elem-gi))
-                             (if(null? attrs) 
+                             (if(null? attrs)
                                 children
                                 (cons (cons '@ attrs) children)))))
                         (list ; make-seed
@@ -282,7 +282,7 @@
                          (attrs
                           (attlist-fold
                            (lambda (attr accum)
-                             (cons (list 
+                             (cons (list
                                     (if (symbol? (car attr)) (car attr)
                                         (RES-NAME->SXML (car attr)))
                                     (cdr attr)) accum))
@@ -303,17 +303,17 @@
                          (attrs
                           (attlist-fold
                            (lambda (attr accum)
-                             (cons (list 
+                             (cons (list
                                     (if (symbol? (car attr)) (car attr)
                                         (RES-NAME->SXML (car attr)))
                                     (cdr attr)) accum))
                            '() attributes)))
-                      (let((element 
-                            (cons 
-                             (if(symbol? elem-gi) 
+                      (let((element
+                            (cons
+                             (if(symbol? elem-gi)
                                 elem-gi
                                 (RES-NAME->SXML elem-gi))
-                             (if(null? attrs) 
+                             (if(null? attrs)
                                 children
                                 (cons (cons '@ attrs) children)))))
                         (list ; make-seed
@@ -322,14 +322,14 @@
                  elem-gi attributes (get-id-seed seed) element)
                 (xlink:finish-element-handler
                  (get-xlink-seed parent-seed)
-                 (get-xlink-seed seed) element))))))   
+                 (get-xlink-seed seed) element))))))
           ((and with-parent? with-id? with-xlink?)  ; parent, id, xlink
            (lambda (elem-gi attributes namespaces parent-seed seed)
              (let((children (ssax:reverse-collect-str-drop-ws (get-sxml-seed seed)))
                   (attrs
                    (attlist-fold
                     (lambda (attr accum)
-                      (cons (list 
+                      (cons (list
                              (if (symbol? (car attr)) (car attr)
                                  (RES-NAME->SXML (car attr)))
                              (cdr attr)) accum))
@@ -348,8 +348,8 @@
                  (get-xlink-seed parent-seed)
                  (get-xlink-seed seed) element))))))
 	   (else (cerr "finish-element: NIY" nl) (exit))))
-      
-       
+
+
        ; A special function
        ; Given 'namespaces', it becomes a handler for a DOCTYPE
        (doctype-handler
@@ -368,7 +368,7 @@
            ((not (or with-parent? with-xlink?))  ; with-id
             (lambda (namespaces)
               (lambda (port docname systemid internal-subset? seed)
-                (values 
+                (values
                  #f '() namespaces
                  (list   ; make-seed
                   (get-sxml-seed seed)
@@ -376,7 +376,7 @@
            ((and with-parent? (not with-xlink?))    ; with-parent, with-id
             (lambda (namespaces)
               (lambda (port docname systemid internal-subset? seed)
-                (values 
+                (values
                  #f '() namespaces
                  (list   ; make-seed
                   (get-sxml-seed seed)
@@ -385,7 +385,7 @@
            ((and (not with-parent?) with-xlink?)   ; with-id, with-xlink
             (lambda (namespaces)
               (lambda (port docname systemid internal-subset? seed)
-                (values 
+                (values
                  #f '() namespaces
                  (list   ; make-seed
                   (get-sxml-seed seed)
@@ -394,16 +394,16 @@
            (else   ; with-parent, with-id, with-xlink
             (lambda (namespaces)
               (lambda (port docname systemid internal-subset? seed)
-                (values 
+                (values
                  #f '() namespaces
                  (list   ; make-seed
                   (get-sxml-seed seed)
                   (get-pptr-seed seed)
                   (id:doctype-handler port systemid internal-subset?)
                   (get-xlink-seed seed)))))))))
-       
+
        )  ; end of letrec
-  
+
     ; Constructing a special parser function
     (lambda (port)
       (let
@@ -413,33 +413,33 @@
               ns-assig)))
         (ending-actions
          ((ssax:make-parser
-         
-           NEW-LEVEL-SEED 
+
+           NEW-LEVEL-SEED
            (new-level-seed-handler port)
-             
+
            FINISH-ELEMENT
            finish-element-handler
-       
+
            CHAR-DATA-HANDLER
            (lambda (string1 string2 seed)
              (cons
-              (if(string-null? string2) 
+              (if(string-null? string2)
                  (cons string1 (car seed))
                  (cons* string2 string1 (car seed)))
               (cdr seed)))
-         
+
            DOCTYPE
            (doctype-handler namespaces)
-             
+
            UNDECL-ROOT
            (lambda (elem-gi seed)
              (values #f '() namespaces seed))
-         
+
            PI
            ((*DEFAULT* . (lambda (port pi-tag seed)
                            (cons
                             (cons
-                             (list '*PI* pi-tag 
+                             (list '*PI* pi-tag
                                    (ssax:read-pi-body-as-string port))
                              (car seed))
                             (cdr seed)))))

@@ -38,7 +38,7 @@
 ; A simplified implementation of `select-kids' is sufficienf for the serializer
 (define (srl:select-kids test-pred?)
   (lambda (node)		; node or node-set
-    (cond 
+    (cond
      ((null? node) node)
      ((not (pair? node)) '())   ; No children
      ((symbol? (car node))
@@ -57,10 +57,10 @@
 	((null? fragments) result)
 	((null? (car fragments)) (loop (cdr fragments) result))
 	((pair? (car fragments))
-	 (loop (cdr fragments) 
+	 (loop (cdr fragments)
 	       (loop (car fragments) result)))
 	(else
-	  (loop (cdr fragments) 
+	  (loop (cdr fragments)
 		(cons (car fragments) result)))))))
 
 ; A very much simplified analogue of `sxml:display-fragments' for fragments
@@ -114,7 +114,7 @@
 
 ; Whether an SXML element is empty
 (define (srl:empty-elem? elem)
-  (or (null? (cdr elem))  ; just the name      
+  (or (null? (cdr elem))  ; just the name
       (and (null? (cddr elem))  ; just the name and attributes
            (pair? (cadr elem)) (eq? (caadr elem) '@))
       (and (not (null? (cddr elem)))  ; name, attributes, and SXML 2.X aux-list
@@ -124,7 +124,7 @@
 ;-------------------------------------------------
 ; Handling SXML namespaces
 ; <namespace-assoc> is defined in the SXML specification as
-; <namespace-assoc> ::=  ( <namespace-id> "URI" original-prefix? ) 
+; <namespace-assoc> ::=  ( <namespace-id> "URI" original-prefix? )
 
 ; Conventional namespace prefix referred to in XML-related specifications
 ; These prefixes are used for serializing the corresponding namespace URIs by
@@ -201,7 +201,7 @@
       ((string=? (car xml-space-val) "default")
        #f)
       (else space-preserve?))))
-  
+
 
 ;==========================================================================
 ; Sequence normalization
@@ -271,7 +271,7 @@
         ; children to the new sequence; otherwise, copy the item to the new
         ; sequence. The new sequence is S5." [1]
         (lambda (seq)
-          (cond            
+          (cond
             ((null? seq)
              seq)
             ((and (pair? (car seq)) (eq? (caar seq) '*TOP*))
@@ -380,7 +380,7 @@
         #f
         (string-append "&#" (number->string code) ";"
                        ))))
-                             
+
 ; Represents a given string `str' as a CDATA section
 (define (srl:string->cdata-section str)
   (let ((flush-buffer
@@ -469,12 +469,12 @@
                   '()
                   (cons esc
                         (cons (list->string (reverse adj-chars))
-                              res)))))      
+                              res)))))
       (else
        (loop (cdr src)
              (cons (car src) adj-chars)
              res)))))
-       
+
 (define (srl:string->char-data str)
   (srl:string->escaped str srl:escape-alist-char-data #f))
 (define (srl:string->att-value str)
@@ -597,10 +597,10 @@
 
 ; According to SXML specification,
 ; <PI> ::=  ( *PI* pi-target
-;                   <annotations>? "processing instruction content string" ) 
+;                   <annotations>? "processing instruction content string" )
 ; method ::= 'xml | 'html
 ; Subsect 7.3 in [1]: "The HTML output method MUST terminate processing
-; instructions with > rather than ?>." 
+; instructions with > rather than ?>."
 ; ATTENTION: in the case of ill-formed PI content string, should probably
 ; report an error instead of recovering
 (define (srl:processing-instruction->str-lst pi-node method)
@@ -613,7 +613,7 @@
               (zero? lng)  ; empty string doesn't contain
               (let iter ((i 0)
                          (pattern char-lst))
-                (cond                  
+                (cond
                   ((>= i lng) #t)
                   ((char=? (string-ref str i) (car pattern))
                    (if (null? (cdr pattern))  ; it is the last member
@@ -735,13 +735,13 @@
           (namespace-assoc
            (append ns-assoc-here namespace-assoc)))
       (call-with-values
-       (lambda ()           
+       (lambda ()
          (srl:name->qname-components  ; element name
           (car elem) ns-prefix-assig namespace-assoc declared-ns-prefixes))
        (lambda (elem-prefix elem-uri elem-local elem-decl-required?)
          (let loop ((attrs
                      (reverse
-                      ((srl:select-kids 
+                      ((srl:select-kids
                         (lambda (node)  ; not SXML 3.0 aux-list
                           (and (pair? node) (not (eq? (car node) '@)))))
                        ((srl:select-kids
@@ -810,7 +810,7 @@
                       start-tag)
                   ns-prefix-assig
                   namespace-assoc
-                  (if attr-decl-required?                      
+                  (if attr-decl-required?
                       (cons (cons attr-prefix attr-uri) declared-ns-prefixes)
                       declared-ns-prefixes))))))))))))
 
@@ -838,7 +838,7 @@
    (text-node-handler (srl:atomic->string node))
    (case (car node)  ; node name
      ((*COMMENT*)
-      (srl:comment->str-lst node))     
+      (srl:comment->str-lst node))
      ((*PI*)
       (srl:processing-instruction->str-lst node method))
      ((&)
@@ -1084,7 +1084,7 @@
 (define (srl:display-top-out doc port
                              cdata-section-elements indent
                              method ns-prefix-assig
-                             omit-xml-declaration? standalone version)  
+                             omit-xml-declaration? standalone version)
   (let ((no-xml-decl?  ; no XML declaration was displayed?
          (if (not (or (eq? method 'html) omit-xml-declaration?))
              (begin
@@ -1147,7 +1147,7 @@
 
 ;==========================================================================
 ; Interface
-                                   
+
 ;-------------------------------------------------
 ; Calling the serializer with all the serialization parameters supported
 ; and with no overhead of parameters parsing.
@@ -1210,7 +1210,7 @@
 ; sxml-obj - an SXML object to serialize
 ; param ::= (cons param-name param-value)
 ; param-name ::= symbol
-; 
+;
 ; 1. cdata-section-elements
 ; value ::= (listof sxml-elem-name)
 ; sxml-elem-name ::= symbol
@@ -1240,7 +1240,7 @@
 ; in such a case would be more appropriate.
 ;
 ; Example:
-; (srl:parameterizable 
+; (srl:parameterizable
 ;   '(tag (@ (attr "value")) (nested "text node") (empty))
 ;   (current-output-port)
 ;   '(method . xml)  ; XML output method is used by default
@@ -1324,7 +1324,7 @@
                      cdata-section-elements indent
                      method ns-prefix-assig
                      (cond
-                       ((boolean? prm-value) prm-value)                       
+                       ((boolean? prm-value) prm-value)
                        ((eq? prm-value 'yes) #t)
                        ((eq? prm-value 'no) #f)
                        (else indent))

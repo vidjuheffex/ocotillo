@@ -1,5 +1,5 @@
 ;; $Id: sxpath.scm,v 1.5 2005/09/07 09:27:34 lizorkin Exp $
-;; Highghest level SXPath 
+;; Highghest level SXPath
 ;; Refactored from sxml-tools.scm and sxpathlib.scm
 
 ;==============================================================================
@@ -18,10 +18,10 @@
 ; (sxpath1 '(eq? x))    -> (select-kids (node-eq? x))
 ; (sxpath1 '(*OR* ...))  -> (select-kids (ntype-names??
 ;                                          (cdr '(*OR* ...))))
-; (sxpath1 '(*NOT* ...)) -> (select-kids (sxml:complement 
+; (sxpath1 '(*NOT* ...)) -> (select-kids (sxml:complement
 ;                                         (ntype-names??
 ;                                          (cdr '(*NOT* ...)))))
-; (sxpath1 '(ns-id:* x)) -> (select-kids 
+; (sxpath1 '(ns-id:* x)) -> (select-kids
 ;                                      (ntype-namespace-id?? x))
 ; (sxpath1 ?symbol)     -> (select-kids (ntype?? ?symbol))
 ; (sxpath1 ?string)     -> (txpath ?string)
@@ -56,14 +56,14 @@
                (cdr conv)
                (cdr r-v)))))))
       ; *OR* handler
-      ((and (pair? (car path)) 
+      ((and (pair? (car path))
             (not (null? (car path)))
             (eq? '*OR* (caar path)))
        (loop (cons (select-kids (ntype-names?? (cdar path))) converters)
              (cons #f root-vars)
              (cdr path)))
-      ; *NOT* handler 
-      ((and (pair? (car path)) 
+      ; *NOT* handler
+      ((and (pair? (car path))
             (not (null? (car path)))
             (eq? '*NOT* (caar path)))
        (loop (cons
@@ -101,7 +101,7 @@
        (loop (cons (select-kids (apply node-equal? (cdar path))) converters)
              (cons #f root-vars)
              (cdr path)))
-      ; ns-id:* handler 
+      ; ns-id:* handler
       ((and (pair? (car path)) (eq? 'ns-id:* (caar path)))
        (loop
         (cons (select-kids (ntype-namespace-id?? (cadar path))) converters)
@@ -110,7 +110,7 @@
       ((and (pair? (car path)) (eq? 'eq? (caar path)))
        (loop (cons (select-kids (apply node-eq? (cdar path))) converters)
              (cons #f root-vars)
-             (cdr path)))      
+             (cdr path)))
       ((pair? (car path))
        (and-let*
         ((select
@@ -164,9 +164,9 @@
 
 
 ;==============================================================================
-; Wrappers 
+; Wrappers
 
-; sxpath always returns a list, which is #t in Scheme 
+; sxpath always returns a list, which is #t in Scheme
 ; if-sxpath returns #f instead of empty list
 (define (if-sxpath path)
   (lambda (obj)
@@ -196,19 +196,18 @@
 (define (sxml:id-alist node . lpaths)
   (apply
     append
-    (map 
+    (map
       (lambda(lp)
 	(let ((lpr (reverse lp)))
-	  (map 
+	  (map
 	    (lambda (nd)
 	      (cons (sxml:attr nd (car lpr))
 		    nd))
 	    ; Selects elements with ID attributes
 	    ;  using (lpath ,(node-self (sxpath '(@ attrname))))
-	    ((sxpath (reverse (cons 
+	    ((sxpath (reverse (cons
 			  (lambda(n r+v)
 			   ((node-self (sxpath `(@ ,(car lpr)))) n))
-				(cddr lpr)))) node))   
+				(cddr lpr)))) node))
 	  ))
       lpaths)))
-

@@ -42,6 +42,6 @@
     (sxml sxpathlib)
     (sxml sxml-tools)
     (ssax private output))
-    
+
   (include "sxml-tools/upstream/sxpath-ext.scm")
 )

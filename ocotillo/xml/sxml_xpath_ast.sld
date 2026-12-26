@@ -25,6 +25,6 @@
     (only (srfi 1) filter)
     (sxml xpath-parser)
     (ssax private output))
-                
+
   (include "sxml-tools/upstream/xpath-ast.scm")
 )

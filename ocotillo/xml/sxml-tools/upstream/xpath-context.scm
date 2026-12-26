@@ -129,7 +129,7 @@
 (define (draft:na>= na1 na2)
   (cond
    ((not na2) ; second argument in infinite
-    (not na1))  
+    (not na1))
    ((not na1) ; first argument is infinite
     #t)
    (else  ; niether argument is infinite
@@ -211,7 +211,7 @@
 ; more suitable for purposes of this context-based XPath implementation.
 ; A good news is that only a few elements are usually selected by XPath 'id'
 ; function, thus the overhead of searching from the root node might be
-; acceptable in this case. 
+; acceptable in this case.
 (define (draft:recover-contextset nodeset root-node num-anc)
   (map
    (lambda (node)
@@ -234,7 +234,7 @@
    (lambda (node)
      (if
       (sxml:context? node)  ; already a context
-      node  ; nothing to be done  
+      node  ; nothing to be done
       (let loop ((this-level ancestors-set)
                  (next-level '()))
         (if
@@ -350,7 +350,7 @@
     (lambda (node)   ; node or nodeset
       (if (nodeset? node)
           (map-union this-axis node)
-          (this-axis node)))))  
+          (this-axis node)))))
 
 ; Child axis
 (define (draft:child test-pred? . num-ancestors)
@@ -381,7 +381,7 @@
   (let* ((num-anc (if (null? num-ancestors) 0 (car num-ancestors)))
          (child (draft:child sxml:node? num-anc))
          (this-axis
-          (lambda (node)  ; not a nodeset                        
+          (lambda (node)  ; not a nodeset
             (let rpt ((res '())
                       (more (child node)))
               (if (null? more)
@@ -395,13 +395,13 @@
       (if (nodeset? node)
           (map-union this-axis node)
           (this-axis node)))))
-                        
+
 ; Descendant-or-self axis
 (define (draft:descendant-or-self test-pred? . num-ancestors)
   (let* ((num-anc (if (null? num-ancestors) 0 (car num-ancestors)))
          (child (draft:child sxml:node? num-anc))
          (this-axis
-          (lambda (node)  ; not a nodeset                        
+          (lambda (node)  ; not a nodeset
             (let rpt ((res '())
                       (more (list node)))
               (if (null? more)
@@ -428,7 +428,7 @@
                         (ancs-to-view (sxml:context->ancestors-u node))
                         (res '()))
                (if
-                (null? ancs-to-view)  ; processed everyone                 
+                (null? ancs-to-view)  ; processed everyone
                 res
                 (loop
                  (car ancs-to-view)
@@ -458,7 +458,7 @@
          (this-axis
           (lambda (node)  ; not a nodeset
             (if
-             (and (sxml:context? node)                  
+             (and (sxml:context? node)
                   (not (null? (sxml:context->ancestors-u node))))
              (cond
                ((memq (sxml:context->node-u node)
@@ -530,7 +530,7 @@
             (if
              (sxml:context? node)
              (let loop ((curr-node (sxml:context->node-u node))
-                        (ancs-to-view (sxml:context->ancestors-u node))                        
+                        (ancs-to-view (sxml:context->ancestors-u node))
                         (to-descend '()))
                (cond
                  ((null? ancs-to-view)  ; processed everyone
@@ -567,7 +567,7 @@
          (this-axis
           (lambda (node)  ; not a nodeset
             (if
-             (and (sxml:context? node)                  
+             (and (sxml:context? node)
                   (not (null? (sxml:context->ancestors-u node))))
              (cond
                ((memq (sxml:context->node-u node)
@@ -605,7 +605,7 @@
 (define (draft:core-last num-anc)
   (lambda (nodeset position+size var-binding)
     (cdr position+size)))
-  
+
 ; position()
 (define (draft:core-position num-anc)
   (lambda (nodeset position+size var-binding)
@@ -623,8 +623,8 @@
          0)))))
 
 ; id(object)
-(define (draft:core-id num-anc arg-func) 
-  (lambda (nodeset position+size var-binding)    
+(define (draft:core-id num-anc arg-func)
+  (lambda (nodeset position+size var-binding)
     (let* ((root-node (draft:reach-root nodeset))
            (id-nset ((sxml:child (ntype?? 'id-index))
                      ((sxml:child (ntype?? '@@)) root-node))))
@@ -639,7 +639,7 @@
              (draft:recover-contextset res root-node num-anc)))))))
 
 ; local-name(node-set?)
-(define (draft:core-local-name num-anc . arg-func)  ; optional argument 
+(define (draft:core-local-name num-anc . arg-func)  ; optional argument
   (if (null? arg-func)  ; no argument supplied
       (lambda (nodeset position+size var-binding)
         (let ((nodeset (draft:contextset->nodeset nodeset)))
@@ -655,7 +655,7 @@
                  (else  ; a NCName
                   name)))))))
       (let ((func (car arg-func)))
-        (lambda (nodeset position+size var-binding)          
+        (lambda (nodeset position+size var-binding)
           (let ((obj
                  (draft:contextset->nodeset
                   (func nodeset position+size var-binding))))
@@ -663,7 +663,7 @@
               ((null? obj) "")  ; an empty nodeset
               ((not (nodeset? obj))
                (sxml:xpointer-runtime-error
-                "NAME function - an argument is not a nodeset")              
+                "NAME function - an argument is not a nodeset")
                "")
               ((not (pair? (car obj))) "")  ; no name
               (else
@@ -693,10 +693,10 @@
                  (else  ; a NCName
                   "")))))))
       (let ((func (car arg-func)))
-        (lambda (nodeset position+size var-binding)          
+        (lambda (nodeset position+size var-binding)
           (let ((obj
                  (draft:contextset->nodeset
-                  (func nodeset position+size var-binding))))           
+                  (func nodeset position+size var-binding))))
             (cond
               ((null? obj) "")  ; an empty nodeset
               ((not (nodeset? obj))
@@ -723,10 +723,10 @@
             (else
              (symbol->string (caar nodeset))))))
       (let ((func (car arg-func)))
-        (lambda (nodeset position+size var-binding)          
+        (lambda (nodeset position+size var-binding)
           (let ((obj
                  (draft:contextset->nodeset
-                  (func nodeset position+size var-binding))))        
+                  (func nodeset position+size var-binding))))
             (cond
               ((null? obj) "")  ; an empty nodeset
               ((not (nodeset? obj))
@@ -787,7 +787,7 @@
                   (arg-func2 nodeset position+size var-binding)))))
       (if (substring? str2 str1) #t #f)  ; must return a boolean
       )))
-  
+
 ; substring-before(string, string)
 (define (draft:core-substring-before num-anc arg-func1 arg-func2)
   (lambda (nodeset position+size var-binding)
@@ -876,7 +876,7 @@
 
 ; translate(string, string, string)
 (define (draft:core-translate num-anc arg-func1 arg-func2 arg-func3)
-  (lambda (nodeset position+size var-binding)    
+  (lambda (nodeset position+size var-binding)
     (let ((str1 (sxml:string
                  (draft:contextset->nodeset
                   (arg-func1 nodeset position+size var-binding))))
@@ -914,7 +914,7 @@
                       (rpt (cdr lst1) res))))
             (else
              (rpt (cdr lst1) (cons (car lst1) res)))))))))
-  
+
 
 ;-------------------------------------------------
 ; 4.3 Boolean Functions
@@ -928,7 +928,7 @@
 ; not(boolean)
 (define (draft:core-not num-anc arg-func)
   (lambda (nodeset position+size var-binding)
-    (not (sxml:boolean 
+    (not (sxml:boolean
           (arg-func nodeset position+size var-binding)))))
 
 ; true()
@@ -941,7 +941,7 @@
 
 ; lang(string)
 (define (draft:core-lang num-anc arg-func)
-  (lambda (nodeset position+size var-binding)    
+  (lambda (nodeset position+size var-binding)
     (let ((arg (sxml:string
                 (draft:contextset->nodeset
                  (arg-func nodeset position+size var-binding))))
@@ -953,8 +953,8 @@
               )))))
       (and (not (null? lng))
            (or (string-ci=? arg (car lng))
-               (string-prefix-ci? (string-append arg "-") (car lng)))))))       
-  
+               (string-prefix-ci? (string-append arg "-") (car lng)))))))
+
 
 ;-------------------------------------------------
 ; 4.4 Number Functions
@@ -1015,7 +1015,7 @@
 ;=========================================================================
 ; XPath AST processing
 ; AST is considered to be properly formed
-       
+
 ; {5} <AxisSpecifier> ::= (axis-specifier  <AxisName> )
 ; {6} <AxisName> ::= (ancestor)
 ;                    | (ancestor-or-self)
@@ -1106,7 +1106,7 @@
                    (string-append (cadadr op) ":" (cadr (caddr op))))))
         (else
          (draft:signal-semantic-error "improper QName NodeTest - " op))))
-     ((local-name)      
+     ((local-name)
       (ntype?? (string->symbol (cadadr op))))
      ((comment)
       (ntype?? '*COMMENT*))
@@ -1147,8 +1147,8 @@
 ; and returns either #f, which signals of a semantic error, or
 ;  (cons (lambda (nodeset position+size var-binding) ...)
 ;        num-anc-it-requires)
-;  position+size - the same to what was called 'context' in TXPath-1  
-  
+;  position+size - the same to what was called 'context' in TXPath-1
+
 ; {1} <LocationPath> ::= <RelativeLocationPath>
 ;                        | <AbsoluteLocationPath>
 (define (draft:ast-location-path op num-anc)
@@ -1319,11 +1319,11 @@
     ((expr-res (draft:ast-expr (cadr op) 0)))
     (let ((pred (car expr-res)))
       (cons
-       (lambda (nodeset position+size var-binding)         
+       (lambda (nodeset position+size var-binding)
          (if
           (null? nodeset)  ; already empty
           nodeset  ; nothing to filter
-          (let ((size (length nodeset)))  ; context size              
+          (let ((size (length nodeset)))  ; context size
             (let loop ((nset nodeset)
                        (res '())
                        (pos 1))
@@ -1345,7 +1345,7 @@
 ; {8a} ( <Predicate>+ )
 ; Returns (cons (listof pred-impl) num-anc) or #f
 ; NOTE: num-anc is dummy here, since it is always 0 for Predicates
-(define (draft:ast-predicate-list op-lst num-anc)  
+(define (draft:ast-predicate-list op-lst num-anc)
   (let ((pred-res-lst
          (map
           (lambda (op) (draft:ast-predicate op 0))
@@ -1425,7 +1425,7 @@
             ((sxml:boolean ((car fs) nodeset position+size var-binding)) #t)
             (else (rpt (cdr fs))))))
       (apply draft:na-max (map cdr expr-res-lst)))))))
-     
+
 ; {11} <AndExpr> ::= (and <Expr> <Expr>+ )
 ; NOTE: num-anc is dummy here, since it is always 0 for AndExpr
 (define (draft:ast-and-expr op num-anc)
@@ -1558,11 +1558,11 @@
            res
            (let ((nset ((car fs) nodeset position+size var-binding)))
              (rpt
-              (append 
+              (append
                res
                (cond
                  ((not (nodeset? nset))
-                  (sxml:xpointer-runtime-error 
+                  (sxml:xpointer-runtime-error
                    "expected - nodeset instead of " nset)
                   '())
                  (else nset)))
@@ -1576,15 +1576,15 @@
      (filter-lst (draft:ast-filter-expr (cadr op) (cdr steps-res))))
     (let ((init-impl (car filter-lst))
           (converters (car steps-res)))
-      (cons       
+      (cons
         (lambda (nodeset position+size var-binding)
           (let ((nset
                  (init-impl nodeset position+size var-binding)))
-            (let rpt ((nset 
+            (let rpt ((nset
                        (cond
                          ((nodeset? nset) nset)
                          (else
-                          (sxml:xpointer-runtime-error 
+                          (sxml:xpointer-runtime-error
                            "expected - nodeset instead of " nset)
                           '())))
                       (fs converters))
@@ -1613,11 +1613,11 @@
              (pred-impl-lst (car preds-res)))
          (cons
           (lambda (nodeset position+size var-binding)
-            (let ((prim-res (expr-impl nodeset position+size var-binding)))              
+            (let ((prim-res (expr-impl nodeset position+size var-binding)))
               (let loop ((nset (cond
                                  ((nodeset? prim-res) prim-res)
-                                 (else 
-                                  (sxml:xpointer-runtime-error 
+                                 (else
+                                  (sxml:xpointer-runtime-error
                                    "expected - nodeset instead of " prim-res)
                                   '())))
                          (preds pred-impl-lst))
@@ -1626,7 +1626,7 @@
                  nset
                  (loop ((car preds) nset position+size var-binding)
                        (cdr preds))))))
-            (cdr expr-lst)))))))     
+            (cdr expr-lst)))))))
 
 ; {19} <VariableReference> ::= (variable-reference  <String> )
 (define (draft:ast-variable-reference op num-anc)
@@ -1647,7 +1647,7 @@
     (cons
      (lambda (nodeset position+size var-binding) literal)
      0)))
-     
+
 ; {21} <Number> :: (number  <Number> )
 (define (draft:ast-number op num-anc)
   (let ((number (cadr op)))
@@ -1690,7 +1690,7 @@
     (cond
       ((not (eq? (caadr op) 'function-name))
        (draft:signal-semantic-error "not an FunctionName - " (cadr op)))
-      ((assq (string->symbol (cadadr op)) core-alist)       
+      ((assq (string->symbol (cadadr op)) core-alist)
        => (lambda (description)  ; Core function found
             (cond
               ((< (length (cddr op)) (cadr description))
@@ -1737,7 +1737,7 @@
 ; {25} <XPointer> ::= <ChildSeq>
 ;                     | <FullXPtr>
 ;                     | <Expr>
-(define (draft:ast-xpointer op num-anc)    
+(define (draft:ast-xpointer op num-anc)
   (case (car op)
     ((child-seq)
      (draft:ast-child-seq op num-anc))
@@ -1768,7 +1768,7 @@
             (let ((nd (sxml:lookup id-value (cdar id-nset))))
               (if (not nd)
                   '()
-                  (let rpt ((nset 
+                  (let rpt ((nset
                              (if (and num-ancestors (zero? num-ancestors))
                                  (list nd)
                                  (draft:recover-contextset
@@ -1793,7 +1793,7 @@
                (map-union child-seq-impl nodeset)
                (child-seq-impl nodeset))))
        (cdr numbers-res))))))
-    
+
 ; {26a} ( (number  <Number> )+ )
 ; Returns (cons (listof sxpath-converter) num-anc) or #f
 (define (draft:ast-number-list number-lst num-anc)
@@ -1805,9 +1805,9 @@
        (cons res-lst num-anc))
       ((not (eq? (caar to-view) 'number))
        (draft:signal-semantic-error "not an Number - " (car to-view)))
-      (else       
+      (else
        (loop
-        (cdr to-view)        
+        (cdr to-view)
         (cons (draft:child (ntype?? '*) num-anc)
               (cons (node-pos (cadar to-view))
                     res-lst))
@@ -1831,7 +1831,7 @@
               (let ((nset ((car fs) nodeset position+size var-binding)))
                 (if (null? nset)
                     (rpt (cdr fs))
-                    nset)))))        
+                    nset)))))
       (apply draft:na-max (map cdr expr-res-lst)))))))
 
 
@@ -1871,7 +1871,7 @@
              (if (negative? (car arglst)) #f (car arglst))))
       (else
        (loop (cdr arglst) ns-binding num-anc)))))
-  
+
 ; Helper for constructing several highest-level API functions
 (define (draft:api-helper grammar-parser ast-parser)
   (lambda (xpath-string . ns+na)
@@ -1885,7 +1885,7 @@
           (lambda (node . var-binding)
             ((if (and num-anc (zero? num-anc))
                  draft:contextset->nodeset
-                 (lambda (x) x))             
+                 (lambda (x) x))
              (res (as-nodeset node) (cons 1 1)
                   ;(xlink:add-docs-to-vars
                   ; node

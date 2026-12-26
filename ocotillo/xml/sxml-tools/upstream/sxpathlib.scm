@@ -4,11 +4,11 @@
 ; $Id: sxpathlib.scm,v 3.918 2004/02/05 22:52:33 kl Exp kl $
 ;
 ; This code is in Public Domain
-; It's based on SXPath by Oleg Kiselyov, and multiple improvements 
+; It's based on SXPath by Oleg Kiselyov, and multiple improvements
 ; implemented by Dmitry Lizorkin.
 ;
 ; The list of differences from original SXPath.scm my be found in changelog.txt
-; 
+;
 ;  Kirill Lisovsky    lisovsky@acm.org
 ;
 ;                                 *  *  *
@@ -106,17 +106,17 @@
 ; Sec. 2.3 of XPath document. A node test is one of the components of a
 ; location step. It is also a converter-predicate in SXPath.
 
-; Predicate which returns #t if <obj> is SXML element, otherwise returns #f. 
-(define (sxml:element? obj)	
+; Predicate which returns #t if <obj> is SXML element, otherwise returns #f.
+(define (sxml:element? obj)
    (and (pair? obj)
 	(symbol? (car obj))
-	(not (memq (car obj) 
+	(not (memq (car obj)
 			   ; '(@ @@ *PI* *COMMENT* *ENTITY* *NAMESPACES*)
 			   ; the line above is a workaround for old SXML
 	'(@ @@ *PI* *COMMENT* *ENTITY*)))))
 
 ; The function ntype-names?? takes a list of acceptable node names as a
-; criterion and returns a function, which, when applied to a node, 
+; criterion and returns a function, which, when applied to a node,
 ; will return #t if the node name is present in criterion list and #f
 ; othervise.
 ;	ntype-names?? :: ListOfNames -> Node -> Boolean
@@ -130,13 +130,13 @@
 ; the test.
 ;	ntype?? :: Crit -> Node -> Boolean
 ;
-; The criterion 'crit' is 
+; The criterion 'crit' is
 ;  one of the following symbols:
 ;	id		- tests if the Node has the right name (id)
 ;	@		- tests if the Node is an <attributes-list>
 ;	*		- tests if the Node is an <Element>
 ;	*TEXT*		- tests if the Node is a text node
-;	*DATA*		- tests if the Node is a data node 
+;	*DATA*		- tests if the Node is a data node
 ;                         (text, number, boolean, etc., but not pair)
 ;	*PI*		- tests if the Node is a PI node
 ;	*COMMENT*	- tests if the Node is a COMMENT node
@@ -158,20 +158,20 @@
 (define (ntype-namespace-id?? ns-id)
   (lambda (node)
     (and (pair? node)
-	 (not (memq (car node) 
+	 (not (memq (car node)
 			 '(@ @@ *PI* *COMMENT* *ENTITY*)))
 	 (let ((nm (symbol->string (car node))))
-	   (cond 
-	     ((string-rindex nm (lambda (ch) (char=? ch #\:)))	   
-	      => (lambda (pos) 
-	      (and 
+	   (cond
+	     ((string-rindex nm (lambda (ch) (char=? ch #\:)))
+	      => (lambda (pos)
+	      (and
 		(= pos (string-length ns-id))
 		(string-prefix? ns-id nm))))
 	     (else (not ns-id)))))))
 ;^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-; This function takes a predicate and returns it complemented 
-; That is if the given predicate yelds #f or '() the complemented one  
+; This function takes a predicate and returns it complemented
+; That is if the given predicate yelds #f or '() the complemented one
 ; yields the given node (#t) and vice versa.
 (define (sxml:complement pred)
   (lambda(node)
@@ -216,7 +216,7 @@
 ; failure.
 (define (sxml:filter pred?)
   (lambda (lst)	; a nodelist or a node (will be converted to a singleton nset)
-    (let loop ((lst (as-nodeset lst)) 
+    (let loop ((lst (as-nodeset lst))
 	       (res '()))
       (if (null? lst)
 	  (reverse res)
@@ -235,7 +235,7 @@
 ; take-until is a variation of the filter above: take-until passes
 ; elements of an ordered input set till (but not including) the first
 ; element that satisfies the predicate.
-; The nodelist returned by ((take-until (not pred)) nset) is a subset -- 
+; The nodelist returned by ((take-until (not pred)) nset) is a subset --
 ; to be more precise, a prefix -- of the nodelist returned by
 ; ((filter pred) nset)
 (define (take-until pred?)
@@ -284,7 +284,7 @@
 ; Reverses the order of nodes in the nodelist
 ; This basic converter is needed to implement a reverse document order
 ; (see the XPath Recommendation).
-(define node-reverse 
+(define node-reverse
   (lambda (node-or-nodelist)
     (if (not (nodeset? node-or-nodelist)) (list node-or-nodelist)
 	(reverse node-or-nodelist))))
@@ -328,7 +328,7 @@
 ; select-kids:: Converter -> Converter
 (define (select-kids test-pred?)
   (lambda (node)		; node or node-set
-    (cond 
+    (cond
      ((null? node) node)
      ((not (pair? node)) '())   ; No children
      ((symbol? (car node))
@@ -352,7 +352,7 @@
   (lambda (nodelist)		; Nodelist or node
     (let loop ((nodelist nodelist) (selectors selectors))
       (if (null? selectors) nodelist
-	  (loop 
+	  (loop
 	   (if (nodeset? nodelist)
 	       (map-union (car selectors) nodelist)
 	       ((car selectors) nodelist))
@@ -403,7 +403,7 @@
 ; (select-kids (ntype?? '*)) will return an empty nodelist. At
 ; this point further iterations will no longer affect the result and
 ; can be stopped.
-(define (node-closure test-pred?)	    
+(define (node-closure test-pred?)
 (let ((kid-selector (select-kids test-pred?)))
   (lambda (node) ; Nodelist or node
     (let loop ((parent node) (result '()))
@@ -420,7 +420,7 @@
 ; XPath node.
 ; For SXML auxiliary lists and lists of attributes has to be excluded.
 (define (sxml:node? node)
-  (not (and 
+  (not (and
 	 (pair? node)
 	 (memq (car node) '(@ @@)))))
 
@@ -428,9 +428,9 @@
 ; Empty list is returned if the given node os not an element,
 ; or if it has no list of attributes
 (define (sxml:attr-list obj)
-  (if (and  (sxml:element? obj) 
+  (if (and  (sxml:element? obj)
 	    (not (null? (cdr obj)))
-	    (pair? (cadr obj)) 
+	    (pair? (cadr obj))
 	    (eq? '@ (caadr obj)))
 	 (cdadr obj)
 	 '()))
@@ -448,25 +448,25 @@
 ;  child-list for PI, Comment and Entity nodes
 (define (sxml:child test-pred?)
   (lambda (node)		; node or node-set
-    (cond 
+    (cond
       ((null? node) node)
       ((not (pair? node)) '())   ; No children
       ((memq (car node) '(*PI* *COMMENT* *ENTITY*))   ; PI, Comment or Entity
        '())   ; No children
-      ((symbol? (car node))    ; it's a single node       
+      ((symbol? (car node))    ; it's a single node
        ((sxml:filter test-pred?) (cdr node)))
       (else (map-union (sxml:child test-pred?) node)))))
 
 ; Parent axis
-; Given a predicate, it returns a function 
+; Given a predicate, it returns a function
 ;  RootNode -> Converter
-; which which yields a 
-;  node -> parent 
+; which which yields a
+;  node -> parent
 ; converter then applied to a rootnode.
 ; Thus, such a converter may be constructed using
 ;  ((sxml:parent test-pred) rootnode)
 ; and returns a parent of a node it is applied to.
-; If applied to a nodelist, it returns the 
+; If applied to a nodelist, it returns the
 ; list of parents of nodes in the nodelist. The rootnode does not have
 ; to be the root node of the whole SXML tree -- it may be a root node
 ; of a branch of interest.
@@ -478,11 +478,11 @@
 	(map-union ((sxml:parent test-pred?) root-node) node)
 	(let rpt ((pairs
 		    (apply append
-		     (map 
+		     (map
 			      (lambda (root-n)
 				(map
 				  (lambda (arg) (cons arg root-n))
-				  (append 
+				  (append
 				    (sxml:attr-list root-n)
 				    (sxml:child-nodes root-n))))
                               (as-nodeset root-node)))
@@ -495,7 +495,7 @@
 		(rpt (append
 			(map
 			  (lambda (arg) (cons arg (car pair)))
-			  (append 
+			  (append
 			    (sxml:attr-list (car pair))
 			    (sxml:child-nodes (car pair))))
 			(cdr pairs)
@@ -503,7 +503,7 @@
 
 
 ;=============================================================================
-; Popular short cuts 
+; Popular short cuts
 
 ; node-parent:: RootNode -> Converter
 ; (node-parent rootnode) yields a converter that returns a parent of a
@@ -515,12 +515,11 @@
 ; expressed through the existing ones.  Yet node-parent is a rather
 ; convenient converter. It corresponds to a parent:: axis of SXPath.
 ;
-; Please note: this function is provided for backward compatibility 
+; Please note: this function is provided for backward compatibility
 ; with SXPath/SXPathlib ver. 3.5.x.x and earlier.
-; Now it's a particular case of 'sxml:parent' application: 
+; Now it's a particular case of 'sxml:parent' application:
 (define node-parent (sxml:parent (ntype?? '*ANY*)))
 
 (define sxml:child-nodes (sxml:child sxml:node?))
 
 (define sxml:child-elements (select-kids sxml:element?))
-

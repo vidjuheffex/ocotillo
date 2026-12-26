@@ -28,7 +28,7 @@
          (number->string (exact->inexact object))
          (number->string object)))
     ((boolean? object) (if object "true" "false"))
-    (else "")))  ; Unknown type -> empty string. 
+    (else "")))  ; Unknown type -> empty string.
                  ; Option: write its value to string port?
 
 ; The counterpart to XPath 'boolean' function (section 4.3 XPath Rec.)
@@ -43,7 +43,7 @@
 
 ; The counterpart to XPath 'number' function (section 4.4 XPath Rec.)
 ; Converts its argument to a number
-; NOTE: 
+; NOTE:
 ;  1. The argument is not optional (yet?)
 ;  2. string->number conversion is not IEEE 754 round-to-nearest
 ;  3. NaN is represented as 0
@@ -60,7 +60,7 @@
     (else 0))) ; unknown datatype
 
 ; Returns a string value for a given node in accordance to
-; XPath Rec. 5.1 - 5.7 
+; XPath Rec. 5.1 - 5.7
 (define (sxml:string-value node)
   (cond
     ((not (pair? node))  ; a text node or data node
@@ -79,8 +79,8 @@
 ; XPath Rec. 4.1
 ;  object - a nodeset or a datatype which can be converted to a string by means
 ; of a 'string' function
-;  id-index = ( (id-value . element) (id-value . element) ... ) 
-; This index is used for selection of an element by its unique ID. 
+;  id-index = ( (id-value . element) (id-value . element) ... )
+; This index is used for selection of an element by its unique ID.
 ; The result is a nodeset
 (define (sxml:id id-index)
   (lambda(object)
@@ -98,7 +98,7 @@
 		(res '()))
 	(cond
 	  ((null? lst)
-	   (if (null? tmp) 
+	   (if (null? tmp)
 	     (reverse res)
 	     (let ((node (sxml:lookup (list->string (reverse tmp)) id-index)))
 	       (if (not node)
@@ -112,10 +112,10 @@
 		 (rpt (cdr lst) '() res)
 		 (rpt (cdr lst) '() (cons node res))))))
 	  (else (rpt (cdr lst) (cons (car lst) tmp) res)))))))
-                       
-             
+
+
 ;=========================================================================
-; Comparators for XPath objects 
+; Comparators for XPath objects
 
 ; Implements XPath equality comparison in a straightforward nested loop manner
 (define (sxml:nested-loop-join string-set1 string-set2 string-op)
@@ -168,7 +168,7 @@
 ; Radix-sort join for equality comparison of 2 nodesets
 ; The running time of the algorithm is proportional to the nodeset size and
 ; to node string-value length
-; 
+;
 ; Since each nodeset contains O(n) nodes and string-value for each node is
 ; O(n) in length, radix-sort join algorithm evaluates in O(n^2) time. By
 ; comparison, nested loop join requires O(n^3) time, merge-sort join
@@ -246,17 +246,17 @@
     (add-lst-to-tree (string->list str) tree)))
 
 ; Whether a given string is presented in the string-tree
-(define (sxml:string-in-tree? str tree)  
+(define (sxml:string-in-tree? str tree)
   (let loop ((lst (string->list str))
              (tree tree))
     (cond
       ((null? lst)  ; the string is over
        (cadr tree))
-      ((assv (car lst) (cddr tree))             
+      ((assv (car lst) (cddr tree))
        => (lambda (new-tree)
             (loop (cdr lst) new-tree)))
       (else #f))))
-        
+
 ; XPath equality comparison for 2 string-sets
 ;  bool-op - comparison function for 2 boolean values
 (define (sxml:radix-sort-join string-set1 string-set2 bool-op)
@@ -283,12 +283,12 @@
 ; Equality comparison
 
 ; A helper for XPath equality operations: = , !=
-;  'bool-op', 'number-op' and 'string-op' are comparison operations for 
+;  'bool-op', 'number-op' and 'string-op' are comparison operations for
 ; a pair of booleans,  numbers and strings respectively
 (define (sxml:equality-cmp bool-op number-op string-op)
   (lambda (obj1 obj2)
     (cond
-      ((and (not (nodeset? obj1)) (not (nodeset? obj2)))  
+      ((and (not (nodeset? obj1)) (not (nodeset? obj2)))
        ; neither object is a nodeset
        (cond
          ((boolean? obj1) (bool-op obj1 (sxml:boolean obj2)))
@@ -302,14 +302,14 @@
              (lng2 (length obj2)))
          (cond
            ((and (< lng1 100000) (< lng2 100000))
-            ((if  ; either nodeset is a short one              
+            ((if  ; either nodeset is a short one
               (or (<= lng1 2) (<= lng2 2))
               sxml:nested-loop-join
               sxml:merge-sort-join)
              (map sxml:string-value obj1)
              (map sxml:string-value obj2)
              string-op))
-           ((< lng1 lng2)            
+           ((< lng1 lng2)
             (sxml:radix-sort-join (map sxml:string-value obj1)
                                   (map sxml:string-value obj2)
                                   bool-op))
@@ -325,7 +325,7 @@
           (cond
             ((boolean? elem) (bool-op elem (sxml:boolean nset)))
             ((number? elem)
-             (let loop ((nset 
+             (let loop ((nset
                          (map
                           (lambda (node) (sxml:number (sxml:string-value node)))
                           nset)))
@@ -397,7 +397,7 @@
           ((string? obj2) (sxml:number obj2))
           (else  ; 'obj2' is a number
            obj2)))))))
-           
+
 
 ;=========================================================================
 ; XPath axes
@@ -420,7 +420,7 @@
 		(rpt (append
 		       (map
 			 (lambda (arg) (cons arg path))
-			 (append 
+			 (append
 			   ((sxml:attribute (ntype?? '*)) (car path))
 			   ((sxml:child sxml:node?) (car path))))
 		       (cdr paths)))))))))))
@@ -442,13 +442,13 @@
 		(rpt (append
 		       (map
 			 (lambda (arg) (cons arg path))
-			 (append 
+			 (append
 			   ((sxml:attribute (ntype?? '*)) (car path))
 			   ((sxml:child sxml:node?) (car path))))
 		       (cdr paths)))))))))))
-                                                                      
+
 ; Descendant axis
-; It's similar to original 'node-closure' a resulting nodeset is 
+; It's similar to original 'node-closure' a resulting nodeset is
 ; in depth-first order rather than breadth-first
 ; Fix: din't descend in non-element nodes!
 (define (sxml:descendant test-pred?)
@@ -499,7 +499,7 @@
 	       (if (null? seq)
 		 res
 		 (rpt (cdr seq)
-		      (append 
+		      (append
 			res
 			((sxml:descendant-or-self test-pred?) (car seq)))))))
 	    ((and (sxml:element? (caar seq))
@@ -512,7 +512,7 @@
 		      (append res
 			      ((sxml:descendant-or-self test-pred?) (car sq)))))))
 	    (else
-	      (loop (cons 
+	      (loop (cons
 		      ((sxml:child sxml:node?) (caar seq))
 		      (cons (cdar seq) (cdr seq)))))))))))
 
@@ -540,7 +540,7 @@
 ; Namespace axis
 (define (sxml:namespace test-pred?)
   (lambda (node)   ; node or nodeset
-    ((sxml:filter test-pred?) 
+    ((sxml:filter test-pred?)
      (sxml:ns-list node))))
 
 ; Preceding axis
@@ -556,9 +556,9 @@
 	    ((null? seq) '())
 	    ((null? (car seq)) (loop (cdr seq)))
 	    ((or (eq? (caar seq) node)
-		 (not (null? ((sxml:attribute 
+		 (not (null? ((sxml:attribute
 				(lambda (n)
-				  (eq? n node))) 
+				  (eq? n node)))
 			      (caar seq)))))
 	     (let rpt ((seq (cdr (apply append seq)))
 		       (res '()))
@@ -566,7 +566,7 @@
 		 res
 		 (rpt (cdr seq)
 		      (append res
-			      (reverse ((sxml:descendant-or-self test-pred?) 
+			      (reverse ((sxml:descendant-or-self test-pred?)
 					(car seq))))))))
 	    (else (loop (cons (reverse ((sxml:child sxml:node?) (caar seq)))
 			      (cons (cdar seq) (cdr seq)))))))))))

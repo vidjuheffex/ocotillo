@@ -214,9 +214,9 @@
 
 (define (make-xml-token kind head) (cons kind head))
 (define xml-token? pair?)
-(define-syntax xml-token-kind 
+(define-syntax xml-token-kind
   (syntax-rules () ((xml-token-kind token) (car token))))
-(define-syntax xml-token-head 
+(define-syntax xml-token-head
   (syntax-rules () ((xml-token-head token) (cdr token))))
 
 
@@ -236,7 +236,7 @@
 ;	<!DOCTYPE OMF ...> => kind='DECL, head='DOCTYPE
 ;	<?xml version="1.0"?> => kind='PI, head='xml
 ;	&my-ent; => kind = 'ENTITY-REF, head='my-ent
-; 
+;
 ; Character references are not represented by xml-tokens as these references
 ; are transparently resolved into the corresponding characters.
 ;
@@ -366,7 +366,7 @@
 (define name-compare
   (letrec ((symbol-compare
 	    (lambda (symb1 symb2)
-	      (cond 
+	      (cond
 	       ((eq? symb1 symb2) '=)
 	       ((string<? (symbol->string symb1) (symbol->string symb2))
 		'<)
@@ -385,7 +385,7 @@
 ; An UNRES-NAME that is postulated to be larger than anything that can occur in
 ; a well-formed XML document.
 ; name-compare enforces this postulate.
-(define ssax:largest-unres-name (cons 
+(define ssax:largest-unres-name (cons
 				  (string->symbol "#LARGEST-SYMBOL")
 				  (string->symbol "#LARGEST-SYMBOL")))
 
@@ -405,7 +405,7 @@
 ;			as well (for PIs whose content is attribute-value
 ;			pairs)
 ;	END-token:	The end tag is read completely; the current position
-;			is right after the terminating #\> character.	
+;			is right after the terminating #\> character.
 ;	COMMENT		is read and skipped completely. The current position
 ;			is right after "-->" that terminates the comment.
 ;	CDSECT		The current position is right after "<!CDATA["
@@ -423,7 +423,7 @@
 
 (define ssax:read-markup-token ; procedure ssax:read-markup-token port
  (let ()
-  		; we have read "<!-". Skip through the rest of the comment
+                ; we have read "<!-". Skip through the rest of the comment
 		; Return the 'COMMENT token as an indication we saw a comment
 		; and skipped it.
   (define (skip-comment port)
@@ -432,7 +432,7 @@
       (parser-error port "XML [15], no -->"))
     (make-xml-token 'COMMENT #f))
 
-  		; we have read "<![" that must begin a CDATA section
+                ; we have read "<![" that must begin a CDATA section
   (define (read-cdata port)
     (assert (equal? "CDATA[" (read-string 6 port)))
     (make-xml-token 'CDSECT #f))
@@ -455,7 +455,7 @@
 
 
 ; The current position is inside a PI. Skip till the rest of the PI
-(define (ssax:skip-pi port)      
+(define (ssax:skip-pi port)
   (if (not (find-string-from-port? "?>" port))
     (parser-error port "Failed to find ?> terminating the PI")))
 
@@ -481,7 +481,7 @@
 ; The current pos in the port is inside an internal DTD subset
 ; (e.g., after reading #\[ that begins an internal DTD subset)
 ; Skip until the "]>" combination that terminates this DTD
-(define (ssax:skip-internal-dtd port)      
+(define (ssax:skip-internal-dtd port)
   (if (not (find-string-from-port? "]>" port))
     (parser-error port
 		  "Failed to find ]> terminating the internal DTD subset")))
@@ -512,7 +512,7 @@
 ;	&gt; is treated as an embedded #\> character
 ; Note, &lt; and &amp; are not specially recognized (and are not expanded)!
 
-(define ssax:read-cdata-body 
+(define ssax:read-cdata-body
   (let ((cdata-delimiters (list #\return #\newline #\] #\&)))
 
     (lambda (port str-handler seed)
@@ -520,7 +520,7 @@
 	(let ((fragment (next-token '() cdata-delimiters
 				    "reading CDATA" port)))
 			; that is, we're reading the char after the 'fragment'
-     (case (read-char port)	
+     (case (read-char port)
        ((#\newline) (loop (str-handler fragment nl seed)))
        ((#\])
 	(if (not (eqv? (peek-char port) #\]))
@@ -535,14 +535,14 @@
 		(else (loop (str-handler "]]" "" seed)))))))
        ((#\&)		; Note that #\& within CDATA may stand for itself
 	(let ((ent-ref 	; it does not have to start an entity ref
-               (next-token-of (lambda (c) 
+               (next-token-of (lambda (c)
 		 (and (not (eof-object? c)) (char-alphabetic? c) c)) port)))
 	  (cond		; "&gt;" is to be replaced with #\>
 	   ((and (string=? "gt" ent-ref) (eqv? (peek-char port) #\;))
 	    (read-char port)
 	    (loop (str-handler fragment ">" seed)))
 	   (else
-	    (loop 
+	    (loop
 	     (str-handler ent-ref ""
 			  (str-handler fragment "&" seed)))))))
        (else		; Must be CR: if the next char is #\newline, skip it
@@ -552,10 +552,10 @@
 
 ; procedure+:	ssax:read-char-ref PORT
 ;
-; [66]  CharRef ::=  '&#' [0-9]+ ';' 
+; [66]  CharRef ::=  '&#' [0-9]+ ';'
 ;                  | '&#x' [0-9a-fA-F]+ ';'
 ;
-; This procedure must be called after we we have read "&#" 
+; This procedure must be called after we we have read "&#"
 ; that introduces a char reference.
 ; The procedure reads this reference and returns the corresponding char
 ; The current position in PORT will be after ";" that terminates
@@ -579,7 +579,7 @@
       (parser-error port "[wf-Legalchar] broken for '" name "'"))))
 
 
-; procedure+:	ssax:handle-parsed-entity PORT NAME ENTITIES 
+; procedure+:	ssax:handle-parsed-entity PORT NAME ENTITIES
 ;		CONTENT-HANDLER STR-HANDLER SEED
 ;
 ; Expand and handle a parsed-entity reference
@@ -658,7 +658,7 @@
 ;
 ; This procedure reads and parses a production Attribute*
 ; [41] Attribute ::= Name Eq AttValue
-; [10] AttValue ::=  '"' ([^<&"] | Reference)* '"' 
+; [10] AttValue ::=  '"' ([^<&"] | Reference)* '"'
 ;                 | "'" ([^<&'] | Reference)* "'"
 ; [25] Eq ::= S? '=' S?
 ;
@@ -669,16 +669,16 @@
 ;
 ; Note the following rules to keep in mind when reading an 'AttValue'
 ; "Before the value of an attribute is passed to the application
-; or checked for validity, the XML processor must normalize it as follows: 
+; or checked for validity, the XML processor must normalize it as follows:
 ; - a character reference is processed by appending the referenced
-;   character to the attribute value 
+;   character to the attribute value
 ; - an entity reference is processed by recursively processing the
 ;   replacement text of the entity [see ENTITIES]
 ;   [named entities amp lt gt quot apos are assumed pre-declared]
 ; - a whitespace character (#x20, #xD, #xA, #x9) is processed by appending #x20
 ;   to the normalized value, except that only a single #x20 is appended for a
 ;   "#xD#xA" sequence that is part of an external parsed entity or the
-;   literal entity value of an internal parsed entity 
+;   literal entity value of an internal parsed entity
 ; - other characters are processed by appending them to the normalized value "
 ;
 ;
@@ -747,11 +747,11 @@
 	    (ssax:skip-S port)
 	    (assert-curr-char '(#\=) "XML [25]" port)
 	    (ssax:skip-S port)
-	    (let ((delimiter 
+	    (let ((delimiter
 		   (assert-curr-char '(#\' #\" ) "XML [10]" port)))
-	      (loop 
-	       (or (attlist-add attr-list 
-		     (cons name 
+	      (loop
+	       (or (attlist-add attr-list
+		     (cons name
 			   (string-concatenate-reverse/shared
 			     (read-attrib-value delimiter port entities
 						      '()))))
@@ -775,7 +775,7 @@
 (define (ssax:resolve-name port unres-name namespaces apply-default-ns?)
   (cond
    ((pair? unres-name)		; it's a QNAME
-    (cons 
+    (cons
      (cond
      ((assq (car unres-name) namespaces) => cadr)
      ((eq? (car unres-name) ssax:Prefix-XML) ssax:Prefix-XML)
@@ -814,12 +814,12 @@
 ; #\> that terminates the start-tag markup.
 ;
 ; Faults detected:
-;	VC: XML-Spec.html#enum 
+;	VC: XML-Spec.html#enum
 ;	VC: XML-Spec.html#RequiredAttr
 ;	VC: XML-Spec.html#FixedAttr
 ;	VC: XML-Spec.html#ValueType
 ;	WFC: XML-Spec.html#uniqattspec (after namespaces prefixes are resolved)
-;	VC: XML-Spec.html#elementvalid 
+;	VC: XML-Spec.html#elementvalid
 ;	WFC: REC-xml-names/#dt-NSName
 
 ; Note, although XML Recommendation does not explicitly say it,
@@ -862,13 +862,13 @@
 		 (attlist-remove-top decl-attrs)))
 	    )
 	   (case (name-compare (car attr) (car decl-attr))
-	     ((<) 
+	     ((<)
 	      (if (or (eq? xmlns (car attr))
 		      (and (pair? (car attr)) (eq? xmlns (caar attr))))
 		  (loop attr-others decl-attrs (cons attr result))
 		  (parser-error port "[ValueType] broken for " attr)))
-	     ((>) 
-	      (loop attlist other-decls 
+	     ((>)
+	      (loop attlist other-decls
 		    (add-default-decl decl-attr result)))
 	     (else	; matched occurrence of an attr with its declaration
 	      (let*-values
@@ -889,7 +889,7 @@
 		       " not verified yet")))
 	       (loop attr-others other-decls (cons attr result)))))
 	   ))))
-	    
+
 
   ; Add a new namespace declaration to namespaces.
   ; First we convert the uri-str to a uri-symbol and search namespaces for
@@ -902,13 +902,13 @@
 	 (parser-error port "[dt-NSName] broken for " prefix))
     (let ((uri-symbol (ssax:uri-string->symbol uri-str)))
       (let loop ((nss namespaces))
-	(cond 
+	(cond
 	 ((null? nss)
 	  (cons (cons* prefix uri-symbol uri-symbol) namespaces))
 	 ((eq? uri-symbol (cddar nss))
 	  (cons (cons* prefix (cadar nss) uri-symbol) namespaces))
 	 (else (loop (cdr nss)))))))
-      
+
   ; partition attrs into proper attrs and new namespace declarations
   ; return two values: proper attrs and the updated namespace declarations
   (define (adjust-namespace-decl port attrs namespaces)
@@ -916,7 +916,7 @@
       (cond
        ((null? attrs) (values proper-attrs namespaces))
        ((eq? xmlns (caar attrs))	; re-decl of the default namespace
-	(loop (cdr attrs) proper-attrs 
+	(loop (cdr attrs) proper-attrs
 	      (if (equal? "" (cdar attrs))	; un-decl of the default ns
 		  (cons (cons* '*DEFAULT* #f #f) namespaces)
 		  (add-ns port '*DEFAULT* (cdar attrs) namespaces))))
@@ -934,7 +934,7 @@
      (begin
        (ssax:skip-S port)
        (and
-	(eqv? #\/ 
+	(eqv? #\/
 	      (assert-curr-char '(#\> #\/) "XML [40], XML [44], no '>'" port))
 	(assert-curr-char '(#\>) "XML [44], no '>'" port))))
     ((elem-content decl-attrs)	; see xml-decl for their type
@@ -965,7 +965,7 @@
 	(attlist-add attlist
 	   (cons (ssax:resolve-name port (car name-value) namespaces #f)
 		 (cdr name-value)))
-	(parser-error port "[uniqattspec] after NS expansion broken for " 
+	(parser-error port "[uniqattspec] after NS expansion broken for "
 	       name-value)))
      (make-empty-attlist)
      proper-attrs)
@@ -978,7 +978,7 @@
 ; This procedure parses an ExternalID production:
 ; [75] ExternalID ::= 'SYSTEM' S SystemLiteral
 ;		| 'PUBLIC' S PubidLiteral S SystemLiteral
-; [11] SystemLiteral ::= ('"' [^"]* '"') | ("'" [^']* "'") 
+; [11] SystemLiteral ::= ('"' [^"]* '"') | ("'" [^']* "'")
 ; [12] PubidLiteral ::=  '"' PubidChar* '"' | "'" (PubidChar - "'")* "'"
 ; [13] PubidChar ::=  #x20 | #xD | #xA | [a-zA-Z0-9]
 ;                         | [-'()+,./:=?;!*#@$_%]
@@ -987,12 +987,12 @@
 ; that is, the current character must be either #\S or #\P that start
 ; correspondingly a SYSTEM or PUBLIC token. This procedure returns the
 ; SystemLiteral as a string. A PubidLiteral is disregarded if present.
- 
+
 (define (ssax:read-external-id port)
   (let ((discriminator (ssax:read-NCName port)))
     (assert-curr-char ssax:S-chars "space after SYSTEM or PUBLIC" port)
     (ssax:skip-S port)
-    (let ((delimiter 
+    (let ((delimiter
           (assert-curr-char '(#\' #\" ) "XML [11], XML [12]" port)))
       (cond
         ((eq? discriminator (string->symbol "SYSTEM"))
@@ -1004,14 +1004,14 @@
            (skip-until (list delimiter) port)
            (assert-curr-char ssax:S-chars "space after PubidLiteral" port)
            (ssax:skip-S port)
-           (let* ((delimiter 
+           (let* ((delimiter
                   (assert-curr-char '(#\' #\" ) "XML [11]" port))
                   (systemid
                     (next-token '() (list delimiter) "XML [11]" port)))
                 (read-char port)	; reading the closing delim
                 systemid))
          (else
-           (parser-error port "XML [75], " discriminator 
+           (parser-error port "XML [75], " discriminator
 		  " rather than SYSTEM or PUBLIC"))))))
 
 
@@ -1044,7 +1044,7 @@
           (case (xml-token-kind token)
             ((COMMENT) (loop (ssax:skip-S port)))
             ((PI DECL START) token)
-            (else 
+            (else
               (parser-error port "XML [22], unexpected token of kind "
 		     (xml-token-kind token)
 		     ))))))))
@@ -1053,7 +1053,7 @@
 ;
 ; This procedure is to read the character content of an XML document
 ; or an XML element.
-; [43] content ::= 
+; [43] content ::=
 ;	(element | CharData | Reference | CDSect | PI
 ; 	| Comment)*
 ; To be more precise, the procedure reads CharData, expands CDSect
@@ -1130,7 +1130,7 @@
 
 	   (let loop ((seed seed))
 	     (let* ((fragment
-		     (next-token '() char-data-terminators 
+		     (next-token '() char-data-terminators
 				 "reading char data" port))
 		    (term-char (peek-char port)) ; one of char-data-terminators
 		    )
@@ -1154,7 +1154,7 @@
 			    token)))))
 		     ((#\&)
 		      (case (peek-next-char port)
-			((#\#) (read-char port) 
+			((#\#) (read-char port)
 			 (loop (str-handler fragment
 				       (string (ssax:read-char-ref port))
 				       seed)))
@@ -1208,7 +1208,7 @@
 ;	handler will handle PIs that no other handler will. If the
 ;	*DEFAULT* PI-TAG is not specified, ssax:make-pi-parser will assume
 ;	the default handler that skips the body of the PI
-;	
+;
 ; The output of the ssax:make-pi-parser is a procedure
 ;	PORT PI-TAG SEED
 ; that will parse the current PI according to the user-specified handlers.
@@ -1216,12 +1216,12 @@
 (define-syntax ssax:make-pi-parser
   (syntax-rules ()
     ((ssax:make-pi-parser orig-handlers)
-     (letrec-syntax 
+     (letrec-syntax
 	; Generate the clauses of the case statement
       ((loop
 	 (syntax-rules (*DEFAULT*)
 	   ((loop () #f accum port target seed) 	; no default
-	    (make-case 
+	    (make-case
 	      ((else
 		 (ssax:warn port "Skipping PI: " target nl)
 		 (ssax:skip-pi port)
@@ -1229,7 +1229,7 @@
 		. accum)
 	      () target))
 	   ((loop () default accum port target seed)
-	    (make-case 
+	    (make-case
 	      ((else (default port target seed)) . accum)
 	      () target))
 	   ((loop ((*DEFAULT* . default) . handlers) old-def accum
@@ -1297,7 +1297,7 @@
 ; See ssax:complete-start-tag::preserve-ws?
 
 ; Faults detected:
-;	VC: XML-Spec.html#elementvalid 
+;	VC: XML-Spec.html#elementvalid
 ;	WFC: XML-Spec.html#GIMatch
 
 
@@ -1305,7 +1305,7 @@
   (syntax-rules ()
     ((ssax:make-elem-parser my-new-level-seed my-finish-element
                             my-char-data-handler my-pi-handlers)
-  
+
    (lambda (start-tag-head port elems entities namespaces
 			   preserve-ws? seed)
 
@@ -1328,11 +1328,11 @@
 	   (my-finish-element
 	    elem-gi attributes namespaces parent-seed seed))
 	  ((EMPTY)		; The end tag must immediately follow
-	   (ssax:assert-token 
+	   (ssax:assert-token
 	    (and (eqv? #\< (ssax:skip-S port)) (ssax:read-markup-token port))
 	    'END  start-tag-head
 	    (lambda (token exp-kind exp-head)
-	      (parser-error port "[elementvalid] broken for " token 
+	      (parser-error port "[elementvalid] broken for " token
 		     " while expecting "
 		     exp-kind exp-head)))
 	   (my-finish-element
@@ -1362,7 +1362,7 @@
 		       (my-finish-element
 			elem-gi attributes namespaces parent-seed seed))
 		      ((PI)
-		       (let ((seed 
+		       (let ((seed
 			  ((ssax:make-pi-parser my-pi-handlers)
 			   port (xml-token-head term-token) seed)))
 			 (loop port entities expect-eof? seed)))
@@ -1440,7 +1440,7 @@
 ; declaration.
 ; The handler-procedure must generate a new SEED (and verify
 ; that the name of the root element matches the doctype, if the handler
-; so wishes). 
+; so wishes).
 ; The default handler-procedure is the identity function.
 
 ; tag: NEW-LEVEL-SEED
@@ -1455,7 +1455,7 @@
 ; tag: PI
 ; handler-procedure: see ssax:make-pi-parser
 ; The default value is '()
- 
+
 ; The generated parser is a
 ;	procedure PORT SEED
 
@@ -1467,12 +1467,12 @@
 ; [22] prolog ::= XMLDecl? Misc* (doctypedec | Misc*)?
 ; [27] Misc ::= Comment | PI |  S
 ;
-; [28] doctypedecl ::=  '<!DOCTYPE' S Name (S ExternalID)? S? 
+; [28] doctypedecl ::=  '<!DOCTYPE' S Name (S ExternalID)? S?
 ;			('[' (markupdecl | PEReference | S)* ']' S?)? '>'
 ; [29] markupdecl ::= elementdecl | AttlistDecl
 ;                      | EntityDecl
 ;                      | NotationDecl | PI
-;                      | Comment 
+;                      | Comment
 ;
 
 
@@ -1490,7 +1490,7 @@
        *handler-PI)
   (lambda (port seed)
 
-     ; We must've just scanned the DOCTYPE token 
+     ; We must've just scanned the DOCTYPE token
      ; Handle the doctype declaration and exit to
      ; scan-for-significant-prolog-token-2, and eventually, to the
      ; element parser.
@@ -1526,7 +1526,7 @@
 	     (parser-error port "XML [22], unexpected EOF")
 	     (case (xml-token-kind token)
 	       ((PI)
-		(let ((seed 
+		(let ((seed
 		       ((ssax:make-pi-parser *handler-PI)
 			port (xml-token-head token) seed)))
 		  (scan-for-significant-prolog-token-1 port seed)))
@@ -1551,7 +1551,7 @@
 	     (parser-error port "XML [22], unexpected EOF")
 	     (case (xml-token-kind token)
 	       ((PI)
-		(let ((seed 
+		(let ((seed
 		       ((ssax:make-pi-parser *handler-PI)
 			port (xml-token-head token) seed)))
 		  (scan-for-significant-prolog-token-2 port elems entities
@@ -1583,7 +1583,7 @@
 ; arguments and defaults) interface to
 ; ssax:make-parser/positional-args
 ;
-; ssax:define-labeled-arg-macro LABELED-ARG-MACRO-NAME 
+; ssax:define-labeled-arg-macro LABELED-ARG-MACRO-NAME
 ;		(POS-MACRO-NAME ARG-DESCRIPTOR ...)
 ; expands into the definition of a macro
 ;	LABELED-ARG-MACRO-NAME KW-NAME KW-VALUE KW-NAME1 KW-VALUE1 ...
@@ -1593,7 +1593,7 @@
 ; the deafult part of ARG-DESCRIPTOR. ARG1 corresponds to the first
 ; ARG-DESCRIPTOR, ARG2 corresponds to the second descriptor, etc.
 ; Here ARG-DESCRIPTOR describes one argument of the positional macro.
-; It has the form 
+; It has the form
 ;	(ARG-NAME DEFAULT-VALUE)
 ; or
 ;	(ARG-NAME)
@@ -1612,7 +1612,7 @@
 	(syntax-rules ()
 	  ((labeled-arg-macro-name . kw-val-pairs)
 	    (letrec-syntax
-	      ((find 
+	      ((find
 		 (syntax-rules (arg-name ...)
 		   ((find k-args (arg-name . default) arg-name
 		      val . others)	   ; found arg-name among kw-val-pairs
@@ -1633,7 +1633,7 @@
 		    ((rev-apply form (x . xs))
 		      (rev-apply (x . form) xs))
 		    ((rev-apply form ()) form))))
-	      (next positional-macro-name () 
+	      (next positional-macro-name ()
 		(arg-name . arg-def) ...))))))))
 
 
@@ -1645,7 +1645,7 @@
 	(when internal-subset?
 	  (ssax:warn port "Internal DTD subset is not currently handled ")
 	  (ssax:skip-internal-dtd port))
-	(ssax:warn port "DOCTYPE DECL " docname " " 
+	(ssax:warn port "DOCTYPE DECL " docname " "
 	  systemid " found and skipped")
 	(values #f '() '() seed)
 	))
@@ -1704,7 +1704,7 @@
 ; use the ssax:reverse-collect-str procedure instead.
 
 (define (ssax:reverse-collect-str-drop-ws fragments)
-  (cond 
+  (cond
     ((null? fragments) '())		; a shortcut
     ((null? (cdr fragments))		; another shortcut
      (if (and (string? (car fragments)) (string-whitespace? (car fragments)))
@@ -1748,24 +1748,24 @@
     (let ((result
 	   (reverse
 	    ((ssax:make-parser
-	     NEW-LEVEL-SEED 
+	     NEW-LEVEL-SEED
 	     (lambda (elem-gi attributes namespaces
 			      expected-content seed)
 	       '())
-   
+
 	     FINISH-ELEMENT
 	     (lambda (elem-gi attributes namespaces parent-seed seed)
 	       (let ((seed (ssax:reverse-collect-str-drop-ws seed))
 		     (attrs
 		      (attlist-fold
 		       (lambda (attr accum)
-			 (cons (list 
+			 (cons (list
 				(if (symbol? (car attr)) (car attr)
 				    (RES-NAME->SXML (car attr)))
 				(cdr attr)) accum))
 		       '() attributes)))
 		 (cons
-		  (cons 
+		  (cons
 		   (if (symbol? elem-gi) elem-gi
 		       (RES-NAME->SXML elem-gi))
 		   (if (null? attrs) seed
@@ -1802,7 +1802,7 @@
       (cons '*TOP*
 	    (if (null? namespace-prefix-assig) result
 		(cons
-		 (list '@ (cons '*NAMESPACES* 
+		 (list '@ (cons '*NAMESPACES*
 				 (map (lambda (ns) (list (car ns) (cdr ns)))
 				      namespace-prefix-assig)))
 		      result)))

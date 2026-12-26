@@ -612,7 +612,7 @@
  (test/equal "p element can be child of li element"
              (html->shtml "<ul><li>a<p>b</p>")
              `(,shtml-top-symbol (ul (li "a" (p "b")))))
- 
+
  ;; TODO: Write more test cases for HTML encoding.
 
  ;; TODO: Write test cases for foreign-filter of HTML writing.

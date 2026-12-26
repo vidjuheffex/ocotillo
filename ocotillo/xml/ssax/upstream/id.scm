@@ -89,7 +89,7 @@
 (define (id:read-n num port)
   (id:process-s port)
   (let loop ((num num) (res '()))
-    (if(= num 0) 
+    (if(= num 0)
        (list->string (reverse res))
        (let((symb (peek-char port)))
          (cond((eof-object? symb) symb)
@@ -105,14 +105,14 @@
     (let ((symb (peek-char port)))
       (cond((eof-object? symb) res)
            ((member symb '(#\space #\tab #\return #\newline
-                           #\< #\> #\( #\) #\[ #\] #\|)) 
+                           #\< #\> #\( #\) #\[ #\] #\|))
                     res)
            (else (loop (string-append res (string (read-char port)))))))))
 
 
 ; This function reads a literal
-;  literal   ::=    ('"' [^"]* '"') | ("'" [^']* "'")  
-; A string is returned 
+;  literal   ::=    ('"' [^"]* '"') | ("'" [^']* "'")
+; A string is returned
 (define (id:process-literal port)
   (id:process-s port)
   (let((quot (peek-char port)))
@@ -129,7 +129,7 @@
                (else
                 (read-char port)
                 (loop (cons symb res))))))))))
-         
+
 
 ;------------------------------------------------
 ; Miscellaneous
@@ -156,24 +156,24 @@
                (rest (cdr id-attrs))
                (id-attrs '()))
        (cond
-         ((null? rest) 
+         ((null? rest)
           (loop id-attrs (cons (cons elem-name atts) new)))
          ((equal? (caar rest) elem-name)
-          (rpt elem-name 
+          (rpt elem-name
                (append atts (cdar rest))
                (cdr rest)
                id-attrs))
          (else
           (rpt elem-name atts (cdr rest) (cons (car rest) id-attrs))))))))
-    
-  
+
+
 ;------------------------------------------------
 ; Parsing XML productions concerning document declaration
 ; These functions are not intendes for error detection, they assume that
 ; the document is correct
 
 ; This function ignores information related to a PI production [16]
-; [16]    PI    ::=    '<?' PITarget (S (Char* - (Char* '?>' Char*)))? '?>' 
+; [16]    PI    ::=    '<?' PITarget (S (Char* - (Char* '?>' Char*)))? '?>'
 ; It looks for an ending '?>' template
 (define (id:ignore-PI port)
   (id:ignore-until #\? port)
@@ -185,9 +185,9 @@
 
 
 ; This function ignores information related to a Comment production [15]
-; [15]    Comment    ::=    '<!--' ((Char - '-') | ('-' (Char - '-')))* '-->' 
+; [15]    Comment    ::=    '<!--' ((Char - '-') | ('-' (Char - '-')))* '-->'
 ; The starting '<!' has been already processed
-; The function looks for an ending '-->' template 
+; The function looks for an ending '-->' template
 (define (id:ignore-comment port)
   (read-char port)   ; it is '-'
   (read-char port)   ; it is '-'
@@ -201,13 +201,13 @@
 
 
 ; This function processes AttType production ([54]-[59] in XML specification)
-; [54]  AttType    ::=    StringType | TokenizedType | EnumeratedType  
-; [55]  StringType    ::=    'CDATA' 
+; [54]  AttType    ::=    StringType | TokenizedType | EnumeratedType
+; [55]  StringType    ::=    'CDATA'
 ; [56]  TokenizedType    ::=    'ID' | 'IDREF' | 'IDREFS' | 'ENTITY'
-;                               | 'ENTITIES' | 'NMTOKEN' | 'NMTOKENS' 
-; [57]  EnumeratedType    ::=    NotationType | Enumeration  
+;                               | 'ENTITIES' | 'NMTOKEN' | 'NMTOKENS'
+; [57]  EnumeratedType    ::=    NotationType | Enumeration
 ; [58]  NotationType    ::=  'NOTATION' S '(' S? Name (S? '|' S? Name)* S? ')'
-; [59]  Enumeration    ::=  '(' S? Nmtoken (S? '|' S? Nmtoken)* S? ')' 
+; [59]  Enumeration    ::=  '(' S? Nmtoken (S? '|' S? Nmtoken)* S? ')'
 ; The function returnd #t if the attribute has an ID type and #f otherwise
 (define (id:AttType-ID? port)
   (let((type (id:to-small (id:read-name port))))
@@ -232,7 +232,7 @@
   (let((type (id:to-small (id:read-name port))))
     (cond((string=? type "#fixed")
            (id:read-name port)   ; reads a default value
-           #t)  
+           #t)
          (else #t))))
 
 
@@ -245,7 +245,7 @@
     (let((bool (id:AttType-ID? port)))
       (id:process-DefaultDecl port)
       (if bool (list att-name) '()))))
-                
+
 
 ; The function processes AttlistDecl production ([52] in XML specification)
 ; [52]    AttlistDecl    ::=    '<!ATTLIST' S Name AttDef* S? '>'
@@ -265,7 +265,7 @@
 
 
 ; This function processes a multiple markupdecl production [29]
-; [29]    markupdecl    ::=    elementdecl | AttlistDecl | EntityDecl 
+; [29]    markupdecl    ::=    elementdecl | AttlistDecl | EntityDecl
 ;                              | NotationDecl | PI | Comment
 ; 'id-attrs' are returned as a result
 (define (id:process-markupdecl* port)
@@ -281,19 +281,19 @@
              (loop id-attrs))
            ((string=? beg "<!")   ; AttlistDecl or any other declarations
              (let ((name (id:to-small (id:read-name port))))
-               (cond((string=? name "attlist") 
+               (cond((string=? name "attlist")
                       (loop (append (id:process-AttlistDecl port) id-attrs)))
-                    (else 
+                    (else
                       (id:ignore-until #\> port)
                       (loop id-attrs)))))
            (else   ; an error condition
              (cerr "Error in markupdecl production: unexpected " beg nl)
              (id:ignore-until #\> port)
              id-attrs)))))
-                 
+
 
 ; This function processes a doctypedecl production ([75] in XML specification)
-; [75]    ExternalID    ::=    'SYSTEM' S SystemLiteral 
+; [75]    ExternalID    ::=    'SYSTEM' S SystemLiteral
 ;                              | 'PUBLIC' S PubidLiteral S SystemLiteral
 ; The function ignores a PubidLiteral
 ; 'id-attrs' are returned as a result
@@ -315,12 +315,12 @@
             (let((id-attrs (id:process-markupdecl* external-port)))
               (close-input-port external-port)
               id-attrs))))))
-         
+
 
 ; This function processes a doctypedecl production ([28] in XML specification)
-; [28]    doctypedecl    ::=    '<!DOCTYPE' S Name (S ExternalID)? 
+; [28]    doctypedecl    ::=    '<!DOCTYPE' S Name (S ExternalID)?
 ;                               S? ('[' (markupdecl | DeclSep)* ']' S?)? '>'
-; The function doesn't process a DeclSep (this is a PEReference which 
+; The function doesn't process a DeclSep (this is a PEReference which
 ; this programme doesn't support)
 ; The starting '<!DOCTYPE' has been already processed
 ; 'id-attrs' are returned as a result
@@ -344,13 +344,13 @@
                 (append id-attrs (id:process-markupdecl* port)))
                (else  ; an incorrect situation
                 id-attrs)))))))))
-                   
+
 
 ; This function processes a prolog production ([22] in XML specification)
 ; [1]    document    ::=    prolog element Misc*
-; [22]    prolog    ::=    XMLDecl? Misc* (doctypedecl Misc*)? 
+; [22]    prolog    ::=    XMLDecl? Misc* (doctypedecl Misc*)?
 ; [23]    XMLDecl    ::=    '<?xml' VersionInfo EncodingDecl? SDDecl? S? '?>'
-; [27]    Misc    ::=    Comment | PI | S 
+; [27]    Misc    ::=    Comment | PI | S
 ; 'id-attrs' are returned as a result
 (define (id:process-prolog port)
   (let((beg (id:read-n 2 port)))
@@ -363,9 +363,9 @@
           (id:process-prolog port))
          ((string=? beg "<!")   ; doctypedecl expected
           (let ((name (id:to-small (id:read-name port))))
-            (cond((string=? name "doctype") 
+            (cond((string=? name "doctype")
                   (id:process-doctypedecl port))
-                 (else 
+                 (else
                   (cerr "doctypedecl production expected" nl)
                   '()))))
          (else   ; element begins, there was no doctypedecl
@@ -382,7 +382,7 @@
 ; The first step - creating 'id-attrs'
 
 ; Read the DTD
-;  uri-string - a URI for the DTD location (a string) 
+;  uri-string - a URI for the DTD location (a string)
 ; 'id-attrs' are returned as a result
 (define (id:read-external-dtd uri-string)
   (let((port (open-input-resource uri-string)))
@@ -393,7 +393,7 @@
          id-attrs))))
 
 
-; Read the declaration from the document's prolog. 
+; Read the declaration from the document's prolog.
 ; If prolog contains a reference to an external DTD, it is processed either
 ;  uri-string - a URI for the document location (a string)
 ; 'id-attrs' are returned as a result
@@ -437,7 +437,7 @@
                   (cons* '@@
                          (cons 'id-index id-index)
                          aux-subtrees)
-                  kids))         
+                  kids))
          (let((cur-node (car nodeset)))
            (cond
              ((not (pair? cur-node))  ; a text node
@@ -451,7 +451,7 @@
                         ((select-kids (lambda (x) #t))
                          ((select-kids (ntype?? '@)) cur-node))))))
                   (loop
-                   (append 
+                   (append
                     ((select-kids (ntype?? '*)) (car nodeset))
                     (cdr nodeset))
                    (append
@@ -482,10 +482,10 @@
 ; Accessors
 (define (id:seed-attrs id:seed)
   (car id:seed))
-        
+
 (define (id:seed-index id:seed)
   (cadr id:seed))
-        
+
 
 ;------------------------------------------------
 ; Handler units
@@ -501,7 +501,7 @@
 (define (id:finish-element-handler elem-gi attributes id:seed element)
   (cond
     ((assoc elem-gi (id:seed-attrs id:seed))
-     => 
+     =>
      (lambda (lst)
        (let loop ((atts attributes)
                   (id-index (id:seed-index id:seed)))
@@ -520,7 +520,7 @@
     (else
      id:seed)))
 
-         
+
 ; This function is called by the DOCTYPE handler
 ; A new 'id:seed' is returned
 (define (id:doctype-handler port systemid internal-subset?)
@@ -538,7 +538,7 @@
     (let((id-attrs
           (if
            internal-subset?
-           (id:unite-id-attrs 
+           (id:unite-id-attrs
             (append id-attrs (id:process-markupdecl* port)))
            (id:unite-id-attrs id-attrs))))
       (id:make-seed id-attrs '()))))

@@ -1,30 +1,30 @@
 ;; sxpath+ - a macro implementation of the sxpath function
 ; $Id: sxpath-plus.scm,v 1.3 2004/01/25 16:14:20 kl Exp kl $
-; 
+;
 ; This macro was proposed by Jim Bender on SSAX-SXML mail list 30/07/2003
 ; http://sourceforge.net/mailarchive/forum.php?thread_id=2860201&forum_id=599
-; 
-; This is version is based on "binary" sxpath, where location step functions 
+;
+; This is version is based on "binary" sxpath, where location step functions
 ; have two parameters -	 nodeset and a list var bindings (including *ROOT*).
 ; commited to SourceForge CVS Jan 13 2004
 ;
-; The "look and feel" is similar to the normal sxpath function. Instead of 
+; The "look and feel" is similar to the normal sxpath function. Instead of
 ;   (sxpath '(div // para))
-; one writes 
+; one writes
 ;   (sxpath+ (div // para))
-; 
+;
 ; Please note that the location path list is not quoted any more!
 ;
-; Like normal sxpath calls, one can unquote to embedded an expression result in 
+; Like normal sxpath calls, one can unquote to embedded an expression result in
 ; the path expression:
 ;   (sxpath+ (// (chapter (@ (equal? ,a-node)))))
 ; or to embedded a procedure:
 ;   (sxpath+ (,(lift (node-parent tree)) @ name))
-; 
-; Note: location step functions  are required to take 2 parameters 
-; (a node-or-nodeset  and environment of variable bindings). 
-; Thus a small convenience "lift" is used, in order to lift 
-; a function of type nodeset -> nodeset into one that also accepts 
+;
+; Note: location step functions  are required to take 2 parameters
+; (a node-or-nodeset  and environment of variable bindings).
+; Thus a small convenience "lift" is used, in order to lift
+; a function of type nodeset -> nodeset into one that also accepts
 ; (but does not use) 2 parameters: node and environment.
 ;
 ; This code does use syntax-case, not just syntax-rules, in three
@@ -48,7 +48,7 @@
 		 (sxml:filter (analyze-path (step ...) nsenv env)))
 		((_ item nsenv env)
 		 (analyze-red1 item nsenv env))))
-  
+
 ; dispatch on string or symbol within a location step
 (define-syntax analyze-1
   (syntax-rules ()
@@ -100,7 +100,7 @@
 		 (node-join (analyze-step step nsenv env) ...))
 		((_ str nsenv env)
 		 (analyze-1 str nsenv env))))
-  
+
   (define-syntax sxpath+
     (syntax-rules ()
 		  ((_ path)
@@ -109,8 +109,7 @@
 		   (let ((nsenv ns-binding))
 		     (lambda (node . var-binding)
 		       ((analyze-path path nsenv
-				      (if (null? var-binding) 
-					'()  
+				      (if (null? var-binding)
+					'()
 					(car var-binding))
 				      ) node))))))
-  

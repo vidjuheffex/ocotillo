@@ -330,11 +330,11 @@
             max-steps-linkbases)))
         (linkbases?
          (lambda (uri . uris)
-           (xlink:add-linkbases-recursively            
-            (get-initial-docs (cons uri uris))            
+           (xlink:add-linkbases-recursively
+            (get-initial-docs (cons uri uris))
             max-steps-linkbases)))
         (documents?
-         (lambda (uri . uris)           
+         (lambda (uri . uris)
            (xlink:add-documents-recursively
             (get-initial-docs (cons uri uris))
             max-steps-documents)))
@@ -377,7 +377,7 @@
            (else  ; a different key
             (rpt (cdr scan) content
                  (cons (car scan) other)))))))))
-                         
+
 ; Documents exchange their SXLink arcs, such as each arc is moved to the
 ; "@@/sxlink/outgoing" branch of the document where the arc's starting
 ; resource is
@@ -410,7 +410,7 @@
          (map
           (lambda (doc)
             (let ((uri (xlink:get-uri doc)))
-              (xlink:replace-branch               
+              (xlink:replace-branch
                 doc
                 '(@@ sxlink)
                 `((declared-here
@@ -464,7 +464,7 @@
                              #f))))))))))
             (if
               nodes   ; starting resource selects some nodes
-              (loop               
+              (loop
                (cons (cons uri-from
                            (map
                             (lambda (node) (list node curr-arc))
@@ -501,7 +501,7 @@
        ; (values node outgoing-alist changed?)
        ;  node - the (modified) node
        ;  outgoing-alist ::= (listof (cons node (listof sxlink-arc)))
-       ;  changed? - whether the node was changed      
+       ;  changed? - whether the node was changed
        (process-element-node
         (lambda (node outgoing-alist)
           (cond
@@ -540,7 +540,7 @@
                  (lambda (content new-out-alist changed?)
                    (cond
                      ((not (or outgoing-arcs changed?))
-                      ; node remains unchanged                    
+                      ; node remains unchanged
                       (values node outgoing-alist changed?))
                      ((not outgoing-arcs)  ; no arcs from that node
                       (values (cons (car node) content)
@@ -556,7 +556,7 @@
                             (xlink:append-branch
                              (cons (car node) new-content)
                              '(@@ sxlink) outgoing-arcs))
-                           (((ntype?? '@)  ; attribute node presented                         
+                           (((ntype?? '@)  ; attribute node presented
                              (car new-content))
                             `(,(car node)
                               ,(car content)  ; attribute node
@@ -813,8 +813,8 @@
               (lambda (doc)
                 (and (draft:top? doc) (xlink:get-uri doc)))
               (draft:reach-root (as-nodeset node))))
-       var-binding)))  
-  
+       var-binding)))
+
 ;-------------------------------------------------
 ; Accessors to SXLink arcs that start from the given SXML node
 
@@ -949,7 +949,7 @@
     (lambda (node var-binding)
       (filter
        (lambda (node)
-         (test-pred? (sxml:context->node node)))       
+         (test-pred? (sxml:context->node node)))
        (xlink:traverse-arcs
         (if (nodeset? node)
             (map-union get-arcs node)
@@ -966,7 +966,7 @@
     (lambda (node var-binding)
       (filter
        (lambda (node)
-         (test-pred? (sxml:context->node node)))       
+         (test-pred? (sxml:context->node node)))
        (xlink:traverse-arcs
         (filter xlink:arc?
                 (draft:reach-root (as-nodeset node)))
