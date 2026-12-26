@@ -54,6 +54,7 @@ ocotillo = [
     "extensions/*.sld",
     "xml/**/*.sld",
     "xml/**/*.scm",
+    "xml/**/COPYING",
     "xml/**/LICENSE",
     "xml/**/LICENSE-*",
 ]

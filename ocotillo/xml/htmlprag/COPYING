@@ -1,0 +1,9 @@
+The core code is copyright 2003-2005 Neil Van Dyke and is licensed under the
+LGPL version 3 or later.
+The original R6RS library porting is copyright 2008-2010 Derek Eddington and
+is licensed under the X11 license.
+The Wak packaging is copyright 2011 David Banks and is licensed under the LGPL
+version 3 or later.
+
+See files LICENSE-LGPL and LICENSE-X11 for full text of the LGPL and X11
+licenses respectively.

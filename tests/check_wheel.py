@@ -295,10 +295,17 @@ def main():
         # Exercise the bundled XML ecosystem from the installed wheel.
         xml = package / "xml"
         for relative in (
-            "htmlprag/LICENSE-LGPL", "htmlprag/LICENSE-X11",
+            "htmlprag/COPYING", "htmlprag/LICENSE-LGPL", "htmlprag/LICENSE-X11",
             "private/LICENSE", "ssax/LICENSE", "sxml-tools/LICENSE",
         ):
             check((xml / relative).is_file(), f"missing XML license: {relative}")
+        xml_source = CHECKOUT / "ocotillo" / "xml"
+        for source in xml_source.rglob("*"):
+            if source.suffix in {".scm", ".sld"} or source.name.startswith(("LICENSE", "COPYING")):
+                relative = source.relative_to(xml_source)
+                asset = xml / relative
+                check(asset.is_file() and asset.read_bytes() == source.read_bytes(),
+                      f"missing or changed XML asset: {relative}")
         check(not (package / "wak").exists(), "obsolete WAK package assets")
         sources = sorted((CHECKOUT / "tests" / "wak").glob("*.scm"))
         check(bool(sources), "missing XML regression programs")
