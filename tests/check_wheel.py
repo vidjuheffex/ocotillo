@@ -292,10 +292,16 @@ def main():
 
         check_lsp(root, env, write, check)
         check((package / "chibi/COPYING").is_file(), "missing Chibi license")
-        source = write("documented/words.sld", ";;> A useful library.\n" + WORDS.lstrip())
+        source = write("documented/words.sld", """;;> A useful library.
+(define-library (words)
+  (import (scheme base))
+  (cond-expand
+    (ocotillo
+      (export hello)
+      (begin (define-record-type word (make-word text) word? (text hello))))))""")
         run("ocotillo", "docs", "--source", source, "--output", root / "manual")
         reference = (root / "manual/index.md").read_text()
-        check("A useful library." in reference and "<code>hello</code>" in reference,
+        check("A useful library." in reference and "(hello record)" in reference,
               "installed Scribble documentation generator")
         check(compiled(home) == first, "the LSP wrote to the execution cache")
         # Exercise the bundled XML ecosystem from the installed wheel.

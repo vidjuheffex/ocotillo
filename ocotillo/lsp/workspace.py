@@ -18,7 +18,7 @@ from pathlib import Path
 from time import monotonic
 
 from ocotillo import names
-from ocotillo.lang import expand, ir, module
+from ocotillo.lang import expand, module
 from ocotillo.lang.analysis import AnalysisExpander, Occurrence, ProjectAnalysis
 from ocotillo.lang.completion import lsp_position, offset_at
 from ocotillo.lang.read import LocatedSourceReader
@@ -171,24 +171,14 @@ class WorkspaceAnalysis(ProjectAnalysis):
                 self.diagnose(expander.filename, str(error), self.span_of(datum),
                               code="workspace-import", severity=3)
 
-    def stage(self, expander, node):
-        super().stage(expander, node)
-        if type(node) is ir.Exports:
-            env = expander.module
-            for datum in expander.written_exports.values():
-                if expand.identifier_q(datum):
-                    internal = external = datum
-                else:
-                    _, internal, external = expand.list_items(datum)
-                name = names.munge(root(internal).name)
-                key = env.macros.get(name)
-                if key is None:
-                    key = self.global_key(env, name)
-                self.record(internal, key, "export")
-                if internal is not external:
-                    self.record(external, key, "export-alias")
-                    self.transformed.add(key)
-            expander.written_exports.clear()
+    def observe_exports(self, env, declarations):
+        exports = super().observe_exports(env, declarations)
+        for export in exports:
+            self.record(export.internal, export.key, "export")
+            if export.internal is not export.external:
+                self.record(export.external, export.key, "export-alias")
+                self.transformed.add(export.key)
+        return exports
 
 
 def span_key(span):
