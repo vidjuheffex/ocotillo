@@ -249,6 +249,8 @@ def guide_links(text):
 
 
 def group(library):
+    if library[0] in {"htmlprag", "ssax", "sxml"}:
+        return "XML and HTML"
     if library[0] == "srfi":
         return "SRFIs"
     if library[0] == "scheme":
@@ -298,7 +300,9 @@ def prepare(directory):
     reference = directory / "reference"
     reference.mkdir(exist_ok=True)
     coverage = Counter()
-    pages = {key: [] for key in ("R7RS-small", "R7RS-large", "SRFIs", "Ocotillo extensions")}
+    pages = {key: [] for key in (
+        "R7RS-small", "R7RS-large", "SRFIs", "XML and HTML", "Ocotillo extensions"
+    )}
     srfis = {}
     # Import only the trusted bundled libraries and the pinned Scribble parser.
     # Keep the documentation compiler cache independent of the browser build.
