@@ -111,6 +111,9 @@ srl:sxml->html srl:sxml->html-noindent srl:sxml->string srl:sxml->xml
 srl:sxml->xml-noindent srl:top->nested-str-lst srl:update-space-specifier
 srl:xml-char-escaped
 
+sxml stx-engine
+stx:apply-templates stx:find-template stx:version sxml:stylesheet
+
 sxml sxml-tools
 select-first-kid sxml:add-attr sxml:add-attr! sxml:add-aux sxml:add-aux!
 sxml:add-parents sxml:attr sxml:attr->html sxml:attr->xml sxml:attr-as-list

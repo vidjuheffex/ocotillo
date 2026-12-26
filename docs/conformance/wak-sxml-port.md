@@ -21,6 +21,7 @@ and R6RS library versions are omitted.
 | SXML Tools, ordered queries | `ddo-axes`, `ddo-txpath` | Ported, preserving node identity and distinct document order |
 | SXML Tools, editing and summaries | `modif`, `guides` | Ported, including destructive edits and streaming guides |
 | SXML Tools, delayed queries | `lazy-xpath` | Ported using R7RS promises |
+| SXML Tools, stylesheets | `stx-engine` | Ported with symbol and procedure matchers. Procedure matchers require parent links |
 | SSAX | `(ssax parsing)`, `(ssax raise)` | Ported with R7RS diagnostics |
 | Historical SSAX extensions | `(ssax multi-parser)` | Ported with private primitive and ID libraries |
 | HTMLPrag | `(htmlprag)` | Ported with standard SXML markers for parsing and emission |
