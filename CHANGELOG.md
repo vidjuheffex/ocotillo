@@ -11,6 +11,8 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- Port the SXML context-aware XPath and XLink library, including
+  in-memory XLink parsing and traversal of already-loaded documents.
 - `(srfi 2)` provides `and-let*` for sequential conditional bindings and
   short-circuit evaluation.
 - Add the SRFI 13 string library, sharing string algorithms with SRFI 152.

@@ -38,3 +38,11 @@ Preserve upstream public procedure names and algorithms. Use native R7RS library
 ## Status
 
 SSAX, SXML tree utilities, SRL serialization, XPath/SXPath and HTMLPrag have been imported. Native library declarations and regression tests are present. Remaining upstream libraries, cross-implementation testing, installed-wheel verification and final CI validation are outstanding.
+
+The combined `(sxml xpath-context--xlink)` library preserves upstream
+XPath context tracking and XLink APIs, using standard SXML `@`/ `@@`
+markers shared with SSAX. Parsing, querying, and traversing already-loaded
+SXML documents do not need a transport. As in the WAK source, automatic
+resource loading (including `sxml:document` and loading new linked
+documents by URI) is not implemented; those operations signal an error.
+External DTD fetching is also outside the current port.
