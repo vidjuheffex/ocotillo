@@ -1,4 +1,4 @@
-(import (scheme base) (scheme write) (ssax multi-parser))
+(import (scheme base) (scheme cxr) (scheme write) (ssax multi-parser))
 (define (check expected actual)
   (unless (equal? expected actual) (error "SSAX multi-parser mismatch" expected actual)))
 (check '(*TOP* (root "hello"))
