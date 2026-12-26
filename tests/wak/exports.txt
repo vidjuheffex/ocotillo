@@ -1,0 +1,212 @@
+htmlprag
+html->shtml html->sxml html->sxml-0nf html->sxml-1nf html->sxml-2nf make-html-tokenizer
+make-shtml-entity parse-html/tokenizer shtml->html shtml-comment-symbol
+shtml-decl-symbol shtml-empty-symbol shtml-end-symbol shtml-entity-symbol
+shtml-entity-value shtml-named-char-id shtml-numeric-char-id shtml-pi-symbol
+shtml-start-symbol shtml-text-symbol shtml-token-kind shtml-top-symbol tokenize-html
+write-shtml-as-html
+
+ssax parsing
+SSAX:XML->SXML attlist->alist attlist-add attlist-fold attlist-null? attlist-remove-top
+make-empty-attlist make-xml-token name-compare ssax:Prefix-XML ssax:S-chars
+ssax:assert-token ssax:complete-start-tag ssax:define-labeled-arg-macro
+ssax:handle-parsed-entity ssax:largest-unres-name ssax:make-elem-parser ssax:make-parser
+ssax:make-parser/positional-args ssax:make-pi-parser ssax:ncname-starting-char?
+ssax:predefined-parsed-entities ssax:read-NCName ssax:read-QName ssax:read-attributes
+ssax:read-cdata-body ssax:read-char-data ssax:read-char-ref ssax:read-external-id
+ssax:read-markup-token ssax:read-pi-body-as-string ssax:resolve-name
+ssax:reverse-collect-str ssax:reverse-collect-str-drop-ws ssax:scan-Misc ssax:skip-S
+ssax:skip-internal-dtd ssax:skip-pi ssax:uri-string->symbol ssax:xml->sxml
+xml-token-head xml-token-kind xml-token?
+
+ssax raise
+parser-error ssax:warn
+
+sxml ddo-axes
+ddo:ancestor ddo:ancestor-or-self ddo:ancestor-or-self-pos ddo:ancestor-pos
+ddo:attr-child ddo:attribute ddo:attrs-and-values ddo:child ddo:child-pos ddo:descendant
+ddo:descendant-or-self ddo:descendant-or-self-pos ddo:descendant-pos
+ddo:discard-attributes ddo:following ddo:following-sibling ddo:following-sibling-pos
+ddo:following-sibling-single-level ddo:following-sibling-single-level-pos
+ddo:following-single-level ddo:following-single-level-pos ddo:list-last ddo:namespace
+ddo:parent ddo:parent-pos ddo:parent-single-level ddo:parent-single-level-pos
+ddo:preceding ddo:preceding-sibling ddo:preceding-sibling-pos
+ddo:preceding-sibling-single-level ddo:preceding-sibling-single-level-pos
+ddo:preceding-single-level ddo:preceding-single-level-pos ddo:self
+
+sxml ddo-txpath
+ddo:add-var-to-tree ddo:add-vector-to-var-binding ddo:all-contexts-in-doc ddo:api-helper
+ddo:apply-ast-procedure ddo:ast-absolute-location-path ddo:ast-additive-expr
+ddo:ast-and-expr ddo:ast-axis-specifier ddo:ast-equality-expr ddo:ast-expr
+ddo:ast-filter-expr ddo:ast-function-arguments ddo:ast-function-call ddo:ast-literal
+ddo:ast-location-path ddo:ast-multiplicative-expr ddo:ast-number ddo:ast-or-expr
+ddo:ast-path-expr ddo:ast-predicate ddo:ast-predicate-list ddo:ast-relational-expr
+ddo:ast-relative-location-path ddo:ast-step ddo:ast-step-list ddo:ast-union-expr
+ddo:ast-variable-reference ddo:charlst->branch ddo:check-ast-desc-os?
+ddo:check-ast-position? ddo:check-special-predicate ddo:check4ast-number
+ddo:construct-pred-values ddo:construct-pred-values-pos ddo:filter-expr-general
+ddo:filter-expr-non-pos ddo:filter-expr-special-predicate ddo:foldr ddo:generate-pred-id
+ddo:get-abs-lpath-value ddo:get-pred-value ddo:get-pred-value-pos
+ddo:get-var-value-from-tree ddo:list-head ddo:list-ref ddo:list-tail
+ddo:location-step-non-intersect ddo:location-step-non-pos ddo:location-step-pos
+ddo:nset-contained? ddo:nset-equal? ddo:or ddo:pos-result->nodeset
+ddo:pos-result-forward? ddo:rewrite-step* ddo:sxpath ddo:txpath ddo:type-any
+ddo:type-boolean ddo:type-nodeset ddo:type-number ddo:type-string
+ddo:unite-2-contextsets ddo:unite-multiple-context-sets ddo:var-binding->tree
+ddo:vector-copy-set ddo:xpath-expr
+
+sxml fragments
+SRV:send-reply sxml:clean-feed sxml:clean-fragments sxml:display-feed
+sxml:display-fragments sxml:fragments->http sxml:shtml->http
+
+sxml modif
+modif:delete modif:delete-undeep modif:insert-following modif:insert-into
+modif:insert-preceding modif:rename sxml:assert-proper-attribute sxml:clone
+sxml:clone-nset-except sxml:lambdas-upd-specifiers->targets sxml:modification-error
+sxml:modify sxml:modify! sxml:mutate-doc! sxml:nodes-to-mutate
+sxml:replace-next-with-lst! sxml:separate-list sxml:transform-document sxml:tree-trans
+sxml:unite-annot-attributes-lists sxml:update-specifiers->lambdas
+
+sxml serializer
+srl:apply-string-append srl:assoc-cdr-string= srl:atomic->string srl:attribute->str-lst
+srl:char-nl srl:clean-fragments srl:comment->str-lst srl:construct-start-end-tags
+srl:conventional-ns-prefixes srl:display-fragments-2nesting
+srl:display-node-out-recursive srl:display-sxml srl:display-top-out srl:empty-elem?
+srl:escape-alist-att-value srl:escape-alist-char-data srl:escape-alist-html-att
+srl:extract-original-prefix-binding srl:make-xml-decl srl:map-append srl:mem-pred
+srl:member-ci srl:name->qname-components srl:namespace-assoc-for-elem
+srl:namespace-decl->str-lst srl:newline srl:node->nested-str-lst-recursive
+srl:normalize-sequence srl:ns-assoc-for-top srl:parameterizable
+srl:processing-instruction->str-lst srl:qname->string srl:select-kids srl:separate-list
+srl:shtml-entity->char-data srl:split-name srl:string->att-value
+srl:string->cdata-section srl:string->char-data srl:string->escaped srl:string->html-att
+srl:sxml->html srl:sxml->html-noindent srl:sxml->string srl:sxml->xml
+srl:sxml->xml-noindent srl:top->nested-str-lst srl:update-space-specifier
+srl:xml-char-escaped
+
+sxml sxml-tools
+select-first-kid sxml:add-attr sxml:add-attr! sxml:add-aux sxml:add-aux!
+sxml:add-parents sxml:attr sxml:attr->html sxml:attr->xml sxml:attr-as-list
+sxml:attr-from-list sxml:attr-list-node sxml:attr-list-u sxml:attr-u sxml:aux-as-list
+sxml:aux-list sxml:aux-list-node sxml:aux-list-u sxml:aux-node sxml:aux-nodes
+sxml:change-attr sxml:change-attr! sxml:change-attrlist sxml:change-attrlist!
+sxml:change-content sxml:change-content! sxml:change-name sxml:change-name! sxml:clean
+sxml:content sxml:content-raw sxml:element-name sxml:empty-element? sxml:error
+sxml:find-name-separator sxml:lookup sxml:minimized? sxml:name sxml:name->ns-id
+sxml:ncname sxml:node-name sxml:node-parent sxml:non-terminated-html-tag?
+sxml:normalized? sxml:ns-id sxml:ns-id->nodes sxml:ns-id->uri sxml:ns-list
+sxml:ns-prefix sxml:ns-uri sxml:ns-uri->id sxml:ns-uri->nodes sxml:num-attr
+sxml:set-attr sxml:set-attr! sxml:shallow-minimized? sxml:shallow-normalized?
+sxml:squeeze sxml:squeeze! sxml:string->html sxml:string->xml sxml:sxml->html
+sxml:sxml->xml sxml:text
+
+sxml sxpath-ext
+sxml:add-string-to-tree sxml:ancestor sxml:ancestor-or-self sxml:boolean
+sxml:charlst->branch sxml:descendant sxml:descendant-or-self sxml:equal?
+sxml:equality-cmp sxml:following sxml:following-sibling sxml:id sxml:list-head
+sxml:merge-sort sxml:merge-sort-join sxml:namespace sxml:nested-loop-join
+sxml:not-equal? sxml:number sxml:preceding sxml:preceding-sibling sxml:radix-sort-join
+sxml:relational-cmp sxml:string sxml:string->tree sxml:string-in-tree? sxml:string-value
+
+sxml sxpath-plus
+analyze-1 analyze-path analyze-red1 analyze-reduce analyze-step sxpath+
+
+sxml sxpath
+car-sxpath if-car-sxpath if-sxpath sxml:id-alist sxpath
+
+sxml sxpathlib
+as-nodeset map-union node-closure node-eq? node-equal? node-join node-or node-parent
+node-pos node-reduce node-reverse node-self node-trace nodeset? ntype-names??
+ntype-namespace-id?? ntype?? select-kids sxml:attr-list sxml:attribute sxml:child
+sxml:child-elements sxml:child-nodes sxml:complement sxml:element? sxml:filter
+sxml:node? sxml:parent take-after take-until
+
+sxml txpath
+sxml:api-helper sxml:api-helper0 sxml:api-index-helper sxml:arithmetic-eval
+sxml:classic-params sxml:classic-res sxml:core-boolean sxml:core-ceiling
+sxml:core-concat sxml:core-contains sxml:core-count sxml:core-false sxml:core-floor
+sxml:core-id sxml:core-lang sxml:core-last sxml:core-local-name sxml:core-name
+sxml:core-namespace-uri sxml:core-normalize-space sxml:core-not sxml:core-number
+sxml:core-position sxml:core-round sxml:core-starts-with sxml:core-string
+sxml:core-string-length sxml:core-substring sxml:core-substring-after
+sxml:core-substring-before sxml:core-sum sxml:core-translate sxml:core-true sxml:xpath
+sxml:xpath+index sxml:xpath+root sxml:xpath+root+vars sxml:xpath-expr
+sxml:xpath-nodeset-filter sxml:xpointer sxml:xpointer+index sxml:xpointer+root+vars
+sxml:xpointer-runtime-error txpath
+
+sxml xlink-parser
+SHTML->SHTML+xlink SXML->SXML+xlink xlink:add-arc xlink:add-declared-label
+xlink:add-default-arc xlink:add-extended xlink:add-locator xlink:add-resource
+xlink:add-simple xlink:all-labels-declared xlink:append-branch xlink:arc-end
+xlink:arc-info-data xlink:arc-info-from xlink:arc-info-linkbase xlink:arc-info-position
+xlink:arc-info-to xlink:arc-start xlink:branch-helper xlink:check-helper
+xlink:check-type-show-actuate-constraints xlink:construct-xlink-values
+xlink:ending-action xlink:extended-end xlink:extended-start xlink:finish-element-handler
+xlink:general-end xlink:general-start xlink:get-port-position xlink:get-uri
+xlink:linkbase-uri xlink:locator-end xlink:locator-start xlink:make-arc-info
+xlink:make-full-seed xlink:make-locator-or-resource xlink:make-small-seed
+xlink:namespace-uri xlink:new-level-seed-handler xlink:none-end xlink:none-start
+xlink:parser-error xlink:read-SXML-attributes xlink:read-attributes xlink:replace-branch
+xlink:resource-data xlink:resource-end xlink:resource-label xlink:resource-start
+xlink:seed-arcs xlink:seed-declared-labels xlink:seed-locators+resources xlink:seed-mode
+xlink:seed-stack xlink:seed-sxlink-arcs xlink:seed-sxpointer
+xlink:set-uri-for-sxlink-arcs xlink:simple-end xlink:simple-start
+xlink:sxpointer->childseq xlink:sxpointer4sibling xlink:values-actuate
+xlink:values-arcrole xlink:values-from xlink:values-href xlink:values-label
+xlink:values-role xlink:values-show xlink:values-title xlink:values-to xlink:values-type
+
+sxml xpath-ast
+txp:ast-api-helper txp:ast-operation-helper txp:ast-params txp:ast-res
+txp:construct-step txp:expr->ast txp:step-axis txp:step-node-test txp:step-preds
+txp:step? txp:sxpath->ast txp:xpath->ast txp:xpointer->ast
+
+sxml xpath-context--xlink
+draft:ancestor draft:ancestor-or-self draft:api-helper draft:arglist->ns+na
+draft:ast-absolute-location-path draft:ast-additive-expr draft:ast-and-expr
+draft:ast-axis-specifier draft:ast-child-seq draft:ast-equality-expr draft:ast-expr
+draft:ast-filter-expr draft:ast-full-xptr draft:ast-function-arguments
+draft:ast-function-call draft:ast-literal draft:ast-location-path
+draft:ast-multiplicative-expr draft:ast-node-test draft:ast-number draft:ast-number-list
+draft:ast-or-expr draft:ast-path-expr draft:ast-predicate draft:ast-predicate-list
+draft:ast-relational-expr draft:ast-relative-location-path draft:ast-step
+draft:ast-step-list draft:ast-union-expr draft:ast-variable-reference draft:ast-xpointer
+draft:attribute draft:child draft:contextset->nodeset draft:core-boolean
+draft:core-ceiling draft:core-concat draft:core-contains draft:core-count
+draft:core-false draft:core-floor draft:core-id draft:core-lang draft:core-last
+draft:core-local-name draft:core-name draft:core-namespace-uri
+draft:core-normalize-space draft:core-not draft:core-number draft:core-position
+draft:core-round draft:core-starts-with draft:core-string draft:core-string-length
+draft:core-substring draft:core-substring-after draft:core-substring-before
+draft:core-sum draft:core-translate draft:core-true draft:descendant
+draft:descendant-or-self draft:find-proper-context draft:following
+draft:following-sibling draft:list-head draft:list-last draft:make-context
+draft:make-list draft:na+ draft:na-max draft:na-min draft:na-minus draft:na-minus-nneg
+draft:na> draft:na>= draft:namespace draft:parent draft:preceding
+draft:preceding-sibling draft:reach-root draft:recover-contextset
+draft:remove-eq-duplicates draft:self draft:siblings->context-set
+draft:signal-semantic-error draft:smart-make-context draft:sxpath draft:top? draft:xpath
+draft:xpath-expr draft:xpointer sxml:context->ancestors sxml:context->ancestors-u
+sxml:context->content sxml:context->content-u sxml:context->node sxml:context->node-u
+sxml:context-u? sxml:context? sxml:document sxpath-with-context sxpath/c
+txpath-with-context txpath/c xlink:add-docs-to-vars xlink:add-documents-helper
+xlink:add-documents-recursively xlink:add-linkbases-recursively xlink:api-error
+xlink:arc? xlink:arcs-declared-here xlink:arcs-embedded xlink:arcs-embedded?
+xlink:arcs-linkbase-uris xlink:arcs-outgoing xlink:arcs-uris xlink:axis-arc
+xlink:axis-traverse xlink:axis-traverse-arc xlink:docs-exchange-arcs xlink:docs-variable
+xlink:documents xlink:documents-embed xlink:elem-arc? xlink:elem-extended?
+xlink:elem-locator? xlink:elem-resource? xlink:elem-simple? xlink:elem-title?
+xlink:embed-arcs-into-document xlink:find-doc xlink:get-docs-with-respect-to-loaded
+xlink:get-document-by-uri xlink:get-documents+linkbases xlink:get-documents-with-params
+xlink:id-index xlink:load-linked-docs-with-params xlink:node-arcs xlink:node-arcs-on-top
+xlink:node-embedded-arcs xlink:ntype?? xlink:parameterized-load-with-respect-documents
+xlink:parser xlink:referenced-linkbase-uris xlink:referenced-uris
+xlink:remove-equal-duplicates xlink:set-uri xlink:traverse-arcs
+xlink:unite-duplicate-keys-in-alist xlink:uris
+
+sxml xpath-parser
+sxml:assert-end-of-path sxml:delimiter sxml:non-first? sxml:parse-assert
+sxml:parse-check sxml:parse-check-sequence sxml:parse-literal sxml:parse-name
+sxml:parse-natural sxml:parse-ncname sxml:parse-number sxml:parse-qname sxml:skip-ws
+sxml:whitespace sxml:xpointer-parse-error sxml:xpointer-parse-warning txp:error?
+txp:param-value txp:parameterize-parser txp:resolve-ns-prefix
+txp:semantic-errs-detected? txp:signal-semantic-error
