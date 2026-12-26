@@ -13,14 +13,10 @@ import tempfile
 
 import ocotillo
 from ocotillo import libraries
-from ocotillo.lang.syntax import list_items, source
-from ocotillo.runtime.ports import open_input_string
-from ocotillo.runtime.pairs import Pair
-from ocotillo.runtime.symbols import Symbol
-from ocotillo.runtime.text import string_q
+from ocotillo.documentation import scribble
 
 from web.doc_inventory import extract
-from web.doc_specs import SOURCES, SMALL, SRFIS, credits, load_specs, standard, verify_sources
+from web.doc_specs import SMALL, SRFIS, credits, load_specs, standard, verify_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
@@ -44,39 +40,32 @@ def block(text):
     return f"\n\n{fence}scheme\n{text.strip()}\n{fence}\n\n"
 
 
-def scribble_parser():
-    return libraries.load(("chibi", "scribble")).__scheme_exports__["scribble-parse"]
+def annotation_renderer(inventory):
+    """Resolve references against the manual's grouped pages and existing IDs."""
+    api = scribble()
+    sizes = Counter(map(reference_module, inventory))
+    targets = {}
+    for lib in inventory:
+        page = reference_module(lib)
+        prefix = lib["module"] + "-" if sizes[page] > 1 else ""
+        for row in lib["exports"]:
+            fragment = prefix + heading_id(row["name"], row["kind"])
+            targets[library_name(lib["library"]), row["name"]] = page, fragment
 
+    def render(lib, markup):
+        def resolve(label, name):
+            key = str(label) if label else library_name(lib["library"])
+            target = targets.get((key, str(name)))
+            if not target:
+                return False
+            page, fragment = target
+            prefix = "" if page == reference_module(lib) else f"../{page}/"
+            return f"{prefix}#{fragment}"
 
-def render_scribble(markup, parse):
-    """Render a small Chibi command vocabulary using its upstream parser.
+        tree = api["scribble->sxml"](markup, resolve)
+        return str(api["documentation->markdown"](tree))
 
-    Unlike chibi-doc, this renderer does not evaluate documentation code.
-    """
-    def render(value):
-        if string_q(value):
-            return prose(str(value))
-        if isinstance(value, Pair):
-            tag, *args = list_items(value)
-            if not isinstance(tag, Symbol):
-                raise ValueError("Expected a Scribble command")
-            name = tag.name
-            if name in {"var", "code"}:
-                return code("".join(str(arg) if string_q(arg) else source(arg) for arg in args))
-            if name in {"bold", "italic", "emph"}:
-                element = "strong" if name == "bold" else "em"
-                return f"<{element}>" + "".join(map(render, args)) + f"</{element}>"
-            if name == "hyperlink" and len(args) >= 2 and string_q(args[0]):
-                url = str(args[0])
-                if not url.startswith(("https://", "http://")):
-                    raise ValueError("Scribble hyperlink must use HTTP(S)")
-                return f'<a href="{html.escape(url, quote=True)}">' + "".join(map(render, args[1:])) + "</a>"
-            if name in {"example", "codeblock"}:
-                return block("".join(str(arg) if string_q(arg) else source(arg) + "\n" for arg in args))
-            raise ValueError(f"Unsupported Scribble command: {name}")
-        raise ValueError(f"Unsupported Scribble node: {value!r}")
-
-    return "".join(render(node) for node in list_items(parse(open_input_string(markup))))
+    return render
 
 
 def library_name(parts):
@@ -149,7 +138,7 @@ def read_guides():
     return guides
 
 
-def render_exports(library, specs, parse, coverage, *, heading, namespace=""):
+def render_exports(library, specs, render, coverage, *, heading, namespace=""):
     parts = library["library"]
     module = library["module"]
     spec_key, url = standard(parts)
@@ -177,7 +166,7 @@ def render_exports(library, specs, parse, coverage, *, heading, namespace=""):
         if inherited:
             lines.extend(["**Upstream specification excerpt**", "", prose(inherited), ""])
         if local:
-            lines.extend(["**Ocotillo documentation**", "", render_scribble(local, parse), ""])
+            lines.extend(["**Ocotillo documentation**", "", render(library, local), ""])
         elif docstring:
             lines.extend(["**Implementation docstring**", "", prose(docstring), ""])
         if not (inherited or local or docstring) and not external:
@@ -194,7 +183,7 @@ def render_exports(library, specs, parse, coverage, *, heading, namespace=""):
     return lines
 
 
-def render_reference(libraries_in_page, specs, parse, coverage, guides, srfi_pages):
+def render_reference(libraries_in_page, specs, render, coverage, guides, srfi_pages):
     first = libraries_in_page[0]
     parts = first["library"]
     module = reference_module(first)
@@ -215,14 +204,14 @@ def render_reference(libraries_in_page, specs, parse, coverage, guides, srfi_pag
             lines.append(f"- [{library_name(lib['library'])}](#{lib['module']})")
         lines.append("")
     if not multi and first.get("scribble"):
-        lines.extend(["## Implementation notes", "", render_scribble(first["scribble"], parse), ""])
+        lines.extend(["## Implementation notes", "", render(first, first["scribble"]), ""])
     if module in guides:
         lines.extend(["## Guide", "", guides[module], ""])
     if parts[0] != "srfi" and spec_key in srfi_pages:
         lines.extend([f"[SRFI {spec_key} implementation notes](srfi{spec_key}.md)", ""])
     if not multi:
         lines.extend(["## Exported identifiers", ""])
-        lines.extend(render_exports(first, specs, parse, coverage, heading="###"))
+        lines.extend(render_exports(first, specs, render, coverage, heading="###"))
     else:
         for lib in libraries_in_page:
             name = library_name(lib["library"])
@@ -230,9 +219,9 @@ def render_reference(libraries_in_page, specs, parse, coverage, guides, srfi_pag
                           block(f"(import {name})"),
                           f"[Library source]({BLOB}{lib['source']})", ""])
             if lib.get("scribble"):
-                lines.extend([render_scribble(lib["scribble"], parse), ""])
+                lines.extend([render(lib, lib["scribble"]), ""])
             lines.extend(render_exports(
-                lib, specs, parse, coverage, heading="###", namespace=lib["module"] + "-"
+                lib, specs, render, coverage, heading="###", namespace=lib["module"] + "-"
             ))
     return "\n".join(lines)
 
@@ -304,13 +293,13 @@ def prepare(directory):
         "R7RS-small", "R7RS-large", "SRFIs", "XML and HTML", "Ocotillo extensions"
     )}
     srfis = {}
-    # Import only the trusted bundled libraries and the pinned Scribble parser.
+    # Import only the trusted bundled libraries.
     # Keep the documentation compiler cache independent of the browser build.
     with tempfile.TemporaryDirectory(prefix="ocotillo-docs-") as cache:
-        libraries.configure(library_path=[SOURCES], package_path=[], build_dir=Path(cache),
+        libraries.configure(library_path=[], package_path=[], build_dir=Path(cache),
                             prebuilt=None)
         inventory = extract()
-        parse = scribble_parser()
+        render = annotation_renderer(inventory)
         by_page = {}
         for library in inventory:
             by_page.setdefault(reference_module(library), []).append(library)
@@ -321,7 +310,7 @@ def prepare(directory):
             label = reference_label(parts)
             filename = module + ".md"
             (reference / filename).write_text(
-                render_reference(members, specs, parse, coverage, guides, srfi_pages),
+                render_reference(members, specs, render, coverage, guides, srfi_pages),
                 encoding="utf-8",
             )
             path = "reference/" + filename

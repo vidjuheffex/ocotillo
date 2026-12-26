@@ -9,6 +9,12 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Generate API references offline with `ocotillo docs`. The installed
+  `(chibi scribble)` parser and `(ocotillo scribble)` library turn annotated
+  Scheme libraries into SXML, Markdown, HTML or XML.
+
 ## [0.15.5] - 2026-12-26
 
 ### Added

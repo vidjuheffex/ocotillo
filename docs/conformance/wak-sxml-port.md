@@ -100,7 +100,7 @@ for suite in "$out"/*.scm; do
 done
 ```
 
-## Follow-up
+## Documentation
 
-Sharing the Scribble parser and migrating documentation consumers
-such as Shotgun are separate work.
+[Ocotillo Scribble](../libraries.md#generate-an-api-reference) uses SXML for
+documentation trees and SRL for HTML and XML output.

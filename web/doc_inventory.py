@@ -5,10 +5,9 @@ import inspect
 import ocotillo
 from ocotillo import libraries, names
 from ocotillo.lang.module import EXPORT_TABLE, entry_libraries
-from ocotillo.lang.read import SourceReader
+from ocotillo.documentation import source_records
 from ocotillo.lang.syntax import ModuleEnv, list_items, source
 from ocotillo.runtime.control_runtime import Parameter
-from ocotillo.runtime.pairs import Pair
 from ocotillo.runtime.symbols import Symbol
 
 
@@ -20,103 +19,25 @@ PRIVATE_LIBRARIES = frozenset({
 })
 
 
-def symbol(value):
-    return value.name if isinstance(value, Symbol) else None
-
-
-def preceding_comment(lines, line):
-    """Chibi's documentation marker, immediately before a definition."""
-    result = []
-    for previous in reversed(lines[:line - 1]):
-        text = previous.lstrip()
-        if not text.startswith(";;>"):
-            break
-        result.append(text[3:].removeprefix(" "))
-    return "\n".join(reversed(result)).strip()
-
-
-def definitions(path, *, fold_case=False, seen=None):
-    """Read direct definitions and includes, not a second macro expander.
-
-    Conditional and generated definitions can lack source signatures. In that
-    case leave them absent rather than guessing from a Python wrapper.
-    """
-    seen = set() if seen is None else seen
-    path = path.resolve()
-    if path in seen:
-        return {}
-    seen.add(path)
-    text = path.read_text(encoding="utf-8")
-    lines = text.splitlines()
-    reader = SourceReader(text, str(path), fold_case=fold_case)
+def definitions(path):
+    """Adapt shared source records to the manual's compiler inventory."""
     result = {}
-
-    def visit(form):
-        if not isinstance(form, Pair):
-            return
-        head = symbol(form.car)
-        if head not in {
-            "define-library", "begin", "define", "define-syntax", "define-syntax-parameter",
-            "include", "include-ci", "include-library-declarations",
-        }:
-            return
-        args = list_items(form.cdr)
-        if head == "define-library":
-            location = reader.location(form)
-            if location and (comment := preceding_comment(lines, location[0])):
-                # Library declarations are keyed by their actual import name,
-                # distinct from the string keys of their individual bindings.
-                name = tuple(part.name if isinstance(part, Symbol) else part
-                             for part in list_items(args[0]))
-                result[name] = {"scribble": comment}
-            for child in args[1:]:
-                visit(child)
-        elif head == "begin":
-            for child in args:
-                visit(child)
-        elif head in {"include", "include-ci", "include-library-declarations"}:
-            for filename in args:
-                result.update(definitions(
-                    path.parent / str(filename),
-                    fold_case=head == "include-ci", seen=seen,
-                ))
-        elif args:
-            target = args[0]
-            name = symbol(target.car if isinstance(target, Pair) else target)
-            location = reader.location(form)
-            if name is None or location is None:
-                return
-            line = location[0]
-            record = {
-                "line": line,
-                "source": path.relative_to(ocotillo.package_dir().parent.resolve()).as_posix(),
-            }
-            if comment := preceding_comment(lines, line):
-                record["scribble"] = comment
-            if head in {"define-syntax", "define-syntax-parameter"}:
-                if len(args) > 1 and isinstance(args[1], Pair) and symbol(args[1].car) == "syntax-rules":
-                    rules = list_items(args[1].cdr)
-                    start = 2 if rules and isinstance(rules[0], Symbol) else 1
-                    record["syntax_patterns"] = [
-                        source(rule.car) for rule in rules[start:] if isinstance(rule, Pair)
-                    ]
-            elif isinstance(target, Pair):
-                record["scheme_formals"] = [source(target.cdr)]
-            elif len(args) > 1 and isinstance(args[1], Pair):
-                value = args[1]
-                kind = symbol(value.car)
-                if kind == "lambda":
-                    record["scheme_formals"] = [source(value.cdr.car)]
-                elif kind == "case-lambda":
-                    record["scheme_formals"] = [
-                        source(clause.car) for clause in list_items(value.cdr)
-                        if isinstance(clause, Pair)
-                    ]
-            result[name] = record
-
-    for form in reader:
-        visit(form)
-        reader.forget()
+    root = ocotillo.package_dir().parent.resolve()
+    for file, row in source_records(path):
+        if row.car.name in {"import", "export"}:
+            continue
+        kind, name, line, comment, *signatures = row
+        record = {"scribble": str(comment)} if str(comment) else {}
+        if kind.name == "library":
+            key = tuple(part.name if isinstance(part, Symbol) else part
+                        for part in list_items(name))
+            result[key] = record
+        else:
+            record.update(line=line, source=file.relative_to(root).as_posix())
+            if signatures:
+                field = "syntax_patterns" if kind.name == "syntax" else "scheme_formals"
+                record[field] = [source(item) for item in signatures]
+            result[name.name] = record
     return result
 
 

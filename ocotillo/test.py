@@ -41,6 +41,7 @@ TEST_FILES = (
     TEST_DIR / "test_scheme_box_division.scm",
     TEST_DIR / "test_scheme_vector.scm",
     TEST_DIR / "test_scheme_adopted_facades.scm",
+    TEST_DIR / "test_scribble.scm",
     TEST_DIR / "test_srfi1.scm",
     TEST_DIR / "test_srfi14.scm",
     TEST_DIR / "test_srfi18.scm",

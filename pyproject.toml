@@ -52,6 +52,8 @@ ocotillo = [
     "scheme/*",
     "srfi/*",
     "extensions/*.sld",
+    "extensions/*.scm",
+    "chibi/*",
     "xml/**/*.sld",
     "xml/**/*.scm",
     "xml/**/COPYING",
