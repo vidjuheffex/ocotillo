@@ -62,6 +62,30 @@ sxml:display-fragments sxml:fragments->http sxml:shtml->http
 sxml guides
 add-lp dgs:find dgs:fold dgs:version sxml-guide sxml-guide-flat xml-guide-flat
 
+sxml lazy-xpath
+lazy:ancestor lazy:ancestor-or-self lazy:api-helper lazy:ast-absolute-location-path
+lazy:ast-additive-expr lazy:ast-and-expr lazy:ast-axis-specifier lazy:ast-equality-expr
+lazy:ast-expr lazy:ast-filter-expr lazy:ast-function-arguments lazy:ast-function-call
+lazy:ast-literal lazy:ast-location-path lazy:ast-multiplicative-expr lazy:ast-number
+lazy:ast-or-expr lazy:ast-path-expr lazy:ast-predicate lazy:ast-predicate-list
+lazy:ast-relational-expr lazy:ast-relative-location-path lazy:ast-step
+lazy:ast-step-list lazy:ast-union-expr lazy:ast-variable-reference lazy:attribute
+lazy:axis-consume-nodeset lazy:boolean lazy:car lazy:cdr lazy:child
+lazy:contextset->nodeset lazy:core-boolean lazy:core-ceiling lazy:core-concat
+lazy:core-contains lazy:core-count lazy:core-false lazy:core-floor lazy:core-id
+lazy:core-lang lazy:core-last lazy:core-local-name lazy:core-name
+lazy:core-namespace-uri lazy:core-normalize-space lazy:core-not lazy:core-number
+lazy:core-position lazy:core-round lazy:core-starts-with lazy:core-string
+lazy:core-string-length lazy:core-substring lazy:core-substring-after
+lazy:core-substring-before lazy:core-sum lazy:core-translate lazy:core-true
+lazy:descendant lazy:descendant-or-self lazy:equal? lazy:equality-cmp lazy:filter
+lazy:find-foll-siblings lazy:find-prec-siblings lazy:find-proper-context lazy:following
+lazy:following-sibling lazy:length lazy:map lazy:namespace lazy:node->sxml
+lazy:not-equal? lazy:null? lazy:number lazy:or lazy:output-siblings lazy:parent
+lazy:preceding lazy:preceding-sibling lazy:promise? lazy:reach-root
+lazy:recover-contextset lazy:relational-cmp lazy:result->list lazy:self lazy:string
+lazy:string-value lazy:sxpath lazy:txpath lazy:xpath-expr
+
 sxml modif
 modif:delete modif:delete-undeep modif:insert-following modif:insert-into
 modif:insert-preceding modif:rename sxml:assert-proper-attribute sxml:clone
