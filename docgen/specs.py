@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import NamedTuple
 from zipfile import ZipFile
 
-SOURCES = Path(__file__).with_name("doc_sources")
+SOURCES = Path(__file__).with_name("sources")
 REPORT_ARCHIVE = SOURCES / "r7rs.zip"
 REPORT = "https://standards.scheme.org/corrected-r7rs/"
 SMALL = frozenset(

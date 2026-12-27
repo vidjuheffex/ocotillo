@@ -77,7 +77,10 @@ kept.
 
 ## Building the browser REPL
 
-Build and serve the page locally with Node 24 and uv.
+The browser app lives in `web/repl/`. It shares styles and branding in
+`web/assets/` with the manual. Browser package support lives in `web/packages/`
+and Chromium tests live in `web/tests/`. Build and serve the page locally
+with Node 24 and uv.
 
 ```sh
 npm ci --prefix web
@@ -89,7 +92,7 @@ Open `http://127.0.0.1:8765/`. The build packages Pyodide, the locked Python
 dependencies, and the bundled libraries, compiled ahead as
 [`ocotillo build`](repl.md#compiling-ahead) does, in `web/dist`.
 
-The catalog and original release archives live under `web/akku/`, so a normal
+The catalog and original release archives live under `web/packages/akku/`, so a normal
 site build uses the checked-in versions. To refresh the snapshot, install the
 browser test dependencies and run `UV_PROJECT_ENVIRONMENT=web/.venv uv run --python 3.12 --locked python web/refresh_akku.py`.
 The refresh reads Akku's public index, verifies Snow release hashes, and
@@ -100,6 +103,7 @@ You can supply an independently verified index with `--index Akku-index.scm`.
 
 ## Generating the documentation
 
+The manual generator, pinned inputs and MkDocs theme live in `docgen/`.
 The browser build publishes the generated manual at `web/dist/docs/`, with
 a Docs link in the REPL header. To build just the manual, install the site's
 existing assets and run:
@@ -120,17 +124,17 @@ The compiler discovers the actual library exports; the reader supplies
 source signatures and binding origins. The existing guides and licensed
 snapshot of R7RS supply reference material. The report's original TeX is
 stored in a compressed, hash-verified archive; normal builds never fetch
-standards. See the [snapshot maintenance instructions](../web/doc_sources/README.md).
+standards. See the [snapshot maintenance instructions](../docgen/sources/README.md).
 SRFI pages link to the official specifications and include implementation
 notes extracted directly from the Scheme source. Each SRFI family has one
 reference page, including all of its bundled import names. When adding a
 family, record its short name and any R7RS-large docket in `SRFIS` in
-[`web/doc_specs.py`](../web/doc_specs.py). Keep library-wide
+[`docgen/specs.py`](../docgen/specs.py). Keep library-wide
 notes immediately above `define-library`; place binding-specific notes above
 the relevant definition. Optional worked examples and longer library-specific implementation notes live in
 `docs/library-guides/` and are embedded into the corresponding reference page.
 The generated coverage and credits pages track the sources of descriptions.
-Mark internal Scheme libraries in `web/doc_inventory.py` so they remain
+Mark internal Scheme libraries in `docgen/inventory.py` so they remain
 available to public libraries but do not receive public reference pages.
 Maintain the detailed R7RS-large matrix in the README; the documentation
 builder includes that same table on the compatibility page.
@@ -184,5 +188,5 @@ server running, use Chromium to exercise the same page.
 
 ```sh
 (cd web && npx playwright-core install chromium)
-node web/smoke.mjs http://127.0.0.1:8765/
+node web/tests/smoke.mjs http://127.0.0.1:8765/
 ```

@@ -8,9 +8,9 @@ import sys
 import tempfile
 import unittest
 
-from web.doc_inventory import definitions
-from web.doc_specs import REPORT_ARCHIVE, SOURCES, SRFIS, load_specs, standard, verify_sources
-from web.build_docs import formals, guide_links, reference_label, reference_module, ROOT
+from docgen.inventory import definitions
+from docgen.specs import REPORT_ARCHIVE, SOURCES, SRFIS, load_specs, standard, verify_sources
+from docgen.build_docs import formals, guide_links, reference_label, reference_module, ROOT
 
 
 class DocumentationTests(unittest.TestCase):

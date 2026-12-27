@@ -28,7 +28,7 @@ changing a library or compiler behavior.
   distinguish required behavior, optional features, extensions and real
   deviations. Advertise feature identifiers only when justified.
 - Keep private support libraries private in the documentation inventory
-  (`web/doc_inventory.py`). Preserve source attribution and upstream licenses.
+  (`docgen/inventory.py`). Preserve source attribution and upstream licenses.
 
 ## Validation and workflow
 

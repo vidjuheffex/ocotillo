@@ -23,7 +23,7 @@ class AkkuProjectTests(unittest.TestCase):
             (lib / "srfi").mkdir(parents=True)
             # Use the published SRFI 8 library with the source-relative include
             # and the same source symlink layout as Akku's native R7RS installer.
-            releases = ROOT / "web/akku"
+            releases = ROOT / "web/packages/akku"
             record = json.loads((releases / "catalog.json").read_text())["(srfi 8)"]
             with ZipFile(releases / "archives.zip") as bundle:
                 blob = bundle.read(record["sha256"] + ".tgz")

@@ -94,8 +94,8 @@ jobs:
           python3 -m http.server 8765 --bind 127.0.0.1 --directory web &
           trap 'kill $!' EXIT
           curl --retry 10 --retry-connrefused --fail --silent http://127.0.0.1:8765/dist/ -o /dev/null
-          node web/smoke.mjs http://127.0.0.1:8765/dist/
-          timeout 120 node web/embedded.mjs http://127.0.0.1:8765/ web/build/embedded/*.whl
+          node web/tests/smoke.mjs http://127.0.0.1:8765/dist/
+          timeout 120 node web/tests/embedded.mjs http://127.0.0.1:8765/ web/build/embedded/*.whl
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
