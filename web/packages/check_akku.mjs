@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 
 const base = new URL(process.argv[2]).href;
-const manifest = JSON.parse(await readFile(new URL("./package.json", import.meta.url)));
+const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url)));
 const release = new URL(`pyodide-${manifest.dependencies.pyodide}/`, base).href;
 const discover = process.argv.includes("--discover");
 const catalog = await (await fetch(new URL("akku/catalog.json", base))).json();

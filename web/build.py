@@ -14,10 +14,12 @@ from ocotillo import libraries, package_dir
 
 
 WEB = Path(__file__).resolve().parent
+REPL = WEB / "repl"
+PACKAGES = WEB / "packages"
 DIST = WEB / "dist"
 
 
-def build(*, catalog_dir=WEB / "akku", dist=DIST, documentation=True):
+def build(*, catalog_dir=PACKAGES / "akku", dist=DIST, documentation=True):
     """Bundle Python sources so the browser can import the prebuilt libraries."""
     version = json.loads((WEB / "package.json").read_bytes())["dependencies"]["pyodide"]
     installed = WEB / "node_modules" / "pyodide"
@@ -31,7 +33,7 @@ def build(*, catalog_dir=WEB / "akku", dist=DIST, documentation=True):
     # The browser's Python isn't the one the tests run on, so it has a cache
     # of its own.
     libraries.configure(
-        library_path=[WEB], build_dir=WEB.parent / ".scheme-build" / release.name
+        library_path=[REPL], build_dir=WEB.parent / ".scheme-build" / release.name
     )
     runtime = release / "pyodide"
     runtime.mkdir(parents=True, exist_ok=True)
@@ -68,13 +70,19 @@ def build(*, catalog_dir=WEB / "akku", dist=DIST, documentation=True):
     with ZipFile(release / "scheme.zip", "w", ZIP_DEFLATED) as archive:
         # The browser loads these as they are, without compiling anything.
         with TemporaryDirectory() as temporary:
-            sources = [WEB / "web_repl.sld", *libraries.bundled_libraries().values()]
-            for module in libraries.build(sources, temporary):
-                archive.write(module, module.name)
-        archive.write(WEB / "browser_console.py", "browser_console.py")
-        archive.write(WEB / "scheme_packages.py", "scheme_packages.py")
+            sources = [REPL / "web_repl.sld", *libraries.bundled_libraries().values()]
+            # Resolve the same flat Python imports used inside scheme.zip.
+            original_path = sys.path.copy()
+            try:
+                sys.path[:0] = [str(REPL), str(PACKAGES)]
+                for module in libraries.build(sources, temporary):
+                    archive.write(module, module.name)
+            finally:
+                sys.path[:] = original_path
+        archive.write(REPL / "browser_console.py", "browser_console.py")
+        archive.write(PACKAGES / "scheme_packages.py", "scheme_packages.py")
         archive.writestr("akku-catalog.json", catalog)
-        archive.write(WEB / "web_repl.sld", "web_repl.sld")
+        archive.write(REPL / "web_repl.sld", "web_repl.sld")
         package = package_dir()
         for source in sorted(package.rglob("*")):
             if source.suffix in {".py", ".sld", ".scm"}:
@@ -89,16 +97,16 @@ def build(*, catalog_dir=WEB / "akku", dist=DIST, documentation=True):
     copyfile(font / "files" / "lexend-deca-latin-wght-normal.woff2", dist / "lexend-deca.woff2")
     copyfile(font / "LICENSE", dist / "lexend-deca-LICENSE.txt")
     for name in ("favicon.png", "logo.png", "social-card.png", "style.css"):
-        copyfile(WEB / name, dist / name)
+        copyfile(WEB / "assets" / name, dist / name)
 
     copyfile(package_dir() / "browser_workers.js", release / "browser_workers.js")
     for name in ("repl.js", "demos.js", "worker.js"):
-        copyfile(WEB / name, release / name)
-    html = (WEB / "index.html").read_text().replace("./repl.js", f"./{release.name}/repl.js")
+        copyfile(REPL / name, release / name)
+    html = (REPL / "index.html").read_text().replace("./repl.js", f"./{release.name}/repl.js")
     (dist / "index.html").write_text(html)
     if documentation:
         subprocess.run(
-            [sys.executable, "-m", "web.build_docs", str(dist.resolve() / "docs")],
+            [sys.executable, "-m", "docgen.build_docs", str(dist.resolve() / "docs")],
             cwd=WEB.parent, check=True,
         )
 

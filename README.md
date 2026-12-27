@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="web/logo-dark.png">
-    <img src="web/logo.png" alt="Ocotillo" width="224">
+    <source media="(prefers-color-scheme: dark)" srcset="web/assets/logo-dark.png">
+    <img src="web/assets/logo.png" alt="Ocotillo" width="224">
   </picture>
 </h1>
 
@@ -323,9 +323,9 @@ Third-party material retains its existing licenses:
   and [213](tests/test_srfi213.scm) test suites retain their upstream MIT notices.
 - The bundled Chibi test suite and Scribble sources retain their BSD license
   notices in [tests/chibi/COPYING](tests/chibi/COPYING) and
-  [web/doc_sources/chibi/COPYING](web/doc_sources/chibi/COPYING).
+  [ocotillo/chibi/COPYING](ocotillo/chibi/COPYING).
 - The pinned R7RS report retains its own attribution and adaptation permission,
-  described in [web/doc_sources/README.md](web/doc_sources/README.md).
+  described in [docgen/sources/README.md](docgen/sources/README.md).
 - The XML sources retain their component notices for
   [SSAX](ocotillo/xml/ssax/LICENSE), [SXML Tools](ocotillo/xml/sxml-tools/LICENSE)
   and [WAK Common](ocotillo/xml/private/LICENSE). HTMLPrag includes its

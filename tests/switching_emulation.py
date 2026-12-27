@@ -3,7 +3,7 @@
 `ocotillo.runtime.srfi158_switching` gives a body a WebAssembly stack of its
 own on the one thread a browser's Python has. Here a thread stands in for
 each stack. Threads give the emulated stacks separate local storage.
-Only the Chromium tests in `web/smoke.mjs` exercise Pyodide's actual
+Only the Chromium tests in `web/tests/smoke.mjs` exercise Pyodide's actual
 context switches and isolation between suspended stacks.
 
     python tests/switching_emulation.py

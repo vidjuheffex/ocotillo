@@ -69,7 +69,7 @@ run`);
     const config = { wheel, indexURL, template: "4242" };
     OcotilloWorkers.registerWorkerFactory(py, (size) => {
       sizes.push(size);
-      const child = new Worker("../../embedded-worker.js", { type: "module" });
+      const child = new Worker("../../tests/embedded-worker.js", { type: "module" });
       if (size === 2 && sizes.length === 3) secondChild.resolve();
       const terminate = child.terminate.bind(child);
       child.terminate = () => { closed++; terminate(); };
@@ -88,7 +88,7 @@ run`);
     config.template = "changed";
     // A second registration affects only future pools. Exercise a loader
     // failure on that host without touching the first pool's snapshot.
-    OcotilloWorkers.registerWorkerFactory(py, () => new Worker("../../embedded-worker.js", { type: "module" }), () => ({}));
+    OcotilloWorkers.registerWorkerFactory(py, () => new Worker("../../tests/embedded-worker.js", { type: "module" }), () => ({}));
     let failed = "";
     try {
       await run.callPromising(`
@@ -122,7 +122,7 @@ run`);
         attempts++;
         if (mode === "construct") throw new Error("Construction failed");
         const fail = mode === "always" || (mode === "once" && attempts === 1);
-        const child = new Worker("../../embedded-worker.js" + (fail ? "?fail" : ""), { type: "module" });
+        const child = new Worker("../../tests/embedded-worker.js" + (fail ? "?fail" : ""), { type: "module" });
         const terminate = child.terminate.bind(child);
         const exit = Promise.withResolvers();
         exits.push(exit.promise);
