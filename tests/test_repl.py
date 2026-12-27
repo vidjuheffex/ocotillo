@@ -36,6 +36,7 @@ class VersionTests(unittest.TestCase):
         self.assertNotIn("Error", result.stderr)
         self.assertIn("scm> #t", result.stdout)
         self.assertIn("this-version", result.stdout)
+        self.assertIn(f"Ocotillo {ocotillo.__version__} REPL on {_python_version()}", result.stderr)
 
     def test_the_changelog_describes_this_version(self):
         changelog = (Path(__file__).parents[1] / "CHANGELOG.md").read_text()
