@@ -28,7 +28,7 @@ from ocotillo.runtime.fetch_url import parse_http_url, resolve_http_url
 
 class FetchTransportTests(unittest.TestCase):
     def test_configuration_uses_live_pair_constructor(self):
-        import ocotillo_fetch
+        import srfi291
         from ocotillo.runtime.pairs import Pair, scheme_list
         from ocotillo.runtime.symbols import string_to_symbol
 
@@ -37,8 +37,8 @@ class FetchTransportTests(unittest.TestCase):
         # cell as well as the dotted entry inside it.
         entry = Pair(string_to_symbol("redirect-limit"), 2)
         options = scheme_list(entry)
-        with patch.object(ocotillo_fetch, "cons", wraps=ocotillo_fetch.cons) as constructor:
-            self.assertEqual(ocotillo_fetch.configuration(options, ()), options)
+        with patch.object(srfi291, "cons", wraps=srfi291.cons) as constructor:
+            self.assertEqual(srfi291.configuration(options, ()), options)
         constructor.assert_any_call(entry.car, entry.cdr)
         constructor.assert_any_call(entry, ())
 

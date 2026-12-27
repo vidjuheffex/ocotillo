@@ -2,7 +2,7 @@
 ;; No Ocotillo internals, test SRFI, threads, or futures are required.
 ;; Run against a fresh instance of fetch_fixture.py; see fetch-conformance.md.
 (import (scheme base) (scheme process-context) (scheme write)
-        (ocotillo fetch) (srfi 180))
+        (srfi 291) (srfi 180))
 
 (define origin (cadr (command-line)))
 (define checks 0)

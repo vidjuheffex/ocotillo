@@ -24,6 +24,7 @@ def main():
             build / "ocotillo_fetch.py",
             build / "ocotillo_futures.py",
             build / "srfi290.py",
+            build / "srfi291.py",
             build / "ocotillo_future_core.py",
         ]
         runtime_files = sorted(

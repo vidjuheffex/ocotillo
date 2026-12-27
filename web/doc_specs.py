@@ -89,6 +89,7 @@ SRFIS = {
     222: Srfi("Compound Objects"),
     275: Srfi("URIs, IRIs, and Paths"),
     290: Srfi("Futures"),
+    291: Srfi("Fetch-style HTTP client"),
 }
 
 

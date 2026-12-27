@@ -166,7 +166,7 @@ class ProjectTests(unittest.TestCase):
 """)
         self.assertTrue(project.complete, project.diagnostics)
         fetch = self.binding(project, '(fetch "http', "fetch")
-        self.assertEqual(fetch["binding"]["origin"], "(ocotillo fetch)")
+        self.assertEqual(fetch["binding"]["origin"], "(srfi 291)")
         self.assertEqual(fetch["binding"]["signature"], "(fetch input . init)")
         alias = self.binding(project, "(abort-signal-timeout 1)", "abort-signal-timeout")["binding"]
         self.assertEqual(self.text_at(project, alias["definition"]), "abort-signal-timeout")
@@ -177,7 +177,7 @@ class ProjectTests(unittest.TestCase):
         self.assertIn("seconds", alias["signature"])
         accessor = self.binding(project, "(response-status response)", "response-status")
         self.assertEqual(self.text_at(project, accessor["binding"]["definition"]), "response-status")
-        self.assertTrue(accessor["binding"]["definition"]["file"].endswith("ocotillo_fetch.sld"))
+        self.assertTrue(accessor["binding"]["definition"]["file"].endswith("srfi291.sld"))
 
     def test_python_direct_imports_and_dots(self):
         marker = self.root / "executed"

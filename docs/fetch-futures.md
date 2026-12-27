@@ -2,7 +2,7 @@
 
 Ocotillo provides these networking and concurrency libraries:
 
-- `(ocotillo fetch)` for HTTP requests, responses and streaming bodies.
+- `(srfi 291)` or `(ocotillo fetch)` for HTTP requests, responses and streaming bodies.
 - `(ocotillo futures)` for concurrent Scheme computations, including
   operations unrelated to HTTP.
 - `(ocotillo executors)` for bounded concurrency and graceful shutdown.
@@ -12,7 +12,10 @@ Ocotillo provides these networking and concurrency libraries:
 
 ## Fetch
 
-`(ocotillo fetch)` provides synchronous HTTP(S) requests for Scheme. Its
+`(srfi 291)` provides synchronous HTTP(S) requests following the
+[SRFI 291 draft](https://srfi.schemers.org/srfi-291/).
+`(ocotillo fetch)` re-exports the same bindings, so requests, responses
+and parameter settings are shared across both imports. The
 request, redirect, and response semantics use the
 [WHATWG Fetch snapshot of 30 November 2026](https://fetch.spec.whatwg.org/commit-snapshots/d6b1dec85d149401525a3b0f16fe1022a8733218/)
 as the comparison baseline.
@@ -20,7 +23,7 @@ as the comparison baseline.
 ### Send JSON
 
 ```scheme
-(import (scheme base) (ocotillo fetch) (srfi 180))
+(import (scheme base) (srfi 291) (srfi 180))
 
 (define (save-score url score)
   (let ((out (open-output-string)))
@@ -34,7 +37,7 @@ as the comparison baseline.
           (error "Score upload failed" (response-status r) (response-text r))))))
 ```
 
-`response-json` is included with `(ocotillo fetch)`. This example imports
+`response-json` is included with `(srfi 291)`. This example imports
 `(srfi 180)` to write the outgoing JSON.
 
 ### Requests and responses
