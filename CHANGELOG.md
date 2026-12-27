@@ -9,6 +9,11 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Import the draft Fetch-style HTTP client as `(srfi 291)`. Existing
+  `(ocotillo fetch)` imports re-export the same bindings.
+
 ## [0.15.7] - 2026-12-26
 
 ### Changed

@@ -39,6 +39,7 @@
     (cond-expand
       ((and (library (ocotillo python))
             (library (ocotillo futures))
+            (library (srfi 291))
             (library (ocotillo fetch))) #t)
       (else #f)))
   (test-assert "legacy extension imports have no bundled aliases"

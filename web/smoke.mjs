@@ -180,7 +180,7 @@ try {
   assert.match(await transcript.textContent(), /\n#t\n$/);
 
   // Fetch must use the same URL profile in the browser build, too.
-  await enter('(import (scheme base) (ocotillo fetch))\n(request-url (make-request "HTTPS://FAß.example:443/a/../caf%C3%A9/%FF%GG?#fragment"))');
+  await enter('(import (scheme base) (ocotillo fetch) (prefix (srfi 291) draft:))\n(request-url (draft:make-request "HTTPS://FAß.example:443/a/../caf%C3%A9/%FF%GG?#fragment"))');
   assert.match(await transcript.textContent(), /\n"https:\/\/xn--fa-hia\.example\/caf%C3%A9\/%FF%GG\?#fragment"\n$/);
   const fetchURL = new URL("index.html", page.url()).href;
   await enter('(let ((r (fetch ' + JSON.stringify(fetchURL) + '))) (and (response-ok? r) (> (string-length (response-text r)) 0)))');

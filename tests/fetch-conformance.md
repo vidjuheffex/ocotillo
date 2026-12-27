@@ -1,7 +1,7 @@
 # Portable Fetch SRFI conformance checks
 
 The standalone Scheme program [fetch_conformance.scm](fetch_conformance.scm)
-uses R7RS-small, SRFI 180 and the proposed Fetch library. It does not import
+uses R7RS-small, SRFI 180 and the SRFI 291 draft library. It does not import
 Ocotillo internals, Python, futures, SRFI 18 or a testing SRFI.
 
 Start a fresh local fixture service:
