@@ -47,8 +47,75 @@ def source_records(path, *, fold_case=False, active=()):
             yield path, row
 
 
+def analyzed_records(path, *, library_path=(), source_cache=None):
+    """Join direct Scribble records to the compiler's selected library exports.
+
+    Keep direct definitions intact, including their exact case-lambda clauses.
+    A file can contain several independent libraries. Analyze each in isolation.
+    """
+    from ocotillo.lang.analysis import ProjectAnalysis
+    from ocotillo.lang.syntax import root
+    from ocotillo.runtime.symbols import string_to_symbol
+
+    groups = []
+    for file, row in source_records(path):
+        if row.car.name == "library":
+            groups.append([])
+        if groups:
+            groups[-1].append((file, row))
+
+    for index, rows in enumerate(groups):
+        project = ProjectAnalysis(path, library_path=library_path, source_cache=source_cache,
+                                  declaration_index=index if len(groups) > 1 else None)
+        if project.entry_exports is None:
+            # A missing feature provider or an expansion limit can stop a
+            # declaration before the compiler reaches its export table.
+            yield from rows
+            continue
+
+        bindings = {root(export.internal): project.info.get(export.key)
+                    for export in project.entry_exports}
+        local = set()
+        for file, row in rows:
+            if row.car.name == "export":
+                continue
+            if row.car.name in {"syntax", "procedure", "value"}:
+                local.add(row.cdr.car)
+            if row.car.name == "value":
+                # An initializer can expand to a lambda. Keep the written
+                # definition's line and annotation when adding its formals.
+                item = bindings.get(row.cdr.car)
+                if item and item.kind == "procedure" and item.scheme_signatures:
+                    row = scheme_list(string_to_symbol("procedure"), *row.cdr,
+                                      *item.scheme_signatures)
+            yield file, row
+
+        label = project.labels[project.receiver_types.entry]
+        for export in project.entry_exports:
+            internal, public = root(export.internal), root(export.external)
+            fields = [string_to_symbol("export"), internal, public]
+            item = bindings[internal]
+            if item and item.definition and item.language == "scheme" and internal not in local:
+                span = item.definition
+                kind = item.kind if item.kind in {"procedure", "syntax"} else "value"
+                row = scheme_list(string_to_symbol(kind), string_to_symbol(item.name),
+                                  span.line, item.scheme_comment or "", *item.scheme_signatures)
+                if item.origin == label:
+                    yield Path(span.file), row
+                    local.add(internal)
+                else:
+                    # Carry the binding's source through transformed import
+                    # sets, even if the import itself was conditional.
+                    fields.extend((item.origin, row))
+            yield path, scheme_list(*fields)
+
+
 def inventories(sources):
-    """Read library files as data, preserving separate declaration scopes."""
+    """Read each requested file once and share only immutable dependency reads."""
+    from ocotillo.lang.source_cache import SourceCache
+
+    cache = SourceCache()
+    roots = [path if path.is_dir() else path.parent for path in sources]
     files = set()
     for path in sources:
         if not path.exists():
@@ -60,13 +127,11 @@ def inventories(sources):
                 continue
             files.add(file)
             rows = []
-            for _, row in source_records(file):
-                if row.car.name == "library":
-                    if rows:
-                        yield scheme_list(*rows)
-                    rows = [row]
-                elif rows:
-                    rows.append(row)
+            for _, row in analyzed_records(file, library_path=roots, source_cache=cache):
+                if row.car.name == "library" and rows:
+                    yield scheme_list(*rows)
+                    rows = []
+                rows.append(row)
             if rows:
                 yield scheme_list(*rows)
 

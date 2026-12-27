@@ -5,7 +5,8 @@ import inspect
 import ocotillo
 from ocotillo import libraries, names
 from ocotillo.lang.module import EXPORT_TABLE, entry_libraries
-from ocotillo.documentation import source_records
+from ocotillo.documentation import analyzed_records
+from ocotillo.lang.source_cache import SourceCache
 from ocotillo.lang.syntax import ModuleEnv, list_items, source
 from ocotillo.runtime.control_runtime import Parameter
 from ocotillo.runtime.symbols import Symbol
@@ -19,11 +20,11 @@ PRIVATE_LIBRARIES = frozenset({
 })
 
 
-def definitions(path):
+def definitions(path, *, source_cache=None):
     """Adapt shared source records to the manual's compiler inventory."""
     result = {}
     root = ocotillo.package_dir().parent.resolve()
-    for file, row in source_records(path):
+    for file, row in analyzed_records(path, source_cache=source_cache):
         if row.car.name in {"import", "export"}:
             continue
         kind, name, line, comment, *signatures = row
@@ -71,8 +72,9 @@ def extract():
         (spec, path) for path in libraries.bundled_libraries().values()
         for spec, declared in entry_libraries(path) if declared
     ]
+    cache = SourceCache()
     source_defs = {
-        libraries.module_name(spec): definitions(path) for spec, path in specs
+        libraries.module_name(spec): definitions(path, source_cache=cache) for spec, path in specs
     }
     result = []
     for spec, path in specs:

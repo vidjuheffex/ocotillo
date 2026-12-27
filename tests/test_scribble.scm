@@ -42,4 +42,17 @@
   (test-assert (string-contains md "{#binding-66}"))
   (test-assert (string-contains md "href=\"#binding-66\""))
   (test-assert (not (string-contains md "hidden"))))
+(let* ((facade '((library (facade) 1 "")
+                 (export p:get lookup "(records)" (procedure get 7 "Read a field." (record)))))
+       (tree (documentation-reference (list facade))))
+  (test-equal "use the public name for an analyzed re-export"
+              '((code "(lookup record)")) ((sxpath '(article section section pre code)) tree))
+  (test-assert (string-contains (documentation->html tree) "Read a field."))
+  (let* ((source '((library (records) 1 "") (export get get)
+                   (procedure get 7 "See \\ref{get}." (obj))))
+         (page (documentation->html (documentation-reference (list source facade)))))
+    (test-assert "prefer written formals" (string-contains page "(lookup obj)"))
+    (test-assert "keep the declaring library's reference"
+                 (string-contains page "href=\"#library-287265636f72647329-binding-676574\""))
+    (test-assert (not (string-contains page "Read a field.")))))
 (test-end "shared documentation")

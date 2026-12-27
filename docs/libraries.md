@@ -73,8 +73,10 @@ generated page separate from handwritten guides. For a specific URL, use
 Repeat `--source` to combine several files or directories on one page. Use
 `--format html` for an HTML article or `--format xml` for XML.
 
-The command reads `.sld` files and follows local includes. It lists every
-explicit export, including renamed bindings. A reference such as
+The command reads `.sld` files and follows local includes. It lists exports
+from the active `cond-expand` branches, including renamed bindings. Put a
+`;;>` comment before a `define-values` form to document all its names, or
+above a record field to describe its accessor and modifier. A reference such as
 `\ref{square}` links within the library. Use `\ref["(example math)"]{square}`
 to name another library in the build. Unknown targets and unsupported
 commands fail the build. See [supported markup](development.md#generating-the-documentation)
@@ -99,8 +101,9 @@ The result is ordinary SXML, ready for queries and transformations.
 For complete library source strings, pass a list of `documentation-source`
 results to `documentation-reference`. Render the resulting `*TOP*` tree with
 `documentation->html`, `documentation->xml` or `documentation->markdown`.
-The CLI handles file discovery and include expansion. The Scheme procedure
-reports include directives as data.
+The CLI handles file discovery, includes and compiler analysis. The Scheme
+procedure reads direct declarations, reports include directives as data and
+leaves macros and conditional branches unexpanded.
 
 ## Process XML and HTML
 

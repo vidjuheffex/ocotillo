@@ -1,4 +1,4 @@
-"""Compiler-backed source index for the language server.
+"""Compiler-backed source index for editor and documentation tools.
 
 Drive the real expander with declarations and inert values. Never execute
 the application, load its Python modules, or run its procedural macros.
@@ -25,8 +25,9 @@ from ocotillo.lang.source_cache import ResolutionLimit, file_stamp, watch_stamp
 from ocotillo.lang.source_info import Binding as Info, Source
 from ocotillo.lang.syntax import (
     MISSING, Global, ModuleEnv, SourceSpan, identifier_span, module_of,
-    root, written_in,
+    root, scheme_list, strip, written_in,
 )
+from ocotillo.runtime.symbols import string_to_symbol
 
 # These are compiler code, not Python modules selected by the workspace.
 # No arbitrary macro or transformer procedure is ever called.
@@ -69,6 +70,15 @@ class Occurrence:
     site: ImportSite | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class Export:
+    """A selected export with both written identifiers and its snapshot binding."""
+
+    internal: object
+    external: object
+    key: object
+
+
 def library_label(spec):
     if isinstance(spec, str):
         return module._python_name(spec)
@@ -90,12 +100,16 @@ class AnalysisExpander(expand.Expander):
         self.head_steps = 0
 
     def toplevel(self, form):
+        outer = self.project.declaration_span
+        self.project.declaration_span = self.project.span_of(form)
         try:
             self.project.step()
             yield from super().toplevel(form)
         except (SyntaxError, RecursionError) as error:
             # Never synthesize a binding or scope after a malformed declaration.
             self.project.expansion_error(self.filename, error, form)
+        finally:
+            self.project.declaration_span = outer
 
     def expand(self, form, env, tail=False, loop=None, written=None):
         self.project.step()
@@ -253,11 +267,14 @@ class ProjectAnalysis:
 
     def __init__(self, path, *, text=None, library_path=(), work_limit=DEFAULT_WORK_LIMIT,
                  overlays=None, source_cache=None, completion=None, signature=False,
-                 dependency_cache=None, source_char_limit=DEFAULT_SOURCE_CHAR_LIMIT):
+                 dependency_cache=None, source_char_limit=DEFAULT_SOURCE_CHAR_LIMIT,
+                 declaration_index=None):
         self.path = Path(path).resolve()
         self.completion = completion
         self.signature = signature
         self.call_sites = defaultdict(set)
+        self.entry_exports = None
+        self.declaration_span = None
         self.entry_includes = 0
         self.context_owner = None
         self.context_unavailable = False
@@ -311,6 +328,12 @@ class ProjectAnalysis:
             self.record_source(self.path, text, file_stamp(self.path))
         try:
             forms, positions = self.read_forms(self.path)
+            if declaration_index is not None:
+                # Each define-library introduces a separate top-level scope.
+                declarations = [form for form in forms if self.declared_library((form,))]
+                if not 0 <= declaration_index < len(declarations):
+                    raise AnalysisGap("library declaration unavailable")
+                forms = (declarations[declaration_index],)
             declared = self.declared_library(forms)
             analysis_path = self.path
             if (self.path.suffix == ".scm" and declared is None
@@ -668,6 +691,42 @@ class ProjectAnalysis:
                 and head.file == span.file and span.start < head.start < span.end):
             self.call_sites[span.start].add((span.end, head.start, head.end, kind))
 
+    def lambda_formals(self, value):
+        """Recover a Scheme formal list, including rest and keyword parameters."""
+        parameters = [string_to_symbol(self.parameter_names[v])
+                      if v in self.parameter_names else v.name for v in value.parameters]
+        if value.keywords:
+            parameters.append(scheme_list([v.name for v in value.keywords]))
+        return scheme_list(parameters, value.rest.name if value.rest is not None else ())
+
+    def procedure_formals(self, value):
+        """Read parameter lists from expanded IR without invoking any factory."""
+        if type(value) is ir.Lambda:
+            return (self.lambda_formals(value),)
+        if type(value) is not ir.Call or type(value.function) is not ir.PyRef:
+            return ()
+        callee = value.function
+        args = value.arguments
+        if not callee.constant:
+            return ()
+        if (callee.module == "ocotillo.runtime.control_runtime"
+                and callee.attributes == ("case_lambda",)
+                and all(type(clause) is ir.Lambda for clause in args[1:])):
+            return tuple(self.lambda_formals(clause) for clause in args[1:])
+        if callee.module == "ocotillo.runtime.records":
+            # The compiler quotes constructor fields in the requested order.
+            # The remaining procedures have fixed arities but no written formals.
+            if (callee.attributes == ("record_constructor",)
+                    and len(args) == 3 and type(args[2]) is ir.Const):
+                return (args[2].value,)
+            if callee.attributes == ("record_predicate",):
+                return (scheme_list([string_to_symbol("obj")]),)
+            if callee.attributes == ("record_accessor",):
+                return (scheme_list([string_to_symbol("record")]),)
+            if callee.attributes == ("record_modifier",):
+                return (scheme_list([string_to_symbol("record"), string_to_symbol("value")]),)
+        return ()
+
     def note_procedure(self, key, value):
         item = self.info.get(key)
         if item is None:
@@ -677,16 +736,17 @@ class ProjectAnalysis:
                 and value.function.attributes == ("scheme_keyword_procedure",)
                 and len(value.arguments) == 1):
             value = value.arguments[0]
-        if type(value) is not ir.Lambda:
+        signatures = self.procedure_formals(value)
+        if not signatures:
             return False
         item.kind = "procedure"
-        parameters = [self.parameter_names.get(v, v.name.name) for v in value.parameters]
-        if value.rest is not None:
-            parameters += [".", value.rest.name.name]
-        if value.keywords:
-            parameters.append("(" + " ".join(v.name.name for v in value.keywords) + ")")
-        item.signature = "(" + " ".join([item.name, *parameters]) + ")"
-        item.documentation = item.documentation or value.doc
+        item.scheme_signatures = signatures
+        name = string_to_symbol(item.name)
+        labels = tuple(expand.source(expand.Pair(name, args)) for args in signatures)
+        item.signature = labels[0]
+        item.overloads = labels if len(labels) > 1 else ()
+        if type(value) is ir.Lambda:
+            item.documentation = item.documentation or value.doc
         return True
 
     def receiver_type(self, node):
@@ -793,15 +853,23 @@ class ProjectAnalysis:
             source = self.sources[span.file]
             item = self.info.get(key)
             if item is None:
+                # A macro use can bind several identifiers on later lines.
+                # Prefer a field's own note, and never borrow another file's.
+                comment = source.preceding_comment(span)
+                form = self.declaration_span
+                if (not comment and scope == "module" and form and form.file == span.file
+                        and form.start <= span.start < form.end):
+                    comment = source.preceding_comment(form)
                 item = self.info[key] = Info(
                     name, kind, self.labels.get(module_of(env), str(span.file)),
                     definition=source.span(span.start, span.end),
-                    documentation=source.preceding_comment(span), scope=scope,
+                    documentation=comment, scheme_comment=comment, scope=scope,
                 )
             if kind == "syntax":
                 macro = binding.default if type(binding) is expand.SyntaxParameter else binding
                 if type(macro) is expand.SyntaxRules:
-                    item.signature = "\n".join(expand.source(pattern) for pattern, _ in macro.rules)
+                    item.scheme_signatures = tuple(strip(pattern) for pattern, _ in macro.rules)
+                    item.signature = "\n".join(expand.source(p) for p in item.scheme_signatures)
 
     def stage_exports(self, expander, node):
         """Publish independently known bindings even after an expansion gap."""
@@ -826,6 +894,29 @@ class ProjectAnalysis:
         env.globals[module.EXPORT_TABLE].update(dict.fromkeys(missing, _UNKNOWN_EXPORT))
         if env.exported_properties:
             env.exported_properties.update(dict.fromkeys(missing))
+
+        self.observe_exports(env, expander.written_exports.values())
+        expander.written_exports.clear()
+
+    def observe_exports(self, env, declarations):
+        """Keep source order and binding identity, even for partial libraries."""
+        exports = []
+        for datum in declarations:
+            if expand.identifier_q(datum):
+                internal = external = datum
+            else:
+                _, internal, external = expand.list_items(datum)
+            name = names.munge(root(internal).name)
+            key = env.macros.get(name)
+            if key is None:
+                if name in env.binding_aliases:
+                    key = self.key_for(env.binding_aliases[name])
+                else:
+                    key = self.global_key(env, name)
+            exports.append(Export(internal, external, key))
+        if env is self.receiver_types.entry:
+            self.entry_exports = exports
+        return exports
 
     def import_plan(self, spec, *, site=None):
         """Let the compiler select, rename and prefix even the unknown names."""

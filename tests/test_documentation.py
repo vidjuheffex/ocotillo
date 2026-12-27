@@ -72,6 +72,8 @@ class DocumentationTests(unittest.TestCase):
         metadata = definitions(ROOT / "ocotillo" / "srfi" / "srfi18.sld")
         self.assertIn("CPython", metadata[("srfi", 18)]["scribble"])
         self.assertIn("NotImplementedError", metadata["thread-terminate!"]["scribble"])
+        boxes = definitions(ROOT / "ocotillo" / "srfi" / "srfi195.sld")
+        self.assertEqual(boxes["box?"]["scheme_formals"], ["(obj)"])
 
     def test_original_chibi_scribble_suite(self):
         with tempfile.TemporaryDirectory() as cache:
@@ -145,6 +147,99 @@ class DocumentationTests(unittest.TestCase):
                 self.assertIn(expected, run.stderr)
                 self.assertEqual(page.read_text(), "existing page")
 
+    def test_compiler_selected_exports_and_inert_expansion(self):
+        """Trace active declarations, generated bindings and a renamed re-export."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            src = root / "src"
+            src.mkdir()
+            (src / "trap.py").write_text(
+                "from pathlib import Path\nPath(__file__).with_suffix('.ran').touch()\n"
+                "def touch(): pass\n"
+            )
+            (src / "points.sld").write_text(r'''(define-library (points)
+  (import (scheme base) (scheme case-lambda) (only trap touch))
+  (cond-expand
+    ((and ocotillo (library (scheme base)))
+     (export make-point point? x set-x! width height scale)
+     (include "points.scm"))
+    (else (export inactive) (include "missing.scm")))
+  (begin
+    (define-syntax generate
+      (syntax-rules ()
+        ((_ name) (define (name factor . rest) factor))))
+    ;;> See \ref{x}.
+    (generate scale)
+    (define-syntax opaque (begin (touch) (lambda (form) form)))
+    (opaque never-execute)
+    (touch)))''')
+            (src / "points.scm").write_text(r'''(define-record-type point
+  (make-point y x) point?
+  ;;> Read the horizontal component.
+  (x x set-x!)
+  (y hidden-y))
+;;> Dimensions in pixels.
+(define-values
+  (width height)
+  (values 10 20))''')
+            (src / "view.sld").write_text(r'''(define-library (view)
+  (import (scheme base) (scheme case-lambda))
+  (cond-expand
+    (ocotillo (import (prefix (only (points) scale) p:))
+              (export (rename p:scale zoom))))
+  (export lookup unknown identity)
+  (begin
+    (define-syntax make-id (syntax-rules () ((_ x) (lambda (x) x))))
+    ;;> Return the argument.
+    (define identity (make-id arg))
+    (cond-expand
+      ((not ocotillo) (define (lookup wrong) #f))
+      (else
+        ;;> Find a point.
+        (define lookup (case-lambda (() #f) ((name) name)))))))''')
+            dest = root / "page.md"
+            run = subprocess.run(
+                [sys.executable, "-m", "ocotillo", "docs", "-s", str(src), "-o", str(dest)],
+                cwd=ROOT, capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertFalse((src / "trap.ran").exists())
+            self.assertFalse((src / ".scheme-build").exists())
+            text = dest.read_text()
+            for signature in ("(make-point y x)", "(point? obj)", "(x record)",
+                              "(set-x! record value)", "(scale factor . rest)",
+                              "(zoom factor . rest)", "(lookup)", "(lookup name)"):
+                self.assertIn(signature, text)
+            self.assertIn("(identity arg)", text)
+            self.assertIn("Return the argument.", text)
+            self.assertIn("<code>unknown</code>", text)
+            self.assertIn("Find a point.", text)
+            self.assertEqual(text.count("Dimensions in pixels."), 2)
+            self.assertEqual(text.count("Read the horizontal component."), 2)
+            self.assertEqual(text.count('href="#library-28706f696e747329-binding-78"'), 2)
+            for private in ("inactive", "wrong", "hidden-y", "never-execute", "generate"):
+                self.assertNotIn(private, text)
+
+    def test_undecidable_conditional_keeps_direct_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            src = root / "partial.sld"
+            src.write_text(r'''(define-library (partial)
+  (import (scheme base))
+  (cond-expand ((library (unavailable external)) (export guessed)))
+  (export known)
+  (begin
+    ;;> Still visible.
+    (define (known x) x)))''')
+            page = root / "index.html"
+            run = subprocess.run(
+                [sys.executable, "-m", "ocotillo", "docs", "-s", str(src), "-o", str(page)],
+                cwd=ROOT, capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertIn("Still visible.", page.read_text())
+            self.assertIn("(known x)", page.read_text())
+            self.assertNotIn("guessed", page.read_text())
 
     def test_generated_reference(self):
         with tempfile.TemporaryDirectory() as directory:

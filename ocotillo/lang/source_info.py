@@ -115,3 +115,7 @@ class Binding:
     overloads: tuple[str, ...] = ()
     instance_overloads: tuple[str, ...] = ()
     overload_definitions: tuple[Span, ...] = ()
+    # Scheme formals or syntax patterns, before formatting for the editor.
+    scheme_signatures: tuple[object, ...] = ()
+    # Only source markup, separate from the editor's docstring fallback.
+    scheme_comment: str | None = None
