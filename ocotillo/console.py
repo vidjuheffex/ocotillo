@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import builtins
 import sys
+import sysconfig
 from code import InteractiveConsole
 from contextlib import contextmanager, suppress
 from pathlib import Path
@@ -144,6 +145,12 @@ def create_console(
     return console
 
 
+def _python_version() -> str:
+    """Identify the interpreter build even if the GIL was enabled at runtime."""
+    suffix = "t" if sysconfig.get_config_var("Py_GIL_DISABLED") else ""
+    return f"Python {sys.version_info.major}.{sys.version_info.minor}{suffix}"
+
+
 def interact(
     locals: dict[str, object] | None = None,
     *,
@@ -159,6 +166,6 @@ def interact(
     console = create_console(locals, import_base=import_base, show_python=show_python)
     base_status = "(scheme base) imported" if import_base else "no libraries imported"
     banner = (
-        f"Ocotillo REPL; {base_status}; build cache: {libraries.build_dir()}\nCtrl-D exits."
+        f"Ocotillo REPL on {_python_version()}; {base_status}; build cache: {libraries.build_dir()}\nCtrl-D exits."
     )
     console.interact(banner=banner)

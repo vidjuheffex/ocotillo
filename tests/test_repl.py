@@ -6,8 +6,10 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import ocotillo
+from ocotillo.console import _python_version
 
 
 class VersionTests(unittest.TestCase):
@@ -17,6 +19,12 @@ class VersionTests(unittest.TestCase):
             text=True, capture_output=True, check=True,
         )
         self.assertEqual(result.stdout, f"Ocotillo {version('ocotillo-scheme')}\n")
+
+    def test_banner_identifies_the_python_build(self):
+        for disabled, suffix in [(0, ""), (1, "t")]:
+            with self.subTest(disabled=disabled), patch("sysconfig.get_config_var", return_value=disabled):
+                expected = f"Python {sys.version_info.major}.{sys.version_info.minor}{suffix}"
+                self.assertEqual(_python_version(), expected)
 
     def test_features_name_the_version(self):
         source = "(import (scheme write))\n(write (and (memq 'ocotillo (features)) #t))\n"

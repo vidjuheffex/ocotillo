@@ -11,6 +11,9 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- The terminal REPL shows the Python version at startup, with a `t` suffix
+  for free-threaded builds such as Python 3.14t.
+
 - Import the draft Fetch-style HTTP client as `(srfi 291)`. Existing
   `(ocotillo fetch)` imports re-export the same bindings.
 
