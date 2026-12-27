@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.15.7] - 2026-12-26
+
 ### Changed
 
 - `ocotillo docs` follows active `cond-expand` branches and documents
@@ -963,7 +965,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.6...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.7...HEAD
+[0.15.7]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.6...v0.15.7
 [0.15.6]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.5...v0.15.6
 [0.15.5]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.4...v0.15.5
 [0.15.4]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.3...v0.15.4
