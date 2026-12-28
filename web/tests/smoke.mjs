@@ -470,6 +470,15 @@ log`);
       (parameterize ((pp:pp-width 40)) (pp:pp-width)))`);
   assert.match(await transcript.textContent(), /\n\(4 "Ocotillo" #f #t 40\)\n$/);
 
+  await enter(`(import (srfi 214) (prefix (srfi 250) ord:) (prefix (srfi 128) cmp:))
+(let ((fv (flexvector 1 2)) (ht (ord:make-hash-table (cmp:make-default-comparator))))
+  (flexvector-copy! fv 1 fv)
+  (flexvector-remove-range! fv 2)
+  (ord:hash-table-set! ht 1 'a 2 'b 3 'c)
+  (ord:hash-table-delete! ht 1 2)
+  (list (flexvector->vector fv) (ord:hash-table-values ht)))`);
+  assert.match(await transcript.textContent(), /\n\(#\(1 1\) #\(c\)\)\n$/);
+
   // The suites that the tests run on a Python with threads, without what
   // needs a thread there.
   for (const suite of ["test_srfi158.scm", "test_srfi190.scm"]) {

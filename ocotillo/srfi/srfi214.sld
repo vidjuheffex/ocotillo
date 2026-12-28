@@ -1,3 +1,5 @@
+;;> A private Scheme record owns a Python list. Its length is the live
+;;> element count. Conversion to or from a vector copies the selected slice.
 (define-library (srfi 214)
   (export ; Constructors
           make-flexvector flexvector
@@ -41,6 +43,7 @@
           generator->flexvector flexvector->generator)
 
   (import (scheme base)
+          ocotillo.lang.dot_syntax
           (scheme case-lambda)
           (scheme write)
           (srfi 1)

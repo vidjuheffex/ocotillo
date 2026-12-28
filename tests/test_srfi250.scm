@@ -1871,4 +1871,25 @@
 ;; eval: (put 'test-values 'scheme-indent-function 2)
 ;; End:
 
+(let* ((calls 0)
+       (cmp (make-comparator exact-integer? = <
+              (lambda (k) (set! calls (+ calls 1)) k)))
+       (ht (make-hash-table cmp)))
+  (do ((i 0 (+ i 1))) ((= i 256)) (hash-table-set! ht i i))
+  (set! calls 0)
+  (do ((i 0 (+ i 1))) ((= i 256)) (hash-table-delete! ht i))
+  (test-assert "sequential deletion has linear hash work" (< calls (* 6 256)))
+  (test-assert "drained table" (hash-table-empty? ht)))
+
+(let* ((cmp (make-comparator exact-integer? = < (lambda (k) 7)))
+       (ht (hash-table cmp 1 'a 2 'b 3 'c 4 'd 5 'e)))
+  (hash-table-delete! ht 1 3)
+  (hash-table-set! ht 4 'updated 1 'new)
+  (test-equal "order after collision and reinsertion" #(2 4 5 1) (hash-table-keys ht))
+  (test-equal "values survive compaction" #(b updated e new) (hash-table-values ht))
+  (let ((copy (hash-table-copy ht)))
+    (test-assert "default immutable copy" (not (hash-table-mutable? copy)))
+    (test-error "immutable cursor" assertion-violation?
+      (hash-table-cursor-value-set! copy (hash-table-cursor-first copy) 'bad))))
+
 (test-end "SRFI 250")

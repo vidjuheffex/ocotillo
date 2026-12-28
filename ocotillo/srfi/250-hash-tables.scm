@@ -148,7 +148,7 @@
   (if (< (hash-table-size ht)
          (* (vector-length (hash-table-keys-vector ht))
             (/ 1 *growth-rate*)))
-      (hash-table-prune-dead-entries! ht #f)
+      (hash-table-prune-dead-entries! ht)
       ;; otherwise, actually grow the entries array
       (let* ((old-size (vector-length (hash-table-keys-vector ht)))
              (new-size (max (floor (* old-size *growth-rate*))
@@ -159,73 +159,38 @@
         (vector-copy! new-values 0 (hash-table-values-vector ht))
         (hash-table-keys-vector-set! ht new-keys)
         (hash-table-values-vector-set! ht new-values)
-        (hash-table-prune-dead-entries! ht #f))))
+        (hash-table-prune-dead-entries! ht))))
 
-(define (hash-table-prune-dead-entries! ht fast?)
-  ;; NB only set fast? to #t if you are going to be rehashing all
-  ;; entries anyway!
-  (unless (eqv? (hash-table-size ht) (hash-table-next-entry ht))
-    (let loop ((from-idx 0)
-               (to-idx 0))
-      ;;(display from-idx) (newline) (display to-idx) (newline) (newline)
-      (cond ((>= from-idx (hash-table-next-entry ht))
-             (vector-fill! (hash-table-keys-vector ht)
-                           *unfilled*
-                           (hash-table-size ht)
-                           (hash-table-next-entry ht))
-             (vector-fill! (hash-table-values-vector ht)
-                           *unfilled*
-                           (hash-table-size ht)
-                           (hash-table-next-entry ht))
-             (hash-table-next-entry-set! ht (hash-table-size ht)))
-            ((deletion? (vector-ref (hash-table-keys-vector ht) from-idx))
-             (unless fast?
-               (let ((deleted-bucket (vector-ref (hash-table-values-vector ht) from-idx)))
-                 (compact-array-delete! (hash-table-compact-index ht)
-                                        deleted-bucket)
-                 (let loop ((deleted-bucket deleted-bucket)
-                            (examine-bucket (+ deleted-bucket 1)))
-                   (let ((examine-bucket
-                          (modulo examine-bucket
-                                  (compact-array-length
-                                   (hash-table-compact-index ht)))))
-                     (let ((collision-idx
-                            (compact-array-ref (hash-table-compact-index ht)
-                                               examine-bucket)))
-                       (when collision-idx
-                         (let* ((key (vector-ref (hash-table-keys-vector ht)
-                                                 collision-idx))
-                                (new-bucket
-                                 (if (deletion? key)
-                                     (vector-ref (hash-table-values-vector ht)
-                                                 collision-idx)
-                                     (hash-table-bucket-for-key ht key))))
-                           (if (eqv? new-bucket deleted-bucket)
-                               (begin
-                                 (compact-array-set! (hash-table-compact-index ht)
-                                                     deleted-bucket
-                                                     collision-idx)
-                                 (compact-array-delete! (hash-table-compact-index ht)
-                                                        examine-bucket)
-                                 (loop examine-bucket (+ examine-bucket 1)))
-                               (loop deleted-bucket (+ examine-bucket 1))))))))))
-             (loop (+ from-idx 1) to-idx))
-            ((eqv? from-idx to-idx) (loop (+ from-idx 1) (+ to-idx 1)))
-            (else
-             (vector-set! (hash-table-keys-vector ht)
-                          to-idx
-                          (vector-ref (hash-table-keys-vector ht) from-idx))
-             (vector-set! (hash-table-values-vector ht)
-                          to-idx
-                          (vector-ref (hash-table-values-vector ht) from-idx))
-             (unless fast?
-               (compact-array-set! (hash-table-compact-index ht)
-                                   (hash-table-bucket-for-key
-                                    ht
-                                    (vector-ref (hash-table-keys-vector ht)
-                                                to-idx))
-                                   to-idx))
-             (loop (+ from-idx 1) (+ to-idx 1)))))))
+(define (hash-table-prune-dead-entries! ht)
+  (unless (= (hash-table-size ht) (hash-table-next-entry ht))
+    ;; Rebuild once. Repairing a probe chain for every deleted bucket
+    ;; repeatedly scans the same cluster for consecutive integer keys.
+    (hash-table-reindex! ht (max 2 (* 2 (hash-table-size ht))))))
+
+(define (hash-table-reindex! ht capacity)
+  (let ((keys (hash-table-keys-vector ht))
+        (vals (hash-table-values-vector ht))
+        (limit (hash-table-next-entry ht))
+        (index (make-compact-array capacity)))
+    (hash-table-compact-index-set! ht index)
+    (hash-table-compact-index-max-fill-set! ht (floor (* capacity 2/3)))
+    ;; Copy live entries forward in insertion order. Each bucket points
+    ;; into the already compacted prefix, even during collision probing.
+    (let loop ((src 0) (dst 0))
+      (cond
+        ((= src limit)
+         (vector-fill! keys *unfilled* dst limit)
+         (vector-fill! vals *unfilled* dst limit)
+         (hash-table-next-entry-set! ht dst))
+        ((deletion? (vector-ref keys src))
+         (loop (+ src 1) dst))
+        (else
+         (let ((key (vector-ref keys src)))
+           (unless (= src dst)
+             (vector-set! keys dst key)
+             (vector-set! vals dst (vector-ref vals src)))
+           (compact-array-set! index (hash-table-bucket-for-key ht key) dst)
+           (loop (+ src 1) (+ dst 1))))))))
 
 (define (hash-table-prune-dead-entries-at-end! ht)
   (let loop ((idx (- (hash-table-next-entry ht) 1)))
@@ -239,24 +204,8 @@
       (loop (- idx 1)))))
 
 (define (hash-table-grow-compact-index! ht)
-  ;; this parameter isn't tunable: the compact index is always between
-  ;; 1/2 and 2/3 full except when the table is brand new
-  (let* ((new-size (ceiling (* (compact-array-length (hash-table-compact-index ht))
-                               4/3)))
-         (new-compact-index (make-compact-array new-size)))
-    ;; take the opportunity to prune dead entries, since we have to
-    ;; iterate all of them anyway
-    (hash-table-prune-dead-entries! ht #t)
-    (hash-table-compact-index-set! ht new-compact-index)
-    (hash-table-compact-index-max-fill-set! ht (floor (* new-size 2/3)))
-    (let loop ((idx 0))
-      (unless (>= idx (vector-length (hash-table-keys-vector ht)))
-        (let ((key (vector-ref (hash-table-keys-vector ht) idx)))
-          (unless (unfilled? key)
-            (compact-array-set! new-compact-index
-                                (hash-table-bucket-for-key ht key)
-                                idx)
-            (loop (+ idx 1))))))))
+  (hash-table-reindex! ht (ceiling (* (compact-array-length (hash-table-compact-index ht))
+                                      4/3))))
 
 ;; #t if the hash table’s compact index has to grow to accommodate the
 ;; next association added
@@ -426,7 +375,7 @@
           (hash-table-size-set! ht (- (hash-table-size ht) n-deleted))
           (when (> (- (hash-table-next-entry ht) (hash-table-size ht))
                    (* 1/3 (hash-table-size ht)))
-            (hash-table-prune-dead-entries! ht #f))
+            (hash-table-prune-dead-entries! ht))
           n-deleted)
         (if (hash-table-delete-one! ht (car more-keys))
             (loop (+ n-deleted 1) (cdr more-keys))
@@ -545,6 +494,8 @@
           (hash-table-cursor-value ht cur)))
 
 (define (hash-table-cursor-value-set! ht cur val)
+  (unless (hash-table-mutable? ht)
+    (assertion-violation 'hash-table-cursor-value-set! "hash table is immutable" ht))
   (vector-set! (hash-table-values-vector ht) cur val))
 
 (define (hash-table-cursor-at-end? ht cur)
@@ -676,7 +627,6 @@
    ht))
 
 (define (hash-table-prune! proc ht)
-  (define original-size (hash-table-size ht))
   (unless (hash-table-mutable? ht)
     (assertion-violation 'hash-table-prune!
                          "hash table is immutable"
@@ -685,9 +635,9 @@
     (if (hash-table-cursor-at-end? ht cur)
         (begin
           (hash-table-prune-dead-entries-at-end! ht)
-          (when (> (- (hash-table-next-entry ht) original-size)
+          (when (> (- (hash-table-next-entry ht) (hash-table-size ht))
                    (* 1/3 (hash-table-size ht)))
-            (hash-table-prune-dead-entries! ht #f))
+            (hash-table-prune-dead-entries! ht))
           n-deleted)
         (let-values (((k v) (hash-table-cursor-key+value ht cur)))
           (if (and (proc k v)
@@ -697,8 +647,13 @@
                 (loop (hash-table-cursor-next ht cur) (+ n-deleted 1)))
               (loop (hash-table-cursor-next ht cur) n-deleted))))))
 
-(define (hash-table-copy ht mutable?)
-  (hash-table-prune-dead-entries! ht #f)
+(define hash-table-copy
+  (case-lambda
+    ((ht) (hash-table-copy ht #f))
+    ((ht mutable?) (copy-table ht mutable?))))
+
+(define (copy-table ht mutable?)
+  (hash-table-prune-dead-entries! ht)
   (if mutable?
       (%make-hash-table (hash-table-type-test-function ht)
                         (hash-table-hash-function ht)
@@ -768,7 +723,7 @@
      (cond ((hash-table-cursor-at-end? ht_2 cur) #t)
            ((hash-table-contains? ht_1
                                   (hash-table-cursor-key ht_2 cur))
-            (loop (hash-table-cursor-next ht_1 cur)))
+            (loop (hash-table-cursor-next ht_2 cur)))
            (else #f)))))
 
 
