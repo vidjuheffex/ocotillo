@@ -460,6 +460,16 @@ log`);
     assert.ok(tries < 20, await transcript.textContent());
   }
 
+  // Check prebuilt syntax, collection dependencies and host bridges in WASM.
+  await enter(`(import (srfi 197) (srfi 171) (srfi 112)
+          (prefix (srfi 19) cal:) (prefix (srfi 193) cmd:)
+          (prefix (srfi 272 advanced) pp:))
+(list (chain '(1 2 3) (list-transduce (tfilter odd?) + 0 _))
+      (implementation-name) (cmd:script-file)
+      (cal:time? (cal:current-time))
+      (parameterize ((pp:pp-width 40)) (pp:pp-width)))`);
+  assert.match(await transcript.textContent(), /\n\(4 "Ocotillo" #f #t 40\)\n$/);
+
   // The suites that the tests run on a Python with threads, without what
   // needs a thread there.
   for (const suite of ["test_srfi158.scm", "test_srfi190.scm"]) {

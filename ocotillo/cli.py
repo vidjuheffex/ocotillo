@@ -31,6 +31,7 @@ def run(path, argv=None, *, library_path=(), build_dir=None, prebuilt=None,
     or writing their generated Python caches, retaining Scheme code locations.
     """
     from ocotillo.lang.module import Compiler, main_module
+    from ocotillo.runtime.system_interface import running_script
 
     file = Path(path).resolve(strict=True)
     source = file.read_text("utf8")
@@ -43,9 +44,10 @@ def run(path, argv=None, *, library_path=(), build_dir=None, prebuilt=None,
     # As for a Python script, modules beside the program can be imported.
     sys.path.insert(0, str(file.parent))
     sys.argv = [str(path), *(argv or ())]
-    Compiler(
-        vars(module), filename=str(file), source_locations=source_libraries,
-    ).run(source)
+    with running_script(file):
+        Compiler(
+            vars(module), filename=str(file), source_locations=source_libraries,
+        ).run(source)
 
 
 def repl(*, library_path=(), build_dir=None, import_base=True, show_python=False):
