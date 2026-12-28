@@ -1,0 +1,518 @@
+"""Private persistent-frame experiment over Ocotillo's expanded Scheme IR.
+
+The control stack is immutable; lexical locations are deliberately shared.
+Only selected definitions use this small VM. Unsupported forms are rejected.
+"""
+
+from __future__ import annotations
+
+import ast
+import asyncio
+import importlib
+import operator
+from contextvars import ContextVar
+from dataclasses import dataclass
+
+from ocotillo import libraries, names
+from ocotillo.lang import ir
+from ocotillo.lang.emit import Emitter
+from ocotillo.runtime import base_runtime, control_runtime as control
+from ocotillo.runtime.pairs import Pair, list_to_py, py_to_list
+
+_ACTIVE = ContextVar("persistent_machine", default=None)
+_UNSET = object()
+_PENDING = object()
+
+OPS = {"+": operator.add, "-": operator.sub, "*": operator.mul,
+       "==": operator.eq, "<": operator.lt, ">": operator.gt,
+       "<=": operator.le, ">=": operator.ge}
+
+
+class Unsupported(RuntimeError):
+    pass
+
+
+@dataclass(slots=True)
+class Cell:
+    value: object = _UNSET
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class Code:
+    parameters: tuple
+    rest: object
+    instructions: tuple
+    name: object = None
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class Frame:
+    code: Code
+    pc: int
+    operands: tuple
+    env: dict
+    parent: Frame | None
+    depth: int
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class Closure:
+    code: Code
+    env: dict
+    runtime: Runtime
+
+    def __call__(self, *args):
+        if _ACTIVE.get() is not None:
+            raise Unsupported("cannot reenter selected Scheme through an opaque Python callback")
+        return self.runtime.start(self, *args)
+
+    def bind(self, args):
+        n = len(self.code.parameters)
+        if len(args) < n or (self.code.rest is None and len(args) != n):
+            raise TypeError("wrong number of arguments")
+        env = self.env | {var: Cell(value) for var, value in zip(self.code.parameters, args)}
+        if self.code.rest is not None:
+            env[self.code.rest] = Cell(py_to_list(args[n:]))
+        return env
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class Wind:
+    before: object
+    after: object
+    parent: Wind | None
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class Continuation:
+    """Reusable control state delimited by a selected machine entry."""
+
+    runtime: Runtime
+    frame: Frame | None
+    wind: Wind | None
+
+    def __call__(self, *values):
+        if _ACTIVE.get() is not None:
+            raise Unsupported("continuation crossed an opaque Python callback")
+        return self.runtime.start(self, *values)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class Complete:
+    value: object
+
+
+@dataclass(slots=True)
+class Suspended:
+    runtime: Runtime
+    frame: Frame | None
+    future: object
+    wind: Wind | None
+    resumed: bool = False
+
+    def resume(self):
+        if self.resumed:
+            raise RuntimeError("wait already resumed")
+        self.resumed = True
+        return self.runtime.resume(self.frame, self.runtime.touch(self.future), self.wind)
+
+
+class Builder:
+    def __init__(self):
+        self.instructions = []
+
+    def emit(self, op, arg=None):
+        self.instructions.append((op, arg))
+        return len(self.instructions) - 1
+
+    def patch(self, at):
+        op, _ = self.instructions[at]
+        self.instructions[at] = (op, len(self.instructions))
+
+    @classmethod
+    def procedure(cls, node):
+        if node.keywords:
+            raise Unsupported("keyword parameters")
+        b = cls()
+        b.expr(node.body, tail=True)
+        b.emit("return")
+        return Code(tuple(node.parameters), node.rest, tuple(b.instructions), node.name)
+
+    def expr(self, node, tail=False):
+        k = type(node)
+        if k is ir.Const:
+            if node.literal_builder:
+                raise Unsupported("literal builder")
+            self.emit("const", node.value)
+        elif k is ir.Python:
+            self.emit("const", node.value)
+        elif k is ir.LocalRef:
+            self.emit("local", node.variable)
+        elif k is ir.GlobalRef:
+            self.emit("global", (node.module, node.name))
+        elif k is ir.PyRef:
+            self.emit("py", (node.module, node.attributes))
+        elif k is ir.Lambda:
+            self.emit("closure", self.procedure(node))
+        elif k is ir.If:
+            self.expr(node.test)
+            no = self.emit("false")
+            self.expr(node.consequent, tail)
+            end = self.emit("jump")
+            self.patch(no)
+            self.expr(node.alternate, tail)
+            self.patch(end)
+        elif k is ir.Seq:
+            for item in node.items[:-1]:
+                self.expr(item)
+                self.emit("pop")
+            self.expr(node.items[-1], tail)
+        elif k is ir.Let:
+            for value in node.values:
+                self.expr(value)
+            self.emit("bind", tuple(node.variables))
+            self.expr(node.body, tail)
+        elif k is ir.Scope:
+            self.emit("allocate", tuple(node.variables))
+            if not node.items:
+                self.emit("const", None)
+            for i, (var, item) in enumerate(node.items):
+                last = i == len(node.items) - 1
+                self.expr(item, tail and last and var is None)
+                if var is not None:
+                    self.emit("set", var)
+                if not last:
+                    self.emit("pop")
+        elif k is ir.SetLocal:
+            self.expr(node.value)
+            self.emit("set", node.variable)
+        elif k is ir.SetGlobal:
+            if node.module is not None or node.publish:
+                raise Unsupported("published or imported global assignment")
+            self.expr(node.value)
+            self.emit("set_global", node.name)
+        elif k is ir.NamedLet:
+            # Fresh lexical location for the recursive binding and a new
+            # activation for every iteration, including captured variables.
+            for value in node.values:
+                self.expr(value)
+            self.emit("named", (node.tag, self.procedure(
+                ir.Lambda(node.parameters, None, node.body, name=node.name)
+            ), len(node.values), tail))
+        elif k is ir.Call:
+            if node.keywords:
+                raise Unsupported("keyword calls")
+            self.expr(node.function)
+            for arg in node.arguments:
+                self.expr(arg)
+            self.emit("tail" if tail else "call", len(node.arguments))
+        elif k is ir.Primitive:
+            for arg in node.arguments:
+                self.expr(arg)
+            self.emit("primitive", (node.operator, len(node.arguments)))
+        else:
+            raise Unsupported(k.__name__)
+
+
+def primitive(op, args):
+    if op in ir.Primitive.COMPARISONS:
+        return all(OPS[op](a, b) for a, b in zip(args, args[1:]))
+    if len(args) == 1:
+        return -args[0]
+    value = args[0]
+    for arg in args[1:]:
+        value = OPS[op](value, arg)
+    return value
+
+
+class Runtime:
+    def __init__(self, compiler):
+        self.globals = compiler.env
+        self.touch = self.globals.get(names.munge("touch"))
+        self.register = self.globals.get(names.munge("future-on-ready!"))
+        self.max_depth = 0
+
+    def start(self, proc, *args):
+        state = self.enter(proc, *args)
+        if isinstance(state, Suspended):
+            raise Unsupported("pending future requires asynchronous entry")
+        return state.value
+
+    def enter(self, proc, *args):
+        code = Code((), None, tuple([("const", proc), *[("const", a) for a in args],
+                                     ("tail", len(args)), ("return", None)]))
+        return self._drive(code, 0, [], {}, None, None)
+
+    def resume(self, frame, value, wind=None):
+        if frame is None:
+            return Complete(value)
+        return self._drive(frame.code, frame.pc, [*frame.operands, value], frame.env, frame.parent, wind)
+
+    def _drive(self, code, pc, stack, env, parent, wind):
+        token = _ACTIVE.set(self)
+        try:
+            return self._loop(code, pc, stack, env, parent, wind)
+        finally:
+            _ACTIVE.reset(token)
+
+    def _loop(self, code, pc, stack, env, parent, wind):
+        while True:
+            op, arg = code.instructions[pc]
+            pc += 1
+            if op == "const":
+                stack.append(arg)
+            elif op == "local":
+                value = env[arg].value
+                if value is _UNSET:
+                    raise RuntimeError("uninitialized lexical location")
+                stack.append(value)
+            elif op == "global":
+                module, name = arg
+                scope = self.globals if module is None else libraries.module_globals(self.globals, module)
+                stack.append(scope[name])
+            elif op == "py":
+                module, attrs = arg
+                value = importlib.import_module(module)
+                for attr in attrs:
+                    value = getattr(value, attr)
+                stack.append(value)
+            elif op == "closure":
+                stack.append(Closure(arg, env, self))
+            elif op == "false":
+                if stack.pop() is False:
+                    pc = arg
+            elif op == "jump":
+                pc = arg
+            elif op == "pop":
+                stack.pop()
+            elif op == "bind":
+                values = stack[-len(arg):] if arg else []
+                if arg:
+                    del stack[-len(arg):]
+                env = env | {var: Cell(value) for var, value in zip(arg, values)}
+            elif op == "allocate":
+                env = env | {var: Cell() for var in arg}
+            elif op == "set":
+                env[arg].value = stack.pop()
+                stack.append(None)
+            elif op == "set_global":
+                self.globals[arg] = stack.pop()
+                stack.append(None)
+            elif op == "primitive":
+                operator_, n = arg
+                values = stack[-n:]
+                del stack[-n:]
+                stack.append(primitive(operator_, values))
+            elif op == "wind_push":
+                wind = Wind(*arg, wind)
+            elif op == "wind_leave":
+                if arg is not None and wind is not arg:
+                    raise AssertionError("wind transition mismatch")
+                wind = wind.parent
+            elif op == "wind_enter":
+                if wind is not arg.parent:
+                    raise AssertionError("wind transition mismatch")
+                wind = arg
+            elif op == "map_next":
+                fn, lists, rev, collect = arg
+                value = stack.pop()
+                code, pc, stack = map_code(fn, lists, Pair(value, rev) if collect else rev, collect), 0, []
+            elif op == "restore":
+                target, result = arg
+                if target is None:
+                    return Complete(result)
+                code, pc, stack, env, parent = (target.code, target.pc,
+                    [*target.operands, result], target.env, target.parent)
+            elif op in ("call", "tail", "named", "return", "values_tail"):
+                if op == "return":
+                    result = stack.pop()
+                    target = parent
+                else:
+                    if op == "values_tail":
+                        proc = arg
+                        value = stack.pop()
+                        args = value.items if type(value) is control.Values else (value,)
+                        tail = True
+                    elif op == "named":
+                        var, nested, n, tail = arg
+                        args = tuple(stack[-n:]) if n else ()
+                        if n:
+                            del stack[-n:]
+                        cell = Cell()
+                        proc = cell.value = Closure(nested, env | {var: cell}, self)
+                    else:
+                        n, tail = arg, op == "tail"
+                        args = tuple(stack[-n:]) if n else ()
+                        if n:
+                            del stack[-n:]
+                        proc = stack.pop()
+                    depth = (parent.depth if parent else 0) + 1
+                    target = parent if tail else Frame(code, pc, tuple(stack), env, parent, depth)
+                    if not tail:
+                        self.max_depth = max(self.max_depth, depth)
+
+                    while True:
+                        if isinstance(proc, Closure):
+                            if proc.runtime is not self:
+                                raise Unsupported("cross-runtime closure")
+                            code, pc, stack, env, parent = proc.code, 0, [], proc.bind(args), target
+                            break
+                        if isinstance(proc, Continuation):
+                            if proc.runtime is not self:
+                                raise Unsupported("cross-runtime continuation")
+                            destination = proc
+                            result = control.values(*args)
+                            if wind is not destination.wind:
+                                code = transition(wind, destination, result)
+                                pc, stack, env, parent = 0, [], {}, None
+                                proc = Closure(code, {}, self)
+                                break
+                            target = proc.frame
+                            break
+                        if proc is control.call_cc:
+                            proc, = args
+                            args = (Continuation(self, target, wind),)
+                            continue
+                        if proc is control.apply:
+                            proc, *items, rest = args
+                            suffix, _ = list_to_py(rest)
+                            args = (*items, *suffix)
+                            continue
+                        if proc is base_runtime.map_ or proc is base_runtime.for_each:
+                            fn, *lists = args
+                            if not lists:
+                                raise TypeError("expected at least one list")
+                            code = map_code(fn, tuple(lists), (), proc is base_runtime.map_)
+                            proc, args = Closure(code, {}, self), ()
+                            continue
+                        if proc is control.dynamic_wind:
+                            before, body, after = args
+                            code = Code((), None, (
+                                ("const", before), ("call", 0), ("pop", None),
+                                ("wind_push", (before, after)),
+                                ("const", body), ("call", 0), ("wind_leave", None),
+                                ("const", after), ("call", 0), ("pop", None),
+                                ("return", None),
+                            ))
+                            proc, args = Closure(code, {}, self), ()
+                            continue
+                        if proc is control.call_with_values:
+                            producer, consumer = args
+                            code = Code((), None, (
+                                ("const", producer), ("call", 0), ("values_tail", consumer),
+                            ))
+                            proc, args = Closure(code, {}, self), ()
+                            continue
+                        if proc is self.touch and proc is not None:
+                            if len(args) != 1:
+                                raise Unsupported("timed touch")
+                            future, = args
+                            result = self.touch(future, 0, lambda: _PENDING)
+                            if result is _PENDING:
+                                return Suspended(self, target, future, wind)
+                            break
+                        result = proc(*args)
+                        break
+                    if isinstance(proc, Closure):
+                        continue
+                if target is None:
+                    return Complete(result)
+                code, pc, stack, env, parent = (target.code, target.pc,
+                    [*target.operands, result], target.env, target.parent)
+            else:
+                raise AssertionError(op)
+
+
+def map_code(fn, lists, rev, collect):
+    if not all(type(item) is Pair for item in lists):
+        value = py_to_list(reversed(list_to_py(rev)[0])) if collect else None
+        return Code((), None, (("const", value), ("return", None)))
+    # Snapshot the unconsumed tails and privately accumulated prefix in each
+    # continuation. Never mutate a prefix captured by a callback's call/cc.
+    args = tuple(item.car for item in lists)
+    tails = tuple(item.cdr for item in lists)
+    steps = (("const", fn), *(("const", arg) for arg in args),
+             ("call", len(args)), ("map_next", (fn, tails, rev, collect)))
+    return Code((), None, steps)
+
+
+def transition(current, destination, value):
+    """Emit a persistent wind transition, exiting inner then entering outer."""
+    old = set()
+    w = current
+    while w is not None:
+        old.add(w)
+        w = w.parent
+    entering = []
+    common = destination.wind
+    while common is not None and common not in old:
+        entering.append(common)
+        common = common.parent
+    steps = []
+    while current is not common:
+        steps.extend((("wind_leave", current), ("const", current.after),
+                      ("call", 0), ("pop", None)))
+        current = current.parent
+    for w in reversed(entering):
+        steps.extend((("const", w.before), ("call", 0), ("pop", None), ("wind_enter", w)))
+    steps.append(("restore", (destination.frame, value)))
+    return Code((), None, tuple(steps))
+
+
+async def wait_ready(register, future):
+    loop = asyncio.get_running_loop()
+    signal = loop.create_future()
+
+    def complete():
+        if not signal.done():
+            signal.set_result(None)
+
+    withdraw = register(future, lambda _: loop.call_soon_threadsafe(complete))
+    try:
+        await signal
+    finally:
+        withdraw()
+
+
+async def run(runtime, proc, *args):
+    state = runtime.enter(proc, *args)
+    while isinstance(state, Suspended):
+        await wait_ready(runtime.register, state.future)
+        state = state.resume()
+    return state.value
+
+
+class PersistentEmitter(Emitter):
+    def __init__(self, runtime, module):
+        super().__init__(module)
+        self.runtime = runtime
+        self.index = 0
+
+    def statements(self, node):
+        if type(node) is not ir.Define or type(node.value) is not ir.Lambda:
+            return super().statements(node)
+        code = Builder.procedure(node.value)
+        statements = super().statements(node)
+        # Preserve stock declaration/publication order; replace only the
+        # generated definition. The private constant is not serializable.
+        key = f"_Z_persistent_constant_{id(self)}_{self.index}"
+        self.index += 1
+        self.runtime.globals[key] = Closure(code, {}, self.runtime)
+        for i, statement in enumerate(statements):
+            if isinstance(statement, ast.FunctionDef) and statement.name == node.name:
+                statements[i] = ast.copy_location(ast.Assign(
+                    [ast.Name(node.name, ast.Store())], ast.Name(key, ast.Load())
+                ), statement)
+                return statements
+        raise Unsupported("unexpected emitted lambda definition")
+
+
+def compile_persistent(compiler, source, runtime=None):
+    runtime = Runtime(compiler) if runtime is None else runtime
+    original = compiler._emitter
+    compiler._emitter = PersistentEmitter(runtime, compiler.module)
+    try:
+        compiler.run(source, "<persistent-frames>")
+    finally:
+        compiler._emitter = original
+    return runtime

@@ -1,0 +1,10 @@
+(import (srfi 64))
+(define runner (test-runner-simple))
+(test-with-runner runner
+  (test-begin "persistent selected procedures")
+  (test-equal "initial return" 42 (selected 41))
+  (test-equal "first reinstatement" 43 (saved 2))
+  (test-equal "second reinstatement" 44 (saved 3))
+  (test-end "persistent selected procedures"))
+(define persistent-fails (test-runner-fail-count runner))
+(define persistent-passes (test-runner-pass-count runner))
