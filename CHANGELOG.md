@@ -11,7 +11,10 @@ minor number and anything else raises the patch number.
 
 - Desktop `(ocotillo executors)` now reuses native threads across jobs.
   Each job retains a fresh Scheme thread identity and the submitter’s
-  parameter bindings. Browser tasks and ordinary `async` are unchanged.
+  parameter bindings.
+- Desktop `spawn`, `make-eager-future` and worker-backed `async` reuse idle
+  threads. Busy workers do not limit the number of active futures. Browser
+  tasks and event-loop selection are unchanged.
 
 ## [0.15.10] - 2026-12-28
 

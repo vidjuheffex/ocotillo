@@ -329,6 +329,24 @@ The browser REPL uses JSPI. All return the same kind of Scheme future.
 `await`, `touch` or `await-all`. Both policies inherit parameter bindings at
 creation time. Completed outcomes are retained for subsequent waits.
 
+### Desktop thread reuse
+
+When `async` runs on a desktop worker, it shares the same idle thread
+cache as `spawn` and `make-eager-future`. An idle thread can run the next
+job. If all threads are busy, Ocotillo starts another one. A parent can
+therefore wait for a nested future even when every existing worker is
+busy. Use [an explicit executor](#executors) to limit concurrency.
+
+Each interpreter currently keeps up to eight idle threads for up to 30
+seconds each. These are implementation choices. There is no guarantee
+that two jobs will run on the same thread. Each job gets a fresh Scheme
+thread identity, its own parameter bindings and a fresh Python context.
+Python `threading.local` objects can survive between jobs. Clear any
+request-specific thread-local data before returning from a Python callback.
+
+This cache leaves lazy futures, explicit SRFI 18 threads, browser tasks
+and event-loop selection unchanged.
+
 ### Desktop event loops
 
 A standalone script can [start asyncio with `(run-asyncio main)`](python.md#running-a-standalone-asyncio-program)
