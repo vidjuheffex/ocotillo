@@ -264,3 +264,21 @@ For runtime source loading and evaluation, see
 [(scheme load)](https://vidjuheffex.github.io/ocotillo/docs/reference/scheme_load/),
 [(scheme eval)](https://vidjuheffex.github.io/ocotillo/docs/reference/scheme_eval/) and
 [(scheme r5rs)](https://vidjuheffex.github.io/ocotillo/docs/reference/scheme_r5rs/).
+
+## Bindings and pipelines
+
+Import SRFI 5 with a prefix to keep the standard `let` in scope. SRFI 197
+passes each result to the placeholder in the next step. SRFI 156 turns
+comparisons containing placeholders into predicates.
+
+```scheme
+(import (scheme base) (srfi 1) (prefix (srfi 5) extended:)
+        (srfi 156) (srfi 197))
+(extended:let ((low 0) xs -1 2 4)
+  (chain xs (filter (is low < _) _) (apply + _))) ; => 6
+```
+
+For optional defaults use SRFI 227, for currying use SRFI 232, and for
+procedure combinators use SRFI 235. SRFI 239 destructures pairs, empty lists
+and dotted tails. SRFI 145 checks assumptions and evaluates diagnostics
+only on failure.
