@@ -43,6 +43,9 @@ class Code:
     rest: object
     instructions: tuple
     name: object = None
+    # Optional private compiled-block table; synthetic control code stays interpreted.
+    blocks: tuple | None = None
+    leaf: bool = False
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -62,7 +65,16 @@ class Closure:
     runtime: Runtime
 
     def __call__(self, *args):
-        if _ACTIVE.get() is not None:
+        active = _ACTIVE.get()
+        if self.code.leaf and (active is None or active is self.runtime):
+            if active is self.runtime:
+                return self.runtime.run_leaf(self, *args)
+            token = _ACTIVE.set(self.runtime)
+            try:
+                return self.runtime.run_leaf(self, *args)
+            finally:
+                _ACTIVE.reset(token)
+        if active is not None:
             raise Unsupported("cannot reenter selected Scheme through an opaque Python callback")
         return self.runtime.start(self, *args)
 
@@ -232,6 +244,12 @@ class Runtime:
         self.register = self.globals.get(names.munge("future-on-ready!"))
         self.max_depth = 0
 
+    def foreign_call(self, proc, args):
+        return proc(*args)
+
+    def direct_iterate(self, fn):
+        return False
+
     def start(self, proc, *args):
         state = self.enter(proc, *args)
         if isinstance(state, Suspended):
@@ -257,6 +275,12 @@ class Runtime:
 
     def _loop(self, code, pc, stack, env, parent, wind):
         while True:
+            if code.blocks is not None:
+                # The compiled backend performs all straight-line work in
+                # generated Python. Only control transfers enter this dispatcher.
+                while pc >= 0:
+                    pc, env = code.blocks[pc](self, stack, env)
+                pc = ~pc
             op, arg = code.instructions[pc]
             pc += 1
             if op == "const":
@@ -346,6 +370,10 @@ class Runtime:
                         if n:
                             del stack[-n:]
                         proc = stack.pop()
+                    if (not tail and isinstance(proc, Closure) and proc.code.leaf
+                            and proc.runtime is self):
+                        stack.append(proc(*args))
+                        continue
                     depth = (parent.depth if parent else 0) + 1
                     target = parent if tail else Frame(code, pc, tuple(stack), env, parent, depth)
                     if not tail:
@@ -355,6 +383,10 @@ class Runtime:
                         if isinstance(proc, Closure):
                             if proc.runtime is not self:
                                 raise Unsupported("cross-runtime closure")
+                            if proc.code.leaf:
+                                result = proc(*args)
+                                proc = None
+                                break
                             code, pc, stack, env, parent = proc.code, 0, [], proc.bind(args), target
                             break
                         if isinstance(proc, Continuation):
@@ -382,6 +414,9 @@ class Runtime:
                             fn, *lists = args
                             if not lists:
                                 raise TypeError("expected at least one list")
+                            if self.direct_iterate(fn):
+                                result = proc(fn, *lists)
+                                break
                             code = map_code(fn, tuple(lists), (), proc is base_runtime.map_)
                             proc, args = Closure(code, {}, self), ()
                             continue
@@ -411,7 +446,7 @@ class Runtime:
                             if result is _PENDING:
                                 return Suspended(self, target, future, wind)
                             break
-                        result = proc(*args)
+                        result = self.foreign_call(proc, args)
                         break
                     if isinstance(proc, Closure):
                         continue
@@ -483,6 +518,8 @@ async def run(runtime, proc, *args):
 
 
 class PersistentEmitter(Emitter):
+    builder = Builder
+
     def __init__(self, runtime, module):
         super().__init__(module)
         self.runtime = runtime
@@ -491,7 +528,7 @@ class PersistentEmitter(Emitter):
     def statements(self, node):
         if type(node) is not ir.Define or type(node.value) is not ir.Lambda:
             return super().statements(node)
-        code = Builder.procedure(node.value)
+        code = self.builder.procedure(node.value)
         statements = super().statements(node)
         # Preserve stock declaration/publication order; replace only the
         # generated definition. The private constant is not serializable.
