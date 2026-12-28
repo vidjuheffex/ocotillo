@@ -76,6 +76,7 @@ TEST_FILES = (
     TEST_DIR / "test_srfi18.scm",
     TEST_DIR / "test_futures.scm",
     TEST_DIR / "test_run_asyncio.scm",
+    TEST_DIR / "test_scheduler.scm",
     TEST_DIR / "test_executors.scm",
     TEST_DIR / "test_srfi27.scm",
     TEST_DIR / "test_srfi28.scm",

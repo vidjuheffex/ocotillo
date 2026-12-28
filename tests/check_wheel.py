@@ -234,8 +234,10 @@ def main():
 """)
         check(run("ocotillo", keywords) == "42", "the installed keyword extension")
         standalone = write("plain/asyncio-main.scm", """
-(import (scheme base) (scheme write) (ocotillo python) (srfi 290))
-(define (main) (+ 1 (await (async 41))))
+(import (scheme base) (scheme write) (ocotillo python) (srfi 290) (ocotillo scheduler))
+(define (main)
+  (with-scheduler (current-scheduler)
+    (lambda () (+ 1 (await (async 41))))))
 (display (run-asyncio main))
 """)
         check(run("ocotillo", standalone) == "42", "the installed asyncio entry point")

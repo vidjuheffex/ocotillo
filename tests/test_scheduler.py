@@ -92,6 +92,60 @@ class SchedulerTests(unittest.TestCase):
         self.assertEqual(self.seen, [42])
         self.assertTrue(self.queue.timers[0].cancelled)
 
+    def test_scheme_queue_receives_worker_notification(self):
+        self.c.env["enqueue"] = self.queue.call_soon
+        self.c.env["post"] = self.queue.call_soon_threadsafe
+        self.c.env["arm"] = lambda delay, callback: self.queue.call_later(delay, callback).cancel
+        self.c.run("""
+          (import (ocotillo scheduler))
+          (define host-queue (make-scheduler enqueue (lambda (f) (post f)) arm))
+          (define (start)
+            (with-scheduler host-queue
+              (lambda ()
+                (async (await job 5) (eq? host-queue (current-scheduler))))))
+        """)
+        result = self.c.env["start"]()
+        self.queue.tick()
+        worker = threading.Thread(target=lambda: self.job.publish(lambda: 42))
+        worker.start()
+        worker.join()
+        self.assertEqual(self.queue.senders, [worker.ident])
+        self.queue.tick()
+        self.assertIs(self.c.env["touch"](result, 0), True)
+        self.assertTrue(self.queue.timers[0].cancelled)
+        self.assertIsNone(current_scheduler())
+
+    def test_scheme_rebinding_preserves_host_worker_policy(self):
+        self.c.run("(import (ocotillo scheduler))")
+        self.c.env["thread"] = threading.get_ident
+        callback = self.callback("""
+          (with-scheduler (current-scheduler)
+            (lambda () (async (thread))))
+        """)
+        with use_scheduler(self.queue, worker_producers=True):
+            future = callback()
+        self.assertFalse(self.queue.ready)
+        self.assertNotEqual(self.c.env["touch"](future, 3), threading.get_ident())
+        self.assertIsNone(current_scheduler())
+
+    def test_scheme_binding_unwinds_when_host_disposes_handler(self):
+        self.c.run("(import (ocotillo scheduler))")
+        self.c.env["nested"] = nested = Queue()
+        handler = ScheduledHandler(self.queue)
+        handler(self.callback("""
+          (dynamic-wind
+            (lambda () (record (current-scheduler)))
+            (lambda ()
+              (with-scheduler nested
+                (lambda () (record (current-scheduler)) (await job))))
+            (lambda () (record (current-scheduler))))
+        """))
+        self.assertIsNone(current_scheduler())
+        handler.close()
+        self.assertEqual(self.seen, [self.queue, nested, self.queue])
+        self.assertFalse(self.job.callbacks._pending)
+        self.assertIsNone(current_scheduler())
+
     def test_scheduler_selection_and_thread_boundaries(self):
         self.assertIsNone(current_scheduler())
         seen = []

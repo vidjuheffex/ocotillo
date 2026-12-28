@@ -368,6 +368,48 @@ boundary and await it back in the Scheme task. Outside a resumable body,
 `touch` remains synchronous. A loop thread cannot block waiting on its own
 pending task. Python hosts can subscribe with `future-on-ready!` instead.
 
+### Supplying a host scheduler from Scheme
+
+Use `(ocotillo scheduler)` when a desktop application already owns an event
+loop. Importing the library does not start a loop or change the current one.
+A host supplies three ordinary Scheme procedures. No class is required.
+
+```scheme
+(import (scheme base) (ocotillo scheduler) (srfi 290))
+
+(define (make-dispatch enqueue post start-timer)
+  (let ((host (make-scheduler enqueue post start-timer)))
+    (lambda (thunk)
+      (with-scheduler host
+        (lambda () (async (thunk)))))))
+```
+
+The returned procedure accepts a zero-argument Scheme procedure and returns
+a future immediately. The host keeps processing events. Each scheduled
+procedure can use `await` and resume on the host thread.
+
+| Argument | What the host provides |
+| --- | --- |
+| `(enqueue thunk)` | Queue the thunk for a later turn on the owner thread. |
+| `(post thunk)` | Queue the thunk on that same thread, safely from **any** thread. |
+| `(start-timer seconds thunk)` | Schedule a one-shot callback and return a zero-argument procedure to cancel it. Cancellation must be safe after firing. |
+
+Always queue callbacks, even when called on the owner thread. The scheduler
+will ignore late notifications for a completed wait.
+
+`(current-scheduler)` returns the bound host, the running desktop asyncio
+loop, or `#f` when neither is present. `(with-scheduler host thunk)` calls
+the thunk immediately and returns its values. It restores the previous
+binding on return, error or escape. New `async` tasks capture the selected
+host. A task already in progress keeps its original loop for resumptions.
+Use `async` as shown above to start a resumable task from a synchronous
+callback. A binding alone cannot suspend a synchronous caller.
+
+Reactive Qt supplies its own scheduler at signal and mount boundaries.
+Rebinding that current scheduler preserves its worker policy. Browser
+tasks continue using JSPI. In the browser `current-scheduler` returns
+`#f` and `with-scheduler` rejects desktop bindings.
+
 ### Supplying a host scheduler from Python
 
 A host binds its scheduler at the point where an event enters Scheme.
@@ -381,10 +423,9 @@ host implements three operations on its existing loop.
 | `call_soon_threadsafe(callback)` | Queue it on that thread from any thread, including a worker finishing a future. |
 | `call_later(seconds, callback)` | Schedule it once after a relative delay and return a handle with `cancel()`. |
 
-A Scheme host can implement these methods with [`(ocotillo classes)`](https://vidjuheffex.github.io/ocotillo/docs/reference/ocotillo_classes/#subclassing-python-types).
-Derive the adapter from Python's `object` and use `call-soon`,
-`call-soon-threadsafe` and `call-later`. Ocotillo exposes those methods
-to Python with underscores. A timer handle also needs a `cancel` method.
+A scheduler created by [`make-scheduler`](#supplying-a-host-scheduler-from-scheme)
+also implements this protocol. Ocotillo wraps the Scheme cancellation
+procedure in a timer handle for Python.
 
 Callbacks must be queued even if the caller is already on the loop thread.
 A signal adapter creates a handler on the owner thread, calls it with
@@ -691,9 +732,11 @@ before returning the child. Install any dependencies the app needs there too.
 
 ## Using them together
 
-Wrap each request and its body consumer in a worker thunk. Desktop Python
-uses separate threads even within an asyncio application. In the browser REPL, urllib3 uses JSPI to suspend for
-JavaScript Fetch and body reads. Other tasks can run during these waits.
+SRFI 291 `fetch` and its body readers are synchronous. Wrapping them in
+`async` on an asyncio loop would occupy the loop thread. Use `spawn` to
+run each request and its body consumer together on a desktop worker.
+In the browser REPL, urllib3 uses JSPI to suspend for JavaScript Fetch
+and body reads. Other tasks can run during these waits.
 
 ```scheme
 (import (scheme base) (ocotillo fetch) (ocotillo futures))
