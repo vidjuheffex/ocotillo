@@ -47,8 +47,7 @@
       (assume (flexvector? from))
       (flexvector-reverse-copy! to at from start (flexvector-length from)))
     ((to at from start end)
-      (flexvector-copy! to at from start end)
-      (flexvector-reverse! to at (+ at (- end start))))))
+      (copy-slice! to at from start end #t))))
 
 (define (flexvector-append! fv . fvs)
   (assume (flexvector? fv))
@@ -81,7 +80,7 @@
 (define (flexvector-remove-back! fv)
   (assume (flexvector? fv))
   (assume (not (flexvector-empty? fv)))
-  (flexvector-remove! fv (- (flexvector-length fv) 1)))
+  (.pop (vec fv)))
 
 (define (flexvector=? eq . o)
   (cond

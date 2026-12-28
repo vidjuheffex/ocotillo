@@ -335,3 +335,21 @@ Use a checkout at the preceding compiler change as the baseline. Alternate
 runs on the same interpreter and machine. These are isolated kernels, not
 whole-application measurements. Callable/receiver checks are retained at
 every access; unknown arithmetic or values still use dynamic guards.
+
+## Flexvectors and insertion-ordered hash tables
+
+Run `uv run python benchmarks/collections_storage.py --size 1024 --trials 5`.
+Use `--checkout /path/to/other/checkout` to run the same workload against
+another revision in a separate process.
+
+The benchmark compiles the Scheme procedures once, discards a warmup, and
+reports median CPU time for each operation across the whole collection.
+Construction uses successive integers. The table uses the identity hash,
+so sequential deletion exercises a contiguous cluster of occupied buckets.
+The benchmark checks sums and deletion counts outside the timed sections.
+
+Live bytes per item count Python allocations still traced after building a
+fresh collection and collecting garbage. They include any newly allocated
+payloads and exclude temporary allocations that have already been released.
+Compare results on the same Python build. Custom comparators, key collisions,
+and different deletion orders can change the results substantially.
