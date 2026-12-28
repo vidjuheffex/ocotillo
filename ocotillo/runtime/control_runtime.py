@@ -718,8 +718,14 @@ def binding(parameter, value):
 # ---------------------------------------------------------------------------
 
 
-def _marked_stack_identity():
-    return getattr(_state, "stack", None) or threading.get_ident()
+if sys.platform == "emscripten":
+    def _marked_stack_identity():
+        return getattr(_state, "stack", None) or threading.get_ident()
+else:
+    def _marked_stack_identity():
+        # Most desktop calls run outside a marked task. A failed attribute
+        # lookup on threading.local is expensive on every capture and escape.
+        return _state.__dict__.get("stack") or threading.get_ident()
 
 
 def running_stack():
