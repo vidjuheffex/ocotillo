@@ -11,6 +11,8 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- Add SRFIs 5, 145, 156, 197, 227, 232, 235 and 239 for bindings, pipelines and combinators.
+
 - The terminal REPL shows the Ocotillo and Python versions at startup, with a `t` suffix
   for free-threaded builds such as Python 3.14t.
 
