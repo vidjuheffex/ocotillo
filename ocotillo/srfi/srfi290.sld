@@ -15,6 +15,7 @@
           await-all future? future-ready? future-on-ready!)
   (import (scheme base) (ocotillo future core)
           (prefix ocotillo.runtime.cooperative host-)
+          (only ocotillo.runtime.eager_workers start-worker)
           (only (scheme inexact) finite?)
           (only (srfi 18) make-thread thread-start!
                           make-mutex mutex-lock! mutex-unlock! time?))
@@ -38,9 +39,8 @@
 
     ;;> Create a future and start its worker before returning.
     (define (make-eager-future thunk)
-      (let ((f (make-lazy-future thunk)))
-        (ensure-started! f)
-        f))
+      (unless (procedure? thunk) (error "expected a future thunk" thunk))
+      (wrap-future (start-worker (future-runner thunk)) (make-mutex) #t))
 
     (define start-async (host-eager make-eager-future make-pending-future))
 

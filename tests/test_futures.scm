@@ -1,6 +1,7 @@
 (import (scheme base) (ocotillo futures) (srfi 64)
         (prefix (srfi 290) draft:)
-        (only (srfi 18) current-thread make-mutex mutex-lock! mutex-unlock!
+        (only (srfi 18) current-thread thread-specific thread-specific-set!
+                        make-mutex mutex-lock! mutex-unlock!
                         make-thread thread-start! thread-join!
                         current-time time->seconds seconds->time))
 
@@ -33,6 +34,12 @@
       (test-eq "another worker can await the same result" #f (await reader))
       (test-eq "repeat await" #f (await job))
       (test-equal "body executes once" 1 (vector-ref runs 0))))
+  (let* ((first (await (async (thread-specific-set! (current-thread) 'previous)
+                              (current-thread))))
+         (second (await (spawn (lambda () (current-thread))))))
+    (test-assert "eager futures have distinct Scheme threads" (not (eq? first second)))
+    (test-assert "eager futures isolate thread-specific data"
+      (not (eq? 'previous (thread-specific second)))))
   (test-assert "spawn runs the thunk on a worker"
     (not (eq? (current-thread) (await (spawn current-thread)))))
   (test-equal "multiple values" '(1 2)
