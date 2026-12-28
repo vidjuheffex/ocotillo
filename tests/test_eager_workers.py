@@ -35,6 +35,18 @@ class EagerWorkers(unittest.TestCase):
             time.sleep(0.001)
         self.fail("worker did not become idle")
 
+    def test_retirement_after_worker_local_reuse(self):
+        closed = []
+        get = workers.worker_local.make_worker_local(object, closed.append)
+        results = []
+        for _ in range(2):
+            job = self.env["start"](get)
+            results.append(self.env["touch"](job, 5))
+            self.wait_idle()
+        self.cache.retire_idle()
+        self.assertIs(results[0], results[1])
+        self.assertEqual(closed, [results[0]])
+
     def test_eager_constructors_share_idle_threads(self):
         marker = ContextVar("marker", default=None)
 
