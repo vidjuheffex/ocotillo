@@ -15,6 +15,30 @@ ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / "benchmarks/workloads"
 
 
+def warmup(fn, kind, runtime):
+    """Count persistent frame constructions only during the untimed warmup."""
+    if kind == "main":
+        return fn(), {}
+    from experiments import persistent_cps as vm
+
+    original = vm.Frame
+    frames = 0
+
+    def count(*args):
+        nonlocal frames
+        frames += 1
+        return original(*args)
+
+    entries, exits = runtime.loop_entries, runtime.loop_exits
+    vm.Frame = count
+    try:
+        result = fn()
+    finally:
+        vm.Frame = original
+    return result, {"frames": frames, "loop_entries": runtime.loop_entries - entries,
+                    "loop_exits": runtime.loop_exits - exits}
+
+
 def worker(kind):
     import ocotillo
     from ocotillo.lang.module import Compiler
@@ -24,7 +48,8 @@ def worker(kind):
         from experiments.effects import compile_graph
     sys.setrecursionlimit(100000)
     data = {}
-    for path in sorted(WORK.glob("*.py")):
+    probe = ROOT / "experiments/lazy-calls.scm"
+    for path in [*sorted(WORK.glob("*.py")), probe]:
         name = path.stem
         compiler = Compiler()
         compiler.bootstrap()
@@ -33,7 +58,8 @@ def worker(kind):
         if setup.exists():
             compiler.run(setup.read_text())
         source = path.with_suffix(".scm").read_text()
-        expected = runpy.run_path(str(path))["EXPECTED"]
+        expected = 20000 * 20001 // 2 if path == probe else runpy.run_path(str(path))["EXPECTED"]
+        runtime = None
         start = time.perf_counter_ns()
         if kind == "main":
             compiler.run(source)
@@ -43,11 +69,9 @@ def worker(kind):
             route = runtime.routes["run"]
         load = (time.perf_counter_ns() - start) / 1e6
         fn = compiler.env["run"]
-        if fn() != expected:
+        first, counts = warmup(fn, kind, runtime)
+        if first != expected:
             raise ValueError((kind, name, "warmup"))
-        counts = {}
-        if kind == "candidate":
-            counts = {"loop_entries": runtime.loop_entries, "loop_exits": runtime.loop_exits}
         samples = []
         for _ in range(3):
             start = time.perf_counter_ns()
@@ -77,6 +101,8 @@ def compare(main, previous):
                     row = result.setdefault(name, {}).setdefault(
                         kind, {**counts, "route": route, "load_ms": [], "samples": []}
                     )
+                    if any(row[field] != value for field, value in counts.items()):
+                        raise ValueError((name, kind, "inconsistent warmup counts"))
                     row["load_ms"].append(load)
                     row["samples"].extend(samples)
                 print(trial, kind, file=sys.stderr)

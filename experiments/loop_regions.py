@@ -22,6 +22,13 @@ def run_inner(runtime, spec, env, args):
     return None, (code, pc, stack, inner)
 
 
+def helper_target(runtime, procedure, arity):
+    if (type(procedure) is vm.Closure and procedure.runtime is runtime
+            and procedure.code.blocks and len(procedure.code.parameters) == arity):
+        return getattr(procedure.code.blocks[0], "native_call", None)
+    return None
+
+
 class Region:
     """Lower structured forward branches and the named let's tail back edge.
 
@@ -58,31 +65,83 @@ class Region:
         cells = ", ".join(f"{self.const(k)}: Cell({v})" for k, v in locals_.items())
         return f"env | {{{cells}}}"
 
-    def exit(self, pc, depth, locals_):
+    def transfer(self, pc, depth, env):
         values = ", ".join(f"s{i}" for i in range(depth))
-        self.emit("runtime.loop_exits += 1")
-        self.emit(f"stack.extend([{values}])")
-        self.emit(f"return {~pc}, {self.snapshot(locals_)}")
+        if self.tag is None:
+            self.emit(f"return None, ({pc}, [{values}], {env})")
+        else:
+            self.emit("runtime.loop_exits += 1")
+            self.emit(f"stack.extend([{values}])")
+            self.emit(f"return {pc}, {env}")
+
+    def exit(self, pc, depth, locals_):
+        self.transfer(~pc, depth, self.snapshot(locals_))
 
     def compile(self):
-        if self.tag.assigned:
-            raise KeepBlocks
         locals_ = {}
-        self.header.append(f"    recur = env[{self.const(self.tag)}].value")
-        for var in self.code.parameters:
-            name = self.bind(var, locals_)
-            self.header.append(f"    {name} = env[{self.const(var)}].value")
-        self.header.append("    runtime.loop_entries += 1")
+        if self.tag is None:
+            # A fixed-arity helper can use its Python arguments until a
+            # control transfer needs actual Scheme cells and operand lists.
+            if self.code.rest is not None or any(op == "named" for op, _ in self.code.instructions):
+                raise KeepBlocks
+            params = ["runtime", "env", "budget"]
+            params.extend(self.bind(var, locals_) for var in self.code.parameters)
+            self.header[0] = f"def region({', '.join(params)}):"
+            self.indent = 1
+        else:
+            if self.tag.assigned:
+                raise KeepBlocks
+            self.header.append(f"    recur = env[{self.const(self.tag)}].value")
+            for var in self.code.parameters:
+                name = self.bind(var, locals_)
+                self.header.append(f"    {name} = env[{self.const(var)}].value")
+            # Force deep non-tail chains back through the iterative dispatcher.
+            self.header.append("    budget = 16")
+            self.header.append("    runtime.loop_entries += 1")
         if self.lower(0, len(self.code.instructions), 0, locals_) is not None:
             raise KeepBlocks
+        if self.tag is not None:
+            self.header.append("    while True:")
         # Scheme identifiers and values are never interpolated into source.
-        source = "\n".join([*self.header, "    while True:", *self.lines])
+        source = "\n".join([*self.header, *self.lines])
         scope = dict(C=tuple(self.constants), Cell=vm.Cell, Closure=vm.Closure,
                      UNSET=vm._UNSET, primitive=vm.primitive, run_inner=run_inner,
-                     NestedExit=vm.NestedExit)
-        exec(compile(source, "<Scheme loop region>", "exec"), scope)
+                     NestedExit=vm.NestedExit, helper_target=helper_target)
+        exec(compile(source, "<Scheme region>", "exec"), scope)
+        if self.tag is None:
+            return scope["region"]
         scope["region"].native_loop = True
         return replace(self.code, blocks=(scope["region"], *self.code.blocks[1:]))
+
+    def call(self, pc, depth, arity, locals_):
+        base = depth - arity - 1
+        proc = f"s{base}"
+        args = ", ".join(f"s{i}" for i in range(base + 1, depth))
+        # In a loop, reclassify the evaluated operator only on rebinding.
+        # A helper executes each site once, so needs no cache.
+        if self.tag is not None:
+            self.header.append(f"    cached{pc} = UNSET")
+            self.emit(f"if {proc} is not cached{pc}:")
+            self.indent += 1
+            self.emit(f"cached{pc} = {proc}")
+        self.emit(f"invoke{pc} = helper_target(runtime, {proc}, {arity}) if budget else None")
+        self.emit(f"if invoke{pc} is None and not runtime.direct_callable({proc}):")
+        self.indent += 1
+        self.exit(pc, depth, locals_)
+        self.indent -= 1
+        if self.tag is not None:
+            self.indent -= 1
+        self.emit(f"if invoke{pc} is None:")
+        self.emit(f"    {proc} = {proc}({args})")
+        self.emit("else:")
+        self.emit(f"    value, pending = invoke{pc}(runtime, {proc}.env, budget - 1, {args})")
+        self.emit("    if pending is not None:")
+        self.indent += 2
+        outer = self.snapshot(locals_)
+        self.transfer("None", base, f"NestedExit({pc+1}, {outer}, {proc}.code, *pending)")
+        self.indent -= 2
+        self.emit(f"    {proc} = value")
+        return base + 1
 
     def lower(self, start, end, depth, locals_):
         instructions = self.code.instructions
@@ -148,25 +207,9 @@ class Region:
                 self.emit(f"s{depth} = {expr}")
                 depth += 1
             elif op == "call":
-                base = depth - arg - 1
-                proc = f"s{base}"
-                # Cache a positive classification for this activation only.
-                # The actual operator is evaluated before its operands on
-                # every iteration, including when an argument rebinds it.
-                self.header.append(f"    cached{pc} = UNSET")
-                self.emit(f"if {proc} is not cached{pc}:")
-                self.indent += 1
-                self.emit(f"if not runtime.direct_callable({proc}):")
-                self.indent += 1
-                self.exit(pc, depth, locals_)
-                self.indent -= 1
-                self.emit(f"cached{pc} = {proc}")
-                self.indent -= 1
-                args = ", ".join(f"s{i}" for i in range(base+1, depth))
-                self.emit(f"{proc} = {proc}({args})")
-                depth = base + 1
+                depth = self.call(pc, depth, arg, locals_)
             elif op == "tail":
-                if depth == arg + 1 and arg == len(self.code.parameters):
+                if self.tag is not None and depth == arg + 1 and arg == len(self.code.parameters):
                     self.emit("if s0 is recur:")
                     for i, var in enumerate(self.code.parameters):
                         self.emit(f"    {locals_[var]} = s{i+1}")
@@ -188,6 +231,9 @@ class Region:
                 self.emit(f"    return None, NestedExit({pc+1}, outer, *pending)")
                 depth += 1
             elif op == "return" and depth == 1:
+                if self.tag is None:
+                    self.emit("return s0, None")
+                    return None
                 self.emit("stack.append(s0)")
                 self.emit(f"return {~pc}, env")
                 return None

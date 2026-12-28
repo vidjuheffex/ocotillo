@@ -1,6 +1,6 @@
 """Private persistent-frame experiment over Ocotillo's expanded Scheme IR.
 
-The control stack is immutable; lexical locations are deliberately shared.
+Live returns are transient. Captured frames are immutable and share lexical locations.
 Only selected definitions use this small VM. Unsupported forms are rejected.
 """
 
@@ -344,20 +344,32 @@ class Runtime:
         finally:
             _ACTIVE.reset(token)
 
+    @staticmethod
+    def _freeze(pending, parent):
+        """Promote only the active suffix, retaining an already captured prefix."""
+        depth = parent.depth if parent else 0
+        for code, pc, stack, env in pending:
+            depth += 1
+            parent = Frame(code, pc, tuple(stack), env, parent, depth)
+        pending.clear()
+        return parent
+
     def _loop(self, code, pc, stack, env, parent, wind, extent):
+        # One transient return stack per invocation of the driver, never
+        # shared with another task or continuation. A caller lends its
+        # operand list to this stack until normal return or promotion.
+        pending = []
         while True:
             if code.blocks is not None:
                 # The compiled backend performs all straight-line work in
                 # generated Python. Only control transfers enter this dispatcher.
                 while pc is not None and pc >= 0:
                     pc, env = code.blocks[pc](self, stack, env)
-                # A nest can exit several levels at once. Materialize the
-                # pending parents only here, from outermost to innermost.
+                # Nested exits follow the same transient return convention.
                 while pc is None:
                     nested = env
-                    depth = (parent.depth if parent else 0) + 1
-                    parent = Frame(code, nested.resume_pc, tuple(stack), nested.outer_env,
-                                   parent, depth)
+                    pending.append((code, nested.resume_pc, stack, nested.outer_env))
+                    depth = (parent.depth if parent else 0) + len(pending)
                     self.max_depth = max(self.max_depth, depth)
                     code, pc, stack, env = nested.code, nested.pc, nested.stack, nested.env
                 pc = ~pc
@@ -425,6 +437,7 @@ class Runtime:
                 value = stack.pop()
                 code, pc, stack = map_code(fn, lists, Pair(value, rev) if collect else rev, collect), 0, []
             elif op == "restore":
+                pending.clear()
                 target, result = arg
                 if target is None:
                     return Complete(result)
@@ -433,7 +446,6 @@ class Runtime:
             elif op in ("call", "tail", "named", "return", "values_tail"):
                 if op == "return":
                     result = stack.pop()
-                    target = parent
                 else:
                     if op == "values_tail":
                         proc = arg
@@ -457,10 +469,11 @@ class Runtime:
                             and proc.runtime is self):
                         stack.append(proc(*args))
                         continue
-                    depth = (parent.depth if parent else 0) + 1
-                    target = parent if tail else Frame(code, pc, tuple(stack), env, parent, depth)
                     if not tail:
-                        self.max_depth = max(self.max_depth, depth)
+                        pending.append((code, pc, stack, env))
+                        depth = (parent.depth if parent else 0) + len(pending)
+                        if depth > self.max_depth:
+                            self.max_depth = depth
 
                     while True:
                         if isinstance(proc, Closure):
@@ -475,11 +488,14 @@ class Runtime:
                                 result = proc(*args)
                                 proc = None
                                 break
-                            code, pc, stack, env, parent = proc.code, 0, [], proc.bind(args), target
+                            code, pc, stack, env = proc.code, 0, [], proc.bind(args)
                             break
                         if isinstance(proc, Continuation):
                             if proc.runtime is not self:
                                 raise Unsupported("cross-runtime continuation")
+                            # A jump abandons both kinds of current callers.
+                            pending.clear()
+                            parent = None
                             destination = proc
                             result = control.values(*args)
                             if wind is not destination.wind:
@@ -487,11 +503,12 @@ class Runtime:
                                 pc, stack, env, parent = 0, [], {}, None
                                 proc = Closure(code, {}, self)
                                 break
-                            target = proc.frame
+                            parent = proc.frame
                             break
                         if proc is control.call_cc:
                             proc, = args
-                            args = (Continuation(self, target, wind),)
+                            parent = self._freeze(pending, parent)
+                            args = (Continuation(self, parent, wind),)
                             continue
                         if proc is control.apply:
                             proc, *items, rest = args
@@ -510,7 +527,9 @@ class Runtime:
                             continue
                         if proc is control.guard_:
                             handler, body = args
-                            extent[0] = wind = Wind(_noop, _noop, wind, (handler, target))
+                            # The guard target must survive an unwound driver.
+                            parent = self._freeze(pending, parent)
+                            extent[0] = wind = Wind(_noop, _noop, wind, (handler, parent))
                             code = Code((), None, (
                                 ("const", body), ("call", 0), ("wind_leave", wind),
                                 ("return", None),
@@ -541,8 +560,11 @@ class Runtime:
                             proc, args = Closure(code, {}, self), ()
                             continue
                         if self.is_wait(proc, args):
-                            outcome = self.poll(args, target, wind)
+                            # Poll synchronously before publishing any saved
+                            # state. Ready futures take the ordinary return.
+                            outcome = self.poll(args, None, wind)
                             if isinstance(outcome, Suspended):
+                                outcome.frame = self._freeze(pending, parent)
                                 return outcome
                             result = outcome.value
                             break
@@ -550,10 +572,15 @@ class Runtime:
                         break
                     if isinstance(proc, Closure):
                         continue
-                if target is None:
+                if pending:
+                    code, pc, stack, env = pending.pop()
+                    stack.append(result)
+                elif parent is not None:
+                    # Frozen operands may be used again by a multi-shot jump.
+                    code, pc, stack, env, parent = (parent.code, parent.pc,
+                        [*parent.operands, result], parent.env, parent.parent)
+                else:
                     return Complete(result)
-                code, pc, stack, env, parent = (target.code, target.pc,
-                    [*target.operands, result], target.env, target.parent)
             else:
                 raise AssertionError(op)
 

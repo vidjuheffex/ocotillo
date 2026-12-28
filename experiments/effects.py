@@ -7,7 +7,7 @@ from types import FunctionType
 
 from experiments.compiled_cps import CompiledEmitter, CompiledRuntime
 from experiments.context_parameters import parameter_wind
-from experiments.loop_regions import LoopBuilder
+from experiments.loop_regions import KeepBlocks, LoopBuilder, Region
 from ocotillo.lang import ir
 from ocotillo.runtime import arithmetic, base_runtime, booleans, pairs
 from ocotillo.runtime import control_runtime as control
@@ -313,6 +313,16 @@ class GraphRuntime(CompiledRuntime):
                 self.globals[dep] for dep in s.data
             )
             self.routes[name] = "guarded"
+
+        # Generate local-return entries only for selected procedures. Keep
+        # the block table intact for resumption, tail calls and deep recursion.
+        for name in nodes:
+            if self.routes[name] == "compiled":
+                code = self.globals[name].code
+                try:
+                    code.blocks[0].native_call = Region(code, None).compile()
+                except KeepBlocks:
+                    pass
 
 
 def restore_tails(expr, nodes):
