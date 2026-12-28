@@ -9,6 +9,10 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+- Desktop `(ocotillo executors)` now reuses native threads across jobs.
+  Each job retains a fresh Scheme thread identity and the submitter’s
+  parameter bindings. Browser tasks and ordinary `async` are unchanged.
+
 ## [0.15.10] - 2026-12-28
 
 - Hosts can use `scheduler-required?` from `(ocotillo scheduler)` to skip

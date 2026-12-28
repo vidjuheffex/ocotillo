@@ -2,11 +2,16 @@
 
 import threading
 from collections import deque
+from contextvars import Context
 from functools import partial
+from queue import SimpleQueue
 from time import monotonic
+from weakref import finalize
 
 from . import control_runtime
-from .srfi18_runtime import Condition, SchemeThread, SchemeTime, thread_start_bang
+from .srfi18_runtime import (
+    Condition, SchemeThread, SchemeTime, browser_tasks, thread_start_bang,
+)
 
 
 def _deadline(timeout):
@@ -29,7 +34,7 @@ def _wait(condition, deadline):
 
 class _Job(SchemeThread):
     def __init__(self, pool, run):
-        super().__init__(run)
+        super().__init__(run, _pooled=not browser_tasks)
         self.pool = pool
 
     def _publish(self):
@@ -47,6 +52,30 @@ class _Job(SchemeThread):
         return super()._publish()
 
 
+def _worker(queue):
+    # Keep only the queue alive while idle. A finalizer can then wake us
+    # even if the owner drops the last reference without explicit shutdown.
+    while True:
+        job = queue.get()
+        if job is None:
+            queue.put(None)  # pass shutdown to the other idle workers
+            return
+        try:
+            Context().run(job._run_on_shared_thread)
+        finally:
+            del job
+
+
+def _start_worker(queue):
+    worker = threading.Thread(target=_worker, args=(queue,), daemon=True)
+    Context().run(worker.start)
+
+
+def _deliver(callbacks):
+    for notify in callbacks:
+        notify()
+
+
 class Executor:
     def __init__(self, slots, backlog):
         self.slots = slots
@@ -54,10 +83,64 @@ class Executor:
         self.changed = Condition()
         self.closed = False
         self.outstanding = 0
-        self.queue = deque()
+        if browser_tasks:
+            self.queue = deque()
+        else:
+            self.queue = SimpleQueue()
+            self.workers = 0
+            self.stop = finalize(self, self.queue.put, None)
+            self.notifications = None
+            self.stop_notifications = None
+
+    def dispatch(self, job):
+        if browser_tasks:
+            if self.outstanding < self.slots:
+                thread_start_bang(job)
+            else:
+                self.queue.append(job)
+            return
+
+        # Start before enqueueing: a failed start must not commit a job.
+        if self.workers < self.slots and self.workers <= self.outstanding:
+            _start_worker(self.queue)
+            self.workers += 1
+        self.queue.put(job)
+
+    def _notify(self, callbacks):
+        # An observer may submit and wait for another job on this pool.
+        # Keep it off the job workers, including for a single-slot pool.
+        delivery = SchemeThread(partial(_deliver, tuple(callbacks)), _pooled=True)
+        if self.notifications is None:
+            queue = SimpleQueue()
+            stop = finalize(self, queue.put, None)
+            try:
+                _start_worker(queue)
+            except RuntimeError:
+                # Already committed: deliver inline after releasing the lock.
+                stop.detach()
+                return
+            self.notifications = queue
+            self.stop_notifications = stop
+        self.notifications.put(delivery)
+        callbacks.clear()
+
+    def _stop_if_drained(self):
+        if self.closed and not self.outstanding:
+            self.stop()
+            if self.stop_notifications is not None:
+                self.stop_notifications()
 
     def release_slot(self, callbacks):
         self.outstanding -= 1
+        if browser_tasks:
+            self._start_next(callbacks)
+        else:
+            if callbacks:
+                self._notify(callbacks)
+            self._stop_if_drained()
+        self.changed.notify_all()
+
+    def _start_next(self, callbacks):
         while self.queue:
             job = self.queue.popleft()
             try:
@@ -69,7 +152,6 @@ class Executor:
                 self.outstanding -= 1
             else:
                 break
-        self.changed.notify_all()
 
 
 def executor_q(obj):
@@ -101,10 +183,7 @@ def submit(pool, run, wrap, timeout):
         # the Scheme record before committing any work or exposing it.
         job = _Job(pool, run)
         future = wrap(job)
-        if pool.outstanding < pool.slots:
-            thread_start_bang(job)
-        else:
-            pool.queue.append(job)
+        pool.dispatch(job)
         pool.outstanding += 1
         return future
 
@@ -112,6 +191,8 @@ def submit(pool, run, wrap, timeout):
 def shutdown(pool):
     with pool.changed:
         pool.closed = True
+        if not browser_tasks:
+            pool._stop_if_drained()
         pool.changed.notify_all()
 
 

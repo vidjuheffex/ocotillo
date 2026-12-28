@@ -66,7 +66,7 @@ class SchemeTime:
 class SchemeThread:
     """SRFI-18 thread object backed by a desktop thread or a browser task."""
 
-    def __init__(self, thunk: Callable[[], Any], name=_UNSPECIFIED):
+    def __init__(self, thunk: Callable[[], Any], name=_UNSPECIFIED, *, _pooled=False):
         self.thunk = thunk
         self.name = name
         self.specific = _UNSPECIFIED
@@ -77,14 +77,14 @@ class SchemeThread:
         self._done = Condition()
         self.ready_callbacks = ReadyCallbacks(self._done)
         self._parameters = control_runtime.capture_parameter_bindings()
-        self._thread = None if browser_tasks else threading.Thread(
+        self._thread = None if browser_tasks or _pooled else threading.Thread(
             target=self._run,
             name=None if name is _UNSPECIFIED else str(name),
             daemon=True,
         )
 
-    def _run_browser(self):
-        # Pyodide recycles thread states when a suspended stack finishes.
+    def _run_on_shared_thread(self):
+        # Distinguish jobs on a reused native thread or suspended Wasm stacks.
         control_runtime.mark_stack(self)
         try:
             self._run()
@@ -202,7 +202,7 @@ def thread_start_bang(thread):
         if thread.state != "new":
             raise RuntimeError("thread-start! expected a new thread")
         if browser_tasks:
-            browser_tasks.start(thread._run_browser)
+            browser_tasks.start(thread._run_on_shared_thread)
             thread.state = "scheduled"
         else:
             thread._thread.start()
