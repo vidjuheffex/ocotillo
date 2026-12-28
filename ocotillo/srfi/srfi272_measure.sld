@@ -6,7 +6,7 @@
 ; returns #f, 0, 1, 2
 
 (define-library (srfi 272 measure)
-  (import (only ocotillo.runtime.srfi272_runtime style-parameter))
+  (import (srfi 39))
   (import (scheme base) (scheme char))
 
   (export char-width-procedure)
@@ -73,4 +73,4 @@
        (define (char-width ch) (if (char<=? #\space ch #\~) 1 #f))))
 
     ; users can plug in their custom procedures
-    (define char-width-procedure (style-parameter char-width))))
+    (define char-width-procedure (make-parameter char-width))))

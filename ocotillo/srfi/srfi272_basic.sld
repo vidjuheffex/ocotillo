@@ -5,7 +5,7 @@
 ; Basic Pretty Printing library
 
 (define-library (srfi 272 basic)
-  (import (only ocotillo.runtime.srfi272_runtime style-parameter))
+  (import (srfi 39))
   (import (scheme base) (scheme inexact) (scheme cxr)
     (scheme write) (scheme case-lambda))
 
@@ -25,19 +25,19 @@
       (if (and (number? x) (exact? x) (> x 0))
           x
           (error "invalid value for pp-width" x)))
-    (define pp-width (style-parameter 80 conv-width))
+    (define pp-width (make-parameter 80 conv-width))
 
     ; detect and mark cyclic substructure
-    (define pp-circle (style-parameter #t))
+    (define pp-circle (make-parameter #t))
 
     ; detect and mark shared/cyclic substructure
-    (define pp-graph (style-parameter #f))
+    (define pp-graph (make-parameter #f))
 
 
     ; parameters (hidden)
 
     ; predicate-based hooks for nonstandard data
-    (define pp-hooks (style-parameter '()))
+    (define pp-hooks (make-parameter '()))
 
     ; adding a hook to the explicit hook registry
     (define (add-pp-hook hooks pred . opt-hook)

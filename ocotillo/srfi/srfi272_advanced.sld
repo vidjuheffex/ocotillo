@@ -5,13 +5,10 @@
 ; Advanced Pretty Printing library
 
 (define-library (srfi 272 advanced)
-  (import (only ocotillo.runtime.srfi272_runtime style-parameter))
+  (import (srfi 39))
   (import (scheme base) (scheme char) (scheme cxr)
     (scheme case-lambda) (scheme inexact) (scheme file)
     (scheme read) (scheme write))
-
-  ; we need to be able to modify global parameters
-
 
   ; char-width, returning #f 0 1 2
   (import (srfi 272 measure))
@@ -48,14 +45,14 @@
       (if (and (number? x) (exact? x) (> x 0))
           x
           (error "invalid value for pp-width" x)))
-    (define pp-width (style-parameter 80 cv-width))
+    (define pp-width (make-parameter 80 cv-width))
 
     ; detect and mark cyclic substructure
     (define (cv-boolean x) (not (not x)))
-    (define pp-circle (style-parameter #t cv-boolean))
+    (define pp-circle (make-parameter #t cv-boolean))
 
     ; detect and mark shared/cyclic substructure
-    (define pp-graph (style-parameter #f cv-boolean))
+    (define pp-graph (make-parameter #f cv-boolean))
 
     ; radix for (at least) exact integers; 2, 8, 10, 16 are supported
     ; if not 10, prefix is printed when needed to keep numbers readable
@@ -65,14 +62,14 @@
       (case x
         ((2 8 10 16 #f) x)
         (else (error "invalid value for pp-radix" x))))
-    (define pp-radix (style-parameter #f cv-radix))
+    (define pp-radix (make-parameter #f cv-radix))
 
     ; #f or max numbers of subitems to display in a sequence
     (define (cv-length x)
       (if (or (not x) (and (number? x) (exact? x) (>= x 0)))
           x
           (error "invalid value for pp-length" x)))
-    (define pp-length (style-parameter #f cv-length)) ; no limit
+    (define pp-length (make-parameter #f cv-length)) ; no limit
 
     ; a string to display when a sequence is cut short
     (define (cv-length-stub x)
@@ -80,14 +77,14 @@
           x
           (error "invalid value for pp-length-stub" x)))
     (define pp-length-stub
-      (style-parameter "..." cv-length-stub))
+      (make-parameter "..." cv-length-stub))
 
     ; #f or max depth of subitems to display in a sequence
     (define (cv-level x)
       (if (or (not x) (and (number? x) (exact? x) (>= x 0)))
           x
           (error "invalid value for pp-level" x)))
-    (define pp-level (style-parameter #f cv-level)) ; no limit
+    (define pp-level (make-parameter #f cv-level)) ; no limit
 
     ; a string to display when a nested element is cut short
     ; #t value means "use Chez-like object shells"
@@ -95,14 +92,14 @@
       (if (or (string? x) (eq? x #t))
           x
           (error "invalid value for pp-level-stub" x)))
-    (define pp-level-stub (style-parameter #t cv-level-stub))
+    (define pp-level-stub (make-parameter #t cv-level-stub))
 
     ; if not #f, cut the printing when N lines are printed
     (define (cv-lines x)
       (if (or (not x) (and (number? x) (exact? x) (>= x 1)))
           x
           (error "invalid value for pp-lines" x)))
-    (define pp-lines (style-parameter #f cv-lines)) ; no limit
+    (define pp-lines (make-parameter #f cv-lines)) ; no limit
 
     ; a string to display when printing is cut short
     ; #t value means "use pp-length-stub with CL-like closers"
@@ -110,14 +107,14 @@
       (if (or (string? x) (eq? x #t))
           x
           (error "invalid value for pp-lines-stub" x)))
-    (define pp-lines-stub (style-parameter ".." cv-lines-stub))
+    (define pp-lines-stub (make-parameter ".." cv-lines-stub))
 
     ; initial indent (first line assumption) -- call it pp-indent?
     (define (cv-indent x)
       (if (and (number? x) (exact? x) (>= x 0))
           x
           (error "invalid value for pp-indent" x)))
-    (define pp-indent (style-parameter 0 cv-indent))
+    (define pp-indent (make-parameter 0 cv-indent))
 
     ; standard indentation within special forms in spaces
     ; from the start of the first subform after form's open paren
@@ -126,7 +123,7 @@
       (if (and (number? x) (exact? x) (>= x 0))
           x
           (error "invalid value for pp-tab" x)))
-    (define pp-tab (style-parameter 1 cv-tab))
+    (define pp-tab (make-parameter 1 cv-tab))
 
     ; custom if-style aligned indentation for short symbols
     ; e.g. 4 allows vertically align args of 'if', 'or', 'and' but not 'cond'
@@ -134,7 +131,7 @@
       (if (and (number? x) (exact? x) (>= x 0))
           x
           (error "invalid value for pp-max-tab" x)))
-    (define pp-max-tab (style-parameter 4 cv-max-tab))
+    (define pp-max-tab (make-parameter 4 cv-max-tab))
 
     ; #f or remaining amount of space before width to switch to the
     ; compact ('miser') printing mode with minimal indents
@@ -142,7 +139,7 @@
       (if (or (not x) (and (number? x) (exact? x) (>= x 0)))
           x
           (error "invalid value for pp-miser-width" x)))
-    (define pp-miser-width (style-parameter 20 cv-miser-width))
+    (define pp-miser-width (make-parameter 20 cv-miser-width))
 
     ; #f or max. length of an inline expression from its first char to last;
     ; if its length is longer than that, expression will print on multiple lines
@@ -151,44 +148,44 @@
       (if (or (not x) (and (number? x) (exact? x) (>= x 0)))
           x
           (error "invalid value for pp-inline-width" x)))
-    (define pp-inline-width (style-parameter 60 cv-inline-width))
+    (define pp-inline-width (make-parameter 60 cv-inline-width))
 
     ; print square brackets around selected subforms
-    (define pp-brackets (style-parameter #f cv-boolean))
+    (define pp-brackets (make-parameter #f cv-boolean))
 
     ; print argument obj as code, opposed to data
-    (define pp-code (style-parameter #t cv-boolean))
+    (define pp-code (make-parameter #t cv-boolean))
 
     ; if false, prints in a single line with 1 space for separation, observing all flags
     ; other than those related to spacing and line wrapping (pp-width and others)
-    (define pp-pretty (style-parameter #t cv-boolean))
+    (define pp-pretty (make-parameter #t cv-boolean))
 
     ; if #f, newline is NOT added to the last char of printed representation (cf. write)
-    (define pp-newline (style-parameter #t cv-boolean))
+    (define pp-newline (make-parameter #t cv-boolean))
 
     ; #f (no color), #t (default color), or semantic color mapper
     (define (cv-color x)
       (cond ((or (not x) (semantic-color-mapper? x)) x)
             ((eq? x #t) default-semantic-color-mapper)
             (else (error "invalid value for pp-color" x))))
-    (define pp-color (style-parameter #f cv-color))
+    (define pp-color (make-parameter #f cv-color))
 
     (define (cv-emit x)
       (if (procedure? x) x (error "invalid value for pp-emit" x)))
-    (define pp-emit (style-parameter write-string cv-emit))
+    (define pp-emit (make-parameter write-string cv-emit))
 
     (define (cv-tint x)
       (if (procedure? x) x (error "invalid value for pp-tint" x)))
-    (define pp-tint (style-parameter write-string cv-tint))
+    (define pp-tint (make-parameter write-string cv-tint))
 
     (define (cv-decorate x)
       (if (or (boolean? x) (procedure? x))
           x
           (error "invalid value for pp-decorate" x)))
-    (define pp-decorate (style-parameter #t cv-decorate))
+    (define pp-decorate (make-parameter #t cv-decorate))
 
     ; formatting style registry (opaque object)
-    (define pp-styles (style-parameter '()))
+    (define pp-styles (make-parameter '()))
 
     (define (lookup-pp-style styles key)
       (cond ((assq key styles) => cdr) (else #f)))
@@ -223,7 +220,7 @@
 
 
     ; predicate-based hooks for nonstandard data
-    (define pp-hooks (style-parameter '()))
+    (define pp-hooks (make-parameter '()))
 
     (define (lookup-pp-hook hooks test)
       (cond ((assv test hooks) => cdr) (else #f)))

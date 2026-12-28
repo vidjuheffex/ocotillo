@@ -5,7 +5,7 @@
 ; Color support for Pretty Printing library
 
 (define-library (srfi 272 colorize)
-  (import (only ocotillo.runtime.srfi272_runtime style-parameter))
+  (import (srfi 39))
   (import (scheme base) (scheme write) (scheme case-lambda)
     (scheme char) (scheme process-context))
 
@@ -177,7 +177,7 @@
 
     ; public parameter (can be set or parameterized)
 
-    (define sgr-support-tier (style-parameter (detect-sgr-tier)))
+    (define sgr-support-tier (make-parameter (detect-sgr-tier)))
 
     ; tier-specific SGR sequence generators
 

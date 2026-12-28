@@ -5,7 +5,7 @@
 ; Intermediate Pretty Printing library
 
 (define-library (srfi 272 intermediate)
-  (import (only ocotillo.runtime.srfi272_runtime style-parameter))
+  (import (srfi 39))
   (import (scheme base) (scheme char) (scheme cxr)
     (scheme case-lambda) (scheme inexact) (scheme file)
     (scheme read) (scheme write))
@@ -37,14 +37,14 @@
       (if (and (number? x) (exact? x) (> x 0))
           x
           (error "invalid value for pp-width" x)))
-    (define pp-width (style-parameter 80 cv-width))
+    (define pp-width (make-parameter 80 cv-width))
 
     ; detect and mark cyclic substructure
     (define (cv-boolean x) (not (not x)))
-    (define pp-circle (style-parameter #t cv-boolean))
+    (define pp-circle (make-parameter #t cv-boolean))
 
     ; detect and mark shared AND cyclic substructure
-    (define pp-graph (style-parameter #f cv-boolean))
+    (define pp-graph (make-parameter #f cv-boolean))
 
     ; radix for (at least) exact integers; 2, 8, 10, 16 are supported
     ; if not 10, prefix is printed when needed to keep numbers readable
@@ -53,21 +53,21 @@
       (case x
         ((2 8 10 16) x)
         (else (error "invalid value for pp-radix" x))))
-    (define pp-radix (style-parameter 10 cv-radix))
+    (define pp-radix (make-parameter 10 cv-radix))
 
     ; #f or max numbers of subitems to display in a sequence
     (define (cv-length x)
       (if (or (not x) (and (number? x) (exact? x) (>= x 0)))
           x
           (error "invalid value for pp-length" x)))
-    (define pp-length (style-parameter #f cv-length)) ; no limit
+    (define pp-length (make-parameter #f cv-length)) ; no limit
 
     ; #f or max depth of subitems to display in a sequence
     (define (cv-level x)
       (if (or (not x) (and (number? x) (exact? x) (>= x 0)))
           x
           (error "invalid value for pp-level" x)))
-    (define pp-level (style-parameter #f cv-level)) ; no limit
+    (define pp-level (make-parameter #f cv-level)) ; no limit
 
     ; interface to formatting style registry
     (define (pretty-style sym . args)
@@ -77,7 +77,7 @@
             (begin (table-set! tab sym (car args)) #f))))
 
     ; predicate-based hooks for nonstandard data
-    (define pp-hooks (style-parameter '()))
+    (define pp-hooks (make-parameter '()))
 
     ; adding a hook to the explicit hook registry
     (define (add-pp-hook hooks pred . opt-hook)
@@ -117,7 +117,7 @@
 
 
     ; formatting style registry (private)
-    (define pp-styles (style-parameter (make-eq-table)))
+    (define pp-styles (make-parameter (make-eq-table)))
 
     ; functional modifications of alists
     (define (alist-addv key val alist)

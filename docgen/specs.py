@@ -45,6 +45,7 @@ SRFIS = {
     28: Srfi("Basic Format Strings"),
     31: Srfi("Recursion with rec", "Yellow"),
     37: Srfi("Argument Processing"),
+    39: Srfi("Parameter Objects"),
     41: Srfi("Streams", "Red"),
     48: Srfi("Intermediate Format Strings"),
     61: Srfi("Generalized cond", "Yellow"),

@@ -4,7 +4,7 @@
           EMERGENCY ALERT CRITICAL ERROR WARNING NOTICE INFO DEBUG)
   (import (scheme base)
           (only ocotillo.runtime.printer write-string)
-          (only ocotillo.runtime.srfi215_runtime make-log-parameter make-callback-parameter))
+          (only ocotillo.runtime.srfi215_runtime make-callback-parameter))
   (begin
     (define EMERGENCY 0)
     (define ALERT 1)
@@ -14,7 +14,7 @@
     (define NOTICE 5)
     (define INFO 6)
     (define DEBUG 7)
-    (define current-log-fields (make-log-parameter '()))
+    (define current-log-fields (make-parameter '()))
     ;;> Its default callback retains the most recent 64 messages and replays them in order when a callback is installed.
     (define current-log-callback (make-callback-parameter))
 
