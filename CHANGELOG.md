@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.15.9] - 2026-12-28
+
 ### Added
 
 - Add `(ocotillo scheduler)` for desktop Scheme hosts. Use `make-scheduler`
@@ -1004,7 +1006,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.8...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.9...HEAD
+[0.15.9]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.8...v0.15.9
 [0.15.8]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.7...v0.15.8
 [0.15.7]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.6...v0.15.7
 [0.15.6]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.5...v0.15.6
