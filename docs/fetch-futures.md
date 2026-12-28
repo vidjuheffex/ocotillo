@@ -580,6 +580,37 @@ two execution slots and allows up to four more jobs to wait in FIFO order.
 ;; => (1 4 9 16 25)
 ```
 
+Use `current-executor` to run ordinary eager futures on a pool. This
+also applies to helpers that call `async`, `spawn` or `make-eager-future`
+without taking a pool argument.
+
+```scheme
+(import (scheme base) (ocotillo executors) (srfi 290))
+
+(define (square-later n) (async (* n n)))
+
+(call-with-executor (make-bounded-executor 2)
+  (lambda (pool)
+    (parameterize ((current-executor pool))
+      (await-all (map square-later '(1 2 3 4 5))))))
+;; => (1 4 9 16 25)
+```
+
+The default `#f` leaves scheduling to the host and runtime. An explicit
+pool takes precedence over asyncio and host schedulers for the producer.
+The caller still resumes on its own scheduler. Lazy futures keep their
+usual demand behavior. Explicit `executor-submit!` uses its pool argument.
+Parameterizing selects a pool without taking ownership of its lifetime.
+
+Eager creation raises immediately if the selected executor is closed or
+its bounded queue is full. Use `executor-submit!` for timed admission.
+Jobs inherit the parameter, so nested eager work uses the same pool.
+A worker in a single-slot pool cannot wait indefinitely for another job
+queued on that pool. Such a wait raises and the queued job remains accepted.
+Timed waits and polls retain their usual behavior. Larger pools can also
+stall if every worker waits for queued work. Submit independent jobs from
+the caller and collect their results there.
+
 Omit the second bound or use `#f` for an unlimited queue. Use zero for
 direct admission only. Pass zero as the third argument of `executor-submit!`
 to return `#f` immediately if full. A successful submission returns a future.

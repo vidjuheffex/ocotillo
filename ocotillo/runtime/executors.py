@@ -10,7 +10,7 @@ from weakref import finalize
 
 from . import control_runtime
 from .srfi18_runtime import (
-    Condition, SchemeThread, SchemeTime, browser_tasks, thread_start_bang,
+    Condition, SchemeThread, SchemeTime, browser_tasks, current_thread, thread_start_bang,
 )
 
 
@@ -36,6 +36,14 @@ class _Job(SchemeThread):
     def __init__(self, pool, run):
         super().__init__(run, _pooled=not browser_tasks)
         self.pool = pool
+
+    def _check_blocking_join(self):
+        # Use actual worker identity. The dynamic executor may have changed.
+        pool = self.pool
+        caller = current_thread()
+        if (pool is not None and pool.slots == 1
+                and isinstance(caller, _Job) and caller.pool is pool):
+            raise RuntimeError("cannot wait indefinitely for work on the same single-slot executor")
 
     def _publish(self):
         # Lock order is always pool then job. Readers can observe readiness

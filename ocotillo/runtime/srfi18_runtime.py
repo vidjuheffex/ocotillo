@@ -83,6 +83,9 @@ class SchemeThread:
             daemon=True,
         )
 
+    def _check_blocking_join(self):
+        """Specialized workers can reject an impossible untimed wait."""
+
     def _run_on_shared_thread(self):
         # Distinguish jobs on a reused native thread or suspended Wasm stacks.
         control_runtime.mark_stack(self)
@@ -256,6 +259,8 @@ def thread_join_bang(thread, timeout=False, timeout_val=_UNSPECIFIED):
     seconds = _seconds_until(timeout)
     deadline = None if seconds is None else _time.monotonic() + seconds
     with thread._done:
+        if deadline is None and thread.state != "terminated":
+            thread._check_blocking_join()
         while thread.state != "terminated":
             if deadline is None:
                 thread._done.wait()

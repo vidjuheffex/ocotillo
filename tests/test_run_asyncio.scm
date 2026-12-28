@@ -1,4 +1,4 @@
-(import (scheme base) (srfi 64) (srfi 290)
+(import (scheme base) (srfi 64) (srfi 290) (ocotillo executors)
         (only (ocotillo python) run-asyncio)
         (only asyncio get-running-loop)
         (only threading get-ident))
@@ -41,5 +41,15 @@
 (test-error "reject a non-procedure" #t (run-asyncio 42))
 (test-error "reject a nested loop" #t (run-asyncio (lambda () (run-asyncio asyncio-main))))
 (test-equal "fresh run after errors" 42 (run-asyncio asyncio-main))
+
+(call-with-executor (make-bounded-executor 1)
+  (lambda (pool)
+    (test-assert "explicit executor overrides asyncio for the producer"
+      (run-asyncio
+        (lambda ()
+          (let ((owner (get-ident)))
+            (parameterize ((current-executor pool))
+              (and (not (= owner (await (async (get-ident)))))
+                   (= owner (get-ident))))))))))
 
 (test-end "run-asyncio")
