@@ -175,16 +175,18 @@ class Cooperative(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.result(future), 42)
 
     async def test_cancel_unwinds_once(self):
-        self.compiler.run("""
-          (define (go) (dynamic-wind (lambda () (record 1))
-                          (lambda () (await job)) (lambda () (record 2))))
+        tasks = []
+        self.env["capture"] = lambda: tasks.append(asyncio.current_task())
+        future = self.launch("""
+          (dynamic-wind (lambda () (record 1) (capture))
+                        (lambda () (await job)) (lambda () (record 2)))
         """)
-        state = host.Machine(self.env["go"]).advance()
-        task = asyncio.create_task(host._run(asyncio.get_running_loop(), state))
         await asyncio.sleep(0)
+        task, = tasks
+        self.assertIsNot(task, asyncio.current_task())
         task.cancel()
         with self.assertRaises(asyncio.CancelledError):
-            await task
+            await self.result(future)
         self.assertEqual(self.seen, [1, 2])
         self.assertEqual(self.state.callbacks._pending, {})
 

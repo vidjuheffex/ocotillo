@@ -1,0 +1,217 @@
+"""A host adapter consisting solely of a queue and cancellable timers."""
+
+import asyncio
+import threading
+import unittest
+from collections import deque
+from contextvars import ContextVar, copy_context
+
+from ocotillo import names
+from ocotillo.lang.module import Compiler
+from ocotillo.runtime.cooperative import _Outcome
+from ocotillo.runtime.srfi18_runtime import make_mutex
+from ocotillo.scheduler import ScheduledHandler, current_scheduler, use_scheduler
+
+
+class Timer:
+    def __init__(self, seconds, callback):
+        self.seconds = seconds
+        self.callback = callback
+        self.cancelled = False
+
+    def cancel(self):
+        self.cancelled = True
+
+
+class Queue:
+    def __init__(self):
+        self.ready = deque()
+        self.timers = []
+        self.senders = []
+
+    def call_soon(self, callback):
+        self.ready.append(callback)
+
+    def call_soon_threadsafe(self, callback):
+        self.senders.append(threading.get_ident())
+        self.ready.append(callback)
+
+    def call_later(self, seconds, callback):
+        timer = Timer(seconds, callback)
+        self.timers.append(timer)
+        return timer
+
+    def tick(self):
+        self.ready.popleft()()
+
+
+class SchedulerTests(unittest.TestCase):
+    def setUp(self):
+        self.queue = Queue()
+        self.c = Compiler()
+        self.c.run("""
+          (import (scheme base) (srfi 290)
+                  (only (ocotillo future core) make-pending-future))
+        """)
+        self.seen = []
+        self.c.env["record"] = self.seen.append
+        self.c.env["host"] = current_scheduler
+        self.job = self.pending("job")
+        self.other = self.pending("other")
+
+    def pending(self, name):
+        state = _Outcome()
+        make = self.c.env[names.munge("make-pending-future")]
+        self.c.env[name] = make(False, make_mutex(), True, state.wait, state.callbacks.register)
+        return state
+
+    def callback(self, body):
+        self.c.run(f"(define (go) {body})")
+        return self.c.env["go"]
+
+    def test_scheduler_selection_and_thread_boundaries(self):
+        self.assertIsNone(current_scheduler())
+        seen = []
+        with use_scheduler(self.queue):
+            with self.assertRaises(ValueError), use_scheduler(Queue()):
+                self.assertIsNot(current_scheduler(), self.queue)
+                raise ValueError()
+            self.assertIs(current_scheduler(), self.queue)
+            context = copy_context()
+            worker = threading.Thread(target=lambda: context.run(
+                lambda: seen.append(current_scheduler())
+            ))
+            worker.start()
+            worker.join()
+        self.assertEqual(seen, [None])
+        self.assertIsNone(current_scheduler())
+
+    def test_native_loop_and_explicit_host(self):
+        async def check():
+            loop = asyncio.get_running_loop()
+            self.assertIs(current_scheduler(), loop)
+            with use_scheduler(self.queue):
+                future = self.callback("(async (record (host)) (await (async 42)))")()
+            self.assertIs(current_scheduler(), loop)
+            await asyncio.sleep(0)
+            self.assertEqual(self.seen, [])
+            self.queue.tick()  # outer computation starts
+            self.queue.tick()  # child completes
+            self.queue.tick()  # parent resumes
+            self.assertEqual(self.seen, [self.queue])
+            self.assertEqual(self.c.env["touch"](future, 0), 42)
+            self.assertIs(current_scheduler(), loop)
+
+        asyncio.run(check())
+
+    def test_synchronous_first_demand_runs_queued_body_once(self):
+        with use_scheduler(self.queue):
+            f = self.callback("(async (record 1) 42)")()
+            self.assertEqual(self.c.env["touch"](f), 42)
+        self.queue.tick()
+        self.assertEqual(self.seen, [1])
+
+    def test_handler_with_host_producer(self):
+        handler = ScheduledHandler(self.queue)
+        handler(self.callback("(record (await (async 42))) (record (host))"))
+        self.assertEqual(self.seen, [])
+        self.queue.tick()
+        self.assertEqual(self.seen, [])
+        self.queue.tick()
+        self.assertEqual(self.seen, [42, self.queue])
+        self.assertIsNone(current_scheduler())
+        self.assertFalse(handler.pending)
+
+    def test_nested_event_loop_during_batch_flush(self):
+        def batch(step):
+            self.seen.append("begin")
+            step()
+            if not self.job.result:
+                self.job.publish(lambda: 42)
+                self.queue.tick()
+            self.seen.append("end")
+
+        handler = ScheduledHandler(self.queue, batch=batch)
+        handler(self.callback("(record (await job))"))
+        self.assertEqual(self.seen, ["begin", "end", "begin", 42, "end"])
+        self.assertFalse(handler.pending)
+
+    def test_close_during_batch_flush(self):
+        def batch(step):
+            step()
+            handler.close()
+
+        handler = ScheduledHandler(self.queue, batch=batch)
+        handler(self.callback("""
+          (dynamic-wind (lambda () (record 1))
+             (lambda () (await job 10) (record 'late))
+             (lambda () (record (host))))
+        """))
+        self.job.publish(lambda: 42)
+        self.assertEqual(self.seen, [1, self.queue])
+        self.assertTrue(self.queue.timers[0].cancelled)
+        self.assertFalse(handler.pending)
+        self.assertFalse(self.queue.ready)
+        self.assertIsNone(current_scheduler())
+
+    def test_worker_delivery_and_cancellation_of_previous_timeout(self):
+        handler = ScheduledHandler(self.queue)
+        handler(self.callback("(record (await job 10)) (record (await other))"))
+        first, = self.queue.timers
+        self.assertEqual(first.seconds, 10)
+        worker = threading.Thread(target=lambda: self.job.publish(lambda: 1))
+        worker.start()
+        worker.join()
+        self.assertEqual(self.queue.senders, [worker.ident])
+        self.assertEqual(self.seen, [])
+        self.queue.tick()
+        self.assertTrue(first.cancelled)
+        first.callback()  # stale, already queued timer
+        self.assertEqual(self.seen, [1])
+        self.other.publish(lambda: 2)
+        self.queue.tick()
+        self.assertEqual(self.seen, [1, 2])
+        self.assertFalse(handler.pending)
+
+    def test_timeout_then_late_result(self):
+        handler = ScheduledHandler(self.queue)
+        handler(self.callback("(record (await job 1 (lambda () 7))) (record (await other))"))
+        self.queue.timers[0].callback()
+        self.assertEqual(self.seen, [7])
+        self.job.publish(lambda: 0)
+        self.assertFalse(self.queue.ready)
+        self.other.publish(lambda: 42)
+        self.queue.tick()
+        self.assertEqual(self.seen, [7, 42])
+
+    def test_host_context_and_disposal(self):
+        label = ContextVar("label", default="outside")
+        self.c.env["observe"] = lambda: self.seen.append((current_scheduler(), label.get()))
+        handler = ScheduledHandler(self.queue)
+        source = self.callback("""
+          (dynamic-wind observe
+             (lambda () (await job 20) (observe))
+             observe)
+        """)
+        token = label.set("handler")
+        handler(source)
+        label.reset(token)
+        self.job.publish(lambda: 42)
+        handler.close()
+        handler.close()
+        self.queue.tick()
+        self.assertEqual(self.seen, [(self.queue, "handler")] * 2)
+        self.assertTrue(self.queue.timers[0].cancelled)
+        self.assertIsNone(current_scheduler())
+        self.assertEqual(label.get(), "outside")
+
+    def test_failed_timer_setup_withdraws_and_unwinds(self):
+        def fail(*_):
+            raise RuntimeError("cannot arm timer")
+
+        self.queue.call_later = fail
+        handler = ScheduledHandler(self.queue)
+        handler(self.callback("(guard (e (else (record 42))) (await job 1))"))
+        self.assertEqual(self.seen, [42])
+        self.assertEqual(self.job.callbacks._pending, {})
+        self.assertFalse(handler.pending)

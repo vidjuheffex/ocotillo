@@ -297,9 +297,9 @@ behaviors, including credential removal when the origin changes.
 
 `(ocotillo futures)` re-exports the bindings of `(srfi 290)` following the
 [proposed revision](https://srfi-email.schemers.org/srfi-290/msg/45823341/).
-Desktop computations normally run on SRFI 18 threads. Inside a running
-asyncio loop, `async` schedules a task on that loop. The browser REPL keeps
-using JSPI. All three return the same kind of Scheme future.
+On desktop, `async` follows the current host scheduler. Without an explicit
+host it uses a running asyncio loop, falling back to SRFI 18 workers.
+The browser REPL uses JSPI. All return the same kind of Scheme future.
 
 ### Creating and awaiting futures
 
@@ -363,6 +363,49 @@ Such a wait inside a task raises an error. Return a future across that
 boundary and await it back in the Scheme task. Outside a resumable body,
 `touch` remains synchronous. A loop thread cannot block waiting on its own
 pending task. Python hosts can subscribe with `future-on-ready!` instead.
+
+### Supplying a host scheduler from Python
+
+A host binds its scheduler at the point where an event enters Scheme.
+Importing a library leaves the active event loop alone. An asyncio loop
+already satisfies the `ocotillo.scheduler.Scheduler` protocol. A different
+host implements three operations on its existing loop.
+
+| Operation | Contract |
+| --- | --- |
+| `call_soon(callback)` | Queue a zero-argument callback for a later turn on the owner thread. |
+| `call_soon_threadsafe(callback)` | Queue it on that thread from any thread, including a worker finishing a future. |
+| `call_later(seconds, callback)` | Schedule it once after a relative delay and return a handle with `cancel()`. |
+
+Callbacks must be queued even if the caller is already on the loop thread.
+A signal adapter creates a handler on the owner thread, calls it with
+a Scheme thunk for each event and closes it when the owner goes away.
+
+```python
+from ocotillo.scheduler import ScheduledHandler
+
+def connect(scheduler, signal, owner, scheme_thunk):
+    handler = ScheduledHandler(scheduler, worker_producers=True)
+    signal.connect(lambda *_: handler(scheme_thunk))
+    owner.destroyed.connect(handler.close)
+    return handler
+```
+
+The first turn runs immediately. Every subsequent turn re-enters the
+same Python context and scheduler. Pass `batch=run_in_batch` when a host
+needs to wrap each turn. The wrapper must call its step once synchronously.
+Closing the handler on the owner thread withdraws its pending waits and
+runs Scheme cleanup. Other waiters can still receive the same result.
+
+By default, `async` bodies queue on the bound host. Reactive Qt selects
+`worker_producers=True` so blocking producers can run on workers while the
+signal resumes on Qt. A Python host can also use
+`with use_scheduler(scheduler):` around calls that create futures. This
+binding takes priority over ambient asyncio. `current_scheduler()` reports
+the selected host, or `None` for the desktop worker fallback. Both functions
+are in `ocotillo.scheduler`. Leaving a scope restores the previous binding.
+The context manager alone does not turn an arbitrary Python stack into a
+resumable handler.
 
 ### Readiness notifications
 

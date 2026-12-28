@@ -11,6 +11,9 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- Add `ocotillo.scheduler` for Python hosts to bind their event loop to a
+  Scheme handler. The binding takes precedence over ambient asyncio and
+  survives suspension without changing other handlers.
 - Schedule SRFI 290 `async` bodies on an active desktop asyncio loop. Scheme
   helpers can suspend at `await` and resume once on the owner thread.
   `spawn` and lazy futures retain desktop worker behavior. The browser uses JSPI.

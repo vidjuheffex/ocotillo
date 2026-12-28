@@ -2,7 +2,6 @@
 
 import sys
 import threading
-from contextvars import copy_context
 from dataclasses import dataclass
 from types import BuiltinFunctionType, CellType, CodeType, FunctionType
 from weakref import ref
@@ -11,7 +10,7 @@ from ocotillo.runtime import base_runtime, booleans, pairs
 from ocotillo.runtime import control_runtime as control
 from ocotillo.runtime.notifications import ReadyCallbacks
 from ocotillo.runtime.pairs import Pair, py_to_list
-from ocotillo.runtime.srfi18_runtime import _seconds_until, make_mutex
+from ocotillo.runtime.srfi18_runtime import _seconds_until
 
 # Propagated by Scheme imports, including prefixed and re-exported macros.
 _Z_cooperative = True
@@ -436,7 +435,7 @@ class Machine:
 
 
 class _Outcome:
-    """The existing SRFI future protocol, with an asyncio producer."""
+    """The existing SRFI future protocol, with a loop-owned producer."""
 
     def __init__(self):
         self.owner = threading.get_ident()
@@ -466,95 +465,14 @@ class _Outcome:
             notify()
 
 
-async def _run(loop, state):
-    while isinstance(state, Parked):
-        signal = loop.create_future()
-
-        def complete(signal=signal):
-            if not signal.done():
-                signal.set_result(None)
-
-        def notify(_future, complete=complete):
-            loop.call_soon_threadsafe(complete)
-
-        timer = withdraw = None
-        failure = None
-        try:
-            withdraw = state.wait.register(state.wait.future, notify)
-            if state.wait.delay is not None:
-                timer = loop.call_later(state.wait.delay, complete)
-            await signal
-        except BaseException as error:
-            failure = error
-        finally:
-            if timer is not None:
-                timer.cancel()
-            if withdraw is not None:
-                withdraw()
-        state = state.resume(error=failure)
-    return state.value
-
-
-_running = set()
-
-
 def eager(start_worker, make_pending):
-    """Keep native workers and browser JSPI unless a desktop loop owns the task."""
+    """Keep JSPI on the browser path, including for prebuilt libraries."""
     if sys.platform == "emscripten":
         return start_worker
 
+    from ocotillo.scheduler import _start_async
+
     def start(thunk):
-        import asyncio
-
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            loop = None
-        if loop is None:
-            return start_worker(thunk)
-
-        outcome = _Outcome()
-        future = make_pending(False, make_mutex(), True, outcome.wait, outcome.callbacks.register)
-        machine = Machine(thunk)
-
-        state = None
-
-        def begin():
-            nonlocal state
-            outcome.start = None
-            try:
-                state = machine.advance()
-            except BaseException as error:
-                reason = control._payload(error)
-                outcome.publish(lambda: control.raise_(reason))
-                return
-            if isinstance(state, Done):
-                outcome.publish(lambda: state.value)
-
-        async def execute():
-            if outcome.start is not None:
-                begin()
-            if isinstance(state, Parked):
-                return await _run(loop, state)
-
-        def finished(task):
-            _running.discard(task)
-            outcome.start = None
-            if outcome.result is not None:
-                return
-            try:
-                result = task.result()
-            except BaseException as error:
-                reason = control._payload(error)
-                outcome.publish(lambda: control.raise_(reason))
-            else:
-                outcome.publish(lambda: result)
-
-        context = copy_context()
-        outcome.start = lambda: context.run(begin)
-        task = loop.create_task(execute(), context=context)
-        _running.add(task)
-        task.add_done_callback(finished)
-        return future
+        return _start_async(thunk, start_worker, make_pending)
 
     return start

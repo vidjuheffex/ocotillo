@@ -48,8 +48,8 @@
     (define spawn make-eager-future)
 
     ;;> Evaluate a body asynchronously and return an eager future. Desktop
-    ;;> asyncio hosts run the body on the active loop. Use \code{spawn} for
-    ;;> blocking work on a desktop worker.
+    ;;> hosts can supply a scheduler. Otherwise a running asyncio loop takes
+    ;;> priority over workers. Use \code{spawn} for blocking desktop work.
     (define-syntax async
       (syntax-rules ()
         ((_ first rest ...) (start-async (lambda () first rest ...)))))
