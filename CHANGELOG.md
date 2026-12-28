@@ -9,6 +9,21 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Add `(ocotillo scheduler)` for desktop Scheme hosts. Use `make-scheduler`
+  to supply queue and timer procedures, `current-scheduler` to inspect the
+  active loop, and `with-scheduler` to select a host for new async tasks.
+- Add `run-asyncio` to `(ocotillo python)`. A standalone desktop Scheme
+  program can start an asyncio loop and await SRFI 290 futures in its
+  entry procedure.
+- Add `ocotillo.scheduler` for Python hosts to bind their event loop to a
+  Scheme handler. The binding takes precedence over ambient asyncio and
+  survives suspension without changing other handlers.
+- Schedule SRFI 290 `async` bodies on an active desktop asyncio loop. Scheme
+  helpers can suspend at `await` and resume once on the owner thread.
+  `spawn` and lazy futures retain desktop worker behavior. The browser uses JSPI.
+
 ## [0.15.8] - 2026-12-28
 
 ### Added

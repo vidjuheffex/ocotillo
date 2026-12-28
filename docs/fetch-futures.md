@@ -297,8 +297,9 @@ behaviors, including credential removal when the origin changes.
 
 `(ocotillo futures)` re-exports the bindings of `(srfi 290)` following the
 [proposed revision](https://srfi-email.schemers.org/srfi-290/msg/45823341/).
-It uses one SRFI 18 thread per computation on desktop Python and one
-cooperative task per computation in the browser REPL.
+On desktop, `async` follows the current host scheduler. Without an explicit
+host it uses a running asyncio loop, falling back to SRFI 18 workers.
+The browser REPL uses JSPI. All return the same kind of Scheme future.
 
 ### Creating and awaiting futures
 
@@ -327,6 +328,134 @@ cooperative task per computation in the browser REPL.
 `spawn` aliases `make-eager-future` and `await` aliases `touch`. Lazy futures start when demanded by
 `await`, `touch` or `await-all`. Both policies inherit parameter bindings at
 creation time. Completed outcomes are retained for subsequent waits.
+
+### Desktop event loops
+
+A standalone script can [start asyncio with `(run-asyncio main)`](python.md#running-a-standalone-asyncio-program)
+from `(ocotillo python)`. The runner lets `main` await SRFI 290 futures
+directly and closes the loop when `main` exits.
+
+In a Python application with a running asyncio loop, write the ordinary
+Scheme procedure and use `async` to delimit the work that can suspend.
+
+```scheme
+(import (scheme base) (srfi 290))
+
+(define (read-result job)
+  (+ 1 (await job)))
+
+(define (load-data job)
+  (async (read-result job)))
+```
+
+When `job` is pending, the loop can run other callbacks. It resumes the
+same call once the job finishes. A ready result needs no extra loop turn.
+A worker can complete a future from another thread. Scheme parameters
+are copied at task creation and local changes survive each wait.
+
+Use `spawn` or `make-eager-future` for blocking desktop work such as
+synchronous HTTP or a Python function that waits on a lock. CPU work and
+blocking Python calls inside a loop task occupy the loop until they return.
+A Qt host can run a signal body on its own event loop and keep producers
+on desktop workers. No asyncio loop is required by Qt.
+
+The compiler retains resumable entries in modules importing futures,
+including renamed and re-exported bindings. Direct calls use the regular
+Python entry. A pending wait cannot suspend arbitrary Python callback stacks
+or an independently compiled synchronous library that calls back into Scheme.
+Such a wait inside a task raises an error. Return a future across that
+boundary and await it back in the Scheme task. Outside a resumable body,
+`touch` remains synchronous. A loop thread cannot block waiting on its own
+pending task. Python hosts can subscribe with `future-on-ready!` instead.
+
+### Supplying a host scheduler from Scheme
+
+Use `(ocotillo scheduler)` when a desktop application already owns an event
+loop. Importing the library does not start a loop or change the current one.
+A host supplies three ordinary Scheme procedures. No class is required.
+
+```scheme
+(import (scheme base) (ocotillo scheduler) (srfi 290))
+
+(define (make-dispatch enqueue post start-timer)
+  (let ((host (make-scheduler enqueue post start-timer)))
+    (lambda (thunk)
+      (with-scheduler host
+        (lambda () (async (thunk)))))))
+```
+
+The returned procedure accepts a zero-argument Scheme procedure and returns
+a future immediately. The host keeps processing events. Each scheduled
+procedure can use `await` and resume on the host thread.
+
+| Argument | What the host provides |
+| --- | --- |
+| `(enqueue thunk)` | Queue the thunk for a later turn on the owner thread. |
+| `(post thunk)` | Queue the thunk on that same thread, safely from **any** thread. |
+| `(start-timer seconds thunk)` | Schedule a one-shot callback and return a zero-argument procedure to cancel it. Cancellation must be safe after firing. |
+
+Always queue callbacks, even when called on the owner thread. The scheduler
+will ignore late notifications for a completed wait.
+
+`(current-scheduler)` returns the bound host, the running desktop asyncio
+loop, or `#f` when neither is present. `(with-scheduler host thunk)` calls
+the thunk immediately and returns its values. It restores the previous
+binding on return, error or escape. New `async` tasks capture the selected
+host. A task already in progress keeps its original loop for resumptions.
+Use `async` as shown above to start a resumable task from a synchronous
+callback. A binding alone cannot suspend a synchronous caller.
+
+Reactive Qt supplies its own scheduler at signal and mount boundaries.
+Rebinding that current scheduler preserves its worker policy. Browser
+tasks continue using JSPI. In the browser `current-scheduler` returns
+`#f` and `with-scheduler` rejects desktop bindings.
+
+### Supplying a host scheduler from Python
+
+A host binds its scheduler at the point where an event enters Scheme.
+Importing a library leaves the active event loop alone. An asyncio loop
+already satisfies the `ocotillo.scheduler.Scheduler` protocol. A different
+host implements three operations on its existing loop.
+
+| Operation | Contract |
+| --- | --- |
+| `call_soon(callback)` | Queue a zero-argument callback for a later turn on the owner thread. |
+| `call_soon_threadsafe(callback)` | Queue it on that thread from any thread, including a worker finishing a future. |
+| `call_later(seconds, callback)` | Schedule it once after a relative delay and return a handle with `cancel()`. |
+
+A scheduler created by [`make-scheduler`](#supplying-a-host-scheduler-from-scheme)
+also implements this protocol. Ocotillo wraps the Scheme cancellation
+procedure in a timer handle for Python.
+
+Callbacks must be queued even if the caller is already on the loop thread.
+A signal adapter creates a handler on the owner thread, calls it with
+a Scheme thunk for each event and closes it when the owner goes away.
+
+```python
+from ocotillo.scheduler import ScheduledHandler
+
+def connect(scheduler, signal, owner, scheme_thunk):
+    handler = ScheduledHandler(scheduler, worker_producers=True)
+    signal.connect(lambda *_: handler(scheme_thunk))
+    owner.destroyed.connect(handler.close)
+    return handler
+```
+
+The first turn runs immediately. Every subsequent turn re-enters the
+same Python context and scheduler. Pass `batch=run_in_batch` when a host
+needs to wrap each turn. The wrapper must call its step once synchronously.
+Closing the handler on the owner thread withdraws its pending waits and
+runs Scheme cleanup. Other waiters can still receive the same result.
+
+By default, `async` bodies queue on the bound host. Reactive Qt selects
+`worker_producers=True` so blocking producers can run on workers while the
+signal resumes on Qt. A Python host can also use
+`with use_scheduler(scheduler):` around calls that create futures. This
+binding takes priority over ambient asyncio. `current_scheduler()` reports
+the selected host, or `None` for the desktop worker fallback. Both functions
+are in `ocotillo.scheduler`. Leaving a scope restores the previous binding.
+The context manager alone does not turn an arbitrary Python stack into a
+resumable handler.
 
 ### Readiness notifications
 
@@ -603,17 +732,19 @@ before returning the child. Install any dependencies the app needs there too.
 
 ## Using them together
 
-Wrap each request and its body consumer in `async`. Desktop Python uses
-separate threads. In the browser REPL, urllib3 uses JSPI to suspend for
-JavaScript Fetch and body reads. Other tasks can run during these waits.
+SRFI 291 `fetch` and its body readers are synchronous. Wrapping them in
+`async` on an asyncio loop would occupy the loop thread. Use `spawn` to
+run each request and its body consumer together on a desktop worker.
+In the browser REPL, urllib3 uses JSPI to suspend for JavaScript Fetch
+and body reads. Other tasks can run during these waits.
 
 ```scheme
 (import (scheme base) (ocotillo fetch) (ocotillo futures))
 
 (define (fetch-three url-a url-b url-c)
-  (await-all (list (async (response-json (fetch url-a)))
-                   (async (response-json (fetch url-b)))
-                   (async (response-json (fetch url-c))))))
+  (await-all (list (spawn (lambda () (response-json (fetch url-a))))
+                   (spawn (lambda () (response-json (fetch url-b))))
+                   (spawn (lambda () (response-json (fetch url-c)))))))
 ```
 
 Results are returned in URL order. If only `fetch` runs inside each future,

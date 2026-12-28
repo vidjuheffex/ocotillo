@@ -216,6 +216,9 @@ def named_let_procedure(raw, qualname, doc):
 
     procedure = make_procedure(invoke, qualname, doc=doc, qualname=qualname)
     procedure_ref = ref(procedure)
+    if raw.__globals__.get("_Z_cooperative"):
+        # A resumed call must bind the very same tag and assignment slot.
+        procedure._scheme_named_let = (raw, assigned)
     return procedure
 
 
@@ -715,8 +718,14 @@ def binding(parameter, value):
 # ---------------------------------------------------------------------------
 
 
-def _marked_stack_identity():
-    return getattr(_state, "stack", None) or threading.get_ident()
+if sys.platform == "emscripten":
+    def _marked_stack_identity():
+        return getattr(_state, "stack", None) or threading.get_ident()
+else:
+    def _marked_stack_identity():
+        # Most desktop calls run outside a marked task. A failed attribute
+        # lookup on threading.local is expensive on every capture and escape.
+        return _state.__dict__.get("stack") or threading.get_ident()
 
 
 def running_stack():

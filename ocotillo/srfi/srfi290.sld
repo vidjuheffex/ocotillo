@@ -1,4 +1,4 @@
-;;> Futures for desktop threads and cooperative browser tasks. The proposed
+;;> Futures for threads, asyncio and cooperative browser tasks. The proposed
 ;;> SRFI 290 revision separates eager and lazy creation. Both capture
 ;;> the parameter bindings at creation. Timed retrieval raises on expiry
 ;;> unless a timeout thunk is supplied.
@@ -14,6 +14,7 @@
   (export make-eager-future make-lazy-future touch async spawn await
           await-all future? future-ready? future-on-ready!)
   (import (scheme base) (ocotillo future core)
+          (prefix ocotillo.runtime.cooperative host-)
           (only (scheme inexact) finite?)
           (only (srfi 18) make-thread thread-start!
                           make-mutex mutex-lock! mutex-unlock! time?))
@@ -41,13 +42,17 @@
         (ensure-started! f)
         f))
 
+    (define start-async (host-eager make-eager-future make-pending-future))
+
     ;;> Alias of \code{make-eager-future}.
     (define spawn make-eager-future)
 
-    ;;> Evaluate a body asynchronously and return an eager future.
+    ;;> Evaluate a body asynchronously and return an eager future. Desktop
+    ;;> hosts can supply a scheduler. Otherwise a running asyncio loop takes
+    ;;> priority over workers. Use \code{spawn} for blocking desktop work.
     (define-syntax async
       (syntax-rules ()
-        ((_ first rest ...) (make-eager-future (lambda () first rest ...)))))
+        ((_ first rest ...) (start-async (lambda () first rest ...)))))
 
     ;;> Test whether a future has completed (successfully or exceptionally)
     ;;> without waiting. An unstarted lazy future returns #f and is not started.
@@ -92,8 +97,10 @@
         (ensure-started! f)
         ;; Worker outcomes are procedures, including a successful #f.
         ;; Select the thunk after joining and invoke it outside all locks.
-        (let ((outcome ((future-wait f) timeout)))
+        (let ((outcome (host-wait (future-wait f) timeout)))
           (if outcome (outcome) (on-timeout)))))
+
+    (host-register-wait touch future-on-ready! wait-timeout)
 
     ;;> Alias of \code{touch}, including its optional timeout thunk.
     (define await touch)

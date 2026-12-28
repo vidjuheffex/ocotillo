@@ -537,7 +537,7 @@ log`);
 
   // Run each desktop suite in the console. Some files print several
   // independent SRFI 64 summaries, all of which must succeed.
-  for (const suite of ["test_srfi18.scm", "test_srfi39.scm", "test_futures.scm", "test_executors.scm", "browser/workers.scm"]) {
+  for (const suite of ["test_srfi18.scm", "test_srfi39.scm", "test_futures.scm", "test_executors.scm", "browser/scheduler.scm", "browser/workers.scm"]) {
     const source = await readFile(new URL(`../../tests/${suite}`, import.meta.url), "utf8");
     const before = (await transcript.textContent()).length;
     await enter(source);

@@ -355,6 +355,8 @@ def _install_import_plans(env, plans):
     libraries_imported = []
     incoming = {}
     for spec, (value_exports, macro_exports, library) in plans:
+        if sys.platform != "emscripten" and vars(library).get("_Z_cooperative"):
+            module.cooperative = env["_Z_cooperative"] = True
         values.update(value_exports)
         macros.update(macro_exports)
         if EXPORT_TABLE in vars(library):

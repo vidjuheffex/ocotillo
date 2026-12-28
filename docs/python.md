@@ -26,6 +26,36 @@ a binding. For example, `filter` raises an unbound-identifier error until it
 is imported or defined. Use `builtins..filter` to access Python's iterator,
 in a module that has the dot syntax.
 
+## Running a standalone asyncio program
+
+Use `(run-asyncio main)` in a desktop script to start a fresh asyncio
+loop and run a zero-argument Scheme procedure on it. Pass the procedure
+itself so the loop is running when the first `async` expression executes.
+
+```scheme
+(import (scheme base) (scheme write) (ocotillo python) (srfi 290))
+
+(define (load-data)
+  (async (+ 20 22)))
+
+(define (main)
+  (display (await (load-data)))
+  (newline))
+
+(run-asyncio main)  ; prints 42
+```
+
+`main` can suspend directly at `await`. When it finishes, the runner
+shuts down the loop and returns the values of `main` or raises its
+exception. Await any tasks you need before returning. A future returned
+as a value is not automatically awaited, and shutdown cancels unfinished
+asyncio tasks. Use `spawn` for blocking work that belongs on a worker.
+
+Call `run-asyncio` only at the standalone entry point. It rejects a
+running asyncio loop, a bound host scheduler and the browser. In those
+environments, use the [host's scheduling](fetch-futures.md#desktop-event-loops)
+directly. Importing `(ocotillo python)` leaves scheduling unchanged.
+
 ## Python `None`
 
 `(ocotillo python)` exports Python's `None` singleton and the predicate
@@ -134,6 +164,7 @@ needs a conversion. `hash-table->dict` accepts either Scheme constructor;
 `dict->hash-table` uses the SRFI 69 default.
 `(ocotillo python)` exports:
 
+- [`run-asyncio`](#running-a-standalone-asyncio-program) for standalone desktop programs.
 - Keyword arguments: `call/kw`, `lambda/kw`, `define/kw`, and `apply/kw`.
 - `None` and `none?` for Python's null value.
 - Conversions: `list->python-list`, `python-list->list`, `vector->python-list`,
