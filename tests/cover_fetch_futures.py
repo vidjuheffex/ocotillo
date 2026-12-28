@@ -41,6 +41,7 @@ def main():
             result = test.run_suites(
                 [
                     test.TEST_DIR / "test_futures.scm",
+                    test.TEST_DIR / "test_executors.scm",
                     test.TEST_DIR / "test_ocotillo_fetch.scm",
                 ]
             )

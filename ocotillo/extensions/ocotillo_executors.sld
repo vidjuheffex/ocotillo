@@ -1,7 +1,7 @@
 ;;> Bounded FIFO dispatch for desktop threads or cooperative browser tasks. Retrieve results
 ;;> with \code{await} or \code{await-all} from \code{(ocotillo futures)}.
 (define-library (ocotillo executors)
-  (export make-bounded-executor executor? executor-submit! executor-shutdown!
+  (export current-executor make-bounded-executor executor? executor-submit! executor-shutdown!
           executor-shutdown? executor-terminated? executor-await-termination!
           call-with-executor)
   (import (scheme base) (only (scheme inexact) finite?)
@@ -32,6 +32,15 @@
 
     ;;> Recognize an executor in any state.
     (define (executor? obj) (rt-executor-q obj))
+
+    ;;> Choose the executor for eager futures in this dynamic extent.
+    ;;> The default #f leaves scheduling to the host and runtime.
+    (define current-executor
+      (make-parameter #f
+        (lambda (value)
+          (unless (or (eq? value #f) (executor? value))
+            (error "expected an executor or #f" value))
+          value)))
 
     ;; The executor owns activation even while the job is queued.
     (define (managed-future worker) (wrap-future worker (make-mutex) #t))

@@ -14,6 +14,7 @@
   (export make-eager-future make-lazy-future touch async spawn await
           await-all future? future-ready? future-on-ready!)
   (import (scheme base) (ocotillo future core)
+          (only (ocotillo executors) current-executor executor-submit!)
           (prefix ocotillo.runtime.cooperative host-)
           (only ocotillo.runtime.eager_workers start-worker)
           (only (scheme inexact) finite?)
@@ -37,19 +38,30 @@
       (unless (procedure? thunk) (error "expected a future thunk" thunk))
       (wrap-future (make-thread (future-runner thunk)) (make-mutex) #f))
 
-    ;;> Create a future and start its worker before returning.
-    (define (make-eager-future thunk)
-      (unless (procedure? thunk) (error "expected a future thunk" thunk))
+    (define (submit-eager pool thunk)
+      (or (executor-submit! pool thunk 0)
+          (error "current executor is full")))
+
+    (define (start-native thunk)
       (wrap-future (start-worker (future-runner thunk)) (make-mutex) #t))
 
-    (define start-async (host-eager make-eager-future make-pending-future))
+    ;;> Schedule a future before returning, using the selected executor if any.
+    (define (make-eager-future thunk)
+      (unless (procedure? thunk) (error "expected a future thunk" thunk))
+      (let ((pool (current-executor)))
+        (if pool (submit-eager pool thunk) (start-native thunk))))
+
+    (define start-host (host-eager start-native make-pending-future))
+    (define (start-async thunk)
+      (let ((pool (current-executor)))
+        (if pool (submit-eager pool thunk) (start-host thunk))))
 
     ;;> Alias of \code{make-eager-future}.
     (define spawn make-eager-future)
 
-    ;;> Evaluate a body asynchronously and return an eager future. Desktop
-    ;;> hosts can supply a scheduler. Otherwise a running asyncio loop takes
-    ;;> priority over workers. Use \code{spawn} for blocking desktop work.
+    ;;> Evaluate a body asynchronously and return an eager future. An explicit
+    ;;> current-executor takes priority over host scheduling. Otherwise a running
+    ;;> asyncio loop takes priority over workers. Use \code{spawn} for blocking desktop work.
     (define-syntax async
       (syntax-rules ()
         ((_ first rest ...) (start-async (lambda () first rest ...)))))

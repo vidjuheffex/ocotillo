@@ -84,3 +84,38 @@
                      (escape 'escaped))))))
     (test-assert done)
     (test-assert (executor-terminated? e))))
+
+(test-group "current-executor"
+  (test-eq #f (current-executor))
+  (test-error #t (parameterize ((current-executor 'invalid)) #f))
+  (call-with-executor (make-bounded-executor 1 0)
+    (lambda (pool)
+      (parameterize ((current-executor pool))
+        (test-assert
+          (await (draft:async (eq? pool (current-executor))) 5))
+        (test-equal "full pool rejects eager work without running it elsewhere"
+          '(full full full 42)
+          (await
+            (executor-submit! pool
+              (lambda ()
+                (define (attempt make)
+                  (guard (err (else 'full)) (make) 'accepted))
+                (list (attempt (lambda () (async 1)))
+                      (attempt (lambda () (spawn (lambda () 2))))
+                      (attempt (lambda () (make-eager-future (lambda () 3))))
+                      (parameterize ((current-executor #f)) (await (async 42) 5)))))
+            5))
+        (test-eq pool (await (make-lazy-future current-executor) 5))
+        (executor-shutdown! pool)
+        (test-error #t (async 42)))))
+  (test-eq "binding restored" #f (current-executor))
+  (call-with-executor (make-bounded-executor 1)
+    (lambda (pool)
+      (parameterize ((current-executor pool))
+        (let ((child #f))
+          (test-equal "reject an impossible wait without losing the queued child"
+            'blocked
+            (await (async
+                     (set! child (async 42))
+                     (guard (err (else 'blocked)) (await child))) 5))
+          (test-equal 42 (await child 5)))))))

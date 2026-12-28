@@ -9,6 +9,11 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+- `(ocotillo executors)` now exports `current-executor`. Parameterize it
+  to schedule `async`, `spawn` and `make-eager-future` on a bounded pool.
+  An untimed wait for queued work from the same single-slot worker signals
+  an error instead of hanging.
+
 ## [0.15.11] - 2026-12-28
 
 - Desktop `(ocotillo executors)` now reuses native threads across jobs.
