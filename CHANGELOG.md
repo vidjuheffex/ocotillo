@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.15.12] - 2026-12-28
+
 - `(ocotillo executors)` now exports `current-executor`. Parameterize it
   to schedule `async`, `spawn` and `make-eager-future` on a bounded pool.
   An untimed wait for queued work from the same single-slot worker signals
@@ -1025,7 +1027,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.11...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.12...HEAD
+[0.15.12]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.11...v0.15.12
 [0.15.11]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.10...v0.15.11
 [0.15.10]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.9...v0.15.10
 [0.15.9]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.8...v0.15.9
