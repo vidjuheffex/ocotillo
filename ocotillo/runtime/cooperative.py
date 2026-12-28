@@ -4,10 +4,11 @@ import sys
 import threading
 from contextvars import copy_context
 from dataclasses import dataclass
-from types import CellType, CodeType, FunctionType
+from types import BuiltinFunctionType, CellType, CodeType, FunctionType
 from weakref import ref
 
-from ocotillo.runtime import base_runtime, control_runtime as control
+from ocotillo.runtime import base_runtime, booleans, pairs
+from ocotillo.runtime import control_runtime as control
 from ocotillo.runtime.notifications import ReadyCallbacks
 from ocotillo.runtime.pairs import Pair, py_to_list
 from ocotillo.runtime.srfi18_runtime import _seconds_until, make_mutex
@@ -44,11 +45,35 @@ def link(procedure, source):
     _link(procedure.__code__, [source], ())
 
 
-def _entry_code(direct, group, path):
+def _specialize(env, name):
+    target = env.get(name)
+    if type(target) is BuiltinFunctionType:
+        strategy = "primitive"
+    elif type(target) is FunctionType:
+        if target in _adapters or "_scheme_wait" in target.__dict__:
+            return None
+        raw = target._scheme_raw if control.is_trampoline(target) else target
+        if type(raw) is not FunctionType:
+            return None
+        if id(raw.__code__) in _entries and raw.__globals__ is env and not raw.__closure__:
+            strategy = "scheme"
+            target.__dict__.setdefault("_scheme_resume", None)
+        elif raw is target and any(raw.__globals__ is vars(m) for m in (base_runtime, booleans, pairs)):
+            strategy = "primitive"
+        else:
+            return None
+    else:
+        return None
+    if env.setdefault("_Z_guard_" + name, target) is target:
+        return strategy
+    return None
+
+
+def _entry_code(direct, group, path, env):
     if isinstance(group[0], str):
         from ocotillo.lang.cooperative import lower
 
-        group[0] = lower(group[0], direct.co_filename)
+        group[0] = lower(group[0], direct.co_filename, lambda name: _specialize(env, name))
     alternate = group[0]
     for index in path:
         alternate = tuple(_children(alternate))[index]
@@ -283,6 +308,7 @@ def _dispatch(call):
         wait = p.__dict__.get("_scheme_wait")
         if wait is not None:
             return True, _touch(p, *wait, *args, **kwargs)
+        original = p
         if control.is_trampoline(p):
             tag = p.__dict__.get("_scheme_named_let")
             if tag is not None:
@@ -295,10 +321,14 @@ def _dispatch(call):
                 return False, p(*args, **kwargs)
         entry = _entries.get(id(p.__code__))
         if entry is not None and entry[0]() is p.__code__:
-            code = entry[1] if entry[2] is None else _entry_code(p.__code__, entry[1], entry[2])
+            code = entry[1] if entry[2] is None else _entry_code(
+                p.__code__, entry[1], entry[2], p.__globals__
+            )
             resume = FunctionType(code, p.__globals__, p.__name__, p.__defaults__, p.__closure__)
             resume.__kwdefaults__ = p.__kwdefaults__
-            return True, resume(*args, **kwargs)
+            if "_scheme_resume" in original.__dict__:
+                original._scheme_resume = resume
+            return True, resume(0, *args, **kwargs)
     return False, p(*args, **kwargs)
 
 

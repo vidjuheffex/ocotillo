@@ -1,6 +1,7 @@
 """Emit private resumable entries without wrapping direct Scheme calls."""
 
 import ast
+from itertools import islice
 from types import CodeType
 
 from ocotillo.lang.emit import TAIL_CALL
@@ -8,10 +9,19 @@ from ocotillo.lang.emit import TAIL_CALL
 _RUNTIME = "ocotillo.runtime.cooperative"
 
 
+def _name(name):
+    return ast.Name(name, ast.Load())
+
+
 class _Lower(ast.NodeTransformer):
+    def __init__(self, specialize):
+        self.specialize = specialize
+        self.expansions = 0
+
     def visit_FunctionDef(self, node):
         # Defaults and decorators run in the defining scope. Nested functions
         # still use their direct code when constructed by a suspended caller.
+        node.args.posonlyargs.insert(0, ast.arg("_Z_depth"))
         node.body = [self.visit(s) for s in node.body]
         # A tail-only entry must also be a generator.
         node.body.append(ast.If(ast.Constant(False), [ast.Expr(ast.Yield())], []))
@@ -23,21 +33,58 @@ class _Lower(ast.NodeTransformer):
 
     def visit_Return(self, node):
         call = node.value
-        if isinstance(call, ast.Call) and not self._tail(call):
-            # Direct returns can be tail calls too, including forwarded callbacks.
-            call = self.generic_visit(call)
-            node.value = ast.copy_location(ast.Call(
-                ast.Name("_Z_request", ast.Load()), [call.func, *call.args], call.keywords
-            ), call)
-            return node
-        return self.generic_visit(node)
+        if not isinstance(call, ast.Call):
+            return self.generic_visit(node)
+        call = self.generic_visit(call)
+        args = call.args if self._tail(call) else [call.func, *call.args]
+        event = ast.Call(_name("_Z_request"), args, call.keywords)
+        # A delegated generator expects a value back. A machine-owned frame
+        # returns the request so the trampoline replaces that frame instead.
+        node.value = ast.IfExp(_name("_Z_depth"), ast.Yield(event), event)
+        return node
 
     def visit_Call(self, node):
+        before = self.expansions
         node = self.generic_visit(node)
         if self._tail(node):
             return node
-        call = ast.Call(ast.Name("_Z_request", ast.Load()), [node.func, *node.args], node.keywords)
-        return ast.copy_location(ast.Yield(call), node)
+        call = ast.Call(_name("_Z_request"), [node.func, *node.args], node.keywords)
+        slow = ast.copy_location(ast.Yield(call), node)
+        # Each guard duplicates a subtree in the emitted code, though only
+        # one arm runs. Cap expansion for deeply nested expressions.
+        if before != self.expansions and next(islice(ast.walk(node), 256, None), None):
+            return slow
+        if isinstance(node.func, ast.IfExp) and isinstance(node.func.body, ast.Name):
+            # The direct compiler already guarded the cons binding. Keep its
+            # Pair constructor native and let the machine handle a replacement.
+            op = node.func
+            if op.body.id == "_Z_pairs_Pair":
+                self.expansions += 1
+                fast = ast.Call(op.body, node.args, node.keywords)
+                call.args[0] = op.orelse
+                return ast.IfExp(op.test, fast, slow)
+        if not isinstance(node.func, ast.Name):
+            return slow
+        name = node.func.id
+        if name in ("_Z_pairs_Pair", "_Z_builtins_type", "_Z_self_ref"):
+            return node
+        strategy = self.specialize(name)
+        if strategy is None:
+            return slow
+        self.expansions += 1
+        guard = ast.Compare(node.func, [ast.Is()], [_name("_Z_guard_" + name)])
+        if strategy == "primitive":
+            return ast.IfExp(guard, node, slow)
+        # Limit delegation depth. The explicit machine owns longer chains,
+        # proper tail calls and dynamically rebound operators.
+        entry = ast.Attribute(node.func, "_scheme_resume", ast.Load())
+        guard = ast.BoolOp(ast.And(), [
+            guard, ast.Compare(_name("_Z_depth"), [ast.Lt()], [ast.Constant(32)]),
+            ast.Compare(entry, [ast.IsNot()], [ast.Constant(None)])
+        ])
+        depth = ast.BinOp(_name("_Z_depth"), ast.Add(), ast.Constant(1))
+        fast = ast.YieldFrom(ast.Call(entry, [depth, *node.args], node.keywords))
+        return ast.IfExp(guard, fast, slow)
 
 
 class Companions(ast.NodeTransformer):
@@ -53,13 +100,13 @@ class Companions(ast.NodeTransformer):
         return [node, ast.copy_location(link, node)]
 
 
-def lower(source, filename):
+def lower(source, filename, specialize):
     """Compile just the resumable code. No decorators or defaults run here."""
     tree = ast.parse(source)
     node = tree.body[0]
     node.decorator_list = []
     node.args.defaults = []
     node.args.kw_defaults = [None for _ in node.args.kw_defaults]
-    _Lower().visit(node)
+    _Lower(specialize).visit(node)
     code = compile(ast.fix_missing_locations(tree), filename, "exec")
     return next(c for c in code.co_consts if type(c) is CodeType)

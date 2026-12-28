@@ -141,6 +141,32 @@ class Cooperative(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(RuntimeError, "already resumed"):
             parked.resume()
 
+    async def test_cached_delegation_and_rebinding(self):
+        self.compiler.run("""
+          (define (inner n f) (if (< n 0) (await f) n))
+          (define (outer n f) (+ 1 (inner n f)))
+        """)
+        outer = self.env["outer"]
+        for _ in range(2):
+            self.assertEqual(host.Machine(outer, 41, False).advance().value, 42)
+        # Take the cold branch after the caller has specialized.
+        state = host.Machine(outer, -1, self.env["job"]).advance()
+        self.assertIsInstance(state, host.Parked)
+        self.state.publish(lambda: 41)
+        self.assertEqual(state.resume().value, 42)
+        self.env["inner"] = lambda n, f: n * 2
+        self.assertEqual(host.Machine(outer, 4, False).advance().value, 9)
+
+    async def test_deep_non_tail_suspension(self):
+        self.compiler.run("""
+          (define (left n) (if (= n 0) (await job) (+ 1 (right (- n 1)))))
+          (define (right n) (+ 1 (left n)))
+        """)
+        state = host.Machine(self.env["left"], 2500).advance()
+        self.assertIsInstance(state, host.Parked)
+        self.state.publish(lambda: 42)
+        self.assertEqual(state.resume().value, 5042)
+
     async def test_timeout_and_withdrawal(self):
         future = self.launch("(await job 0.002 (lambda () (await (async 42))))")
         self.assertEqual(await self.result(future), 42)
