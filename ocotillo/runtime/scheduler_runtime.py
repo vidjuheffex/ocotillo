@@ -2,9 +2,10 @@
 
 import sys
 
+from ocotillo.runtime.cooperative import scheduler_required
 from ocotillo.scheduler import _selection, current_scheduler, use_scheduler
 
-__all__ = ["current", "enter", "leave"]
+__all__ = ["current", "enter", "leave", "scheduler_required"]
 
 # Let dynamic-wind delegate to the resumable thunk across pending waits.
 _Z_cooperative = True

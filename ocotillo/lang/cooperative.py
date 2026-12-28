@@ -87,6 +87,20 @@ class _Lower(ast.NodeTransformer):
         return ast.IfExp(guard, fast, slow)
 
 
+def _direct_names(root):
+    """Prove call-free bodies before lowering introduces machine calls."""
+    direct, uncertain = set(), set()
+    for node in ast.walk(root):
+        if isinstance(node, ast.FunctionDef):
+            # Count nested calls conservatively. Duplicate names in different
+            # lexical scopes must agree before we can key by co_name.
+            if any(isinstance(child, ast.Call) for child in ast.walk(node)):
+                uncertain.add(node.name)
+            else:
+                direct.add(node.name)
+    return tuple(sorted(direct - uncertain))
+
+
 class Companions(ast.NodeTransformer):
     """Pair each outer definition once, including its nested code objects."""
 
@@ -95,7 +109,8 @@ class Companions(ast.NodeTransformer):
 
     def visit_FunctionDef(self, node):
         link = ast.Expr(ast.Call(self.runtime(_RUNTIME, "link"), [
-            ast.Name(node.name, ast.Load()), ast.Constant(ast.unparse(ast.fix_missing_locations(node)))
+            ast.Name(node.name, ast.Load()), ast.Constant(ast.unparse(ast.fix_missing_locations(node))),
+            ast.Constant(_direct_names(node))
         ], []))
         return [node, ast.copy_location(link, node)]
 

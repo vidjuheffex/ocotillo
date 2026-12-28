@@ -22,26 +22,37 @@ def _children(code):
     return (child for child in code.co_consts if type(child) is CodeType)
 
 
-def _link(direct, group, path):
+def _link(direct, group, path, direct_names):
     key = id(direct)
 
     def remove(reference):
         if _entries.get(key, (None,))[0] is reference:
             del _entries[key]
 
-    _entries[key] = ref(direct, remove), group, path
+    _entries[key] = ref(direct, remove), group, path, direct.co_name in direct_names
     for i, child in enumerate(_children(direct)):
-        _link(child, group, (*path, i))
+        _link(child, group, (*path, i), direct_names)
 
 
-def link(procedure, source):
+def link(procedure, source, direct_names=()):
     """Record immutable emitted source once per definition, never per call."""
     if sys.platform == "emscripten":
         return
     if control.is_trampoline(procedure):
         procedure = procedure._scheme_raw
     procedure.__globals__["_Z_request"] = request
-    _link(procedure.__code__, [source], ())
+    _link(procedure.__code__, [source], (), frozenset(direct_names))
+
+
+def scheduler_required(procedure):
+    """Only compiler-proven leaves may skip an event handler boundary."""
+    if control.is_trampoline(procedure):
+        procedure = procedure._scheme_raw
+    if type(procedure) is not FunctionType:
+        return True
+    code = procedure.__code__
+    entry = _entries.get(id(code))
+    return entry is None or entry[0]() is not code or not entry[3]
 
 
 def _specialize(env, name):
@@ -91,7 +102,8 @@ def _entry_code(direct, group, path, env):
     if next(children, None) is not None:
         raise RuntimeError("inconsistent nested procedures")
     code = alternate.replace(co_consts=tuple(constants))
-    _entries[id(direct)] = _entries[id(direct)][0], code, None
+    reference, _, _, leaf = _entries[id(direct)]
+    _entries[id(direct)] = reference, code, None, leaf
     return code
 
 

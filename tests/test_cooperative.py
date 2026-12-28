@@ -60,6 +60,21 @@ class Cooperative(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(body(plain), body(self.compiler))
 
+    def test_scheduler_classification_survives_lazy_lowering(self):
+        self.compiler.run("""
+          (define (make n) (lambda (x) (+ n x)))
+          (define (indirect f) (f 1))
+        """)
+        leaf = self.env["make"](41)
+        indirect = self.env["indirect"]
+        with patch("ocotillo.lang.cooperative.lower", side_effect=AssertionError):
+            self.assertFalse(host.scheduler_required(leaf))
+            self.assertTrue(host.scheduler_required(indirect))
+            self.assertTrue(host.scheduler_required(lambda: 42))
+        self.assertEqual(host.Machine(indirect, leaf).advance().value, 42)
+        self.assertFalse(host.scheduler_required(leaf))
+        self.assertTrue(host.scheduler_required(indirect))
+
     async def test_direct_entry_and_python_callback(self):
         with patch("ocotillo.lang.cooperative.lower", side_effect=AssertionError):
             self.compiler.run("(define (direct p x) (p x))")

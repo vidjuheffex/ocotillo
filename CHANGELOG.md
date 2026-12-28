@@ -9,6 +9,9 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+- Hosts can use `scheduler-required?` from `(ocotillo scheduler)` to skip
+  scheduler setup for callbacks the compiler proves contain no calls.
+
 ## [0.15.9] - 2026-12-28
 
 ### Added
