@@ -135,6 +135,36 @@ class _Run:
             state = state.resume(error=reason)
 
 
+def _run_asyncio(thunk):
+    """Own a desktop loop for one Scheme entry point and its child tasks."""
+    if sys.platform == "emscripten":
+        raise RuntimeError("run-asyncio requires desktop Python")
+    if current_scheduler() is not None:
+        raise RuntimeError("run-asyncio cannot nest inside an active scheduler")
+
+    import asyncio
+
+    async def main():
+        run = _Run(asyncio.get_running_loop(), thunk)
+        ready = asyncio.Event()
+        try:
+            while (result := run.step(ready.set)) is None:
+                await ready.wait()
+                ready.clear()
+            return result.value
+        except BaseException as error:
+            run.cancel(error)
+            raise
+
+    try:
+        # An explicit factory leaves any idle host loop installed by Python alone.
+        return asyncio.run(main(), loop_factory=asyncio.new_event_loop)
+    except Exception as error:
+        # The root runs with its own handler stack. Deliver the original
+        # Scheme object to handlers in the caller's restored environment.
+        return control.raise_(control._payload(error))
+
+
 def _direct(step):
     return step()
 

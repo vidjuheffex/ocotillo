@@ -5,6 +5,7 @@ import threading
 import unittest
 from collections import deque
 from contextvars import ContextVar, copy_context
+from unittest.mock import patch
 
 from ocotillo import names
 from ocotillo.lang.module import Compiler
@@ -68,6 +69,28 @@ class SchedulerTests(unittest.TestCase):
     def callback(self, body):
         self.c.run(f"(define (go) {body})")
         return self.c.env["go"]
+
+    def test_scheme_adapter_methods_are_visible_to_the_host(self):
+        self.c.run("""
+          (import (ocotillo classes) (only builtins object))
+          (define-class (adapter) (object)
+            (methods
+              (call-soon (callback) (enqueue callback))
+              (call-soon-threadsafe (callback) (post callback))
+              (call-later (seconds callback) (timer seconds callback))))
+          (define scheduler (make-adapter))
+        """)
+        self.c.env.update(
+            enqueue=self.queue.call_soon,
+            post=self.queue.call_soon_threadsafe,
+            timer=self.queue.call_later,
+        )
+        handler = ScheduledHandler(self.c.env["scheduler"])
+        handler(self.callback("(record (await (async 42) 10))"))
+        self.queue.tick()
+        self.queue.tick()
+        self.assertEqual(self.seen, [42])
+        self.assertTrue(self.queue.timers[0].cancelled)
 
     def test_scheduler_selection_and_thread_boundaries(self):
         self.assertIsNone(current_scheduler())
@@ -215,3 +238,76 @@ class SchedulerTests(unittest.TestCase):
         self.assertEqual(self.seen, [42])
         self.assertEqual(self.job.callbacks._pending, {})
         self.assertFalse(handler.pending)
+
+
+class RunAsyncioTests(unittest.TestCase):
+    def setUp(self):
+        self.c = Compiler()
+        self.c.run("(import (scheme base) (only (ocotillo python) run-asyncio))")
+        self.run_main = self.c.env[names.munge("run-asyncio")]
+
+    def test_fresh_loop_and_shutdown(self):
+        first = self.run_main(asyncio.get_running_loop)
+        self.assertTrue(first.is_closed())
+        second = self.run_main(current_scheduler)
+        self.assertIsNot(first, second)
+        self.assertTrue(second.is_closed())
+        self.assertIsNone(current_scheduler())
+
+    def test_host_loop_is_never_replaced(self):
+        def check(expected):
+            with self.assertRaisesRegex(RuntimeError, "active scheduler"):
+                self.run_main(lambda: self.fail("must not call the thunk"))
+            self.assertIs(current_scheduler(), expected)
+
+        async def main():
+            check(asyncio.get_running_loop())
+
+        asyncio.run(main())
+        with use_scheduler(Queue()) as scheduler:
+            check(scheduler)
+
+    def test_reject_browser_entry(self):
+        with patch("sys.platform", "emscripten"), self.assertRaisesRegex(RuntimeError, "desktop"):
+            self.run_main(lambda: self.fail("must not start a desktop loop"))
+
+    def pending_job(self):
+        self.c.run("(import (srfi 290) (only (ocotillo future core) make-pending-future))")
+        state = _Outcome()
+        make = self.c.env[names.munge("make-pending-future")]
+        self.c.env["job"] = make(False, make_mutex(), True, state.wait, state.callbacks.register)
+        return state
+
+    def test_shutdown_unwinds_unfinished_children(self):
+        state = self.pending_job()
+        seen = []
+        self.c.env["record"] = seen.append
+        self.c.run("""
+          (define (main)
+            (async (dynamic-wind (lambda () (record 1))
+                                 (lambda () (await job))
+                                 (lambda () (record 3))))
+            (await (async 42))
+            (record 2))
+        """)
+        self.run_main(self.c.env["main"])
+        self.assertEqual(seen, [1, 2, 3])
+        self.assertFalse(state.callbacks._pending)
+        state.publish(lambda: 42)  # no notification sent to the closed loop
+
+    def test_cancellation_withdraws_and_unwinds_root(self):
+        state = self.pending_job()
+        seen = []
+        self.c.env["record"] = seen.append
+        self.c.env["cancel"] = lambda: asyncio.current_task().cancel()
+        self.c.run("""
+          (define (main)
+            (dynamic-wind (lambda () (record 1))
+                          (lambda () (cancel) (await job))
+                          (lambda () (record 2))))
+        """)
+        with self.assertRaises(asyncio.CancelledError):
+            self.run_main(self.c.env["main"])
+        self.assertEqual(seen, [1, 2])
+        self.assertEqual(state.callbacks._pending, {})
+        self.assertIsNone(current_scheduler())

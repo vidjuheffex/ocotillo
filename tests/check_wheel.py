@@ -233,6 +233,12 @@ def main():
 (display (apply/kw answer '((n . 42))))
 """)
         check(run("ocotillo", keywords) == "42", "the installed keyword extension")
+        standalone = write("plain/asyncio-main.scm", """
+(import (scheme base) (scheme write) (ocotillo python) (srfi 290))
+(define (main) (+ 1 (await (async 41))))
+(display (run-asyncio main))
+""")
+        check(run("ocotillo", standalone) == "42", "the installed asyncio entry point")
         charset = write("plain/charset.scm", """
 (import (scheme base) (scheme write) (scheme charset))
 (display (char-set-size (string->char-set "aλa")))

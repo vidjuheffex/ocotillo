@@ -18,6 +18,13 @@ from ocotillo.runtime.hash_tables import hash_table_q
 _MISSING = object()
 
 
+def run_asyncio(thunk):
+    # Keep the desktop scheduler out of ordinary Python interop imports.
+    from ocotillo.scheduler import _run_asyncio
+
+    return _run_asyncio(thunk)
+
+
 def _python_name(name):
     """Normalize a Scheme symbol/string into a Python attribute name."""
 
@@ -236,6 +243,7 @@ def call_method(obj, name, *args):
 
 
 __all__ = [
+    "run_asyncio",
     "dict_q",
     "make_dict",
     "dict_ref",

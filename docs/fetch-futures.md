@@ -331,6 +331,10 @@ creation time. Completed outcomes are retained for subsequent waits.
 
 ### Desktop event loops
 
+A standalone script can [start asyncio with `(run-asyncio main)`](python.md#running-a-standalone-asyncio-program)
+from `(ocotillo python)`. The runner lets `main` await SRFI 290 futures
+directly and closes the loop when `main` exits.
+
 In a Python application with a running asyncio loop, write the ordinary
 Scheme procedure and use `async` to delimit the work that can suspend.
 
@@ -376,6 +380,11 @@ host implements three operations on its existing loop.
 | `call_soon(callback)` | Queue a zero-argument callback for a later turn on the owner thread. |
 | `call_soon_threadsafe(callback)` | Queue it on that thread from any thread, including a worker finishing a future. |
 | `call_later(seconds, callback)` | Schedule it once after a relative delay and return a handle with `cancel()`. |
+
+A Scheme host can implement these methods with [`(ocotillo classes)`](https://vidjuheffex.github.io/ocotillo/docs/reference/ocotillo_classes/#subclassing-python-types).
+Derive the adapter from Python's `object` and use `call-soon`,
+`call-soon-threadsafe` and `call-later`. Ocotillo exposes those methods
+to Python with underscores. A timer handle also needs a `cancel` method.
 
 Callbacks must be queued even if the caller is already on the loop thread.
 A signal adapter creates a handler on the owner thread, calls it with

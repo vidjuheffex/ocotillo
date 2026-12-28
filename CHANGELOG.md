@@ -11,6 +11,9 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- Add `run-asyncio` to `(ocotillo python)`. A standalone desktop Scheme
+  program can start an asyncio loop and await SRFI 290 futures in its
+  entry procedure.
 - Add `ocotillo.scheduler` for Python hosts to bind their event loop to a
   Scheme handler. The binding takes precedence over ambient asyncio and
   survives suspension without changing other handlers.

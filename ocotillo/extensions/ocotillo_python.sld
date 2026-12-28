@@ -13,6 +13,7 @@
   (export call/kw lambda/kw define/kw apply/kw
           None
           none?
+          run-asyncio
           dict->hash-table
           hash-table->dict
           tuple->list
@@ -72,6 +73,13 @@
     ;;> Return \code{#t} only when \var{value} is Python's \code{None}.
     (define (none? value)
       (is_ value None))
+
+    ;;> Run the zero-argument Scheme procedure \var{thunk} on a fresh desktop
+    ;;> asyncio loop. Return its values or propagate its exception after closing
+    ;;> the loop. Cannot be nested inside an active scheduler.
+    (define (run-asyncio thunk)
+      (unless (procedure? thunk) (error "run-asyncio expects a procedure" thunk))
+      (rt-run-asyncio thunk))
 
     (define (dict->hash-table dictionary)
       (rt-dict-to-hash-table dictionary (make-hash-table)))
