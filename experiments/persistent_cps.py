@@ -93,6 +93,7 @@ class Wind:
     before: object
     after: object
     parent: Wind | None
+    guard: tuple | None = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -122,11 +123,21 @@ class Suspended:
     wind: Wind | None
     resumed: bool = False
 
+    def abort(self, error):
+        if self.resumed:
+            raise RuntimeError("wait already resumed")
+        self.resumed = True
+        return self.runtime.unwind(self.wind, error)
+
     def resume(self):
         if self.resumed:
             raise RuntimeError("wait already resumed")
         self.resumed = True
-        return self.runtime.resume(self.frame, self.runtime.touch(self.future), self.wind)
+        try:
+            value = self.runtime.touch(self.future)
+        except BaseException as error:
+            return self.runtime.unwind(self.wind, error)
+        return self.runtime.resume(self.frame, value, self.wind)
 
 
 class Builder:
@@ -244,6 +255,24 @@ class Runtime:
         self.register = self.globals.get(names.munge("future-on-ready!"))
         self.max_depth = 0
 
+    def adapt_parameters(self, args):
+        raise Unsupported("parameterize requires a task-local binding adapter")
+
+    def is_wait(self, proc, args):
+        return proc is self.touch and proc is not None
+
+    def poll(self, args, target, wind):
+        if len(args) != 1:
+            raise Unsupported("timed touch")
+        future, = args
+        result = self.touch(future, 0, lambda: _PENDING)
+        if result is _PENDING:
+            return Suspended(self, target, future, wind)
+        return Complete(result)
+
+    def specialize(self, proc, args):
+        return proc
+
     def foreign_call(self, proc, args):
         return proc(*args)
 
@@ -266,14 +295,44 @@ class Runtime:
             return Complete(value)
         return self._drive(frame.code, frame.pc, [*frame.operands, value], frame.env, frame.parent, wind)
 
+    def unwind(self, wind, error):
+        if wind is None:
+            raise error
+        # Leave each extent before invoking its after thunk. A transfer out
+        # of the thunk supersedes the pending exception.
+        def propagate():
+            raise error
+
+        steps = []
+        current = wind
+        while current is not None:
+            if (current.guard is not None and isinstance(error, Exception)
+                    and not isinstance(error, Unsupported)):
+                handler, target = current.guard
+                reason = error.payload if isinstance(error, control.SchemeRaise) else error
+                steps.extend((("wind_leave", current), ("const", handler), ("const", reason),
+                              ("call", 1), ("guard_result", error), ("return", None)))
+                return self._drive(Code((), None, tuple(steps)), 0, [], {}, target, wind)
+            steps.extend((("wind_leave", current), ("const", current.after),
+                          ("call", 0), ("pop", None)))
+            current = current.parent
+        steps.extend((("const", propagate), ("tail", 0)))
+        return self._drive(Code((), None, tuple(steps)), 0, [], {}, None, wind)
+
     def _drive(self, code, pc, stack, env, parent, wind):
         token = _ACTIVE.set(self)
         try:
-            return self._loop(code, pc, stack, env, parent, wind)
+            extent = [wind]
+            try:
+                return self._loop(code, pc, stack, env, parent, wind, extent)
+            except BaseException as error:
+                if extent[0] is None:
+                    raise
+                return self.unwind(extent[0], error)
         finally:
             _ACTIVE.reset(token)
 
-    def _loop(self, code, pc, stack, env, parent, wind):
+    def _loop(self, code, pc, stack, env, parent, wind, extent):
         while True:
             if code.blocks is not None:
                 # The compiled backend performs all straight-line work in
@@ -327,16 +386,19 @@ class Runtime:
                 values = stack[-n:]
                 del stack[-n:]
                 stack.append(primitive(operator_, values))
+            elif op == "guard_result":
+                if stack[-1] is control.GUARD_NO_MATCH:
+                    raise arg
             elif op == "wind_push":
-                wind = Wind(*arg, wind)
+                extent[0] = wind = Wind(*arg, wind)
             elif op == "wind_leave":
                 if arg is not None and wind is not arg:
                     raise AssertionError("wind transition mismatch")
-                wind = wind.parent
+                extent[0] = wind = wind.parent
             elif op == "wind_enter":
                 if wind is not arg.parent:
                     raise AssertionError("wind transition mismatch")
-                wind = arg
+                extent[0] = wind = arg
             elif op == "map_next":
                 fn, lists, rev, collect = arg
                 value = stack.pop()
@@ -383,6 +445,11 @@ class Runtime:
                         if isinstance(proc, Closure):
                             if proc.runtime is not self:
                                 raise Unsupported("cross-runtime closure")
+                            fast = self.specialize(proc, args)
+                            if fast is not proc:
+                                result = fast(*args)
+                                proc = None
+                                break
                             if proc.code.leaf:
                                 result = proc(*args)
                                 proc = None
@@ -420,6 +487,20 @@ class Runtime:
                             code = map_code(fn, tuple(lists), (), proc is base_runtime.map_)
                             proc, args = Closure(code, {}, self), ()
                             continue
+                        if proc is control.guard_:
+                            handler, body = args
+                            extent[0] = wind = Wind(_noop, _noop, wind, (handler, target))
+                            code = Code((), None, (
+                                ("const", body), ("call", 0), ("wind_leave", wind),
+                                ("return", None),
+                            ))
+                            proc, args = Closure(code, {}, self), ()
+                            continue
+                        if proc is control.with_exception_handler:
+                            raise Unsupported("resumable with-exception-handler")
+                        if proc is control.parameterize_:
+                            args = self.adapt_parameters(args)
+                            proc = control.dynamic_wind
                         if proc is control.dynamic_wind:
                             before, body, after = args
                             code = Code((), None, (
@@ -438,13 +519,11 @@ class Runtime:
                             ))
                             proc, args = Closure(code, {}, self), ()
                             continue
-                        if proc is self.touch and proc is not None:
-                            if len(args) != 1:
-                                raise Unsupported("timed touch")
-                            future, = args
-                            result = self.touch(future, 0, lambda: _PENDING)
-                            if result is _PENDING:
-                                return Suspended(self, target, future, wind)
+                        if self.is_wait(proc, args):
+                            outcome = self.poll(args, target, wind)
+                            if isinstance(outcome, Suspended):
+                                return outcome
+                            result = outcome.value
                             break
                         result = self.foreign_call(proc, args)
                         break
@@ -456,6 +535,10 @@ class Runtime:
                     [*target.operands, result], target.env, target.parent)
             else:
                 raise AssertionError(op)
+
+
+def _noop():
+    return None
 
 
 def map_code(fn, lists, rev, collect):
@@ -512,13 +595,20 @@ async def wait_ready(register, future):
 async def run(runtime, proc, *args):
     state = runtime.enter(proc, *args)
     while isinstance(state, Suspended):
-        await wait_ready(runtime.register, state.future)
-        state = state.resume()
+        try:
+            await wait_ready(runtime.register, state.future)
+        except BaseException as error:
+            state = state.abort(error)
+        else:
+            state = state.resume()
     return state.value
 
 
 class PersistentEmitter(Emitter):
     builder = Builder
+
+    def retain(self, node, statement, closure):
+        pass
 
     def __init__(self, runtime, module):
         super().__init__(module)
@@ -537,6 +627,7 @@ class PersistentEmitter(Emitter):
         self.runtime.globals[key] = Closure(code, {}, self.runtime)
         for i, statement in enumerate(statements):
             if isinstance(statement, ast.FunctionDef) and statement.name == node.name:
+                self.retain(node, statement, self.runtime.globals[key])
                 statements[i] = ast.copy_location(ast.Assign(
                     [ast.Name(node.name, ast.Store())], ast.Name(key, ast.Load())
                 ), statement)

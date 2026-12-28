@@ -218,6 +218,9 @@ class CompiledRuntime(vm.Runtime):
                 and proc is not control.call_cc
                 and proc is not control.apply
                 and proc is not control.call_with_values
+                and proc is not control.guard_
+                and proc is not control.with_exception_handler
+                and proc is not control.parameterize_
                 and proc is not control.dynamic_wind
                 and proc is not base_runtime.map_
                 and proc is not base_runtime.for_each)
@@ -278,8 +281,12 @@ async def run_task(runtime, proc, *args, bindings=None):
 
     state = step(lambda: runtime.enter(proc, *args))
     while isinstance(state, vm.Suspended):
-        await vm.wait_ready(runtime.register, state.future)
-        state = step(state.resume)
+        try:
+            await vm.wait_ready(runtime.register, state.future)
+        except BaseException as error:
+            state = step(lambda state=state, error=error: state.abort(error))
+        else:
+            state = step(state.resume)
     return state.value
 
 
