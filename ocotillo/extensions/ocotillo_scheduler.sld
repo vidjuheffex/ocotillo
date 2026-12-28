@@ -1,7 +1,7 @@
 ;;> Bind a desktop event loop for SRFI 290 tasks. Importing the library
 ;;> leaves the current scheduler unchanged.
 (define-library (ocotillo scheduler)
-  (export make-scheduler current-scheduler with-scheduler)
+  (export scheduler-required? make-scheduler current-scheduler with-scheduler)
   (import (scheme base) (only (ocotillo classes) define-class)
           (only builtins object)
           (prefix ocotillo.runtime.scheduler_runtime rt-))
@@ -31,6 +31,13 @@
                    (procedure? call-later))
         (error "make-scheduler expects three procedures"))
       (make-adapter call-soon call-soon-threadsafe call-later))
+
+    ;;> Return #f only when the compiler proves that a host may call
+    ;;> this procedure directly without a scheduler boundary. Unknown
+    ;;> procedures and indirect calls conservatively return #t.
+    (define (scheduler-required? proc)
+      (unless (procedure? proc) (error "expected a procedure" proc))
+      (rt-scheduler-required proc))
 
     ;;> Return the bound host or running desktop asyncio loop, or \code{#f}
     ;;> when no desktop scheduler is active.

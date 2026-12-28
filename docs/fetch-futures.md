@@ -413,6 +413,15 @@ tasks continue using JSPI. In the browser `current-scheduler` returns
 ### Supplying a host scheduler from Python
 
 A host binds its scheduler at the point where an event enters Scheme.
+
+For high-frequency callbacks, a host can check `(scheduler-required? proc)`
+from `(ocotillo scheduler)` once at registration. A false result means the
+compiler proved the body contains no calls, so the host may invoke it
+directly. Keep any separate batching, profiling and lifetime management.
+Calls through helpers, mutable bindings and unknown Python procedures
+conservatively return true. A true result does not predict whether a
+particular invocation will suspend.
+
 Importing a library leaves the active event loop alone. An asyncio loop
 already satisfies the `ocotillo.scheduler.Scheduler` protocol. A different
 host implements three operations on its existing loop.

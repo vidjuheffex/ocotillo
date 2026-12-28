@@ -9,6 +9,15 @@
 (test-error "check timer" #t (make-scheduler values values #f))
 (test-error "check scheduler" #t (with-scheduler 1 (lambda () 'bad)))
 
+(test-error "requires a procedure" #t (scheduler-required? 7))
+(test-assert "direct leaf" (not (scheduler-required? (lambda (dt) dt))))
+(define (make-counter n) (lambda (dt) (set! n (+ n dt))))
+(test-assert "nested arithmetic leaf" (not (scheduler-required? (make-counter 0))))
+(test-assert "explicit wait" (scheduler-required? (lambda (job) (await job))))
+(test-assert "observes scheduler" (scheduler-required? (lambda () (current-scheduler))))
+(test-assert "indirect callback" (scheduler-required? (lambda (f) (f 1))))
+(test-assert "unknown primitive" (scheduler-required? values))
+
 ;; A deterministic owner-thread queue. Only this thread produces events here.
 (let* ((queue '()) (timers '()) (stops 0) (posts 0)
        (enqueue (lambda (callback) (set! queue (append queue (list callback)))))
