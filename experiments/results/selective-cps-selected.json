@@ -1,0 +1,46 @@
+{
+  "python": "3.12.16",
+  "machine": "x86_64",
+  "workload_ms": {
+    "fib": {
+      "normal": 13.3018,
+      "debug": 13.077,
+      "selected": 513.4852,
+      "mixed": 13.3361
+    },
+    "mutual": {
+      "normal": 50.0494,
+      "debug": 49.5677,
+      "selected": 227.9908,
+      "mixed": 50.1915
+    },
+    "selftail": {
+      "normal": 23.2441,
+      "debug": 155.8291,
+      "selected": 705.3709,
+      "mixed": 22.6067
+    },
+    "callbacks": {
+      "normal": 3.7736,
+      "debug": 4.9849,
+      "selected": 56.638,
+      "mixed": 3.8947
+    },
+    "mapfold": {
+      "normal": 45.7557,
+      "debug": 90.8101,
+      "selected": 619.2603,
+      "mixed": 37.4665
+    },
+    "mandelbrot": {
+      "normal": 5.7215,
+      "debug": 5.7445,
+      "selected": 9.8714,
+      "mixed": 5.8596
+    }
+  },
+  "task_create_and_await": {
+    "asyncio_us": 7.43,
+    "selected_us": 69.65
+  }
+}
