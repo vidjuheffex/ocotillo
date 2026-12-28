@@ -81,6 +81,8 @@ def extract():
         lib = [names.demunge(part) if isinstance(part, str) else part for part in spec]
         # Retain source_defs for private libraries so public re-exports still
         # get their original signatures, documentation and source links.
+        if lib[:2] == ["srfi", 225] and len(lib) > 2:
+            continue
         if tuple(lib) in PRIVATE_LIBRARIES or (
             lib[0] in {"ssax", "sxml"} and lib[1:2] == ["private"]
         ):

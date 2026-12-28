@@ -11,6 +11,8 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- Add transducers, Maybe and Either, ranges, flexvectors, integer sets and mappings, dictionaries and insertion-ordered hash tables.
+
 - Add SRFIs 5, 145, 156, 197, 227, 232, 235 and 239 for bindings, pipelines and combinators.
 
 - The terminal REPL shows the Ocotillo and Python versions at startup, with a `t` suffix
