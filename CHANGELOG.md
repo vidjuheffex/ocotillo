@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.15.10] - 2026-12-28
+
 - Hosts can use `scheduler-required?` from `(ocotillo scheduler)` to skip
   scheduler setup for callbacks the compiler proves contain no calls.
 
@@ -1009,7 +1011,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.9...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.10...HEAD
+[0.15.10]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.9...v0.15.10
 [0.15.9]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.8...v0.15.9
 [0.15.8]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.7...v0.15.8
 [0.15.7]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.6...v0.15.7
