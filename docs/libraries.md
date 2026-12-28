@@ -282,3 +282,18 @@ For optional defaults use SRFI 227, for currying use SRFI 232, and for
 procedure combinators use SRFI 235. SRFI 239 destructures pairs, empty lists
 and dotted tails. SRFI 145 checks assumptions and evaluates diagnostics
 only on failure.
+
+## Data processing
+
+Use SRFI 171 to filter and reduce without allocating an intermediate list.
+
+```scheme
+(import (scheme base) (srfi 171))
+(list-transduce (tfilter odd?) + 0 '(1 2 3 4)) ; => 4
+```
+
+SRFI 189 represents optional results and alternatives. SRFI 196 supplies
+ranges and SRFI 214 supplies growable vectors. Use SRFI 217 for sets of
+fixnums and SRFI 224 for mappings keyed by fixnums. SRFI 225 provides
+dictionary operations across collection types. Prefix SRFI 250 when using
+its insertion-ordered tables alongside another hash table library.
