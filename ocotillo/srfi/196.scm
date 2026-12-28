@@ -141,7 +141,7 @@
     ((_ r index)
      ((range-indexer r) (+ index (range-start-index r))))))
 
-(define (range-first r) (%range-ref-no-check r (range-start-index r)))
+(define (range-first r) (%range-ref-no-check r 0))
 
 (define (range-last r) (%range-ref-no-check r (- (range-length r) 1)))
 
@@ -184,11 +184,12 @@
         (else
          (let ((indexer (range-indexer r)) (k (range-complexity r)))
            (values (raw-range (range-start-index r) index indexer k)
-                   (raw-range index (- (range-length r) index) indexer k))))))
+                   (raw-range (+ (range-start-index r) index)
+                             (- (range-length r) index) indexer k))))))
 
 (define (subrange r start end)
   (assume (range? r))
-  (assume (%range-valid-index? r start) "subrange: invalid start index")
+  (assume (%range-valid-bound? r start) "subrange: invalid start index")
   (assume (%range-valid-bound? r end) "subrange: invalid end index")
   (assume (not (negative? (- end start))) "subrange: invalid subrange")
   (if (and (zero? start) (= end (range-length r)))
@@ -439,10 +440,10 @@
 (define (range-reverse r)
   (assume (range? r))
   (%range-maybe-vectorize
-   (raw-range (range-start-index r)
+   (raw-range 0
               (range-length r)
               (lambda (n)
-                ((range-indexer r) (- (range-length r) 1 n)))
+                (%range-ref-no-check r (- (range-length r) 1 n)))
               (+ 1 (range-complexity r)))))
 
 (define range-append
@@ -460,17 +461,17 @@
                          (%range-ref-no-check ra i)
                          (%range-ref-no-check rb (- i la))))
                    (+ 2 (range-complexity ra) (range-complexity rb))))))
-    (rs                                 ; variadic path
-     (let ((lens (map range-length rs)))
-       (%range-maybe-vectorize          ; FIXME: should be lazy.
-        (raw-range 0
-                   (sum lens)
-                   (lambda (i)
-                     (let lp ((i i) (rs rs) (lens lens))
-                       (if (< i (car lens))
-                           (%range-ref-no-check (car rs) i)
-                           (lp (- i (car lens)) (cdr rs) (cdr lens)))))
-                   (+ (length rs) (sum (map range-complexity rs)))))))))
+    (rs
+     ;; Walk each input once. Searching the list of ranges for each
+     ;; destination index would take quadratic time for singleton ranges.
+     (let ((out (make-vector (sum (map range-length rs)))))
+       (let loop ((rest rs) (offset 0))
+         (if (null? rest)
+             (vector-range out)
+             (let* ((r (car rest)) (len (range-length r)))
+               (do ((i 0 (+ i 1))) ((= i len))
+                 (vector-set! out (+ offset i) (%range-ref-no-check r i)))
+               (loop (cdr rest) (+ offset len)))))))))
 
 ;;;; Searching
 

@@ -592,3 +592,19 @@
   (check-report))
 
 (suite:test-group "SRFI 196" (check-all))
+
+(suite:test-group "Ranges preserve slice offsets and compact access"
+  (define calls 0)
+  (define original (range 1000000000 (lambda (i) (set! calls (+ calls 1)) i)))
+  (define slice (subrange original 101 201))
+  (define-values (left right) (range-split-at slice 30))
+  (suite:test-equal 0 calls)
+  (suite:test-equal 101 (range-first left))
+  (suite:test-equal 131 (range-first right))
+  (suite:test-equal 200 (range-first (range-reverse right)))
+  (suite:test-equal 3 calls)
+  (suite:test-equal 0 (range-length (subrange left 30 30)))
+  (let ((joined (apply range-append (map (lambda (i) (subrange original i (+ i 1))) (iota 500)))))
+    (suite:test-equal 500 (range-length joined))
+    (suite:test-equal 499 (range-last joined))
+    (suite:test-assert (<= calls 504))))
