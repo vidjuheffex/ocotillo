@@ -36,6 +36,8 @@ def _link(direct, group, path):
 
 def link(procedure, source):
     """Record immutable emitted source once per definition, never per call."""
+    if sys.platform == "emscripten":
+        return
     if control.is_trampoline(procedure):
         procedure = procedure._scheme_raw
     procedure.__globals__["_Z_request"] = request
@@ -69,25 +71,19 @@ def _entry_code(direct, group, path):
     return code
 
 
-def retrieval(retrieve, register, validate):
-    if sys.platform == "emscripten":
-        return retrieve
+def register_wait(touch, register, validate):
+    if sys.platform != "emscripten":
+        touch._scheme_wait = (register, validate)
 
-    def touch(future, *options):
-        if getattr(control._state, "cooperative", False):
-            # A foreign callback invoked Scheme synchronously. It has no
-            # resumable Python caller. Never block the event loop here.
-            if len(options) <= 2 and (len(options) < 2 or callable(options[1])):
-                delay = _seconds_until(validate(options[0])) if options else None
-                if delay != 0:
-                    result = retrieve(future, 0, lambda: _PENDING)
-                    if result is _PENDING:
-                        raise RuntimeError("pending await across a synchronous Python callback")
-                    return result
-        return retrieve(future, *options)
 
-    touch._scheme_wait = (register, validate)
-    return touch
+def wait(retrieve, timeout):
+    """A synchronous Python callback has no frame we can suspend."""
+    if getattr(control._state, "cooperative", False) and _seconds_until(timeout) != 0:
+        outcome = retrieve(0)
+        if outcome is False:
+            raise RuntimeError("pending await across a synchronous Python callback")
+        return outcome
+    return retrieve(timeout)
 
 
 @dataclass(frozen=True, slots=True)

@@ -78,7 +78,13 @@
              (inexact value))
             (else (error "invalid future timeout" value))))
 
-    (define (retrieve f . options)
+    ;;> Wait for a future and return its values, or raise its exception.
+    ;;> The optional timeout is a nonnegative finite interval in seconds,
+    ;;> an absolute SRFI 18 time, or #f for an unlimited wait. On timeout,
+    ;;> tail-call the supplied timeout thunk in the caller or raise by default.
+    ;;> Even a zero timeout demands a lazy future. Poll with future-ready?
+    ;;> to leave it dormant.
+    (define (touch f . options)
       (when (and (pair? options) (pair? (cdr options))
                  (pair? (cddr options)))
         (error "touch expects at most two optional arguments" options))
@@ -91,16 +97,10 @@
         (ensure-started! f)
         ;; Worker outcomes are procedures, including a successful #f.
         ;; Select the thunk after joining and invoke it outside all locks.
-        (let ((outcome ((future-wait f) timeout)))
+        (let ((outcome (host-wait (future-wait f) timeout)))
           (if outcome (outcome) (on-timeout)))))
 
-    ;;> Wait for a future and return its values, or raise its exception.
-    ;;> The optional timeout is a nonnegative finite interval in seconds,
-    ;;> an absolute SRFI 18 time, or #f for an unlimited wait. On timeout,
-    ;;> tail-call the supplied timeout thunk in the caller or raise by default.
-    ;;> Even a zero timeout demands a lazy future. Poll with future-ready?
-    ;;> to leave it dormant.
-    (define touch (host-retrieval retrieve future-on-ready! wait-timeout))
+    (host-register-wait touch future-on-ready! wait-timeout)
 
     ;;> Alias of \code{touch}, including its optional timeout thunk.
     (define await touch)
