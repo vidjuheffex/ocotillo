@@ -189,13 +189,25 @@ class _StreamParameter(Parameter):
     """Parameter whose default is a `sys` stream, read on each call."""
 
     def __init__(self, stream_name):
-        self.converter = None
+        self.converter = self._check_port
         self.stream_name = stream_name
+        self._override = None
         self._local = StackLocal()
+
+    def _check_port(self, port):
+        if self.stream_name == "stdin":
+            return _require_port(port, "current-input-port", input_port_q, "an input port")
+        name = "current-output-port" if self.stream_name == "stdout" else "current-error-port"
+        return _require_port(port, name, output_port_q, "an output port")
 
     @property
     def value(self):
-        return getattr(sys, self.stream_name)
+        return getattr(sys, self.stream_name) if self._override is None else self._override
+
+    @value.setter
+    def value(self, port):
+        # Restoring the host stream must keep following later redirections.
+        self._override = None if port is getattr(sys, self.stream_name) else port
 
     def __repr__(self):
         return f"<parameter current-{self.stream_name}-port>"

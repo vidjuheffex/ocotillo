@@ -11,6 +11,11 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- Add SRFI 39. Parameters from `(scheme base)` and the current ports now accept
+  one argument to update the active binding.
+
+- Add time and date, option processing, environment inquiry, ASCII, command lines, random generators, INI, graph sorting and pretty printing (SRFIs 19, 37, 112, 175, 193, 194, 233, 234 and 272).
+
 - Add transducers, Maybe and Either, ranges, flexvectors, integer sets and mappings, dictionaries and insertion-ordered hash tables.
 
 - Add SRFIs 5, 145, 156, 197, 227, 232, 235 and 239 for bindings, pipelines and combinators.

@@ -634,8 +634,11 @@ def read_error_q(obj):
 # ---------------------------------------------------------------------------
 
 
+_READ_PARAMETER = object()
+
+
 class Parameter:
-    """R7RS parameter object with per-thread `parameterize` bindings."""
+    """R7RS and SRFI 39 parameter with a cell per dynamic binding."""
 
     __name__ = "parameter"
 
@@ -650,9 +653,16 @@ class Parameter:
             stack = self._local.stack = []
         return stack
 
-    def __call__(self):
+    def __call__(self, value=_READ_PARAMETER):
         stack = getattr(self._local, "stack", None)
-        return stack[-1] if stack else self.value
+        if value is _READ_PARAMETER:
+            return stack[-1].cell_contents if stack else self.value
+        if self.converter is not None:
+            value = self.converter(value)
+        if stack:
+            stack[-1].cell_contents = value
+        else:
+            self.value = value
 
     def __repr__(self):
         return f"<parameter {self()!r}>"
@@ -681,10 +691,13 @@ def run_with_parameter_bindings(thunk, bindings):
     """Install already-converted bindings for the dynamic extent of thunk."""
     pushed = []
     outer = getattr(_state, "bindings", None)
-    _state.bindings = (outer, bindings)
+    # Coroutine stacks borrow the caller's cells. Independent threads
+    # install fresh cells from a snapshot of the current values.
+    cells = tuple((parameter, CellType(value)) for parameter, value in bindings)
+    _state.bindings = (outer, cells)
     try:
-        for parameter, value in bindings:
-            parameter._stack().append(value)
+        for parameter, cell in cells:
+            parameter._stack().append(cell)
             pushed.append(parameter)
         return thunk()
     finally:
@@ -740,7 +753,7 @@ class DynamicEnvironment:
         self.threads = threads
         # `(handler stack, the same of the thread it runs for)`, or None.
         self.handlers = handlers
-        # The `(parameter, value)` bindings it adopted itself, outermost first.
+        # The `(parameter, cell)` bindings it adopted itself, outermost first.
         self.adopted = adopted
         # Its own bindings, as `parameterize_` keeps them.
         self.bindings = bindings
@@ -761,7 +774,7 @@ def dynamic_environment():
     )
 
 
-def environment_parameter_bindings(environment):
+def _environment_parameter_cells(environment):
     """Flatten inherited and local binding frames, outermost first."""
     frames = []
     frame = environment.bindings
@@ -781,7 +794,10 @@ def capture_parameter_bindings():
     identities or the delegation of control used by coroutine generators.
     Values themselves remain ordinary shared Scheme objects.
     """
-    return environment_parameter_bindings(dynamic_environment())
+    return tuple(
+        (parameter, cell.cell_contents)
+        for parameter, cell in _environment_parameter_cells(dynamic_environment())
+    )
 
 
 def adopt_dynamic_environment(environment=_NO_ENVIRONMENT):
@@ -804,12 +820,12 @@ def adopt_dynamic_environment(environment=_NO_ENVIRONMENT):
     previous = getattr(_state, "adopted_from", None)
     if previous is not None and previous[0] is source[0] and previous[1] is source[1]:
         return
-    adopted = environment_parameter_bindings(environment)
-    # Each parameter's stack holds the adopted values beneath the thread's own.
+    adopted = _environment_parameter_cells(environment)
+    # Each parameter's stack holds the adopted cells beneath the thread's own.
     for parameter, _ in getattr(_state, "adopted", ()):
         del parameter._stack()[0]
-    for parameter, value in reversed(adopted):
-        parameter._stack().insert(0, value)
+    for parameter, cell in reversed(adopted):
+        parameter._stack().insert(0, cell)
     _state.adopted = adopted
     _state.adopted_from = source
 

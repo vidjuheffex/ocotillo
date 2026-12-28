@@ -6,22 +6,6 @@ from threading import Lock
 from ocotillo.runtime.control_runtime import Parameter
 
 
-class LogParameter(Parameter):
-    """Allow direct assignment to the active logging parameter binding."""
-
-    def __call__(self, *args):
-        if not args:
-            return super().__call__()
-        (value,) = args
-        if self.converter is not None:
-            value = self.converter(value)
-        stack = self._stack()
-        if stack:
-            stack[-1] = value
-        else:
-            self.value = value
-
-
 def make_callback_parameter():
     """Create an exchange with a 64-message startup buffer."""
 
@@ -43,7 +27,4 @@ def make_callback_parameter():
                 callback(message)
         return callback
 
-    return LogParameter(buffer, install)
-
-
-make_log_parameter = LogParameter
+    return Parameter(buffer, install)

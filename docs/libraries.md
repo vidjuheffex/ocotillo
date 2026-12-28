@@ -297,3 +297,50 @@ ranges and SRFI 214 supplies growable vectors. Use SRFI 217 for sets of
 fixnums and SRFI 224 for mappings keyed by fixnums. SRFI 225 provides
 dictionary operations across collection types. Prefix SRFI 250 when using
 its insertion-ordered tables alongside another hash table library.
+
+## Dynamic parameters
+
+SRFI 39 shares `make-parameter` and `parameterize` with `(scheme base)`.
+Calling a parameter with a value updates its nearest dynamic binding.
+Outside `parameterize` this changes the global default.
+
+```scheme
+(import (scheme base) (srfi 39))
+(define width (make-parameter 80))
+(parameterize ((width 40))
+  (width 60)
+  (width)) ; => 60
+(width)    ; => 80
+```
+
+A converter runs on initialization, rebinding and assignment. A new SRFI 18
+thread copies the current dynamic values when it is created. A coroutine
+generator uses its caller's bindings on each turn unless it binds its own.
+
+## Command-line tools
+
+Use SRFI 193 to locate data beside the running script even after changing
+directories. Use SRFI 37 to fold options and operands over an initial state.
+
+```scheme
+(import (scheme base) (srfi 37) (srfi 193))
+(define verbose
+  (option '(#\v "verbose") #f #f
+          (lambda (opt name arg count) (+ count 1))))
+(args-fold (command-args) (list verbose)
+           (lambda (opt name arg count) (error "unknown option" name))
+           (lambda (operand count) count)
+           0)
+```
+
+For portable diagnostics, SRFI 112 reports the host and interpreter.
+SRFI 19 formats dates, SRFI 175 handles ASCII and SRFI 233 reads and writes
+INI files. SRFI 194 builds generators backed by SRFI 27 random sources.
+Use SRFI 234 to order dependencies and SRFI 272 to pretty-print data.
+Import a single pretty printer level or use prefixes for overlapping names.
+
+```scheme
+(import (scheme base) (srfi 19) (srfi 272 advanced))
+(parameterize ((pp-width 50))
+  (pp (list 'generated (date->string (current-date 0) "~4"))))
+```

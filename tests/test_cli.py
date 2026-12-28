@@ -71,6 +71,20 @@ class CommandTests(unittest.TestCase):
             if file.suffix in (".py", ".json")
         }
 
+    def test_srfi193_preserves_relative_command_and_resolves_script(self):
+        program = self.write("project/app/info.scm", """
+(import (scheme base) (scheme write) (srfi 193))
+(write (command-line)) (newline)
+(display (command-name)) (newline)
+(display (script-file)) (newline)
+(display (script-directory))
+""")
+        result = self.ocotillo("app/info.scm", "--flag", cwd=self.project)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            '("app/info.scm" "--flag")', "info.scm", str(program), str(program.parent) + os.sep,
+        ])
+
     def test_a_program_runs_with_its_command_line(self):
         result = self.ocotillo(self.program, "World", "--no-base", "-x")
         self.assertEqual(result.stdout, 'HELLO, WORLD\n("--no-base" "-x")', result.stderr)

@@ -84,6 +84,8 @@ before a request. See the [Fetch limitations](fetch-futures.md).
 | Numeric operations | Arithmetic and equality can accept nonnumeric Python operands instead of rejecting them. Integer division accepts exact integers and finite inexact integral floats, not the full numeric tower. |
 | Ports | Direct Python reads bypass the buffer used by Scheme's `peek-char` and `peek-u8`. `read-line` also accepts a nonstandard prompt argument. |
 | Time | `current-second` approximates TAI with Unix time plus 37 seconds when the host lacks a TAI clock; that offset must track leap seconds. |
+| SRFI 19 | UTC and TAI use the bundled leap-second table. The monotonic epoch is calibrated to TAI on first use. CPU clocks depend on host support. SRFI 18 thread deadlines use a separate monotonic representation. |
+| SRFI 193 | A script launched through the CLI supplies the command and script path. Sessions without a script return the empty command name in `command-line` and `#f` for `script-file`. |
 | Threads (SRFI 18) | Desktop threads and cooperative tasks in JSPI-capable browsers. Forced termination of a running thread is unsupported. |
 | Isolated workers (`(ocotillo workers)`) | Experimental. CPython 3.14 uses subinterpreters and 3.12–3.13 use spawned processes. The REPL requires JSPI and nested Web Workers. [Embedded Pyodide apps](fetch-futures.md#embedding-browser-workers) register their own Worker factory. Only named exports and transferable data are supported. |
 | [Fetch](fetch-futures.md) (SRFI 291 draft) | Also available as `(ocotillo fetch)`. Browser requests are subject to CORS and browser redirect handling. |
