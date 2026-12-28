@@ -7,10 +7,11 @@ from types import FunctionType
 
 from experiments.compiled_cps import CompiledEmitter, CompiledRuntime
 from experiments.context_parameters import parameter_wind
-from experiments.loop_regions import KeepBlocks, LoopBuilder, Region
+from experiments.loop_regions import KeepBlocks, LoopBuilder, Region, link_calls
 from ocotillo.lang import ir
 from ocotillo.runtime import arithmetic, base_runtime, booleans, pairs
 from ocotillo.runtime import control_runtime as control
+from ocotillo.runtime.symbols import Symbol
 
 
 class Effect(IntFlag):
@@ -38,6 +39,7 @@ _OPERATORS = (arithmetic.add, arithmetic.sub, arithmetic.mul)
 _PURE = (
     *_OPERATORS, booleans.not_, pairs.cons, pairs.car, pairs.cdr, pairs.null_q, pairs.pair_q,
     pairs.scheme_list, pairs.scheme_append, pairs.reverse, pairs.scheme_length, pairs.cadr,
+    pairs.cddr, base_runtime.eq_q,
 )
 _ITERATORS = (base_runtime.map_, base_runtime.for_each)
 _CALLBACK = object()
@@ -80,6 +82,36 @@ def numeric_data(value):
     return type(value) is tuple and not value
 
 
+def plain_data(value):
+    """Validate a whole tree once before entering a private recursive graph.
+
+    Preserve the flat numeric list fast path. Reject sharing, cycles, Python
+    subclasses and dotted tails conservatively, without invoking user code.
+    """
+    if numeric_data(value) or type(value) is Symbol:
+        return True
+    if type(value) is not pairs.Pair:
+        return False
+    work = [value]
+    seen = set()
+    while work:
+        item = work.pop()
+        while type(item) is pairs.Pair:
+            key = id(item)
+            if key in seen:
+                return False
+            seen.add(key)
+            head = item.car
+            if type(head) is pairs.Pair:
+                work.append(head)
+            elif not (scalar(head) or type(head) is Symbol or type(head) is tuple and not head):
+                return False
+            item = item.cdr
+        if type(item) is not tuple or item:
+            return False
+    return True
+
+
 def analyze(node, runtime, nodes):
     """Collect call-site arguments in terms of this definition's formals.
 
@@ -114,7 +146,9 @@ def analyze(node, runtime, nodes):
     def visit(expr, env):
         kind = type(expr)
         if kind in (ir.Const, ir.Python):
-            if type(expr.value) is pairs.Pair or not numeric_data(expr.value):
+            # The stock emitter rebuilds quoted Scheme pairs per evaluation.
+            # A raw Python pair can still be mutated outside the graph.
+            if (kind is ir.Python and type(expr.value) is pairs.Pair) or not plain_data(expr.value):
                 s.eligible = False
         elif kind is ir.LocalRef:
             fact = env.get(expr.variable, _DATA)
@@ -136,7 +170,7 @@ def analyze(node, runtime, nodes):
             value = runtime.globals.get(expr.name)
             if any(value is op for op in _OPERATORS):
                 return _CALLBACK
-            if scalar(value) or type(value) is pairs.Pair or type(value) is tuple:
+            if scalar(value) or type(value) is Symbol or type(value) is pairs.Pair or type(value) is tuple:
                 s.data.add(expr.name)
             else:
                 return reject()
@@ -278,9 +312,9 @@ class GraphRuntime(CompiledRuntime):
             return proc
         direct, guards, callback_slots, data = entry
         if (all(self.globals.get(name) is expected for name, expected in guards)
-                and all(numeric_data(value) for value in data)
+                and all(plain_data(value) for value in data)
                 and all((type(value) is FunctionType and value in self.numeric_leaves
-                         if i in callback_slots else numeric_data(value))
+                         if i in callback_slots else plain_data(value))
                         for i, value in enumerate(args))):
             self.hits += 1
             return direct
@@ -316,13 +350,18 @@ class GraphRuntime(CompiledRuntime):
 
         # Generate local-return entries only for selected procedures. Keep
         # the block table intact for resumption, tail calls and deep recursion.
+        helpers = []
         for name in nodes:
             if self.routes[name] == "compiled":
                 code = self.globals[name].code
                 try:
                     code.blocks[0].native_call = Region(code, None).compile()
                 except KeepBlocks:
-                    pass
+                    continue
+                helpers.append(code)
+        # Resolve peers only after both directions of a cycle exist.
+        for code in helpers:
+            link_calls(self, code)
 
 
 def restore_tails(expr, nodes):

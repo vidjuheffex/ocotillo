@@ -48,8 +48,11 @@ def worker(kind):
         from experiments.effects import compile_graph
     sys.setrecursionlimit(100000)
     data = {}
-    probe = ROOT / "experiments/lazy-calls.scm"
-    for path in [*sorted(WORK.glob("*.py")), probe]:
+    probes = {
+        ROOT / "experiments/lazy-calls.scm": 20000 * 20001 // 2,
+        ROOT / "experiments/recursive-calls.scm": 5000 * 12 * 13 // 2,
+    }
+    for path in [*sorted(WORK.glob("*.py")), *probes]:
         name = path.stem
         compiler = Compiler()
         compiler.bootstrap()
@@ -58,7 +61,7 @@ def worker(kind):
         if setup.exists():
             compiler.run(setup.read_text())
         source = path.with_suffix(".scm").read_text()
-        expected = 20000 * 20001 // 2 if path == probe else runpy.run_path(str(path))["EXPECTED"]
+        expected = probes[path] if path in probes else runpy.run_path(str(path))["EXPECTED"]
         runtime = None
         start = time.perf_counter_ns()
         if kind == "main":

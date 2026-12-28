@@ -22,6 +22,7 @@ from ocotillo.runtime.pairs import Pair, list_to_py, py_to_list
 _ACTIVE = ContextVar("persistent_machine", default=None)
 _UNSET = object()
 _PENDING = object()
+NATIVE_DEPTH = 16
 
 OPS = {"+": operator.add, "-": operator.sub, "*": operator.mul,
        "==": operator.eq, "<": operator.lt, ">": operator.gt,
@@ -46,6 +47,7 @@ class Code:
     # Optional private compiled-block table; synthetic control code stays interpreted.
     blocks: tuple | None = None
     leaf: bool = False
+    global_calls: tuple = ()
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -155,6 +157,7 @@ class Suspended:
 class Builder:
     def __init__(self):
         self.instructions = []
+        self.global_calls = []
 
     def emit(self, op, arg=None):
         self.instructions.append((op, arg))
@@ -171,7 +174,8 @@ class Builder:
         b = cls()
         b.expr(node.body, tail=True)
         b.emit("return")
-        return Code(tuple(node.parameters), node.rest, tuple(b.instructions), node.name)
+        return Code(tuple(node.parameters), node.rest, tuple(b.instructions), node.name,
+                    global_calls=tuple(b.global_calls))
 
     def expr(self, node, tail=False):
         k = type(node)
@@ -240,7 +244,9 @@ class Builder:
             self.expr(node.function)
             for arg in node.arguments:
                 self.expr(arg)
-            self.emit("tail" if tail else "call", len(node.arguments))
+            site = self.emit("tail" if tail else "call", len(node.arguments))
+            if not tail and type(node.function) is ir.GlobalRef and node.function.module is None:
+                self.global_calls.append((site, node.function.name))
         elif k is ir.Primitive:
             for arg in node.arguments:
                 self.expr(arg)
@@ -363,6 +369,9 @@ class Runtime:
             if code.blocks is not None:
                 # The compiled backend performs all straight-line work in
                 # generated Python. Only control transfers enter this dispatcher.
+                if pc == 0 and getattr(code.blocks[0], "native_loop", False):
+                    level = (parent.depth if parent else 0) + len(pending)
+                    pc, env = code.blocks[0](self, stack, env, level)
                 while pc is not None and pc >= 0:
                     pc, env = code.blocks[pc](self, stack, env)
                 # Nested exits follow the same transient return convention.
@@ -488,7 +497,17 @@ class Runtime:
                                 result = proc(*args)
                                 proc = None
                                 break
-                            code, pc, stack, env = proc.code, 0, [], proc.bind(args)
+                            code = proc.code
+                            entry = getattr(code.blocks[0], "native_call", None) if code.blocks else None
+                            if entry is not None and len(args) == len(code.parameters):
+                                level = (parent.depth if parent else 0) + len(pending)
+                                result, transfer = entry(self, proc.env, NATIVE_DEPTH, level, *args)
+                                if transfer is None:
+                                    proc = None
+                                else:
+                                    pc, stack, env = transfer
+                            else:
+                                pc, stack, env = 0, [], proc.bind(args)
                             break
                         if isinstance(proc, Continuation):
                             if proc.runtime is not self:

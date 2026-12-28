@@ -11,12 +11,12 @@ class KeepBlocks(Exception):
     """The existing block compiler handles this case."""
 
 
-def run_inner(runtime, spec, env, args):
+def run_inner(runtime, spec, env, args, level):
     tag, code, _, _ = spec
     cell = vm.Cell()
     proc = cell.value = vm.Closure(code, env | {tag: cell}, runtime)
     stack = []
-    pc, inner = code.blocks[0](runtime, stack, proc.bind(args))
+    pc, inner = code.blocks[0](runtime, stack, proc.bind(args), level)
     if pc is not None and code.instructions[~pc][0] == "return":
         return stack[0], None
     return None, (code, pc, stack, inner)
@@ -29,6 +29,20 @@ def helper_target(runtime, procedure, arity):
     return None
 
 
+def link_calls(runtime, code):
+    """Patch compiler-owned globals after linking, including self and mutual edges."""
+    scope = code.blocks[0].native_call.__globals__
+    for pc, name in code.global_calls:
+        proc = runtime.globals.get(name)
+        entry = helper_target(runtime, proc, code.instructions[pc][1])
+        if entry is not None:
+            scope[f"expected{pc}"] = proc
+            scope[f"target{pc}"] = entry
+        elif runtime.direct_callable(proc):
+            scope[f"expected{pc}"] = proc
+            scope[f"target{pc}"] = None
+
+
 class Region:
     """Lower structured forward branches and the named let's tail back edge.
 
@@ -39,8 +53,9 @@ class Region:
     def __init__(self, code, tag):
         self.code = code
         self.tag = tag
+        self.sites = dict(code.global_calls) if tag is None else {}
         self.constants = []
-        self.header = ["def region(runtime, stack, env):", "    g = runtime.globals"]
+        self.header = ["def region(runtime, stack, env, level):", "    g = runtime.globals"]
         self.lines = []
         self.indent = 2
         self.serial = 0
@@ -84,9 +99,10 @@ class Region:
             # control transfer needs actual Scheme cells and operand lists.
             if self.code.rest is not None or any(op == "named" for op, _ in self.code.instructions):
                 raise KeepBlocks
-            params = ["runtime", "env", "budget"]
+            params = ["runtime", "env", "budget", "level"]
             params.extend(self.bind(var, locals_) for var in self.code.parameters)
             self.header[0] = f"def region({', '.join(params)}):"
+            self.header.append("    if level > runtime.max_depth: runtime.max_depth = level")
             self.indent = 1
         else:
             if self.tag.assigned:
@@ -96,7 +112,7 @@ class Region:
                 name = self.bind(var, locals_)
                 self.header.append(f"    {name} = env[{self.const(var)}].value")
             # Force deep non-tail chains back through the iterative dispatcher.
-            self.header.append("    budget = 16")
+            self.header.append(f"    budget = {vm.NATIVE_DEPTH}")
             self.header.append("    runtime.loop_entries += 1")
         if self.lower(0, len(self.code.instructions), 0, locals_) is not None:
             raise KeepBlocks
@@ -107,6 +123,8 @@ class Region:
         scope = dict(C=tuple(self.constants), Cell=vm.Cell, Closure=vm.Closure,
                      UNSET=vm._UNSET, primitive=vm.primitive, run_inner=run_inner,
                      NestedExit=vm.NestedExit, helper_target=helper_target)
+        for pc in self.sites:
+            scope[f"expected{pc}"] = object()
         exec(compile(source, "<Scheme region>", "exec"), scope)
         if self.tag is None:
             return scope["region"]
@@ -118,23 +136,30 @@ class Region:
         proc = f"s{base}"
         args = ", ".join(f"s{i}" for i in range(base + 1, depth))
         # In a loop, reclassify the evaluated operator only on rebinding.
-        # A helper executes each site once, so needs no cache.
+        # Helpers use the prelinked global target when its identity still matches.
         if self.tag is not None:
             self.header.append(f"    cached{pc} = UNSET")
             self.emit(f"if {proc} is not cached{pc}:")
             self.indent += 1
             self.emit(f"cached{pc} = {proc}")
+        elif pc in self.sites:
+            # The operator was read before the arguments. Never reload it
+            # after argument effects, or retry the prefix on a guard miss.
+            self.emit(f"if budget and {proc} is expected{pc}:")
+            self.emit(f"    invoke{pc} = target{pc}")
+            self.emit("else:")
+            self.indent += 1
         self.emit(f"invoke{pc} = helper_target(runtime, {proc}, {arity}) if budget else None")
         self.emit(f"if invoke{pc} is None and not runtime.direct_callable({proc}):")
         self.indent += 1
         self.exit(pc, depth, locals_)
         self.indent -= 1
-        if self.tag is not None:
+        if self.tag is not None or pc in self.sites:
             self.indent -= 1
         self.emit(f"if invoke{pc} is None:")
         self.emit(f"    {proc} = {proc}({args})")
         self.emit("else:")
-        self.emit(f"    value, pending = invoke{pc}(runtime, {proc}.env, budget - 1, {args})")
+        self.emit(f"    value, pending = invoke{pc}(runtime, {proc}.env, budget - 1, level + 1, {args})")
         self.emit("    if pending is not None:")
         self.indent += 2
         outer = self.snapshot(locals_)
@@ -224,7 +249,7 @@ class Region:
                 depth -= n
                 args = ", ".join(f"s{i}" for i in range(depth, depth+n))
                 self.emit(f"outer = {self.snapshot(locals_)}")
-                self.emit(f"s{depth}, pending = run_inner(runtime, {self.const(arg)}, outer, [{args}])")
+                self.emit(f"s{depth}, pending = run_inner(runtime, {self.const(arg)}, outer, [{args}], level + 1)")
                 self.emit("if pending is not None:")
                 live = ", ".join(f"s{i}" for i in range(depth))
                 self.emit(f"    stack.extend([{live}])")
@@ -248,6 +273,10 @@ class LoopBuilder(CompiledBuilder):
         super().expr(node, tail)
         if type(node) is ir.NamedLet and node.loop:
             op, (tag, code, n, tail) = self.instructions[-1]
+            # A named let with no transfers can be a leaf. It uses the
+            # ordinary three-argument block convention in run_leaf.
+            if code.leaf:
+                return
             try:
                 nested = Region(code, tag).compile()
             except KeepBlocks:
