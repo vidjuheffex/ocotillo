@@ -1,4 +1,4 @@
-"""Guarded arithmetic call graphs over expanded Scheme IR, for the CPS experiment."""
+"""Guarded higher-order call graphs over expanded Scheme IR, for the CPS experiment."""
 
 import ast
 from dataclasses import dataclass, field
@@ -8,6 +8,7 @@ from types import FunctionType
 from experiments.compiled_cps import CompiledEmitter, CompiledRuntime
 from experiments.context_parameters import parameter_wind
 from ocotillo.lang import ir
+from ocotillo.runtime import arithmetic, base_runtime, booleans, pairs
 from ocotillo.runtime import control_runtime as control
 
 
@@ -24,87 +25,237 @@ class Summary:
     calls: set = field(default_factory=set)
     callbacks: set = field(default_factory=set)
     eligible: bool = True
+    data_slots: set = field(default_factory=set)
+    data: set = field(default_factory=set)
+    sites: list = field(default_factory=list)
+    factory: bool = False
 
 
-def analyze(node, runtime):
-    """Track resolved callees. Only first-order numeric expressions qualify for cloning."""
-    summary = Summary()
-    params = node.parameters
+# Resolved runtime identities, including aliases. An identically named Scheme
+# procedure can have arbitrary effects.
+_OPERATORS = (arithmetic.add, arithmetic.sub, arithmetic.mul)
+_PURE = (
+    *_OPERATORS, booleans.not_, pairs.cons, pairs.car, pairs.cdr, pairs.null_q, pairs.pair_q,
+    pairs.scheme_list, pairs.scheme_append, pairs.reverse, pairs.scheme_length, pairs.cadr,
+)
+_ITERATORS = (base_runtime.map_, base_runtime.for_each)
+_CALLBACK = object()
+_DATA = object()
+_LOOP = object()
+
+
+def scalar(value):
+    kind = type(value)
+    return kind is int or kind is float or kind is bool
+
+
+def returns_lambda(node):
+    body = node.body
+    while type(body) in (ir.Let, ir.Seq):
+        body = body.body if type(body) is ir.Let else body.items[-1]
+    return type(body) is ir.Lambda
+
+
+def numeric_data(value):
+    """Reject Python operator overloads, improper lists and cycles before entry."""
+    if scalar(value):
+        return True
+    # Brent's cycle check has constant space. Don't dispatch Scheme equality
+    # or iterate a user-provided Python sequence during a guard.
+    checkpoint = value
+    interval, remaining = 1, 1
+    while type(value) is pairs.Pair:
+        kind = type(value.car)
+        if kind is not int and kind is not float and kind is not bool:
+            return False
+        value = value.cdr
+        if value is checkpoint:
+            return False
+        remaining -= 1
+        if not remaining:
+            interval *= 2
+            remaining = interval
+            checkpoint = value
+    return type(value) is tuple and not value
+
+
+def analyze(node, runtime, nodes):
+    """Collect call-site arguments in terms of this definition's formals.
+
+    A fact is a formal index, a verified callback, a loop tag or ordinary
+    data. Verify latent lambda effects eagerly, even if unused. Mutable
+    locations never provide proof of the procedure currently stored there.
+    """
+    s = Summary()
     if node.keywords or node.rest is not None:
-        summary.eligible = False
+        s.eligible = False
+    s.factory = returns_lambda(node)
 
-    def visit(expr, loops=frozenset()):
+    def reject(effect=Effect.UNKNOWN):
+        s.effects |= effect
+        s.eligible = False
+        return _DATA
+
+    def require(value):
+        if type(value) is int:
+            s.callbacks.add(value)
+        elif value is not _CALLBACK:
+            reject()
+
+    def consume(value):
+        # A formal used as data could escape, e.g. through cons or a return.
+        # A private clone may only flow to verified callback positions.
+        if type(value) is int:
+            s.data_slots.add(value)
+        elif value is _CALLBACK or value is _LOOP:
+            reject()
+
+    def visit(expr, env):
         kind = type(expr)
         if kind in (ir.Const, ir.Python):
-            if type(expr.value) not in (int, float, bool):
-                summary.eligible = False
+            if type(expr.value) is pairs.Pair or not numeric_data(expr.value):
+                s.eligible = False
         elif kind is ir.LocalRef:
-            pass
+            fact = env.get(expr.variable, _DATA)
+            if not expr.variable.assigned:
+                return fact
+            consume(fact)
+        elif kind is ir.GlobalRef:
+            if expr.module is not None:
+                return reject()
+            s.calls.add(expr.name)
+            if expr.name in nodes:
+                # A named procedure passed as a value must itself be safe
+                # with ordinary data arguments. Empty facts discharge no
+                # requirements for callbacks the procedure may need.
+                if returns_lambda(nodes[expr.name]):
+                    return reject()
+                s.sites.append((expr.name, ()))
+                return _CALLBACK
+            value = runtime.globals.get(expr.name)
+            if any(value is op for op in _OPERATORS):
+                return _CALLBACK
+            if scalar(value) or type(value) is pairs.Pair or type(value) is tuple:
+                s.data.add(expr.name)
+            else:
+                return reject()
         elif kind is ir.Primitive:
             for arg in expr.arguments:
-                visit(arg, loops)
+                consume(visit(arg, env))
         elif kind is ir.If:
-            for part in (expr.test, expr.consequent, expr.alternate):
-                visit(part, loops)
+            consume(visit(expr.test, env))
+            left = visit(expr.consequent, env)
+            right = visit(expr.alternate, env)
+            if left is right:
+                return left
+            consume(left)
+            consume(right)
         elif kind is ir.Seq:
-            for part in expr.items:
-                visit(part, loops)
+            for item in expr.items:
+                value = visit(item, env)
+            return value
+        elif kind is ir.SetLocal:
+            consume(visit(expr.value, env))
         elif kind in (ir.NamedLet, ir.Let):
-            for arg in expr.values:
-                visit(arg, loops)
-            if kind is ir.NamedLet and not expr.tag.assigned and expr.loop:
-                loops = loops | {expr.tag}
-            visit(expr.body, loops)
+            facts = [visit(arg, env) for arg in expr.values]
+            if kind is ir.NamedLet:
+                if not expr.loop or expr.tag.assigned:
+                    return reject()
+                for fact in facts:
+                    consume(fact)
+                return visit(expr.body, env | {expr.tag: _LOOP})
+            for var, fact in zip(expr.variables, facts):
+                if var.assigned:
+                    consume(fact)
+            return visit(expr.body, env | dict(zip(expr.variables, facts)))
+        elif kind is ir.Lambda:
+            if expr.keywords or expr.rest is not None:
+                return reject()
+            # Only the outer formals can impose conditions on this entry.
+            # Invoking an unknown callback supplied to this lambda is unsafe.
+            consume(visit(expr.body, env))
+            return _CALLBACK
         elif kind is ir.Call:
-            for arg in expr.arguments:
-                visit(arg, loops)
-            fn = expr.function
             if expr.keywords:
-                summary.eligible = False
+                return reject()
+            fn = expr.function
+            args = tuple(visit(arg, env) for arg in expr.arguments)
             if type(fn) is ir.GlobalRef and fn.module is None:
-                summary.calls.add(fn.name)
-            elif type(fn) is ir.LocalRef and fn.variable in loops:
-                pass
-            elif (type(fn) is ir.LocalRef and fn.variable in params
-                  and not fn.variable.assigned):
-                summary.callbacks.add(params.index(fn.variable))
+                name = fn.name
+                s.calls.add(name)
+                if name in nodes:
+                    s.sites.append((name, args))
+                    if returns_lambda(nodes[name]):
+                        return _CALLBACK
+                else:
+                    target = runtime.globals.get(name)
+                    if any(target is op for op in _ITERATORS):
+                        if len(args) < 2:
+                            return reject()
+                        require(args[0])
+                        for arg in args[1:]:
+                            consume(arg)
+                    elif target is runtime.touch and target is not None:
+                        return reject(Effect.WAIT)
+                    elif target is control.call_cc:
+                        return reject(Effect.CAPTURE)
+                    elif not any(target is op for op in _PURE):
+                        return reject()
+                    else:
+                        for arg in args:
+                            consume(arg)
             else:
-                summary.effects |= Effect.UNKNOWN
+                target = visit(fn, env)
+                if target is not _LOOP:
+                    require(target)
+                for arg in args:
+                    consume(arg)
         else:
-            # Nested closures, writes, imported references and general Python
-            # operations require a more precise escape/effect analysis.
-            summary.eligible = False
-            summary.effects |= Effect.UNKNOWN
+            return reject()
+        return _DATA
 
-    visit(node.body)
-    return summary
+    result = visit(node.body, {var: i for i, var in enumerate(node.parameters)})
+    if not s.factory:
+        consume(result)
+    return s
 
 
 def solve(nodes, runtime):
-    summaries = {key: analyze(node, runtime) for key, node in nodes.items()}
-    for s in summaries.values():
-        for name in s.calls - summaries.keys():
-            proc = runtime.globals.get(name)
-            if proc is runtime.touch and proc is not None:
-                s.effects |= Effect.WAIT
-            elif proc is control.call_cc:
-                s.effects |= Effect.CAPTURE
-            else:
-                s.effects |= Effect.UNKNOWN
-    # Monotone fixed point includes recursive cycles, forward definitions and
-    # transitive guard dependencies. Callback conditions are local to an entry.
+    summaries = {key: analyze(node, runtime, nodes) for key, node in nodes.items()}
+    # A recursive edge forwarding its callback to itself preserves the
+    # requirement. A wrapper can discharge it with a verified lambda, or
+    # map it to a different argument slot. Revisit callers until stable.
+    def state(s):
+        return (s.effects, len(s.calls), len(s.data), len(s.callbacks),
+                len(s.data_slots), s.eligible)
+
     changed = True
     while changed:
         changed = False
         for s in summaries.values():
-            old = s.effects, len(s.calls), s.eligible
-            for name in s.calls & summaries.keys():
+            old = state(s)
+            for name, args in s.sites:
                 callee = summaries[name]
                 s.effects |= callee.effects
                 s.calls.update(callee.calls)
-                if callee.callbacks or not callee.eligible:
+                s.data.update(callee.data)
+                if not callee.eligible:
                     s.eligible = False
-            changed |= old != (s.effects, len(s.calls), s.eligible)
+                for index in tuple(callee.callbacks):
+                    arg = args[index] if index < len(args) else _DATA
+                    if type(arg) is int:
+                        s.callbacks.add(arg)
+                    elif arg is not _CALLBACK:
+                        s.eligible = False
+                for index in tuple(callee.data_slots):
+                    arg = args[index] if index < len(args) else _DATA
+                    if type(arg) is int:
+                        s.data_slots.add(arg)
+                    elif arg is not _DATA:
+                        s.eligible = False
+            if s.data_slots & s.callbacks:
+                s.eligible = False
+            changed |= old != state(s)
     return summaries
 
 
@@ -123,11 +274,11 @@ class GraphRuntime(CompiledRuntime):
         entry = self.fast.get(proc)
         if entry is None:
             return proc
-        direct, guards, callback_slots = entry
+        direct, guards, callback_slots, data = entry
         if (all(self.globals.get(name) is expected for name, expected in guards)
-                and all((value in self.numeric_leaves if i in callback_slots
-                         and type(value) is FunctionType else
-                         i not in callback_slots and type(value) in (int, float, bool))
+                and all(numeric_data(value) for value in data)
+                and all((type(value) is FunctionType and value in self.numeric_leaves
+                         if i in callback_slots else numeric_data(value))
                         for i, value in enumerate(args))):
             self.hits += 1
             return direct
@@ -140,33 +291,43 @@ class GraphRuntime(CompiledRuntime):
                  if self.globals.get(name) is emitter.objects.get(name)}
         self.effects = solve(nodes, self)
         namespace = self.globals.copy()
-        self.numeric_leaves = set()
+        self.numeric_leaves = set(_OPERATORS)
         for name, s in self.effects.items():
             if s.effects or not s.eligible:
                 continue
             proc = self.globals[name]
             if self.routes[name] == "direct":
-                self.numeric_leaves.add(proc)
+                if not s.calls and not s.factory:
+                    self.numeric_leaves.add(proc)
                 continue
             tree = ast.fix_missing_locations(ast.Module([emitter.originals[name]], []))
             exec(compile(tree, "<guarded direct graph>", "exec"), namespace)
+            # Factories can only be inlined into verified callers. Escaping
+            # closures must retain live bindings and resumable behavior.
+            if s.factory:
+                continue
             guards = tuple((dep, self.globals[dep]) for dep in sorted(s.calls))
-            self.fast[proc] = namespace[name], guards, s.callbacks
+            self.fast[proc] = namespace[name], guards, s.callbacks, tuple(
+                self.globals[dep] for dep in s.data
+            )
             self.routes[name] = "guarded"
 
 
-def restore_tails(expr):
+def restore_tails(expr, nodes):
     # Expansion suppresses the trampoline for a global already bound to a
     # non-trampoline (including a VM Closure). Its cloned peer can recurse.
     if type(expr) is ir.Call and type(expr.function) is ir.GlobalRef:
-        expr.tail = True
+        # Keep the expander's decisions for runtime primitives. Forcing
+        # cons through a trampoline disables tail recursion modulo cons.
+        if expr.function.module is None and expr.function.name in nodes:
+            expr.tail = True
     elif type(expr) is ir.If:
-        restore_tails(expr.consequent)
-        restore_tails(expr.alternate)
+        restore_tails(expr.consequent, nodes)
+        restore_tails(expr.alternate, nodes)
     elif type(expr) in (ir.Let, ir.NamedLet):
-        restore_tails(expr.body)
+        restore_tails(expr.body, nodes)
     elif type(expr) is ir.Seq:
-        restore_tails(expr.items[-1])
+        restore_tails(expr.items[-1], nodes)
 
 
 class GraphEmitter(CompiledEmitter):
@@ -184,7 +345,7 @@ class GraphEmitter(CompiledEmitter):
             self.objects.pop(node.name, None)
             if type(node.value) is ir.Lambda:
                 self.nodes[node.name] = node.value
-                restore_tails(node.value.body)
+                restore_tails(node.value.body, self.nodes)
         return super().statements(node)
 
 
