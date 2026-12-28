@@ -13,7 +13,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / "benchmarks/workloads"
-PREVIOUS = {"fib", "mutual", "selftail", "callbacks", "mapfold", "mandelbrot", "closures"}
 
 
 def worker(kind):
@@ -27,8 +26,6 @@ def worker(kind):
     data = {}
     for path in sorted(WORK.glob("*.py")):
         name = path.stem
-        if kind == "previous" and name not in PREVIOUS:
-            continue
         compiler = Compiler()
         compiler.bootstrap()
         compiler.run("(import (srfi 290))")
@@ -48,6 +45,9 @@ def worker(kind):
         fn = compiler.env["run"]
         if fn() != expected:
             raise ValueError((kind, name, "warmup"))
+        counts = {}
+        if kind == "candidate":
+            counts = {"loop_entries": runtime.loop_entries, "loop_exits": runtime.loop_exits}
         samples = []
         for _ in range(3):
             start = time.perf_counter_ns()
@@ -55,7 +55,7 @@ def worker(kind):
             samples.append((time.perf_counter_ns() - start) / 1e6)
             if result != expected:
                 raise ValueError((kind, name, result, expected))
-        data[name] = route, load, samples
+        data[name] = route, load, samples, counts
     return data
 
 
@@ -73,9 +73,9 @@ def compare(main, previous):
                     [sys.executable, str(Path(__file__).resolve()), "--worker", kind],
                     cwd=cwd, env=env,
                 )
-                for name, (route, load, samples) in json.loads(output).items():
+                for name, (route, load, samples, counts) in json.loads(output).items():
                     row = result.setdefault(name, {}).setdefault(
-                        kind, {"route": route, "load_ms": [], "samples": []}
+                        kind, {**counts, "route": route, "load_ms": [], "samples": []}
                     )
                     row["load_ms"].append(load)
                     row["samples"].extend(samples)

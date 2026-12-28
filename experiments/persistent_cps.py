@@ -58,6 +58,18 @@ class Frame:
     depth: int
 
 
+@dataclass(slots=True)
+class NestedExit:
+    """A native inner loop transferred control before returning its value."""
+
+    resume_pc: int
+    outer_env: dict
+    code: Code
+    pc: int | None
+    stack: list
+    env: dict | NestedExit
+
+
 @dataclass(frozen=True, slots=True, eq=False)
 class Closure:
     code: Code
@@ -337,8 +349,17 @@ class Runtime:
             if code.blocks is not None:
                 # The compiled backend performs all straight-line work in
                 # generated Python. Only control transfers enter this dispatcher.
-                while pc >= 0:
+                while pc is not None and pc >= 0:
                     pc, env = code.blocks[pc](self, stack, env)
+                # A nest can exit several levels at once. Materialize the
+                # pending parents only here, from outermost to innermost.
+                while pc is None:
+                    nested = env
+                    depth = (parent.depth if parent else 0) + 1
+                    parent = Frame(code, nested.resume_pc, tuple(stack), nested.outer_env,
+                                   parent, depth)
+                    self.max_depth = max(self.max_depth, depth)
+                    code, pc, stack, env = nested.code, nested.pc, nested.stack, nested.env
                 pc = ~pc
             op, arg = code.instructions[pc]
             pc += 1

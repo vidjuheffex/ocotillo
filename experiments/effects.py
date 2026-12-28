@@ -7,6 +7,7 @@ from types import FunctionType
 
 from experiments.compiled_cps import CompiledEmitter, CompiledRuntime
 from experiments.context_parameters import parameter_wind
+from experiments.loop_regions import LoopBuilder
 from ocotillo.lang import ir
 from ocotillo.runtime import arithmetic, base_runtime, booleans, pairs
 from ocotillo.runtime import control_runtime as control
@@ -265,6 +266,7 @@ class GraphRuntime(CompiledRuntime):
         self.fast = {}
         self.hits = 0
         self.misses = 0
+        self.loop_entries = self.loop_exits = 0
         self.effects = {}
 
     def adapt_parameters(self, args):
@@ -331,6 +333,8 @@ def restore_tails(expr, nodes):
 
 
 class GraphEmitter(CompiledEmitter):
+    builder = LoopBuilder
+
     def __init__(self, runtime, module):
         super().__init__(runtime, module)
         self.nodes, self.originals, self.objects = {}, {}, {}
