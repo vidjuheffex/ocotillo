@@ -571,15 +571,27 @@ A queued future stays queued even if you demand it. For example,
 `(await job 0 (lambda () 'pending))` returns `pending` while it waits for a
 slot. Admission and termination still return `#f` on timeout.
 
-Each submission captures the caller's parameter bindings. The executor starts
-a fresh task only when a slot opens. A blocked job keeps its slot, so
-awaiting a child queued behind it can deadlock a single-slot executor.
+Desktop executors start native job threads on demand, up to the slot
+count. An idle thread can run another job until the executor shuts down.
+Each job still has a distinct Scheme thread identity, its own exception
+context and the parameter bindings captured at submission. Python
+`threading.local` data can persist on the underlying thread. Do not assume
+a particular thread will run a job. The browser continues to use
+cooperative tasks.
+
+An executor with pending readiness observers can start one additional
+desktop thread to deliver notifications after releasing execution slots.
+Keep observers short because they share that delivery thread. A blocked
+job still keeps its slot, so awaiting a child queued behind it can
+deadlock a single-slot executor. Ordinary `async` expressions do not
+automatically use an executor.
 
 `executor-shutdown!` closes admission and lets accepted jobs finish.
 Further submissions raise. `executor-await-termination!` waits for closure
-and publication of every result. `call-with-executor` does both on exit,
-including on an exception or continuation escape. Job failures are raised
-when their futures are retrieved.
+and publication of every result. Native thread teardown and observer
+delivery may finish later. `call-with-executor` shuts down and waits on
+exit, including on an exception or continuation escape. Job failures
+are raised when their futures are retrieved.
 
 ## Workers
 

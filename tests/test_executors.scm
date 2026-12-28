@@ -1,6 +1,7 @@
 (import (scheme base) (scheme inexact) (ocotillo executors)
         (ocotillo futures) (prefix (srfi 290) draft:)
-        (only (srfi 18) make-mutex mutex-lock! mutex-unlock! seconds->time)
+        (only (srfi 18) current-thread thread-specific thread-specific-set!
+              make-mutex mutex-lock! mutex-unlock! seconds->time)
         (srfi 64))
 
 (test-group "bounded executors"
@@ -20,6 +21,21 @@
       (test-assert "observer runs after slot release" (mutex-lock! delivered 5))
       (test-equal "observer can reuse the slot" 42 (await next 5))
       (executor-shutdown! pool)))
+  (call-with-executor (make-bounded-executor 1)
+    (lambda (pool)
+      (let* ((param (make-parameter 'outside))
+             (first (executor-submit! pool
+                      (lambda ()
+                        (thread-specific-set! (current-thread) 'previous)
+                        (current-thread))))
+             (second (parameterize ((param 'submitted))
+                       (executor-submit! pool
+                         (lambda ()
+                           (list (current-thread) (thread-specific (current-thread)) (param)))))))
+        (let ((result (await second 5)))
+          (test-assert "fresh Scheme thread per job" (not (eq? (await first) (car result))))
+          (test-assert "job-specific state is isolated" (not (eq? 'previous (cadr result))))
+          (test-eq 'submitted (car (cddr result)))))))
   (for-each (lambda (n) (test-error #t (make-bounded-executor n)))
             '(0 -1 1.0 #t #f))
   (for-each (lambda (q) (test-error #t (make-bounded-executor 1 q)))
