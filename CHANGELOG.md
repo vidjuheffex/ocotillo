@@ -9,6 +9,12 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Schedule SRFI 290 `async` bodies on an active desktop asyncio loop. Scheme
+  helpers can suspend at `await` and resume once on the owner thread.
+  `spawn` and lazy futures retain desktop worker behavior. The browser uses JSPI.
+
 ## [0.15.8] - 2026-12-28
 
 ### Added

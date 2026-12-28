@@ -1,4 +1,4 @@
-;;> Futures for desktop threads and cooperative browser tasks. The proposed
+;;> Futures for threads, asyncio and cooperative browser tasks. The proposed
 ;;> SRFI 290 revision separates eager and lazy creation. Both capture
 ;;> the parameter bindings at creation. Timed retrieval raises on expiry
 ;;> unless a timeout thunk is supplied.
@@ -14,6 +14,7 @@
   (export make-eager-future make-lazy-future touch async spawn await
           await-all future? future-ready? future-on-ready!)
   (import (scheme base) (ocotillo future core)
+          (prefix ocotillo.runtime.cooperative host-)
           (only (scheme inexact) finite?)
           (only (srfi 18) make-thread thread-start!
                           make-mutex mutex-lock! mutex-unlock! time?))
@@ -41,13 +42,17 @@
         (ensure-started! f)
         f))
 
+    (define start-async (host-eager make-eager-future make-pending-future))
+
     ;;> Alias of \code{make-eager-future}.
     (define spawn make-eager-future)
 
-    ;;> Evaluate a body asynchronously and return an eager future.
+    ;;> Evaluate a body asynchronously and return an eager future. Desktop
+    ;;> asyncio hosts run the body on the active loop. Use \code{spawn} for
+    ;;> blocking work on a desktop worker.
     (define-syntax async
       (syntax-rules ()
-        ((_ first rest ...) (make-eager-future (lambda () first rest ...)))))
+        ((_ first rest ...) (start-async (lambda () first rest ...)))))
 
     ;;> Test whether a future has completed (successfully or exceptionally)
     ;;> without waiting. An unstarted lazy future returns #f and is not started.
@@ -73,13 +78,7 @@
              (inexact value))
             (else (error "invalid future timeout" value))))
 
-    ;;> Wait for a future and return its values, or raise its exception.
-    ;;> The optional timeout is a nonnegative finite interval in seconds,
-    ;;> an absolute SRFI 18 time, or #f for an unlimited wait. On timeout,
-    ;;> tail-call the supplied timeout thunk in the caller or raise by default.
-    ;;> Even a zero timeout demands a lazy future. Poll with future-ready?
-    ;;> to leave it dormant.
-    (define (touch f . options)
+    (define (retrieve f . options)
       (when (and (pair? options) (pair? (cdr options))
                  (pair? (cddr options)))
         (error "touch expects at most two optional arguments" options))
@@ -94,6 +93,14 @@
         ;; Select the thunk after joining and invoke it outside all locks.
         (let ((outcome ((future-wait f) timeout)))
           (if outcome (outcome) (on-timeout)))))
+
+    ;;> Wait for a future and return its values, or raise its exception.
+    ;;> The optional timeout is a nonnegative finite interval in seconds,
+    ;;> an absolute SRFI 18 time, or #f for an unlimited wait. On timeout,
+    ;;> tail-call the supplied timeout thunk in the caller or raise by default.
+    ;;> Even a zero timeout demands a lazy future. Poll with future-ready?
+    ;;> to leave it dormant.
+    (define touch (host-retrieval retrieve future-on-ready! wait-timeout))
 
     ;;> Alias of \code{touch}, including its optional timeout thunk.
     (define await touch)

@@ -414,7 +414,11 @@ COMPILED_CODE_CASES = (
 )
 
 
-def _record_compiled_code_checks(reader) -> None:
+def _record_compiled_code_checks() -> None:
+    # Compile these base-only fixtures independently of earlier suites.
+    # An earlier SRFI 290 import retains a second copy of procedure source
+    # as data, invalidating textual counts of instructions in the output.
+    reader = Compiler()
     for name, code, required, forbidden, counts in COMPILED_CODE_CASES:
         try:
             reader.filename = str(TEST_DIR / f"<{name}>.scm")
@@ -522,7 +526,7 @@ def run_suites(files, *, check_compiler=False) -> int:
         _record_compile_error_checks(reader)
         _record_compile_success_checks(reader)
         _record_shadowing_library_checks(reader)
-        _record_compiled_code_checks(reader)
+        _record_compiled_code_checks()
         _record_template_library_checks()
         _record_import_helper_error_checks()
 

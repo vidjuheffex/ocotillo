@@ -297,8 +297,9 @@ behaviors, including credential removal when the origin changes.
 
 `(ocotillo futures)` re-exports the bindings of `(srfi 290)` following the
 [proposed revision](https://srfi-email.schemers.org/srfi-290/msg/45823341/).
-It uses one SRFI 18 thread per computation on desktop Python and one
-cooperative task per computation in the browser REPL.
+Desktop computations normally run on SRFI 18 threads. Inside a running
+asyncio loop, `async` schedules a task on that loop. The browser REPL keeps
+using JSPI. All three return the same kind of Scheme future.
 
 ### Creating and awaiting futures
 
@@ -327,6 +328,41 @@ cooperative task per computation in the browser REPL.
 `spawn` aliases `make-eager-future` and `await` aliases `touch`. Lazy futures start when demanded by
 `await`, `touch` or `await-all`. Both policies inherit parameter bindings at
 creation time. Completed outcomes are retained for subsequent waits.
+
+### Desktop event loops
+
+In a Python application with a running asyncio loop, write the ordinary
+Scheme procedure and use `async` to delimit the work that can suspend.
+
+```scheme
+(import (scheme base) (srfi 290))
+
+(define (read-result job)
+  (+ 1 (await job)))
+
+(define (load-data job)
+  (async (read-result job)))
+```
+
+When `job` is pending, the loop can run other callbacks. It resumes the
+same call once the job finishes. A ready result needs no extra loop turn.
+A worker can complete a future from another thread. Scheme parameters
+are copied at task creation and local changes survive each wait.
+
+Use `spawn` or `make-eager-future` for blocking desktop work such as
+synchronous HTTP or a Python function that waits on a lock. CPU work and
+blocking Python calls inside a loop task occupy the loop until they return.
+A Qt host can run a signal body on its own event loop and keep producers
+on desktop workers. No asyncio loop is required by Qt.
+
+The compiler retains resumable entries in modules importing futures,
+including renamed and re-exported bindings. Direct calls use the regular
+Python entry. A pending wait cannot suspend arbitrary Python callback stacks
+or an independently compiled synchronous library that calls back into Scheme.
+Such a wait inside a task raises an error. Return a future across that
+boundary and await it back in the Scheme task. Outside a resumable body,
+`touch` remains synchronous. A loop thread cannot block waiting on its own
+pending task. Python hosts can subscribe with `future-on-ready!` instead.
 
 ### Readiness notifications
 
@@ -603,17 +639,17 @@ before returning the child. Install any dependencies the app needs there too.
 
 ## Using them together
 
-Wrap each request and its body consumer in `async`. Desktop Python uses
-separate threads. In the browser REPL, urllib3 uses JSPI to suspend for
+Wrap each request and its body consumer in a worker thunk. Desktop Python
+uses separate threads even within an asyncio application. In the browser REPL, urllib3 uses JSPI to suspend for
 JavaScript Fetch and body reads. Other tasks can run during these waits.
 
 ```scheme
 (import (scheme base) (ocotillo fetch) (ocotillo futures))
 
 (define (fetch-three url-a url-b url-c)
-  (await-all (list (async (response-json (fetch url-a)))
-                   (async (response-json (fetch url-b)))
-                   (async (response-json (fetch url-c))))))
+  (await-all (list (spawn (lambda () (response-json (fetch url-a))))
+                   (spawn (lambda () (response-json (fetch url-b))))
+                   (spawn (lambda () (response-json (fetch url-c)))))))
 ```
 
 Results are returned in URL order. If only `fetch` runs inside each future,

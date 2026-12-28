@@ -534,6 +534,11 @@ class Emitter:
             if declarations:
                 start = 1 if scope.documented else 0
                 scope.function.body[start:start] = declarations
+        if getattr(self.module, "cooperative", False):
+            from ocotillo.lang.cooperative import Companions
+
+            tree = Companions(self._runtime).visit(ast.Module(statements, []))
+            statements = tree.body
         # Allocate all lexical frames and marks before filling their bindings.
         # A local macro can introduce a binding marked with its own frame.
         frames = [ast.Expr(self._syntax_frame(env)) for env in self.syntax_frames]

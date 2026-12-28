@@ -216,6 +216,9 @@ def named_let_procedure(raw, qualname, doc):
 
     procedure = make_procedure(invoke, qualname, doc=doc, qualname=qualname)
     procedure_ref = ref(procedure)
+    if raw.__globals__.get("_Z_cooperative"):
+        # A resumed call must bind the very same tag and assignment slot.
+        procedure._scheme_named_let = (raw, assigned)
     return procedure
 
 
