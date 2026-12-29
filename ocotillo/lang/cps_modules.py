@@ -210,6 +210,9 @@ def _execute(compiler, pending, output):
                 definitions[ref.name] = ir.Const(None)
                 references[ref.name] = ()
     selected = _select(env, definitions, companions=True, index=references)
+    if output is not None:
+        from ocotillo.lang.cps_output import passive_targets
+        passive = passive_targets(env, definitions, references)
     # Direct-only sessions with warm libraries need neither the lowering
     # graph nor the continuation driver. Emission still prepares companions.
     if selected or output is not None:
@@ -253,7 +256,7 @@ def _execute(compiler, pending, output):
                 direct, _ = compiler._unit(node, path, line, "eval")
                 unit = units[index] = direct.code
                 if output is not None:
-                    output.direct(node, direct.python, resolve, references[keys[index]])
+                    output.direct(node, direct.python, resolve, references[keys[index]], passive)
             if not run:
                 index += 1
                 continue

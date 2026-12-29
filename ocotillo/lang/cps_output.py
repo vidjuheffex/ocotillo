@@ -1,12 +1,14 @@
 """Write Python factories for persistent entries, without serializing live state."""
 
 import ast
+import base64
+import zlib
 from functools import partial
 from textwrap import indent
 
 from ocotillo.lang import cps, ir
 from ocotillo.lang.emit import Emitter
-from ocotillo.runtime import control_runtime
+from ocotillo.runtime import arithmetic, control_runtime, pairs
 
 
 _RUNTIME = "__import__('ocotillo.lang.python_cps', fromlist=['bind_entry'])"
@@ -40,14 +42,15 @@ class Output:
                 statements, expression = self.emitter.expression(ir.Const(value))
                 self.parts.extend(ast.unparse(ast.fix_missing_locations(s)) for s in statements)
                 values.append(ast.unparse(expression))
+        if deferred:
+            # Keep lowered Python in the artifact. Ordinary imports only
+            # load a bytes constant, even for a large continuation graph.
+            payload = base64.b64encode(zlib.compress("\n".join(lines).encode(), 1))
+            return f"({payload!r}, {result!r}, {_GLOBALS}, [{', '.join(values)}])"
         name = f"_Z_cps_factory_{len(self.parts)}"
         args = ", ".join(namespace)
         body = indent("\n".join(lines), "    ")
         self.parts.append(f"def {name}({args}, **unused):\n{body}\n    return {result}")
-        if deferred:
-            # The factory carries the importing module's globals. Bind the
-            # entry only if a later call actually supplies a CPS callback.
-            return f"({name}, [{', '.join(values)}])"
         return f"{_RUNTIME}.bind_entry({name}, {_GLOBALS}, [{', '.join(values)}])"
 
     def selected(self, node, lines, result, namespace):
@@ -58,13 +61,13 @@ class Output:
             # A capture in an initializer can revisit every remaining unit.
             self.steps.append(entry)
 
-    def direct(self, node, source, resolve, references):
+    def direct(self, node, source, resolve, references, passive=()):
         from ocotillo.lang.python_cps import _compile
 
         pieces = [source]
         if isinstance(node, ir.Define):
             for name, body in _procedures(node):
-                if body.keywords or not _callback(body, references, self.compiler.env):
+                if body.keywords or not _callback(body, references, passive, self.compiler.env):
                     continue
                 try:
                     plan = cps.lower(body, resolve)
@@ -109,7 +112,38 @@ def _procedures(node):
             yield f"{node.name}._scheme_clauses[{i}]", body
 
 
-def _callback(proc, references, env):
+_DATA_OPERATIONS = (
+    arithmetic.add, arithmetic.sub, arithmetic.mul, arithmetic.div,
+    arithmetic.num_eq, arithmetic.num_lt, arithmetic.num_gt, arithmetic.num_le,
+    arithmetic.num_ge, pairs.cons, pairs.car, pairs.cdr, pairs.scheme_list,
+    pairs.null_q, pairs.pair_q, pairs.reverse,
+)
+
+
+def passive_targets(env, definitions, references):
+    """Exclude procedures which only pass arguments to non-callback operations."""
+    mutated = {ref.name for refs in references.values() for ref in refs
+               if isinstance(ref, ir.SetGlobal) and ref.module is None}
+    targets = {ref.name for refs in references.values() for ref in refs
+               if isinstance(ref, ir.GlobalRef) and ref.module is None}
+    passive = {name for name in targets.difference(definitions, mutated)
+               if any(env.get(name) is op for op in _DATA_OPERATIONS)}
+    # Start optimistic for mutually recursive forwarders. Remove any
+    # path to an indirect call, an unknown callee or a mutable binding.
+    candidates = {name for name, proc in definitions.items()
+                  if isinstance(proc, ir.Lambda) and proc.parameters
+                  and not proc.keywords and name not in mutated}
+    while candidates:
+        known = passive | candidates
+        unsafe = {name for name in candidates
+                  if _callback(definitions[name], references[name], known, env)}
+        if not unsafe:
+            break
+        candidates -= unsafe
+    return passive | candidates
+
+
+def _callback(proc, references, passive, env):
     # A zero-argument wrapper can observe the handler installed by its caller.
     if not proc.parameters:
         return any(isinstance(ref, ir.GlobalRef)
@@ -120,4 +154,6 @@ def _callback(proc, references, env):
     # whose callback would have to return through this one.
     return any(isinstance(ref, ir.LocalRef) and ref.variable in proc.parameters
                for call in references if isinstance(call, ir.Call)
+               if not (isinstance(call.function, ir.GlobalRef)
+                       and call.function.module is None and call.function.name in passive)
                for ref in (call.function, *call.arguments))

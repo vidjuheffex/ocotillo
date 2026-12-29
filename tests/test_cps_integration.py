@@ -97,6 +97,36 @@ class LibraryTests(unittest.TestCase):
             self.assertEqual(session.eval("(again 42)"), 142)
             self.assertEqual(session.eval("(again 3)"), 103)
 
+    def test_callback_forwarding(self):
+        source = Compiler().run("""
+          (import (scheme base))
+          (define (increment n) (+ n 1))
+          (define (forward n) (increment n))
+          (define (apply-one f) (f 1))
+          (define (relay g) (apply-one g))""")
+        fresh = {"__name__": "fresh"}
+        exec(source, fresh)
+        for name in ("increment", "forward"):
+            self.assertFalse(hasattr(fresh[name], "_scheme_cps_factory"))
+        for name in ("apply-one", "relay"):
+            proc = fresh[names.munge(name)]
+            self.assertIsInstance(proc._scheme_cps_factory[0], bytes)
+            self.assertFalse(hasattr(proc, "_scheme_cps_entry"))
+
+    def test_reassigned_callback_target(self):
+        source = Compiler().run("""
+          (import (scheme base))
+          (define (target x) (+ x 1))
+          (define (relay x) (target x))
+          (set! target (lambda (f) (f)))""")
+        fresh = {"__name__": "fresh"}
+        exec(source, fresh)
+        resumed = Compiler(fresh)
+        self.assertEqual(resumed.evaluate_source("""
+          (define saved #f)
+          (+ 2 (relay (lambda () (call/cc (lambda (k) (set! saved k) 0)))))""", "later"), 2)
+        self.assertEqual(resumed.evaluate_source("(saved 40)", "later"), 42)
+
     def test_direct_record_access_and_deferred_callback(self):
         compiler = Compiler()
         generated = compiler.run("""
@@ -123,7 +153,11 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(resumed.evaluate_source("""
           (define saved #f)
           (apply-two (lambda () (call/cc (lambda (k) (set! saved k) 0))))""", "later"), 2)
+        proc = fresh[names.munge("apply-two")]
+        entry = proc._scheme_cps_entry
         self.assertEqual(resumed.evaluate_source("(saved 40)", "later"), 42)
+        self.assertEqual(resumed.evaluate_source("(apply-two (lambda () (call/cc (lambda (k) 6))))", "later"), 8)
+        self.assertIs(proc._scheme_cps_entry, entry)
 
     def test_callback_on_repeated_library_load(self):
         (self.directory / "callback.sld").write_text("""

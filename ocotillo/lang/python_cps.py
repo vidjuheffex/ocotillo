@@ -395,8 +395,7 @@ def _invoke(fn, k, *args):
         # A direct Scheme library can receive a capturing callback long
         # after it was compiled. Lower just the called procedure, in place.
         if hasattr(fn, "_scheme_cps_factory") and not hasattr(fn, "_scheme_cps_entry"):
-            factory, pool = fn._scheme_cps_factory
-            fn._scheme_cps_entry = bind_entry(factory, factory.__globals__, pool)
+            fn._scheme_cps_entry = _materialize(*fn._scheme_cps_factory)
         elif not hasattr(fn, "_scheme_cps_entry"):
             env = getattr(fn, "_scheme_raw", fn).__globals__
             plan = cps.lower(fn._scheme_cps_body, _resolver(env, ()))
@@ -456,6 +455,19 @@ def _namespace(module, pool):
 
 _ENTRY_OPERATIONS = {op.name: fn for op, fn in _CONTROL.items()}
 _ENTRY_OPERATIONS.update({"op_" + fn.__name__: fn for fn in _BINARY.values()})
+
+
+def _materialize(payload, result, module=None, pool=None):
+    if module is None:  # Older artifacts stored a factory and its constant pool.
+        return bind_entry(payload, payload.__globals__, result)
+    import base64
+    import zlib
+
+    namespace = _namespace(module, pool)
+    namespace.update(_ENTRY_OPERATIONS)
+    source = zlib.decompress(base64.b64decode(payload)).decode()
+    exec(compile(source, "<python-cps>", "exec"), namespace)
+    return namespace[result]
 
 
 def bind_entry(factory, module, pool):

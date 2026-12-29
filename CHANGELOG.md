@@ -11,6 +11,9 @@ minor number and anything else raises the patch number.
 
 ### Fixed
 
+- Reduce generated Python size for persistent libraries. Optional callback
+  helpers compile on their first resumable call and are reused thereafter.
+
 - Preserve the resumer's handler for continuable exceptions in SRFI 158
   generators compiled with persistent continuations.
 - Avoid extra tail calls through record accessors and delay loading the

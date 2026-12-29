@@ -511,3 +511,46 @@ including dictionary folds. A live escape can unwind through a supported
 native traversal or an SRFI 158 caller waiting for its coroutine. Neither
 operation makes arbitrary Python callbacks resumable. The private
 `compile_module` benchmark harness still requires direct initializers.
+
+## Optional callback code and Walk West
+
+The size budget is **1.75× main** for the aggregate generated Python of
+Walk West's world modules. This is a separate distribution cost. It includes
+embedded callback payloads and excludes bytecode caches, game assets and
+third-party libraries. Use two clean build directories, the same game
+revision and identical imports. Run
+`python -m benchmarks.shared_cps.size MAIN_DIR PR_DIR` from this checkout.
+Empty inputs, differing module sets and excess bytes fail the check.
+
+Direct definitions that only forward parameters to known data operations
+or other such definitions need no optional entry. An indirect call, unknown
+target or reassigned target prevents that proof. For remaining candidates
+the emitter still lowers Scheme ahead of time. It stores compressed Python
+source alongside the constants. The first resumable call compiles that
+Python against the importing module and caches the entry. This trades some
+first-call latency for smaller imports without requiring Scheme source.
+Mandatory entries still compile with their containing module.
+
+### Cloud comparison
+
+Walk West 274b169, Bamboo 0.5.9, Ocotillo main dba518c, Linux CPython
+3.14.11t with Panda3D 1.10.16 enabling the GIL. Loading the imports of
+`tools/perf_walk.scm` produced 97 world modules, 6,899,425 bytes on main
+and 10,335,991 bytes here (1.4981×). The earlier persistent output was
+about 29.66 MB.
+
+Two isolated runs per build of `tools/worldgen_mesh_benchmark.scm` used
+seed 4242 on the same pinned CPU, main first then PR first. Each cell is
+the median of five warm builds in process CPU milliseconds. The change
+compares the two means of medians. With only two pairs these are diagnostic.
+
+| Site | Main 1 | PR 1 | Main 2 | PR 2 | Change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Alpine | 3532.64 | 3475.20 | 3275.62 | 3494.81 | +2.38% |
+| Plain | 70.87 | 61.23 | 58.52 | 64.69 | −2.68% |
+| Gallery | 14.72 | 18.69 | 23.25 | 15.51 | −9.92% |
+| Open ocean | 145.12 | 139.72 | 142.99 | 143.68 | −1.63% |
+| Sea ice | 281.57 | 267.27 | 291.20 | 271.51 | −5.93% |
+| Frozen sea | 707.81 | 686.89 | 696.12 | 698.16 | −1.34% |
+| Volcanic sill | 1.90 | 2.20 | 1.48 | 1.76 | +17.24% |
+| Volcanic fall | 3.30 | 3.87 | 3.21 | 4.43 | +27.39% |
