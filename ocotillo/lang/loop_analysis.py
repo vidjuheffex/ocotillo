@@ -297,25 +297,24 @@ def integer_recursion(procedure, name):
     parameters = procedure.parameters
     calls = set()
 
-    def integer(node):
-        if type(node) is ir.LocalRef:
-            return node.variable in parameters
-        if type(node) is ir.Const:
-            return _integer(node)
-        if type(node) is ir.Primitive:
-            return node.operator in ("+", "-", "*") and all(map(integer, node.arguments))
-        if type(node) is ir.If:
+    pending = [procedure.body]
+    while pending:
+        node = pending.pop()
+        if _integer(node) or (type(node) is ir.LocalRef and node.variable in parameters):
+            continue
+        if type(node) is ir.Primitive and node.operator in ("+", "-", "*"):
+            pending.extend(node.arguments)
+        elif type(node) is ir.If:
             test = node.test
-            return (type(test) is ir.Primitive and test.operator in ir.Primitive.COMPARISONS
-                    and all(map(integer, test.arguments))
-                    and integer(node.consequent) and integer(node.alternate))
-        if (type(node) is ir.Call and type(node.function) is ir.GlobalRef
-                and node.function.module is None and node.function.name == name
-                and node.keywords is None and len(node.arguments) == len(parameters)):
+            if type(test) is not ir.Primitive or test.operator not in ir.Primitive.COMPARISONS:
+                return None
+            pending.extend(test.arguments)
+            pending.extend((node.consequent, node.alternate))
+        elif (type(node) is ir.Call and type(node.function) is ir.GlobalRef
+              and node.function.module is None and node.function.name == name
+              and node.keywords is None and len(node.arguments) == len(parameters)):
             calls.add("tail" if node.tail else "recursive")
-            return all(map(integer, node.arguments))
-        return False
-
-    if integer(procedure.body) and len(calls) == 1:
-        return calls.pop()
-    return None
+            pending.extend(node.arguments)
+        else:
+            return None
+    return calls.pop() if len(calls) == 1 else None

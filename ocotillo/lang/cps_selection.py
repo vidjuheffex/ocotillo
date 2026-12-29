@@ -133,6 +133,10 @@ def select(definitions, captures, iterators, persistent=(), *, qualified=None, c
         dependencies[name] = refs
     if assigned & (captures | iterators):
         raise NotImplementedError("rebinding a control primitive")
+    # No seed means there is nothing to propagate. Retain the full walk
+    # for stores, which also validates their targets in closed modules.
+    if not selected and not assigned:
+        return frozenset()
     # Globals used for saving a continuation connect its producer and users.
     adjacent = {key: set() for key in definitions}
     for name, refs in dependencies.items():

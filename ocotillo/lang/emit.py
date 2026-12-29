@@ -1208,37 +1208,40 @@ class Emitter:
         # tree so nested expressions never multiply the generated code.
         unknown = {}
 
-        def native(arg):
-            if type(arg) is ir.LocalRef and not arg.variable.boxed:
-                value = self._local(arg.variable)
-                if arg.variable not in self.native_numbers:
-                    unknown[arg.variable] = value
-                return value
-            if type(arg) is ir.Const and arg.literal_builder is None and type(arg.value) in (int, float):
-                return self.emit(arg)
-            if type(arg) is ir.Primitive and arg.operator in _OPERATORS:
-                return tree(arg)
-            return None
-
-        def tree(expr):
-            args = []
-            for arg in expr.arguments:
-                value = native(arg)
-                if value is None or len(unknown) > 3:
-                    return None
-                args.append(value)
-            return self._operator(expr.operator, args)
-
-        fast = tree(node)
+        fast = self._native_tree(node, unknown)
         if fast is None:
             return self._checked(node, self.emit)
         if not unknown:
             return fast
+        return ast.IfExp(self._integer_guard(unknown.values()), fast, self._checked_tree(node))
 
-        def slow(arg):
-            return self._checked(arg, slow) if type(arg) is ir.Primitive else self.emit(arg)
+    def _native_tree(self, node, unknown):
+        # Keep the traversal on the emitter. Recursive closures here would
+        # retain the compiler and its module until cyclic garbage collection.
+        args = []
+        for arg in node.arguments:
+            kind = type(arg)
+            if kind is ir.LocalRef and not arg.variable.boxed:
+                value = self._local(arg.variable)
+                if arg.variable not in self.native_numbers:
+                    unknown[arg.variable] = value
+                    if len(unknown) > 3:
+                        return None
+            elif kind is ir.Const and arg.literal_builder is None and type(arg.value) in (int, float):
+                value = self.emit(arg)
+            elif kind is ir.Primitive and arg.operator in _OPERATORS:
+                value = self._native_tree(arg, unknown)
+                if value is None:
+                    return None
+            else:
+                return None
+            args.append(value)
+        return self._operator(node.operator, args)
 
-        return ast.IfExp(self._integer_guard(unknown.values()), fast, slow(node))
+    def _checked_tree(self, node):
+        if type(node) is ir.Primitive:
+            return self._checked(node, self._checked_tree)
+        return self.emit(node)
 
     def _checked(self, node, emit):
         fn = self._runtime("ocotillo.runtime.arithmetic", PRIMITIVES[node.operator].__name__)
