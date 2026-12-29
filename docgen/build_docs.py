@@ -378,7 +378,8 @@ def prepare(directory):
         "nav": [
             {"Home": "index.md"}, {"Search": "search.md"},
             {"Using Ocotillo": [
-                {"REPL": "repl.md"}, {"Editor Support": "lsp.md"},
+                {"REPL": "repl.md"}, {"JavaScript target": "javascript-experiment.md"},
+                {"Editor Support": "lsp.md"},
                 {"Debugger": "debugger.md"}, {"Python Interoperability": "python.md"},
                 {"Libraries & Packages": [
                     {"Using libraries": "libraries.md"}, {"Packaging": "packaging.md"},

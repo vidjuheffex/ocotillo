@@ -82,8 +82,21 @@ def running_prebuilt(launcher, source):
         yield
 
 
-def build(entries, output, *, library_path=(), build_dir=None):
-    """Write a relocatable program and its imported Scheme libraries."""
+def build(entries, output, *, library_path=(), build_dir=None, target="python", exports=()):
+    """Build a Python deployment directory or a standalone JavaScript module."""
+    if target == "javascript":
+        from ocotillo.javascript import JavaScriptCompileError, build_javascript
+
+        entries = list(entries)
+        if len(entries) != 1:
+            raise JavaScriptCompileError("JavaScript builds require exactly one program entry")
+        if build_dir is not None:
+            raise JavaScriptCompileError("--build-dir is only supported for Python builds")
+        return build_javascript(entries[0], output, library_path=library_path, exports=exports)
+    if target != "python":
+        raise ValueError(f"unknown build target: {target}")
+    if exports:
+        raise ValueError("--export is only supported for JavaScript builds")
     entries = [Path(entry).resolve(strict=True) for entry in entries]
     # The first entry says which project this is. The libraries beside the
     # others are found as well.
@@ -171,25 +184,40 @@ def _build(argv):
     parser = argparse.ArgumentParser(
         prog="ocotillo build",
         description="Compile Scheme programs and their dependencies, including Akku libraries. "
-        "Run the first program with python DIR or set OCOTILLO_PREBUILT=DIR for source programs.",
+        "Run Python builds with python DIR, or use --target javascript for an ES module.",
     )
     parser.add_argument(
         "entries", nargs="+", type=Path, metavar="ENTRY",
         help="a program, which isn't run, or a library's source file",
     )
     parser.add_argument(
-        "-o", "--output", required=True, type=Path, metavar="DIR",
-        help="destination for generated Python and ocotillo.json",
+        "-o", "--output", required=True, type=Path, metavar="PATH",
+        help="Python output directory or JavaScript .mjs/.js file",
     )
+    parser.add_argument("--target", choices=("python", "javascript"), default="python",
+                        help="compilation target (default: python)")
+    parser.add_argument("--export", action="append", default=[], metavar="NAME",
+                        help="export a program definition from JavaScript (repeatable)")
     _shared_options(parser)
     args = parser.parse_args(argv)
     for entry in args.entries:
         if not entry.is_file():
             parser.error(f"can't open {entry}")
-    try:
-        build(args.entries, args.output, library_path=args.library_path, build_dir=args.build_dir)
-    except libraries.Error as error:
-        parser.error(str(error))
+    if args.target == "javascript":
+        from ocotillo.javascript import JavaScriptCompileError
+
+        try:
+            build(args.entries, args.output, library_path=args.library_path, build_dir=args.build_dir,
+                  target=args.target, exports=args.export)
+        except (JavaScriptCompileError, OSError) as error:
+            parser.error(str(error))
+    else:
+        if args.export:
+            parser.error("--export is only supported for JavaScript builds")
+        try:
+            build(args.entries, args.output, library_path=args.library_path, build_dir=args.build_dir)
+        except libraries.Error as error:
+            parser.error(str(error))
     return 0
 
 

@@ -84,6 +84,8 @@ jobs:
       - run: uv run --locked python web/build.py
       - run: npx playwright-core install --with-deps chromium
         working-directory: web
+      - name: Test standalone JavaScript modules in Chromium
+        run: node web/tests/javascript.mjs
       - name: Prepare a standalone browser application from the wheel
         run: |
           uv build --wheel --out-dir web/build/embedded

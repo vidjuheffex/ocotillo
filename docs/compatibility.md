@@ -38,6 +38,14 @@ See [Using libraries](libraries.md#import-a-library) for opt-in SRFI imports.
 
 ## Known limitations
 
+### JavaScript target
+
+The [JavaScript compilation target](javascript-experiment.md) emits standalone
+ES modules for a subset of Scheme. It does not yet support the complete
+R7RS libraries, procedural macros, arbitrary foreign JavaScript operations,
+or continuation jumps across separate JavaScript invocations. Its numeric
+and literal mutation checks remain incomplete.
+
 ### Documentation
 
 [ocotillo docs](libraries.md#generate-an-api-reference) selects `cond-expand`

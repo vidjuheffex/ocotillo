@@ -62,6 +62,10 @@ def __getattr__(name):
         from ocotillo.lang import module
 
         return getattr(module, name)
+    if name in ("compile_javascript", "build_javascript", "JavaScriptCompileError"):
+        from ocotillo import javascript
+
+        return getattr(javascript, name)
     if name in ("run", "repl"):
         from ocotillo import cli
 

@@ -23,6 +23,11 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- Expose the experimental JavaScript target through `compile_javascript`,
+  `build_javascript`, and `ocotillo build --target javascript`. Generate
+  standalone ES modules with explicit named exports and a default result,
+  including stack-safe exported Scheme procedure calls.
+
 - Load standalone Python bytecode from prebuilt library directories when
   the corresponding generated Python source is absent.
 - Compile programs and their transitive Scheme imports, including Akku

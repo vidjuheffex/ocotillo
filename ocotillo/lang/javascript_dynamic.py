@@ -14,8 +14,8 @@ CONTROL = r"""(() => {
     // One driver per library initialization and one for the main program.
     // Capturing in an exported procedure uses its caller's current driver.
     let boundary;
-    function run(entry,done) {
-        boundary={};
+    function run(entry,done,kind="library initialization") {
+        boundary={kind};
         let step=send(entry,done);
         while (step instanceof $bounce) {
             try {
@@ -30,6 +30,18 @@ CONTROL = r"""(() => {
         return step;
     }
     let active=null;
+    // A host call owns a fresh driver. No saved continuation may restore
+    // an earlier host invocation, and failed calls must not leak dynamic state.
+    function invoke(fn,...args) {
+        const previous=active, owner=boundary;
+        active=null;
+        try {
+            return run(k=>send(fn,k,...args), x=>x, "JavaScript invocation");
+        } finally {
+            active=previous;
+            boundary=owner;
+        }
+    }
     const extend = (parent,fields) => ({
         parent, depth:(parent?.depth ?? 0)+1, handler:parent?.handler, ...fields
     });
@@ -75,7 +87,7 @@ CONTROL = r"""(() => {
     function capture(k,receiver) {
         const saved=active, owner=boundary;
         function resume(_, ...xs) {
-            if (owner!==boundary) throw Error("continuation crossed library initialization");
+            if (owner!==boundary) throw Error("continuation crossed " + owner.kind);
             return transfer(saved,send(k,packet(xs)));
         }
         return send(receiver,k,resume);
@@ -182,6 +194,7 @@ CONTROL = r"""(() => {
         ["MAKE_PARAMETER",1,2], ["WITH_HANDLER",2], ["RAISE",1],
         ["RAISE_CONTINUABLE",1], ["ERROR",1,Infinity]
     ]) controls[name]=$checked(controls[name],min,max,1);
+    controls.invoke=invoke;
     return controls;
 })()"""
 
