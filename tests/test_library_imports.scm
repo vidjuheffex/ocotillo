@@ -42,6 +42,15 @@
             (library (srfi 291))
             (library (ocotillo fetch))) #t)
       (else #f)))
+  (test-assert "Python target feature checks"
+    (cond-expand
+      ((and python (not javascript)
+            (library (ocotillo python))
+            (not (library (ocotillo javascript)))) #t)
+      (else #f)))
+  (test-assert "Python runtime feature list agrees with target expansion"
+    (and (memq 'python (features))
+         (not (memq 'javascript (features)))))
   (test-assert "legacy extension imports have no bundled aliases"
     (cond-expand
       ((or (library (scheme python))

@@ -45,10 +45,16 @@ ES modules for a subset of Scheme. It does not yet support the complete
 R7RS libraries, procedural macros, desktop scheduler/executor adapters,
 or continuation jumps across separate JavaScript invocations. Cooperative
 SRFI 290 futures and native Promise adapters are supported; they do not
-provide CPU-parallel workers or absolute SRFI 18 time objects. The target-only
+provide CPU-parallel workers or absolute SRFI 18 time objects.
+SRFI 291 and `(ocotillo fetch)` use native Fetch with transparent suspension,
+buffered consumers and abort signals. Binary input ports, configurable
+native redirect limits, and browser-hidden response metadata remain
+[explicit limitations](fetch-futures.md#standalone-javascript-target). The target-only
 `(ocotillo javascript)` library provides automatic scalar conversion, opaque host objects,
 shared dot syntax and static ES module imports, but is not a Python library. Its numeric
-and literal mutation checks remain incomplete.
+and literal mutation checks remain incomplete. The JavaScript compiler uses
+its own feature identifiers and library discovery for `cond-expand` and
+`features`; it does not inherit Python or host platform features.
 
 ### Documentation
 

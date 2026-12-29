@@ -14,7 +14,7 @@ def compile_javascript(source, *, exports=(), libraries=None, library_path=(), f
     program). Named exports select top-level definitions by their Scheme spelling.
     Exported procedures accept the target's Scheme value representations; no
     automatic JavaScript FFI conversions are performed. Explicit native imports
-    are emitted as ES module dependencies. Programs using futures may suspend
+    are emitted as ES module dependencies. Programs using futures or Fetch may suspend
     during module initialization; exported procedures return native Promises
     only when their invocation suspends.
     """

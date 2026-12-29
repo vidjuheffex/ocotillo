@@ -382,11 +382,12 @@ def define_values(form, rename, compare):
 # ---------------------------------------------------------------------------
 
 
-def _requirement_q(requirement, library_available=None):
+def _requirement_q(requirement, library_available=None, feature_available=None):
     from ocotillo.runtime import features
 
     if identifier_q(requirement):
-        return features.feature_q(root(requirement).name)
+        available = features.feature_q if feature_available is None else feature_available
+        return available(root(requirement).name)
     if requirement.__class__ is Pair and identifier_q(requirement.car):
         operator = root(requirement.car).name
         try:
@@ -395,18 +396,19 @@ def _requirement_q(requirement, library_available=None):
             arguments = None
         if arguments is not None:
             if operator == "and":
-                return all(_requirement_q(item, library_available) for item in arguments)
+                return all(_requirement_q(item, library_available, feature_available) for item in arguments)
             if operator == "or":
-                return any(_requirement_q(item, library_available) for item in arguments)
+                return any(_requirement_q(item, library_available, feature_available) for item in arguments)
             if operator == "not" and len(arguments) == 1:
-                return not _requirement_q(arguments[0], library_available)
+                return not _requirement_q(arguments[0], library_available, feature_available)
             if operator == "library" and len(arguments) == 1:
                 available = features.library_available_q if library_available is None else library_available
                 return available(expand.import_spec(arguments[0]))
     raise SyntaxError(f"cond-expand: invalid feature requirement {source(requirement)}")
 
 
-def cond_expand_body(clauses, form_name="cond-expand", else_q=None, *, library_available=None):
+def cond_expand_body(clauses, form_name="cond-expand", else_q=None, *,
+                     library_available=None, feature_available=None):
     """The body of the first `cond-expand` clause whose requirement holds.
 
     A requirement is read as written: `else`, a feature identifier, or
@@ -423,17 +425,21 @@ def cond_expand_body(clauses, form_name="cond-expand", else_q=None, *, library_a
             return list_items(clause.cdr, form_name)
         if cyclic_q(requirement):
             raise SyntaxError(f"{form_name}: a feature requirement can't have a cycle in it")
-        if _requirement_q(requirement, library_available):
+        if _requirement_q(requirement, library_available, feature_available):
             return list_items(clause.cdr, form_name)
     return []
 
 
-def cond_expand(form, rename, compare, *, library_available=None):
+def cond_expand(form, rename, compare, *, library_available=None, feature_available=None):
+    target = expand.transformer_conditional_target()
     if library_available is None:
-        library_available = expand.transformer_library_available
+        library_available = (target.library_available if target is not None
+                             else expand.transformer_library_available)
+    if target is not None and feature_available is None:
+        feature_available = target.feature_available
     else_ = rename(_ELSE)
     body = cond_expand_body(_body(form), else_q=lambda name: compare(name, else_),
-                            library_available=library_available)
+                            library_available=library_available, feature_available=feature_available)
     return Pair(_BEGIN, scheme_list(body))
 
 

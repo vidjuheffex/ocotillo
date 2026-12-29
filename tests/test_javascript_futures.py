@@ -56,6 +56,14 @@ class JavaScriptFutureTests(unittest.TestCase):
             (await result)
         """), "42")
 
+    def test_native_callable_in_suspensible_program(self):
+        self.assertEqual(self.run_module(IMPORTS + """
+            (define delayed host.delayed)
+            (define (compute x)
+              (+ x (await (promise->future (delayed 2)))))
+            (await (async (compute 40)))
+        """), "42")
+
     def test_thenable_and_outbound_promise(self):
         self.assertEqual(self.run_module(IMPORTS + """
             (define f (async (+ 40 (await (promise->future (.thenable host 2))))))

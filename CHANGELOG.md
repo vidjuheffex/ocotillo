@@ -13,9 +13,17 @@ minor number and anything else raises the patch number.
 
 - Check indices before reading or mutating Scheme lists. The experimental
   JavaScript target now supports circular `list-ref`, `list-tail` and `list-set!`.
+- Resolve `cond-expand` feature and library requirements for the JavaScript
+  execution target, including shared `features` identifiers, virtual
+  libraries, and user source paths without leaking Python host capabilities.
 
 ### Added
 
+- Implement native Fetch behind SRFI 291 and `(ocotillo fetch)` on the
+  JavaScript target, including transparent asynchronous suspension, buffered
+  body consumers, request/response cloning, abort signals and explicit
+  native transport boundaries. Apply callable JavaScript values directly as
+  Scheme procedures, removing the redundant `js-call` operation.
 - Implement cooperative SRFI 290 futures on the standalone JavaScript target,
   including native Promise adapters, lazy/eager scheduling, timed waits,
   readiness notification, and restoration of Scheme dynamic state across

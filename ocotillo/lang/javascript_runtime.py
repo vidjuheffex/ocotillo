@@ -1,14 +1,23 @@
 """Small JS runtime fragments. Emit only dependencies of referenced operations."""
 
+import json
 import re
 
 from ocotillo.lang.javascript_dynamic import CONTROL, LAZY, RECORDS
+from ocotillo.lang.javascript_fetch import FETCH
+from ocotillo.lang.javascript_features import FEATURES
 from ocotillo.lang.javascript_ffi import FFI
 from ocotillo.lang.javascript_futures import FUTURES, PROMISES
 from ocotillo.lang.javascript_numbers import EQUAL, NUMBERS, NUMERIC
 
 # Fixed unary is the most common primitive signature. None means no upper bound.
 _ARITY = {
+    "features": (0, 0),
+    "bytevector": (0, None),
+    "make-bytevector": (1, 2),
+    "bytevector-u8-ref": (2, 2),
+    "bytevector-u8-set!": (3, 3),
+    "bytevector-copy": (1, 3),
     **dict.fromkeys(("+", "*", "gcd", "lcm", "list", "append", "vector", "vector-append",
                      "string", "string-append"), (0, None)),
     **dict.fromkeys(("-", "/", "max", "min"), (1, None)),
@@ -61,6 +70,7 @@ HELPERS = {
     "equal": EQUAL,
     "control": CONTROL,
     "futures": FUTURES,
+    "fetch": FETCH,
     "promises": PROMISES,
     "lazy": LAZY,
     "records": RECORDS,
@@ -99,6 +109,14 @@ HELPERS = {
     "text": """class {
     constructor(chars) { this.chars=chars; }
     toString() { return this.chars.join(''); }
+}""",
+    "requirebytes": """v=>{
+    if (!(v instanceof Uint8Array)) throw TypeError('expected a bytevector');
+    return v;
+}""",
+    "u8": """v=>{
+    if (typeof v!=='bigint' || v<0n || v>255n) throw RangeError('expected an exact byte');
+    return Number(v);
 }""",
     "index": """(xs,i) => {
     if (typeof i !== 'bigint' || i < 0n || i >= xs.length) throw RangeError('invalid index');
@@ -172,6 +190,15 @@ PROCEDURES = {
     "string-downcase": "s=>new $text([...String(s).toLowerCase()])",
     "char->integer": "c=>BigInt(c.codePointAt(0))",
     "integer->char": "i=>String.fromCodePoint(Number(i))",
+    "procedure?": "x=>typeof x==='function'",
+    "bytevector?": "x=>x instanceof Uint8Array",
+    "bytevector": "(...xs)=>Uint8Array.from(xs,$u8)",
+    "make-bytevector": "(n,fill=0n)=>{if(typeof n!=='bigint'||n<0n||n>4294967295n)throw RangeError('invalid bytevector length');return new Uint8Array(Number(n)).fill($u8(fill));}",
+    "bytevector-length": "v=>BigInt($requirebytes(v).length)",
+    "bytevector-u8-ref": "(v,i)=>BigInt($requirebytes(v)[$index(v,i)])",
+    "bytevector-u8-set!": "(v,i,x)=>{$requirebytes(v)[$index(v,i)]=$u8(x);}",
+    "bytevector-copy": "(v,...limits)=>$slice($requirebytes(v),...limits)",
+    "features": "()=>$list(" + json.dumps(FEATURES) + ".map(Symbol.for))",
 }
 
 
@@ -181,7 +208,7 @@ def prelude(used):
     def add(key, expression):
         if key in definitions:
             return
-        for dependency in re.findall(r"\$([a-z]+)", expression):
+        for dependency in re.findall(r"\$([a-z][a-z0-9]*)", expression):
             if dependency not in definitions:
                 add(dependency, used[dependency] if dependency in used else HELPERS[dependency])
         definitions[key] = f"const ${key} = {expression};"

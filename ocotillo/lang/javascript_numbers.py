@@ -223,6 +223,10 @@ EQUAL = """(a,b)=>{
         const [x,y]=todo.pop();
         if ($numbers.eqv(x,y)) continue;
         if (x instanceof $text && y instanceof $text && String(x)===String(y)) continue;
+        if (x instanceof Uint8Array && y instanceof Uint8Array) {
+            if (x.length!==y.length || !x.every((octet,i)=>octet===y[i])) return false;
+            continue;
+        }
         if (seen.get(x)?.has(y)) continue;
         if (x instanceof $pair && y instanceof $pair) {
             todo.push([x.car,y.car],[x.cdr,y.cdr]);

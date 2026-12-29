@@ -12,6 +12,13 @@ from ocotillo.lang.python_cps import compile_module, evaluate_program
 
 # The expression cases can also run inside a selected Python procedure.
 EXPRESSIONS = {
+    "bytevector contents": (42, """
+        (let ((x (bytevector 1 2)) (y (make-bytevector 2 1)))
+          (bytevector-u8-set! y 1 2)
+          (if (and (equal? x y) (not (eqv? x y))
+                   (not (equal? x #u8(1))) (not (equal? x #u8(1 3)))
+                   (not (equal? x #(1 2)))
+                   (equal? (vector x) (vector #u8(1 2)))) 42 0))"""),
     "circular list indexing": (42, """
         (let ((xs (list 1 2)))
           (set-cdr! (cdr xs) xs)
