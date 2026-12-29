@@ -130,18 +130,6 @@ def _remember(node, env):
             clause._scheme_cps_body = body
 
 
-def _refine_calls(nodes, earlier, env):
-    """Recover the normal expander's tail-call proof after delayed emission."""
-    for call in nodes:
-        if not isinstance(call, ir.Call) or not call.tail:
-            continue
-        ref = call.function
-        if isinstance(ref, ir.GlobalRef) and ref.module is None and ref.name in earlier:
-            fn = env.get(ref.name)
-            if callable(fn) and not control_runtime.is_trampoline(fn):
-                call.tail = False
-
-
 def _select(env, definitions, *, companions=False, index=None):
     # Only names actually referenced by this batch can seed selection.
     if index is not None:
@@ -165,6 +153,14 @@ def _select(env, definitions, *, companions=False, index=None):
         return value is control_runtime.call_cc or (not capture and persistent(value))
 
     imported = {key for key, value in bindings.items() if persistent(value)}
+    # No unqualified or hygienic source of capture, and no stores needing
+    # validation. The reference index already visited every nested form.
+    captures = aliases(control_runtime.call_cc)
+    if (index is not None and not imported and not captures
+            and not any(type(ref) is ir.SetGlobal or (type(ref) is ir.GlobalRef and ref.module is not None)
+                        for refs in index.values() for ref in refs)
+            and not aliases(control_runtime.raise_continuable)):
+        return frozenset()
     # An unmatched guard must resume with the dynamic state at the raise.
     reraises = aliases(control_runtime.raise_continuable)
     if reraises:
@@ -175,7 +171,7 @@ def _select(env, definitions, *, companions=False, index=None):
                                 for n in cps.children(call.arguments[-1]))):
                     imported.add(key)
                     break
-    return cps.select(definitions, aliases(control_runtime.call_cc),
+    return cps.select(definitions, captures,
                       aliases(base_runtime.for_each), imported, qualified=qualified,
                       companions=companions, index=index)
 
@@ -199,8 +195,7 @@ def _execute(compiler, pending, output):
             value = ir.Seq([definitions[key], value])
         definitions[key] = value
     local = set(definitions)
-    # Index once. Selection, direct tail-call refinement and callback
-    # emission all inspect the same expanded forms.
+    # Index the expanded forms once for selection and callback emission.
     indexed = (ir.Call, ir.GlobalRef, ir.SetGlobal)
     if output is not None:
         indexed += (ir.Let, ir.SetLocal)
@@ -224,7 +219,6 @@ def _execute(compiler, pending, output):
         from ocotillo.lang.cps import lower_program
         from ocotillo.lang.python_cps import _compile, _DONE, _drive, _guard_public
     units = [None] * len(pending)
-    earlier = set()
 
     def advance(index):
         result = None
@@ -253,8 +247,6 @@ def _execute(compiler, pending, output):
                 return unit.start, (0, k)
             if unit is None:
                 compiler._emitter.locate = locate
-                if earlier:
-                    _refine_calls(references[keys[index]], earlier, env)
                 direct, _ = compiler._unit(node, path, line, "eval")
                 unit = units[index] = direct.code
                 if output is not None:
@@ -264,16 +256,17 @@ def _execute(compiler, pending, output):
                 continue
             exec(unit, env)
             _remember(node, env)
-            # Match ordinary expansion for already bound procedures, including
-            # record constructors, accessors and mutators produced by calls.
-            if (isinstance(node, ir.Define) and definitions[node.name] is node.value
-                    and callable(env.get(node.name))):
-                earlier.add(node.name)
             result = env.pop(_ECHO, None)
             index += 1
         return (_DONE, (result,)) if selected else result
 
-    result = _drive(advance(0)) if selected else advance(0)
+    if selected:
+        result = _drive(advance(0))
+    else:
+        # No continuation can own this suffix. Break the recursive reference
+        # so a direct batch releases its IR, references and units immediately.
+        result = advance(0)
+        advance = None
     if output is not None:
         output.flush()
     # Install specializations only after a group of plain definitions

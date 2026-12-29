@@ -5,11 +5,63 @@ import sys
 import unittest
 from fractions import Fraction
 
+from ocotillo.lang.module import Compiler
+from ocotillo.lang.python_cps import compile_module
 from ocotillo.runtime.arithmetic import div
+from ocotillo.runtime.base_runtime import equal_q, eqv_q, number_q
+from ocotillo.runtime.hashing import equal_hash
 from ocotillo.runtime.numeric_syntax import exact, Rational
 
 
 class NumericRuntimeTests(unittest.TestCase):
+    def test_foreign_protocols_are_not_scheme_operations(self):
+        class Host:
+            def unexpected(self, *args):
+                raise AssertionError("implicit Python dispatch")
+
+            __add__ = __radd__ = __eq__ = __lt__ = __hash__ = unexpected
+
+        x, y = Host(), Host()
+        self.assertFalse(number_q(x))
+        self.assertFalse(eqv_q(x, y))
+        self.assertFalse(equal_q([x], [y]))
+        self.assertTrue(equal_q([x], [x]))
+        self.assertEqual(equal_hash([x]), equal_hash([x]))
+        compiler = Compiler()
+        compiler.bootstrap()
+        for op in ("+", "=", "<"):
+            for name, expr in (("binary", f"({op} x 1)"), ("reverse", f"({op} 1 x)"),
+                               ("higher", f"(apply {op} (list x 1))")):
+                with self.subTest(op=op, expr=expr):
+                    compiler.run(f"(define ({name} x) {expr})", persistent=False)
+                    with self.assertRaises(TypeError):
+                        compiler.env[name](x)
+                    env, selected = compile_module(f"""
+                        (define (run x) (let ((start call/cc)) (start (lambda (k) {expr}))))""")
+                    self.assertIn("run", selected)
+                    with self.assertRaises(TypeError):
+                        env["run"](x)
+
+    def test_guard_proofs_do_not_cross_mutation_or_unknown_back_edges(self):
+        compiler = Compiler()
+        compiler.bootstrap()
+        compiler.run("""
+            (define (replace x) (+ x (begin (set! x #f) x)))
+            (define (step x)
+              (let loop ((i 0) (a 1) (b 2))
+                (if (= i 2) (+ a 1) (loop (+ i 1) b x))))
+            (define (sum n i acc)
+              (if (= i n) acc (sum n (+ i 1) (+ acc i))))
+            (define (mixed x) (+ (< x 2) 1))
+        """)
+        for name, args in (("replace", (1,)), ("step", (False,)), ("mixed", (3,)),
+                           ("sum", (3, 0, False))):
+            with self.subTest(name=name), self.assertRaises(TypeError):
+                compiler.env[name](*args)
+        self.assertIs(compiler.env["sum"](0, 0, False), False)
+        self.assertEqual(compiler.env["sum"](10, 0, 0), 45)
+        self.assertEqual(compiler.env["sum"](10, 0, 0.5), 45.5)
+
     def test_integral_and_fractional_floats(self):
         for value in (
             0.0, -0.0, -257.0, 2.0**53, 2.0**100, sys.float_info.max,
@@ -21,7 +73,7 @@ class NumericRuntimeTests(unittest.TestCase):
                 self.assertEqual(result, expected)
                 self.assertIs(type(result), int if expected.denominator == 1 else Rational)
 
-    def test_float_subclasses_keep_existing_protocols(self):
+    def test_float_subclasses_require_explicit_conversion(self):
         class ForeignFloat(float):
             def is_integer(self):
                 raise AssertionError("must not use subclass integer predicate")
@@ -36,9 +88,14 @@ class NumericRuntimeTests(unittest.TestCase):
                 return ("reflected division", other)
 
         value = ForeignFloat(4.0)
-        self.assertEqual(exact(value), Fraction(7, 2))
-        self.assertEqual(div(value, 2.0), ("division", 2.0))
-        self.assertEqual(div(2.0, value), ("reflected division", 2.0))
+        with self.assertRaises(TypeError):
+            exact(value)
+        with self.assertRaises(TypeError):
+            div(value, 2.0)
+        with self.assertRaises(TypeError):
+            div(2.0, value)
+        self.assertEqual(exact(float(value)), 4)
+        self.assertEqual(value / 2.0, ("division", 2.0))
 
     def test_mixed_native_and_foreign_integer(self):
         class ForeignInt(int):
@@ -48,8 +105,11 @@ class NumericRuntimeTests(unittest.TestCase):
             def __rtruediv__(self, other):
                 return ("reflected division", other)
 
-        self.assertEqual(div(ForeignInt(3), 2.0), ("division", 2.0))
-        self.assertEqual(div(2.0, ForeignInt(3)), 2.0 / ForeignInt(3))
+        with self.assertRaises(TypeError):
+            div(ForeignInt(3), 2.0)
+        with self.assertRaises(TypeError):
+            div(2.0, ForeignInt(3))
+        self.assertEqual(div(int(ForeignInt(3)), 2.0), 1.5)
 
     def test_native_float_division(self):
         for first, second in (
@@ -68,7 +128,7 @@ class NumericRuntimeTests(unittest.TestCase):
     def test_zero_and_nonfinite_division(self):
         for numerator, denominator, expected in (
             (3.0, -0.0, -math.inf), (-3.0, -0.0, math.inf),
-            (3, -0.0, -math.inf), (3.0, 0, math.inf),
+            (3, -0.0, -math.inf), (3.0, 0.0, math.inf),
             (0.0, 0.0, math.nan), (math.nan, 0.0, math.nan),
             (math.inf, math.inf, math.nan), (math.nan, 2.0, math.nan),
         ):
@@ -80,6 +140,8 @@ class NumericRuntimeTests(unittest.TestCase):
                     self.assertEqual(result, expected)
         with self.assertRaisesRegex(ZeroDivisionError, "division by exact zero"):
             div(3, 0)
+        with self.assertRaisesRegex(ZeroDivisionError, "division by exact zero"):
+            div(3.0, 0)
 
     def test_huge_exact_operands_and_conversion_errors(self):
         huge = 10**1000

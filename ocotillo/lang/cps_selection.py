@@ -5,22 +5,47 @@ from enum import Enum, auto
 from ocotillo.lang import ir
 
 
+_ATOMS = (ir.Const, ir.Python, ir.GlobalRef, ir.LocalRef, ir.PyRef, ir.CaseTest)
+
+
 def children(value):
-    if isinstance(value, ir.Node):
-        yield value
-        if isinstance(value, (ir.Const, ir.Python, ir.GlobalRef, ir.LocalRef, ir.PyRef)):
-            return
-        if isinstance(value, ir.Call):
-            yield from children(value.function)
-            yield from children(value.arguments)
-            if value.keywords:
-                yield from children(value.keywords)
-            return
-        for slot in value.__slots__:
-            yield from children(getattr(value, slot))
-    elif isinstance(value, (tuple, list)):
-        for item in value:
-            yield from children(item)
+    """Preorder, with the call before its operator for escape selection.
+
+    Walk executable fields directly on common nodes. Formal parameters,
+    loop metadata and case labels cannot contain control operations.
+    """
+    pending = [value]
+    while pending:
+        node = pending.pop()
+        kind = type(node)
+        if kind is tuple or kind is list:
+            pending.extend(reversed(node))
+            continue
+        if not isinstance(node, ir.Node):
+            continue
+        yield node
+        if kind in _ATOMS:
+            continue
+        if kind is ir.Call:
+            if node.keywords:
+                for _, argument in reversed(node.keywords):
+                    pending.append(argument)
+            pending.extend(reversed(node.arguments))
+            pending.append(node.function)
+        elif kind is ir.Lambda:
+            pending.append(node.body)
+        elif kind is ir.Primitive:
+            pending.extend(reversed(node.arguments))
+        elif kind is ir.If:
+            pending.extend((node.alternate, node.consequent, node.test))
+        elif kind is ir.Let or kind is ir.NamedLet:
+            pending.append(node.body)
+            pending.extend(reversed(node.values))
+        elif kind is ir.Seq:
+            pending.extend(reversed(node.items))
+        else:
+            for slot in reversed(node.__slots__):
+                pending.append(getattr(node, slot))
 
 
 def _escape_only(call, iterators):
@@ -35,7 +60,7 @@ def _escape_only(call, iterators):
         return False
 
     def safe(node, operator=False):
-        if isinstance(node, (ir.Const, ir.Python)):
+        if isinstance(node, (ir.Const, ir.Python, ir.GlobalRef, ir.PyRef, ir.CaseTest)):
             return True
         if isinstance(node, ir.LocalRef):
             return node.variable is not target or operator
@@ -108,6 +133,10 @@ def select(definitions, captures, iterators, persistent=(), *, qualified=None, c
         dependencies[name] = refs
     if assigned & (captures | iterators):
         raise NotImplementedError("rebinding a control primitive")
+    # No seed means there is nothing to propagate. Retain the full walk
+    # for stores, which also validates their targets in closed modules.
+    if not selected and not assigned:
+        return frozenset()
     # Globals used for saving a continuation connect its producer and users.
     adjacent = {key: set() for key in definitions}
     for name, refs in dependencies.items():

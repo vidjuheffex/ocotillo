@@ -18,7 +18,7 @@ from typing import Iterator
 from ocotillo.runtime.base_runtime import number_q
 from ocotillo.runtime.pairs import Pair
 from ocotillo.runtime.symbols import Symbol
-from ocotillo.runtime.text import Character, Text, string_q, string_text
+from ocotillo.runtime.text import Character, MutableString, Text, string_text
 
 HASH_BOUND = 1 << 25
 # Stable within a process, not shared between independent interpreter runs.
@@ -65,10 +65,8 @@ def text_hash(obj, salt=HASH_SALT):
 def _equal_atom_hash(obj):
     """Leaf policy for the runtime's equal? relation.
 
-    Unknown host objects may have arbitrary structural equality and may
-    be unhashable. Their type is the only generally safe discriminator.
-    In particular, a repr can include an address or insertion order even
-    when two objects compare equal.
+    Opaque objects use identity. A per-type code also covers the private
+    SRFI value classes without consulting Python hashing or repr.
     """
     kind = type(obj)
     if kind is bool:
@@ -79,7 +77,7 @@ def _equal_atom_hash(obj):
         return text_hash(obj.name)
     if kind is Character:
         return text_hash(obj.value)
-    if string_q(obj):
+    if kind in (str, MutableString):
         return text_hash(obj)
     if number_q(obj):
         return number_hash(obj)
@@ -98,8 +96,7 @@ def equal_hash(obj, bound=None):
 
 
 def _children(obj, native_only):
-    # equal? compares native pairs/vectors structurally. Foreign subclasses
-    # can define their own equality, so its leaf policy handles those.
+    # Foreign subclasses are opaque leaves under equal?.
     if (type(obj) is Pair if native_only else isinstance(obj, Pair)):
         return iter((obj.car, obj.cdr))
     if (type(obj) is list if native_only else isinstance(obj, list)):

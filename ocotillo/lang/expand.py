@@ -1280,7 +1280,7 @@ class Expander:
             identifier=macro.__class__ is IdentifierSyntax, parameter=parameter, env=env,
         )
 
-    def toplevel(self, form):
+    def toplevel(self, form, *, tail=False):
         """Yield the nodes of a top-level form, each to be evaluated before the next.
 
         `begin`, `include`, and `define-library` are spliced, so that the
@@ -1340,7 +1340,8 @@ class Expander:
                 yield self._at(form, ir.DefineAlias(name, target, meaning, use_env))
             else:
                 yield self.expand(
-                    form, use_env, written=written if written.__class__ is Pair else None
+                    form, use_env, written=written if written.__class__ is Pair else None,
+                    tail=tail and all(type(item) is _Spliced for item, _ in pending),
                 )
 
     def _introduce_definitions(self, forms, env):
@@ -1729,8 +1730,19 @@ class Expander:
             # A call that can't hand back a pending tail call needn't go
             # through the trampoline: a Python function, or a Scheme
             # procedure that makes no tail calls of its own.
-            if tail and callable(value) and not control_runtime.is_trampoline(value):
-                tail = False
+            if (tail and callable(value)
+                    and (binding.__class__ is not Global or binding.module.stable_import(binding.name))):
+                if not control_runtime.has_tail_entry(value):
+                    tail = False
+                elif (value is control_runtime.call_cc and len(arguments) == 1
+                      and type(arguments[0]) is ir.Lambda):
+                    # The receiver cannot extend a tail chain if it finishes
+                    # with a literal. Keep cold captures in guarded regions.
+                    last = arguments[0].body
+                    if type(last) is ir.Seq:
+                        last = last.items[-1]
+                    if type(last) is ir.Const:
+                        tail = False
         call = ir.Call(function, arguments, tail=tail)
         if binding.__class__ is Global:
             # Pair and vector operations retain the original call as a
@@ -2104,9 +2116,7 @@ class Expander:
             doc = str(body[0])
             body = body[1:]
         node = ir.Lambda(parameters, rest, None, name=name, doc=doc, keywords=keywords)
-        # The trampoline passes positional arguments only, so a procedure that
-        # takes keywords makes its tail calls as ordinary calls.
-        node.body = self.body(body, frame, keywords is None)
+        node.body = self.body(body, frame, True)
         return node
 
     def _bind(self, identifier, frame, what="a variable"):
@@ -3180,7 +3190,7 @@ def _call_kw(x, form, env, tail, loop):
         function = ir.Call(
             runtime(_KEYWORDS, "keyword_target"), [function, ir.Python(tuple(spellings))]
         )
-    return ir.Call(function, positional, keywords=keywords)
+    return ir.Call(function, positional, keywords=keywords, tail=tail)
 
 
 def _keyword_formals(formals):

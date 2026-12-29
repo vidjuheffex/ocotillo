@@ -157,11 +157,23 @@ def scheme_length(value):
     return count
 
 
+def _list_position(value, index, procedure, *, allow_end=False):
+    """Walk just the requested prefix, even when the list is circular."""
+    if type(index) is not int:
+        raise TypeError(f'{procedure}: expected an exact integer index')
+    if index < 0:
+        raise IndexError(f'{procedure}: negative index')
+    for _ in range(index):
+        if not isinstance(value, Pair):
+            raise IndexError(f'{procedure}: index out of range')
+        value = value.cdr
+    if not allow_end and not isinstance(value, Pair):
+        raise IndexError(f'{procedure}: index out of range')
+    return value
+
+
 def list_ref(value, index):
-    while index:
-        value = cdr(value)
-        index -= 1
-    return car(value)
+    return _list_position(value, index, 'list-ref').car
 
 
 def _proper_list_items(value, *, for_append=False):

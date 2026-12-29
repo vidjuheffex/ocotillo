@@ -4,7 +4,7 @@ import ast
 from itertools import islice
 from types import CodeType
 
-from ocotillo.lang.emit import TAIL_CALL
+from ocotillo.lang.emit import KEYWORD_TAIL, NUMERIC_GLOBALS, TAIL_CALL
 
 _RUNTIME = "ocotillo.runtime.cooperative"
 
@@ -29,7 +29,7 @@ class _Lower(ast.NodeTransformer):
 
     @staticmethod
     def _tail(call):
-        return isinstance(call.func, ast.Name) and call.func.id == TAIL_CALL
+        return isinstance(call.func, ast.Name) and call.func.id in (TAIL_CALL, KEYWORD_TAIL)
 
     def visit_Return(self, node):
         call = node.value
@@ -66,7 +66,9 @@ class _Lower(ast.NodeTransformer):
         if not isinstance(node.func, ast.Name):
             return slow
         name = node.func.id
-        if name in ("_Z_pairs_Pair", "_Z_builtins_type", "_Z_builtins_globals", "_Z_self_ref"):
+        if name in ("_Z_pairs_Pair", "_Z_builtins_globals", "_Z_self_ref"):
+            return node
+        if _numeric_helper(node):
             return node
         strategy = self.specialize(name)
         if strategy is None:
@@ -87,14 +89,20 @@ class _Lower(ast.NodeTransformer):
         return ast.IfExp(guard, fast, slow)
 
 
+def _numeric_helper(node):
+    # Only the compiler's private runtime imports are known to be synchronous.
+    return isinstance(node.func, ast.Name) and node.func.id in NUMERIC_GLOBALS
+
+
 def _direct_names(root):
-    """Prove call-free bodies before lowering introduces machine calls."""
+    """Prove synchronous bodies before lowering introduces machine calls."""
     direct, uncertain = set(), set()
     for node in ast.walk(root):
         if isinstance(node, ast.FunctionDef):
             # Count nested calls conservatively. Duplicate names in different
             # lexical scopes must agree before we can key by co_name.
-            if any(isinstance(child, ast.Call) for child in ast.walk(node)):
+            if any(isinstance(child, ast.Call) and not _numeric_helper(child)
+                   for child in ast.walk(node)):
                 uncertain.add(node.name)
             else:
                 direct.add(node.name)
