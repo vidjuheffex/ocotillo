@@ -95,7 +95,8 @@ class SchemeREPL(InteractiveConsole):
 
                 yield submissions()
             else:
-                yield self._compile_forms(units)
+                with libraries.compilation_mode(False):
+                    yield self._compile_forms(units)
         except SyntaxError:
             self.showsyntaxerror()
         except SystemExit:

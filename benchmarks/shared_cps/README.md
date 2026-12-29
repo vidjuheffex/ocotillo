@@ -4,9 +4,43 @@ Run `python -m benchmarks.shared_cps.compare` from the checkout. Use trusted
 source for both backends. Python scripts and the REPL use selective CPS by
 default. Pass `--escape-only` to restrict captures to their dynamic extent.
 Python callers can pass `persistent=False` to `Session`, `load`, `eval` or
-`Compiler.evaluate_source`.
+`Compiler.evaluate_source` or `Compiler.run`.
 
-## Default-mode measurements
+## Compilation budget
+
+Run `python -m benchmarks.shared_cps.compilation` for the quick check.
+For the recorded comparison use
+`python -c 'from benchmarks.shared_cps.compilation import compare; raise SystemExit(bool(compare(96)))'`.
+Each pair uses the same text and alternates which compiler runs first.
+The metric is the median paired increase in process CPU milliseconds on a
+warmed interpreter. Both paths start after the same base import. They include
+reading, expansion, Python compilation, top-level initialization and, for
+`emit`, producing reusable Python source. These are small fixtures, so the
+absolute allowance covers fixed selection and emission costs.
+
+- Per standalone fixture allow the greater of 20% of direct time and 0.5 ms.
+- For the mixed fixture allow another 1 ms for its added capturing procedure.
+- A valid warm callback-library import must perform zero Scheme compilations.
+  The integration test fails if the loader invokes the compiler again.
+
+[Recorded results](compilation.txt) include the early misses and the
+96-pair run after indexing expanded forms once. All 28 configurations passed
+that run. These limits apply to the seven benchmark fixtures. A full cold
+build of the bundled libraries and interpreter startup are separate costs.
+
+Run `python -m benchmarks.shared_cps.imports` to compare a forced cache miss
+and a second import in a fresh session, with the base library loaded. The
+script verifies that both sessions can resume twice. With the same script
+at a8cfee8 and on this revision, the median repeated import decreased from
+3.13 ms to 1.18 ms. The forced miss took about 3.35 ms on both revisions.
+
+The two 240-block execution checks in the same log also passed the
+unchanged +2%, +5% and +10% budgets. In the second run the largest median
+increases were +0.72% standalone and +1.17% mixed. Escape-only call/cc was
+within 0.3% of direct execution. Stock against stock varied by as much as
+11.38% for callbacks, so small differences are inconclusive.
+
+## Original default-mode measurements
 
 [Raw CPython 3.14.11 results](default.txt) include the short comparison and
 120 mirrored blocks per workload on one pinned core with GC enabled. The
@@ -220,8 +254,8 @@ loop optimizations are separate from the common graph.
 
 Run `python -m unittest discover -s tests -p 'test_cps_parity.py'` with
 Node installed. SRFI 64 checks each backend against explicit expected
-results. The same 51 Scheme inputs run on Python and Node, including
-43 expression cases that also run through the forced procedure harness.
+results. The same 55 Scheme inputs run through Python source evaluation, generated
+Python in a fresh namespace, and Node, including 46 expression cases that also run through the forced procedure harness.
 The audit uses the [pinned R7RS report](../../docgen/sources/r7rs.zip).
 
 | Report | Observations checked |
@@ -230,6 +264,7 @@ The audit uses the [pinned R7RS report](../../docgen/sources/r7rs.zip).
 | §6.10, dynamic-wind | Sibling jumps retain the common ancestor. Hooks run in exit and entry order. Captures within hooks retain the remaining work. |
 | §4.2.6, dynamic bindings | Conversion runs at binding creation. Transfers restore cells without reconversion. Conversion can itself capture. Mutation of a parameter via a setter is an Ocotillo extension. |
 | §§4.2.7 and 6.11, exceptions | Handlers run at the raise site with their predecessor active. A matching guard runs outside the body. An unmatched guard re-raises continuably in the original environment, even for an initial non-continuable raise. |
+| §§4.2.5 and 6.10, promises | Re-entering a delayed computation keeps the memoized result and restores the caller’s dynamic parameter binding. |
 | §6.10, higher-order calls | Apply splices the proper-list elements. Iteration preserves the callback's return point. The map example checks Ocotillo's chosen traversal order, which the report leaves unspecified. |
 
 The tests cover this intersection of the two implementations. They do
@@ -237,7 +272,10 @@ not establish full R7RS conformance. The suite checks missing and extra
 arguments, value consumer mismatches, invalid pair operands, vector and
 string bounds, and cleanup after an exception. Exact diagnostic strings
 and host-specific failures can differ. Run `tests/test_cps_integration.py`
-for library, callback, cancellation and suspension tests and
+for module isolation, library initialization boundaries, SRFI 158 generator
+escapes, callback, cancellation and suspension tests. The CLI tests remove the
+Scheme sources and the cache before invoking a prebuilt callback across two
+libraries. See
 `tests/test_javascript.py` for the standalone JS emitter.
 
 ## Public evaluator measurements
@@ -454,12 +492,12 @@ taskset -c 4 python3.14 -m benchmarks.shared_cps.profile_cps
 
 ## Boundaries
 
-Generated Python, prebuilt libraries, Scheme `eval` and `--show-python`
-retain direct execution. A cached Python library has no retained IR for
-synthesizing a new callback entry. Application libraries with
-selected bodies or top-level procedures that call a parameter directly
-retain their IR by compiling from source on each fresh load. The disk
-cache never stores live continuations.
+Generated Python and prebuilt libraries recreate their entries at import
+time. Ordinary direct functions may have companion entries for callbacks.
+Unsupported host expressions, keyword arguments or excessively nested
+bodies can prevent emission of an optional companion. A direct procedure
+without a companion cannot restore a suspended callback through itself.
+Scheme `eval` and `--show-python` retain direct execution.
 The Python expander supports procedural transformers through its ordinary
 compile-time path. A runtime `load`, new imports and declarations requiring
 evaluation can end a selection batch. Captures do not replay expansion or

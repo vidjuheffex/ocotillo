@@ -7,6 +7,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from ocotillo import Session, names
 from ocotillo.lang.module import Compiler
@@ -102,7 +103,8 @@ class LibraryTests(unittest.TestCase):
             (export add-two)
             (import (scheme base))
             (begin (define (add-two f) (+ 2 (f)))))""")
-        for _ in range(2):
+
+        def check():
             session = Session(library_path=[self.path])
             self.assertEqual(session.eval("""
               (import (example callback))
@@ -111,6 +113,44 @@ class LibraryTests(unittest.TestCase):
                 (call/cc (lambda (k) (set! saved k) 0)))))"""), 12)
             self.assertEqual(session.eval("(saved 30)"), 42)
             self.assertEqual(session.eval("(saved 8)"), 20)
+
+        check()
+        with patch("ocotillo.lang.module.compile_library",
+                   side_effect=AssertionError("warm import recompiled")):
+            check()
+
+    def test_generated_generator_escapes_to_waiting_caller(self):
+        source = """
+          (import (scheme base) (srfi 158))
+          (define (run)
+            (let* ((exit #f)
+                   (g (make-coroutine-generator
+                        (lambda (yield) (yield 2) (exit 40))))
+                   (a (g)))
+              (+ a (call/cc (lambda (k) (set! exit k) (g))))))"""
+        compiler = Compiler()
+        generated = compiler.run(source)
+        self.assertEqual(compiler.env["run"](), 42)
+        fresh = {"__name__": "fresh"}
+        exec(generated, fresh)
+        self.assertEqual(fresh["run"](), 42)
+
+    def test_fresh_generated_globals_and_initializer_suffix(self):
+        compiler = Compiler()
+        generated = compiler.run("""
+            (import (scheme base))
+            (define saved #f)
+            (define x (call/cc (lambda (k) (set! saved k) 0)))
+            (define label '(kept . 42))
+            (define result (+ x (cdr label)))""")
+        code = compile(generated, "generated.py", "exec")
+        a, b = {"__name__": "a"}, {"__name__": "b"}
+        exec(code, a)
+        exec(code, b)
+        for n in (10, 0, 5):
+            a["saved"](n)
+            self.assertEqual(a["result"], 42 + n)
+            self.assertEqual(b["result"], 42)
 
     def test_selection_through_reexport(self):
         env, selected = compile_module("""
@@ -191,6 +231,10 @@ class LibraryTests(unittest.TestCase):
             (begin (define saved (call/cc (lambda (k) k)))))""")
         with self.assertRaisesRegex(control.ContinuationError, "boundary"):
             evaluate_program("(import (example init)) (saved 42)", library_path=[self.path])
+        for _ in range(2):
+            session = Session(library_path=[self.path])
+            with self.assertRaisesRegex(control.ContinuationError, "boundary"):
+                session.eval("(import (example init)) (saved 42)")
 
 
 class HostTests(unittest.TestCase):

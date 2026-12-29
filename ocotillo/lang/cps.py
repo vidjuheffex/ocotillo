@@ -13,7 +13,13 @@ from ocotillo.lang import ir
 def children(value):
     if isinstance(value, ir.Node):
         yield value
-        if isinstance(value, (ir.Const, ir.Python)):
+        if isinstance(value, (ir.Const, ir.Python, ir.GlobalRef, ir.LocalRef, ir.PyRef)):
+            return
+        if isinstance(value, ir.Call):
+            yield from children(value.function)
+            yield from children(value.arguments)
+            if value.keywords:
+                yield from children(value.keywords)
             return
         for slot in value.__slots__:
             yield from children(getattr(value, slot))
@@ -65,7 +71,7 @@ def _escape_only(call, iterators):
     return safe(receiver.body)
 
 
-def select(definitions, captures, iterators, persistent=(), *, qualified=None, companions=False):
+def select(definitions, captures, iterators, persistent=(), *, qualified=None, companions=False, index=None):
     """Propagate capture through references, including recursive components.
 
     Group definitions connected by calls or shared globals. Any member could
@@ -79,7 +85,7 @@ def select(definitions, captures, iterators, persistent=(), *, qualified=None, c
     for name, value in definitions.items():
         refs = set()
         escaped = set()
-        for node in children(value):
+        for node in index[name] if index is not None else children(value):
             if isinstance(node, ir.Call):
                 fn = node.function
                 if (isinstance(fn, ir.GlobalRef)

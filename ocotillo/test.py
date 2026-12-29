@@ -251,7 +251,7 @@ def _compile(reader, code: str, filename: Path) -> str:
     if reader.env.get("persistent__test__mode"):
         reader.env["__file__"] = str(filename)
         return reader.evaluate_source(code, filename)
-    return reader.run(code, filename)
+    return reader.run(code, filename, persistent=False)
 
 
 def _record_compile_error_checks(reader) -> None:

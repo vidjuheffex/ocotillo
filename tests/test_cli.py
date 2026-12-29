@@ -154,6 +154,54 @@ class CommandTests(unittest.TestCase):
         self.assertIn("unknown [tool.ocotillo] setting: libraries", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
 
+    def test_cached_and_prebuilt_multi_shot_callbacks(self):
+        worker = self.write("project/lib/worker.sld", """
+          (define-library (worker)
+            (import (scheme base))
+            (export work capture resume visits)
+            (begin
+              (define visits 0)
+              (define saved #f)
+              (define (work f) (+ 2 (f)))
+              (define (capture)
+                (set! visits (+ 1 visits))
+                (call/cc (lambda (k) (set! saved k) 0)))
+              (define (resume x) (saved x))))""")
+        relay = self.write("project/lib/relay.sld", """
+          (define-library (relay)
+            (import (scheme base) (worker))
+            (export forward capture resume visits)
+            (begin (define (forward f) (+ 10 (work f)))))""")
+        self.program.write_text("""
+          (import (scheme base) (scheme write) (relay))
+          (let ((n (forward (lambda () (+ 1 (capture))))))
+            (cond ((= n 13) (resume 10))
+                  ((= n 23) (resume 29))
+                  (else (write (list n visits)))))""")
+
+        def check(**environment):
+            result = self.ocotillo(self.program, **environment)
+            self.assertEqual((result.returncode, result.stdout), (0, "(42 1)"), result.stderr)
+
+        cache = self.project / ".scheme-build"
+        check()
+        original = self.compiled(cache)
+        for name in ("worker", "relay"):
+            self.assertIn(f"{name}.py", original)
+            self.assertTrue((cache / ".manifest" / f"{name}.json").exists())
+        check()
+        self.assertEqual(self.compiled(cache), original)
+        output = self.root / "prebuilt"
+        built = self.ocotillo("build", self.program, "-o", output)
+        self.assertEqual(built.returncode, 0, built.stderr)
+        worker.unlink()
+        relay.unlink()
+        for file in cache.rglob("*"):
+            if file.is_file():
+                file.unlink()
+        check(OCOTILLO_PREBUILT=str(output))
+        self.assertEqual(self.compiled(cache), {})
+
     def test_libraries_compiled_ahead_are_loaded_as_they_are(self):
         output = self.root / "out"
         extra = self.write(

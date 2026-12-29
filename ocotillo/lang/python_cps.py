@@ -386,7 +386,7 @@ def _invoke(fn, k, *args):
         return k, (fn(*args),)
     if getattr(fn, "_scheme_wait", None) is not None:
         return dynamic.EFFECT, (_WAIT, fn, k, args)
-    if (isinstance(fn, FunctionType) and hasattr(fn, "_scheme_cps_body")
+    if (isinstance(fn, FunctionType) and (hasattr(fn, "_scheme_cps_body") or hasattr(fn, "_scheme_cps_entry"))
             and (any(isinstance(arg, (Entry, _Saved)) for arg in args)
                  or (not args and control_runtime.current_handlers()))):
         # A direct Scheme library can receive a capturing callback long
@@ -440,7 +440,44 @@ _CONTROL = {
 _BY_ID = {id(value): op for op, value in _CONTROL.items()}
 
 
-def _compile(plan, globals_, fixed, compact):
+def _namespace(module, pool):
+    registry = module.get(libraries.REGISTRY)
+    return dict(pool=pool, module=module, entry=Entry, invoke=_invoke,
+                homes=registry.modules if registry else sys.modules, publish=publish,
+                scheme_globals=lambda: module, to_list=pairs.py_to_list,
+                capture=_CAPTURE, receive=_receive)
+
+
+_ENTRY_OPERATIONS = {op.name: fn for op, fn in _CONTROL.items()}
+_ENTRY_OPERATIONS.update({"op_" + fn.__name__: fn for fn in _BINARY.values()})
+
+
+def bind_entry(factory, module, pool):
+    """Bind generated code to the importing module and its own library instances."""
+    return factory(**_namespace(module, pool), **_ENTRY_OPERATIONS)
+
+
+def run_entries(module, steps):
+    """Run a prebuilt initialization suffix with reusable return points."""
+    def advance(index):
+        while index < len(steps):
+            unit = steps[index]
+            index += 1
+            if isinstance(unit, Entry):
+                def resume(value, next_index=index):
+                    return advance(next_index)
+                return unit.start, (0, resume if index < len(steps) else _DONE)
+            unit()
+        return _DONE, (None,)
+
+    registry = module.get(libraries.REGISTRY)
+    if module.get("__name__") in (registry.loading if registry else libraries._loading):
+        with dynamic.foreign_frame():
+            return _drive(advance(0))
+    return _drive(advance(0))
+
+
+def _compile(plan, globals_, fixed, compact, *, factory=None, record=None):
     """Emit Python blocks. Inline administrative joins, retaining real return
     points as immutable frames or reusable Python closures. Only mutable locations need boxes.
     All generated identifiers are internal. Nontrivial constants stay in the pool.
@@ -451,14 +488,9 @@ def _compile(plan, globals_, fixed, compact):
     tags = set()
     pool = []
     lines = []
-    namespace = {"pool": pool, "module": globals_, "entry": Entry, "invoke": _invoke}
-
+    namespace = _namespace(globals_, pool)
     registry = globals_.get(libraries.REGISTRY)
-    namespace["homes"] = registry.modules if registry else sys.modules
-    namespace["publish"] = publish
-    namespace["scheme_globals"] = lambda: globals_
     library = globals_.get("__name__") in (registry.loading if registry else libraries._loading)
-    namespace.update(to_list=pairs.py_to_list, capture=_CAPTURE, receive=_receive)
 
     def name(v):
         return names.setdefault(v, f"v{len(names)}")
@@ -615,7 +647,7 @@ def _compile(plan, globals_, fixed, compact):
                 block(no, indent)
             case cps.Store(location=v, value=value, continuation=k):
                 lines.append(f"{indent}{location(v)} = {get(value)}")
-                if library and isinstance(v, str):
+                if isinstance(v, str) and (library or factory is not None or record is not None):
                     lines.append(f"{indent}publish(module)")
                 block(cps.Resume(k, ir.Const(None)), indent)
             case cps.Capture(receiver=receiver, continuation=k):
@@ -637,6 +669,10 @@ def _compile(plan, globals_, fixed, compact):
                 raise NotImplementedError(type(node).__name__)
 
     result = atom(plan, "")
+    if factory is not None:
+        return factory(lines, result, namespace)
+    if record is not None:
+        record(lines, result, namespace)
     exec(compile("\n".join(lines), "<python-cps>", "exec"), namespace)
     return namespace[result]
 
@@ -705,9 +741,17 @@ def _guard_public(compiler, definitions, selected):
         bindings[name].valid = valid
 
 
-def _select(env, definitions, *, companions=False):
+def _select(env, definitions, *, companions=False, index=None):
+    # Only names actually referenced by this batch can seed selection.
+    if index is not None:
+        names = {ref.name for nodes in index.values() for ref in nodes
+                 if isinstance(ref, (ir.GlobalRef, ir.SetGlobal)) and ref.module is None}
+        bindings = {name: env.get(name) for name in names}
+    else:
+        bindings = env
+
     def aliases(fn):
-        return {key for key, value in env.items() if value is fn} - definitions.keys()
+        return {key for key, value in bindings.items() if value is fn} - definitions.keys()
 
     def persistent(value):
         return isinstance(value, (Entry, _Saved)) or (
@@ -719,19 +763,20 @@ def _select(env, definitions, *, companions=False):
         value = getattr(home, ref.name, None)
         return value is control_runtime.call_cc or (not capture and persistent(value))
 
-    imported = {key for key, value in env.items() if persistent(value)}
+    imported = {key for key, value in bindings.items() if persistent(value)}
     # An unmatched guard must resume with the dynamic state at the raise.
     reraises = aliases(control_runtime.raise_continuable)
     if reraises:
         for key, body in definitions.items():
-            for call in cps.children(body):
+            for call in index[key] if index is not None else cps.children(body):
                 if (isinstance(call, ir.Call) and cps.internal_control(call.function) is cps.Control.GUARD
                         and any(isinstance(n, ir.GlobalRef) and n.name in reraises
                                 for n in cps.children(call.arguments[-1]))):
                     imported.add(key)
                     break
     return cps.select(definitions, aliases(control_runtime.call_cc),
-                      aliases(base_runtime.for_each), imported, qualified=qualified, companions=companions)
+                      aliases(base_runtime.for_each), imported, qualified=qualified,
+                      companions=companions, index=index)
 
 
 def _resolver(env, definitions):
@@ -772,7 +817,10 @@ def compile_module(source, *, regions=True, compact=True, loops=True, outer=True
 
     emitter = _RecordingEmitter(compiler.module)
     compiler._emitter = emitter
-    compiler.run(source)
+    # Only the harness's own definitions use the recording emitter.
+    # Its dependencies follow the same import path as the public compiler.
+    for unit in compiler.units(source):
+        exec(unit.code, env)
     definitions = emitter.definitions
     selected = _select(env, definitions)
     # A direct initializer may already have resolved an alias to a linked

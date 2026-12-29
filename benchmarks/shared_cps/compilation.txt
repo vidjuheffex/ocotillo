@@ -1,0 +1,239 @@
+CPython 3.14.11 x86_64, CPU 4, process CPU milliseconds
+Initial 32 pairs
+mode group workload direct_ms selective_ms paired_delta_ms budget_ms status
+source alone fib 0.497 0.6934 0.1698 0.5 ok
+source alone selftail 0.7725 1.047 0.2407 0.5 ok
+source alone sieve 2.1184 2.5613 0.3975 0.5 ok
+source alone closures 0.9745 1.4071 0.3912 0.5 ok
+source alone callbacks 4.8109 4.6236 -0.3046 0.9622 ok
+source alone mapfold 2.8725 3.103 0.2334 0.5745 ok
+source alone callcc 2.1033 2.5224 0.3693 0.5 ok
+source mixed fib 1.0346 1.6245 0.5461 1.5 ok
+source mixed selftail 1.3028 1.8865 0.5889 1.5 ok
+source mixed sieve 2.7943 3.7315 1.1353 1.5589 ok
+source mixed closures 1.7064 2.0655 0.4797 1.5 ok
+source mixed callbacks 5.9212 5.2418 -1.3446 2.1842 ok
+source mixed mapfold 3.5732 4.147 0.4307 1.7146 ok
+source mixed callcc 2.5703 3.3183 0.9223 1.5141 ok
+emit alone fib 0.7234 0.8864 0.191 0.5 ok
+emit alone selftail 0.909 1.349 0.4348 0.5 ok
+emit alone sieve 2.7672 3.1754 0.2345 0.5534 ok
+emit alone closures 1.0798 1.4587 0.3525 0.5 ok
+emit alone callbacks 4.8097 5.8152 0.4034 0.9619 ok
+emit alone mapfold 3.5701 4.2589 1.0279 0.714 MISS
+emit alone callcc 2.4563 3.3704 0.8807 0.5 MISS
+emit mixed fib 1.2343 1.8438 0.5883 1.5 ok
+emit mixed selftail 1.5829 2.2591 0.3688 1.5 ok
+emit mixed sieve 3.3251 4.1531 0.7234 1.665 ok
+emit mixed closures 1.8219 2.6325 0.7667 1.5 ok
+emit mixed callbacks 5.5144 6.3529 0.9002 2.1029 ok
+emit mixed mapfold 3.9597 5.7524 1.5383 1.7919 ok
+emit mixed callcc 3.0672 4.0955 0.8389 1.6134 ok
+Indexed references, 32 pairs
+mode group workload direct_ms selective_ms paired_delta_ms budget_ms status
+source alone fib 0.5038 0.5743 0.0765 0.5 ok
+source alone selftail 0.8067 0.8952 0.0887 0.5 ok
+source alone sieve 2.5383 2.7454 0.1728 0.5077 ok
+source alone closures 0.9336 1.0933 0.1281 0.5 ok
+source alone callbacks 5.0851 5.257 -0.3206 1.017 ok
+source alone mapfold 2.7252 2.9434 0.0944 0.545 ok
+source alone callcc 2.0935 2.2443 0.1745 0.5 ok
+source mixed fib 1.1056 1.4193 0.2847 1.5 ok
+source mixed selftail 1.2816 1.7107 0.3744 1.5 ok
+source mixed sieve 3.3373 3.729 0.0254 1.6675 ok
+source mixed closures 2.3825 2.5812 0.1815 1.5 ok
+source mixed callbacks 5.5835 6.2077 0.8031 2.1167 ok
+source mixed mapfold 3.3759 3.6472 0.5002 1.6752 ok
+source mixed callcc 2.6023 2.9313 0.3541 1.5205 ok
+emit alone fib 0.6122 0.7136 0.1145 0.5 ok
+emit alone selftail 1.0178 1.2035 0.2025 0.5 ok
+emit alone sieve 2.6209 2.9113 0.0388 0.5242 ok
+emit alone closures 1.1048 1.2273 0.1326 0.5 ok
+emit alone callbacks 4.4554 5.2486 0.6846 0.8911 ok
+emit alone mapfold 3.1719 3.6728 0.5092 0.6344 ok
+emit alone callcc 2.4979 2.9865 0.6792 0.5 MISS
+emit mixed fib 1.203 1.6755 0.4072 1.5 ok
+emit mixed selftail 1.6622 2.2969 0.7179 1.5 ok
+emit mixed sieve 3.4701 3.8203 0.4633 1.694 ok
+emit mixed closures 1.6538 2.4647 0.7036 1.5 ok
+emit mixed callbacks 4.9187 5.7658 0.6576 1.9837 ok
+emit mixed mapfold 4.024 4.6756 0.615 1.8048 ok
+emit mixed callcc 3.2036 3.9531 0.6598 1.6407 ok
+After indexing and literal pool simplification, 96 pairs
+mode group workload direct_ms selective_ms paired_delta_ms budget_ms status
+source alone fib 0.5209 0.6299 0.0904 0.5 ok
+source alone selftail 0.7707 0.8415 0.0865 0.5 ok
+source alone sieve 2.2421 2.4112 0.1799 0.5 ok
+source alone closures 0.9266 1.0283 0.1012 0.5 ok
+source alone callbacks 4.0121 4.2735 0.0689 0.8024 ok
+source alone mapfold 3.0242 3.1701 0.0689 0.6048 ok
+source alone callcc 2.3446 2.6548 0.3601 0.5 ok
+source mixed fib 1.0059 1.4838 0.4231 1.5 ok
+source mixed selftail 1.3881 1.8548 0.4123 1.5 ok
+source mixed sieve 2.8556 3.3675 0.3602 1.5711 ok
+source mixed closures 1.6546 1.9486 0.3565 1.5 ok
+source mixed callbacks 4.5459 4.8402 0.6169 1.9092 ok
+source mixed mapfold 3.1713 3.7262 0.5792 1.6343 ok
+source mixed callcc 2.588 3.0551 0.5173 1.5176 ok
+emit alone fib 0.6132 0.687 0.0554 0.5 ok
+emit alone selftail 0.9851 1.2512 0.2515 0.5 ok
+emit alone sieve 2.6636 2.7132 0.1118 0.5327 ok
+emit alone closures 1.1752 1.2116 0.0172 0.5 ok
+emit alone callbacks 4.2116 4.5554 0.0736 0.8423 ok
+emit alone mapfold 3.5437 3.7897 0.3799 0.7087 ok
+emit alone callcc 2.5911 2.9102 0.402 0.5182 ok
+emit mixed fib 1.2476 1.6142 0.4089 1.5 ok
+emit mixed selftail 1.6522 2.1318 0.5026 1.5 ok
+emit mixed sieve 3.5802 4.0654 0.5298 1.716 ok
+emit mixed closures 1.8112 2.1359 0.2275 1.5 ok
+emit mixed callbacks 5.6348 6.0327 0.4957 2.127 ok
+emit mixed mapfold 3.9622 4.7189 0.8683 1.7924 ok
+emit mixed callcc 3.299 3.8719 0.6442 1.6598 ok
+With shared library loader, 96 pairs
+mode group workload direct_ms selective_ms paired_delta_ms budget_ms status
+source alone fib 0.4893 0.5844 0.0743 0.5 ok
+source alone selftail 0.788 0.8596 0.0553 0.5 ok
+source alone sieve 2.1931 2.3899 0.0964 0.5 ok
+source alone closures 0.9457 1.0661 0.0842 0.5 ok
+source alone callbacks 4.2251 4.3348 0.418 0.845 ok
+source alone mapfold 2.9468 3.0126 0.1037 0.5894 ok
+source alone callcc 2.1861 2.3496 0.1538 0.5 ok
+source mixed fib 1.1048 1.5703 0.4588 1.5 ok
+source mixed selftail 1.3245 1.7943 0.4168 1.5 ok
+source mixed sieve 2.7336 3.4013 0.631 1.5467 ok
+source mixed closures 1.4913 2.0314 0.5031 1.5 ok
+source mixed callbacks 4.521 5.1231 0.0001 1.9042 ok
+source mixed mapfold 3.6676 4.0229 0.3323 1.7335 ok
+source mixed callcc 2.665 3.094 0.4932 1.533 ok
+emit alone fib 0.6597 0.7474 0.0912 0.5 ok
+emit alone selftail 1.0013 1.2665 0.2168 0.5 ok
+emit alone sieve 2.6222 2.7592 0.1327 0.5244 ok
+emit alone closures 1.2296 1.3259 0.1311 0.5 ok
+emit alone callbacks 4.7325 5.2752 0.4145 0.9465 ok
+emit alone mapfold 3.5806 3.9146 0.335 0.7161 ok
+emit alone callcc 2.7218 3.1628 0.4113 0.5444 ok
+emit mixed fib 1.2462 1.7117 0.4602 1.5 ok
+emit mixed selftail 1.8 2.6452 0.7217 1.5 ok
+emit mixed sieve 3.3477 4.0256 0.7862 1.6695 ok
+emit mixed closures 1.8139 2.2985 0.4974 1.5 ok
+emit mixed callbacks 5.3789 5.8296 0.2685 2.0758 ok
+emit mixed mapfold 4.1307 4.8512 0.767 1.8261 ok
+emit mixed callcc 3.8078 4.397 0.6135 1.7616 ok
+Library imports, CPU 5, 48 pairs
+a8cfee8 cold_ms 3.3474 repeat_ms 3.1302
+selective cache cold_ms 3.3568 repeat_ms 1.1763
+Execution, 240 mirrored blocks, CPU 5 then CPU 4
+3.14.11 x86_64
+workload fib blocks 240
+gc True collections 0 0 0 0 0
+control wall median 0.997 quartiles 0.9497 1.0504
+control cpu median 0.9969 quartiles 0.9497 1.0504
+alone wall median 1.0019 quartiles 0.9464 1.0502
+alone cpu median 1.0023 quartiles 0.9465 1.0502
+mixed wall median 1.0039 quartiles 0.9497 1.0532
+mixed cpu median 1.0039 quartiles 0.9497 1.0533
+workload selftail blocks 240
+gc True collections 0 0 0 0 0
+control wall median 1.0009 quartiles 0.9558 1.0442
+control cpu median 1.0005 quartiles 0.9558 1.0442
+alone wall median 0.9979 quartiles 0.9545 1.0381
+alone cpu median 0.9979 quartiles 0.9545 1.0381
+mixed wall median 1.0018 quartiles 0.9465 1.042
+mixed cpu median 1.0016 quartiles 0.9466 1.0422
+workload sieve blocks 240
+gc True collections 0 0 0 0 0
+control wall median 1.003 quartiles 0.9486 1.0591
+control cpu median 1.0031 quartiles 0.9486 1.0598
+alone wall median 1.0075 quartiles 0.9607 1.0531
+alone cpu median 1.0075 quartiles 0.9607 1.0525
+mixed wall median 0.987 quartiles 0.9408 1.045
+mixed cpu median 0.9867 quartiles 0.9409 1.0443
+workload closures blocks 240
+gc True collections 0 0 0 0 0
+control wall median 0.9946 quartiles 0.925 1.0598
+control cpu median 0.9932 quartiles 0.9251 1.0586
+alone wall median 0.9872 quartiles 0.9147 1.0578
+alone cpu median 0.987 quartiles 0.9147 1.0561
+mixed wall median 0.9882 quartiles 0.9308 1.0396
+mixed cpu median 0.9884 quartiles 0.9301 1.0391
+workload callbacks blocks 240
+gc True collections 2400 2400 2400 2400 2400
+control wall median 0.9864 quartiles 0.8875 1.0989
+control cpu median 0.9865 quartiles 0.8871 1.0989
+alone wall median 1.008 quartiles 0.9277 1.1087
+alone cpu median 1.0075 quartiles 0.9285 1.1089
+mixed wall median 1.0031 quartiles 0.8989 1.1136
+mixed cpu median 1.0026 quartiles 0.899 1.1138
+workload mapfold blocks 240
+gc True collections 9126 9129 9127 9126 9128
+control wall median 0.9917 quartiles 0.8231 1.1722
+control cpu median 0.9917 quartiles 0.8231 1.1732
+alone wall median 0.9792 quartiles 0.8094 1.1877
+alone cpu median 0.9794 quartiles 0.8091 1.1907
+mixed wall median 0.9975 quartiles 0.8752 1.1381
+mixed cpu median 0.9971 quartiles 0.8758 1.1383
+workload callcc blocks 240
+gc True collections 0 0 0 0 0
+control wall median 0.9927 quartiles 0.926 1.0602
+control cpu median 0.9928 quartiles 0.9263 1.0602
+alone wall median 0.9769 quartiles 0.913 1.0501
+alone cpu median 0.9764 quartiles 0.9138 1.0495
+mixed wall median 0.9939 quartiles 0.9242 1.0631
+mixed cpu median 0.9943 quartiles 0.9242 1.0622
+3.14.11 x86_64
+workload fib blocks 240
+gc True collections 0 0 0 0 0
+control wall median 0.9806 quartiles 0.8955 1.08
+control cpu median 0.979 quartiles 0.895 1.079
+alone wall median 0.9702 quartiles 0.9041 1.0458
+alone cpu median 0.9692 quartiles 0.9053 1.0447
+mixed wall median 1.0051 quartiles 0.9264 1.1101
+mixed cpu median 1.0034 quartiles 0.9184 1.1088
+workload selftail blocks 240
+gc True collections 0 0 0 0 0
+control wall median 1.0151 quartiles 0.9342 1.0745
+control cpu median 1.012 quartiles 0.9342 1.0728
+alone wall median 1.0037 quartiles 0.9319 1.0838
+alone cpu median 1.0035 quartiles 0.9301 1.0835
+mixed wall median 1.0117 quartiles 0.9458 1.0833
+mixed cpu median 1.0111 quartiles 0.9475 1.0802
+workload sieve blocks 240
+gc True collections 0 0 0 0 0
+control wall median 0.9905 quartiles 0.9214 1.0572
+control cpu median 0.9905 quartiles 0.923 1.057
+alone wall median 0.9887 quartiles 0.9193 1.0639
+alone cpu median 0.9884 quartiles 0.9193 1.0639
+mixed wall median 0.9908 quartiles 0.9176 1.0511
+mixed cpu median 0.9883 quartiles 0.9209 1.0514
+workload closures blocks 240
+gc True collections 0 0 0 0 0
+control wall median 1.0072 quartiles 0.9259 1.0735
+control cpu median 1.0072 quartiles 0.9259 1.0734
+alone wall median 1.0072 quartiles 0.9465 1.0796
+alone cpu median 1.0063 quartiles 0.947 1.0782
+mixed wall median 1.0006 quartiles 0.9286 1.0771
+mixed cpu median 0.9972 quartiles 0.9218 1.0751
+workload callbacks blocks 240
+gc True collections 2400 2400 2400 2400 2400
+control wall median 0.8862 quartiles 0.7886 0.9617
+control cpu median 0.8872 quartiles 0.7885 0.9616
+alone wall median 0.8883 quartiles 0.8141 1.0002
+alone cpu median 0.8882 quartiles 0.8141 1.0001
+mixed wall median 1.01 quartiles 0.9006 1.1327
+mixed cpu median 1.0099 quartiles 0.9007 1.133
+workload mapfold blocks 240
+gc True collections 9126 9129 9127 9126 9128
+control wall median 0.977 quartiles 0.804 1.1456
+control cpu median 0.9817 quartiles 0.804 1.1548
+alone wall median 0.9653 quartiles 0.7946 1.1295
+alone cpu median 0.9653 quartiles 0.7996 1.1241
+mixed wall median 0.9824 quartiles 0.876 1.1066
+mixed cpu median 0.9849 quartiles 0.8781 1.1052
+workload callcc blocks 240
+gc True collections 0 0 0 0 0
+control wall median 0.9979 quartiles 0.9455 1.0523
+control cpu median 0.9979 quartiles 0.9457 1.0524
+alone wall median 0.9999 quartiles 0.9462 1.0652
+alone cpu median 1.0002 quartiles 0.9455 1.065
+mixed wall median 0.9972 quartiles 0.9361 1.0497
+mixed cpu median 0.9987 quartiles 0.9361 1.0497

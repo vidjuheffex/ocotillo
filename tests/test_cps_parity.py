@@ -6,11 +6,45 @@ import unittest
 
 from ocotillo.lang.javascript import compile_expression
 from ocotillo.lang.module import Compiler
+from ocotillo.lang.read import SourceReader
 from ocotillo.lang.python_cps import compile_module, evaluate_program
 
 
 # The expression cases can also run inside a selected Python procedure.
 EXPRESSIONS = {
+    "nested winds reenter a handler with two values": (12341234, """
+        (let ((saved #f) (trace 0) (p (make-parameter 9)))
+          (define (mark n) (set! trace (+ (* 10 trace) n)))
+          (let ((result
+                 (dynamic-wind (lambda () (mark 1))
+                   (lambda ()
+                     (parameterize ((p 2))
+                       (with-exception-handler
+                         (lambda (n) (values (p) n))
+                         (lambda ()
+                           (dynamic-wind (lambda () (mark (p)))
+                             (lambda ()
+                               (call-with-values
+                                 (lambda ()
+                                   (raise-continuable
+                                     (call/cc (lambda (k) (set! saved k) 0))))
+                                 (lambda (a b) (+ a b))))
+                             (lambda () (mark 3)))))))
+                   (lambda () (mark 4)))))
+            (if (= result 2) (saved 40)
+                (if (and (= result 42) (= (p) 9)) trace 0))))"""),
+    "resumed producer supplies zero values": (42, """
+        (let ((saved #f))
+          (call-with-values
+            (lambda () (call/cc (lambda (k) (set! saved k) 1)))
+            (lambda results (if (null? results) 42 (saved)))))"""),
+    "resumed producer supplies multiple values twice": (42, """
+        (let ((saved #f) (n 0))
+          (call-with-values
+            (lambda () (call/cc (lambda (k) (set! saved k) (values 0 1))))
+            (lambda (a b)
+              (set! n (+ n 1))
+              (if (< n 3) (saved (+ a 20) b) (+ a b 1)))))"""),
     "mutual letrec retains caller": (42, """
         (let ((saved #f))
           (letrec ((even (lambda (n) (if (= n 0)
@@ -236,6 +270,13 @@ PROGRAMS = {
     "case-lambda arity error": (42, """
         (import (scheme base) (scheme case-lambda))
         (guard (e ((error-object? e) 42)) ((case-lambda ((x) x))))"""),
+    "promise reentry keeps the first result and restores the parameter": (42, """
+        (import (scheme base) (scheme lazy))
+        (let ((saved #f) (count 0) (p (make-parameter 2)))
+          (let ((promise (delay (+ (p) (call/cc (lambda (k) (set! saved k) 1))))))
+            (let ((answer (parameterize ((p 19)) (force promise))))
+              (set! count (+ count 1))
+              (if (< count 3) (saved 100) (+ answer (force promise) (p))))))"""),
     "forcing twice retains memoized result": (42, """
         (import (scheme base) (scheme lazy))
         (define saved #f)
@@ -297,6 +338,21 @@ class ParityTests(unittest.TestCase):
 
     def test_python_programs(self):
         self.check_programs("Python CPS", evaluate_program, PROGRAMS)
+
+    def test_generated_python_programs(self):
+        def generated(source):
+            # Leave declarations at top level and make the final value observable
+            # after the generated Python executes in a fresh module.
+            reader = SourceReader(source, "<parity>")
+            forms = list(reader)
+            start = reader.positions[id(forms[-1])]
+            header = "" if source.lstrip().startswith("(import") else "(import (scheme base))"
+            program = f"{header}{source[:start]}(define answer {source[start:]})"
+            python = Compiler().run(program, "<parity>")
+            env = {"__name__": "generated"}
+            exec(python, env)
+            return env["answer"]
+        self.check_programs("generated Python", generated, PROGRAMS)
 
     def test_selected_procedures(self):
         def selected(source):

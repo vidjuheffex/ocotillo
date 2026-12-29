@@ -17,7 +17,9 @@ def main():
         # in the cache, which coverage can trace.
         build = libraries.configure(build_dir=directory).build_dir
         subprocess.run(
-            [sys.executable, "-c", "import ocotillo, ocotillo_fetch, ocotillo_futures"],
+            [sys.executable, "-c",
+             "from ocotillo import libraries\n"
+             "with libraries.compilation_mode(False): import ocotillo_fetch, ocotillo_futures"],
             check=True,
         )
         compiled = [

@@ -75,7 +75,7 @@ def compare_frames():
 def direct(source):
     c = Compiler()
     c.bootstrap()
-    c.run(source)
+    c.run(source, persistent=False)
     return c.env, frozenset()
 
 

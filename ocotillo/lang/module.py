@@ -591,7 +591,7 @@ class Compiler:
         if import_base:
             self.run("(import (scheme base))", "<scheme-imports>")
 
-    def run(self, source, filename=None):
+    def run(self, source, filename=None, *, persistent=True):
         """Compile a source text, evaluating each form before compiling the next.
 
         Returns the Python it compiled to.
@@ -599,7 +599,11 @@ class Compiler:
         if filename is not None:
             self.filename = str(filename)
             self.env["__file__"] = str(filename)
-        return _execute(self.units(source), self.env)
+        if persistent:
+            from ocotillo.lang.cps_modules import emit_source
+            return emit_source(self, source)
+        with libraries.compilation_mode(False):
+            return _execute(self.units(source), self.env)
 
     def execute(self, source, filename=None):
         """Evaluate a source text, reading each form after running the one before.
@@ -625,9 +629,10 @@ class Compiler:
         if library_path:
             raise ValueError("library_path requires persistent evaluation")
         result = None
-        for unit in self.units(source, filename, mode="eval"):
-            exec(unit.code, self.env)
-            result = self.env.pop(_ECHO, None)
+        with libraries.compilation_mode(False):
+            for unit in self.units(source, filename, mode="eval"):
+                exec(unit.code, self.env)
+                result = self.env.pop(_ECHO, None)
         return result
 
     def evaluate(self, datum):
@@ -879,6 +884,12 @@ def compile_library(module, path, declaration=None, *, source_locations=False):
                 pass
         if declared is None or declared != tuple(declaration):
             raise ImportError(f"{path} must declare the requested R7RS library")
+    if libraries.selective_imports.get():
+        from ocotillo.lang.cps_modules import emit_forms
+        from ocotillo.lang.python_cps_dynamic import foreign_frame
+        bundled = libraries.bundled_libraries().get(module.__name__) == Path(path)
+        with foreign_frame():
+            return emit_forms(compiler, reader, forms, bundled=bundled)
     return _execute(compiler._compile(forms, reader), env)
 
 

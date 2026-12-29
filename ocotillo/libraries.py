@@ -486,12 +486,17 @@ def _prebuilt(library, registry):
     return directory is not None and (directory / f"{library.name}.py").is_file()
 
 
-selective_imports = ContextVar("selective_imports", default=False)
+selective_imports = ContextVar("selective_imports", default=True)
 
 
-def _selective(library):
-    return (selective_imports.get() and library.path is not None
-            and library.path != bundled_libraries().get(library.name))
+@contextmanager
+def compilation_mode(persistent):
+    """Keep transitive library imports in the calling compiler's mode."""
+    token = selective_imports.set(persistent)
+    try:
+        yield
+    finally:
+        selective_imports.reset(token)
 
 
 # When a Scheme name falls back to a Python module, the global Scheme
@@ -842,7 +847,7 @@ def _current(library, file, registry=None):
         if record.changed(registry):
             return None
         output = file.read_bytes()
-        if _selective(library) and entry.get("escape_only"):
+        if entry["selective"] != selective_imports.get():
             return None
         if sha256(output).hexdigest() != entry["output"]:
             return None
@@ -892,24 +897,14 @@ def _compile(module, library, file, *, write_cache=True):
     from ocotillo.lang.module import compile_library
 
     with recording() as record:
-        if _selective(library):
-            from ocotillo.lang.cps_modules import compile_source_library
-            direct = compile_source_library(module, library, source_locations=not write_cache)
-            if direct is None:
-                # A live continuation and its globals cannot go in a Python cache.
-                if registry := vars(module).get(REGISTRY):
-                    registry.records[module.__name__] = record
-                return None
-            python = direct
-        else:
-            python = compile_library(
-                module, library.path, library.declaration, source_locations=not write_cache,
-            )
+        python = compile_library(
+            module, library.path, library.declaration, source_locations=not write_cache,
+        )
     if cache:
         # Where the cache can't be written, the library is compiled on each run.
         with suppress(OSError):
             store(file, library.path, python, record, manifest=True,
-                  escape_only=not selective_imports.get())
+                  selective=selective_imports.get())
     vars(module)["__file__"] = str(file)
     registry = vars(module).get(REGISTRY)
     if registry is not None:
@@ -922,7 +917,7 @@ def _module_key(python, record):
     return sha256(json.dumps([output, record.imports, record.available]).encode()).hexdigest()
 
 
-def store(file, source, python, record, *, manifest, escape_only=False):
+def store(file, source, python, record, *, manifest, selective=False):
     """Write a module's Python to `file`, and with `manifest` what it was compiled from.
 
     Returns the module's key.
@@ -933,6 +928,7 @@ def store(file, source, python, record, *, manifest, escape_only=False):
     if manifest and _compiler_as_written():
         entry = {
             "compiler": compiler_signature(),
+            "selective": selective,
             "source": str(source),
             "sources": record.sources,
             "output": sha256(data).hexdigest(),
@@ -940,15 +936,14 @@ def store(file, source, python, record, *, manifest, escape_only=False):
             "available": record.available,
             "key": key,
         }
-        if escape_only:
-            entry["escape_only"] = True
         _replace(_manifest(file), json.dumps(entry).encode())
     return key
 
 
 def note_transpiled(name, file, source, python, record):
     """Write the Python of a module that was compiled outside an import."""
-    _keys[name] = store(file, source, python, record, manifest=file.parent == build_dir())
+    _keys[name] = store(file, source, python, record, manifest=file.parent == build_dir(),
+                        selective=True)
 
 
 def _replace(file, data):
@@ -1134,6 +1129,11 @@ def build(entries, output):
                 )
             pending.append(spec)
 
+    with compilation_mode(True):
+        return _build_libraries(pending, output)
+
+
+def _build_libraries(pending, output):
     cache = build_dir()
     output = Path(output).resolve()
     seen = set()

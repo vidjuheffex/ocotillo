@@ -516,7 +516,7 @@ class SharedControl(unittest.TestCase):
         self.assertEqual(resume(3), 16)
         stock = Compiler()
         stock.bootstrap()
-        stock.run(source)
+        stock.run(source, persistent=False)
         self.assertEqual(stock.env["run"](), 11)
         with self.assertRaises(ContinuationError):
             stock.env["saved"](2)
@@ -564,7 +564,7 @@ class SharedControl(unittest.TestCase):
         self.assertEqual(env["other"]()(5), 5)
         stock = Compiler()
         stock.bootstrap()
-        stock.run(source)
+        stock.run(source, persistent=False)
         for name in ("hot", "search", "run"):
             self.assertEqual(env[name].__code__.co_code, stock.env[name].__code__.co_code)
 

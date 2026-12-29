@@ -16,7 +16,10 @@ minor number and anything else raises the patch number.
   repeatedly in the same task, including across supported cooperative waits.
   Direct procedures keep their ordinary Python code. Use `--escape-only`
   or `persistent=False` for the previous behavior. Opaque Python frames
-  and ahead-of-time Python output still limit capture.
+  still limit capture.
+- Preserve multi-shot continuations in generated Python, cached libraries
+  and `ocotillo build` output. Each import creates fresh runtime state.
+  Library discovery is deferred until a compiler actually needs an import.
 
 ## [0.15.14] - 2026-12-28
 

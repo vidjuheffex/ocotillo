@@ -52,7 +52,7 @@ def run(path, argv=None, *, library_path=(), build_dir=None, prebuilt=None,
             from ocotillo.lang.cps_modules import evaluate
             evaluate(compiler, source, str(file))
         else:
-            compiler.run(source)
+            compiler.run(source, persistent=False)
 
 
 def repl(*, library_path=(), build_dir=None, import_base=True, show_python=False, persistent=True):
