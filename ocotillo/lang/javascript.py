@@ -11,8 +11,10 @@ from ocotillo import libraries as resolver
 from ocotillo import names as identifiers
 from ocotillo.lang import cps as shared, ir
 from ocotillo.lang.expand import DOT_SYNTAX, Expander, define_syntax, import_spec
-from ocotillo.lang.javascript_control import PUBLIC, NeedsContinuations, render
-from ocotillo.lang.javascript_ffi import FFI_PROCEDURES
+from ocotillo.lang.javascript_control import PUBLIC, NeedsAsync, NeedsContinuations, render
+from ocotillo.lang.javascript_dynamic import ASYNC_CONTROL
+from ocotillo.lang.javascript_ffi import ASYNC_FFI, FFI_PROCEDURES
+from ocotillo.lang.javascript_futures import FUTURE_OPERATIONS, FUTURE_PROCEDURES, PROMISE_BRIDGES
 from ocotillo.lang.javascript_numbers import NUMERIC
 from ocotillo.lang.javascript_runtime import HELPERS, PROCEDURES, checked, formals, prelude
 from ocotillo.lang.module import Compiler, _import_plan, install_import
@@ -30,8 +32,9 @@ class JavaScriptExpander(Expander):
         return MISSING
 
 
-def _ffi_fragment(cps):
-    return HELPERS["ffi"] + ("($control.invoke)" if cps else "($call)")
+def _ffi_fragment(cps, asynchronous=False):
+    ffi = ASYNC_FFI if asynchronous else HELPERS["ffi"]
+    return ffi + ("($control.invoke)" if cps else "($call)")
 
 
 def _lower_dot(nodes, native):
@@ -91,14 +94,23 @@ OPERATORS = ("+", "-", "*", "==", "<", ">", "<=", ">=")
 
 def compile_expression(source, *, libraries=None, library_path=(), filename=None):
     """Expand definitions and expressions without running their initializers."""
+    return compile_target(source, libraries, library_path, filename)
+
+
+def compile_target(source, libraries, library_path, filename, module_exports=None):
+    """Select direct, synchronous CPS or suspensible CPS for the linked program."""
     try:
-        return _program(source, libraries, library_path, filename, False)
-    except NeedsContinuations:
-        pass
-    return _program(source, libraries, library_path, filename, True)
+        try:
+            return _program(source, libraries, library_path, filename, False, module_exports)
+        except NeedsContinuations:
+            return _program(source, libraries, library_path, filename, True, module_exports)
+    except NeedsAsync:
+        return _program(source, libraries, library_path, filename, True, module_exports,
+                        asynchronous=True)
 
 
-def _program(source, libraries, library_path, filename, cps, module_exports=None):
+def _program(source, libraries, library_path, filename, cps, module_exports=None, *,
+             asynchronous=False):
     sources = {
         tuple(identifiers.munge(part) if isinstance(part, str) else part for part in key): text
         for key, text in (libraries or {}).items()
@@ -110,6 +122,26 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
     pending = set()
     declarations = []
     imports = []
+    future_properties = None
+
+    def futures():
+        # Virtual host implementation of the existing SRFI interface. The
+        # hygienic transformer is independent of the caller's import spelling.
+        nonlocal future_properties
+        if future_properties is None:
+            compiler = Compiler(qualname="$javascript-futures")
+            install_import(compiler.env, ("scheme", "base"))
+            expander = Expander(compiler.module)
+            source = "(define-syntax async (syntax-rules () ((_ first rest ...) (make-eager-future (lambda () first rest ...)))))"
+            for form in SourceReader(source, "<javascript-futures>"):
+                for node in expander.toplevel(form):
+                    define_syntax(compiler.env, node.name, node.rules,
+                                  node.identifier, node.parameter, node.env)
+            future_properties = {identifiers.munge(name): proc
+                                 for name, proc in FUTURE_PROCEDURES.items()}
+            homes[compiler.module.name] = {}, dict(future_properties)
+            future_properties[identifiers.munge("async")] = compiler.module.macros[identifiers.munge("async")]
+        return future_properties
 
     def link(root):
         # A target-specific library exposing a native ES module namespace.
@@ -124,7 +156,7 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
                     raise SyntaxError("empty JavaScript module specifier")
                 index = len(imports)
                 imports.append(f"import * as host{index} from {json.dumps(specifier)};")
-                used["ffi"] = _ffi_fragment(cps)
+                used["ffi"] = _ffi_fragment(cps, asynchronous)
                 declarations.append(f"const namespace{index} = $ffi.wrap(host{index});")
                 modules[root] = {"namespace": f"namespace{index}"}
             return modules[root]
@@ -141,7 +173,8 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
                 sources[root] = path.read_text(encoding="utf-8")
             try:
                 code, exports, private, bindings, external = _compile(
-                    sources[root], used, link, homes, cps, path, root
+                    sources[root], used, link, homes, cps, path, root,
+                    asynchronous=asynchronous, futures=futures
                 )
             except (NotImplementedError, ImportError, SyntaxError) as error:
                 if module_exports is None:
@@ -149,21 +182,21 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
                 raise type(error)(f"{path or root}: {error}") from error
             pending.remove(root)
             label = f"lib{len(modules)}"
-            declarations.append(f"const {label} = {code};")
+            declarations.append(f"const {label} = {'await ' if asynchronous else ''}{code};")
             slots = {key: f"{label}[{i}]" for i, key in enumerate(private)}
             homes[repr(root)] = external | slots, bindings
             modules[root] = {key: slots.get(item, item) for key, item in exports.items()}
         return modules[root]
 
     program, *_ = _compile(source, used, link, homes, cps, filename,
-                           module_exports=module_exports)
+                           module_exports=module_exports, asynchronous=asynchronous, futures=futures)
     # Resolve arithmetic once across the linked program. Integer-only snippets
     # need neither fractions nor complex arithmetic.
     for key, fragment in used.items():
         if callable(fragment):
             used[key] = fragment("numbers" in used)
     lines = prelude(used) + declarations + [f"return {program};"]
-    expression = "(() => {\n" + "\n".join(lines) + "\n})()"
+    expression = ("(async () => {\n" if asynchronous else "(() => {\n") + "\n".join(lines) + "\n})()"
     if module_exports is None:
         return expression
     names = [f"export{i}" for i in range(len(module_exports) + 1)]
@@ -171,10 +204,11 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
     exports.extend(f"{name} as {json.dumps(public)}"
                    for name, public in zip(names[1:], module_exports, strict=True))
     prefix = "".join(line + "\n" for line in imports)
-    return prefix + f"const [{', '.join(names)}] = {expression};\nexport {{ {', '.join(exports)} }};\n"
+    return prefix + f"const [{', '.join(names)}] = {'await ' if asynchronous else ''}{expression};\nexport {{ {', '.join(exports)} }};\n"
 
 
-def _compile(source, used, link, homes, cps, filename, library=None, *, module_exports=None):
+def _compile(source, used, link, homes, cps, filename, library=None, *, module_exports=None,
+             asynchronous=False, futures=None):
     filename = str(filename or "<javascript>")
     compiler = Compiler(qualname=repr(library) if library else None)
     external = {}
@@ -189,15 +223,18 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
             if len(root) < 2:
                 raise SyntaxError("missing import set")
             root = root[1]
-        if root == ("ocotillo", "javascript"):
-            properties = {identifiers.munge(proc): proc for proc in FFI_PROCEDURES}
-            properties[identifiers.munge("dot-syntax")] = DOT_SYNTAX
+        if root == ("ocotillo", "javascript") or root in (("srfi", 290), ("ocotillo", "futures")):
+            if root == ("ocotillo", "javascript"):
+                properties = {identifiers.munge(proc): proc for proc in (*FFI_PROCEDURES, *PROMISE_BRIDGES)}
+                properties[identifiers.munge("dot-syntax")] = DOT_SYNTAX
+            else:
+                properties = futures()
             local, _, _ = _import_plan(spec, properties=properties)
             for key, item in local.items():
-                if item is DOT_SYNTAX:
-                    compiler.module.macros[key] = item
-                else:
+                if isinstance(item, str):
                     bindings[key] = item
+                else:
+                    compiler.module.macros[key] = item
             return
         if root not in (("scheme", "base"), ("scheme", "char"), ("scheme", "complex"),
                         ("scheme", "lazy"), ("scheme", "case__lambda")):
@@ -271,7 +308,12 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
         return ", ".join(map(name, items))
 
     def helper(key):
-        used[key] = _ffi_fragment(cps) if key == "ffi" else HELPERS[key]
+        if key == "ffi":
+            used[key] = _ffi_fragment(cps, asynchronous)
+        elif key == "control" and asynchronous:
+            used[key] = ASYNC_CONTROL
+        else:
+            used[key] = HELPERS[key]
         return "$" + key
 
     def literal(value):
@@ -310,6 +352,22 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
         return f"{helper('call')}({function}{', ' if args else ''}{args})"
 
     def procedure(proc):
+        if proc in FUTURE_OPERATIONS:
+            if not asynchronous:
+                raise NeedsAsync
+            key = f"future{list(FUTURE_OPERATIONS).index(proc)}"
+            operation, minimum, maximum = FUTURE_OPERATIONS[proc]
+            helper("control")
+            helper("futures")
+            helper("numbers")
+            if proc in PROMISE_BRIDGES:
+                helper("ffi")
+                target = helper("promises")
+            else:
+                target = "$futures"
+            limit = "Infinity" if maximum is None else maximum
+            used[key] = f"$checked({target}.{operation},{minimum},{limit},1)"
+            return "$" + key
         if proc in FFI_PROCEDURES:
             key = f"foreign{list(FFI_PROCEDURES).index(proc)}"
             operation, minimum, maximum = FFI_PROCEDURES[proc]
@@ -372,11 +430,13 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
                 slots, original = homes[m]
                 if v in slots:
                     return slots[v]
-                if original.get(v) not in PROCEDURES and original.get(v) not in FFI_PROCEDURES:
+                if (original.get(v) not in PROCEDURES and original.get(v) not in FFI_PROCEDURES
+                        and original.get(v) not in FUTURE_OPERATIONS):
                     raise NotImplementedError(f"JavaScript macro reference: {v}")
                 return procedure(original[v])
             case ir.GlobalRef(module=None, name=v) if v not in globals_ and (
-                    bindings.get(v) in PROCEDURES or bindings.get(v) in FFI_PROCEDURES):
+                    bindings.get(v) in PROCEDURES or bindings.get(v) in FFI_PROCEDURES
+                    or bindings.get(v) in FUTURE_OPERATIONS):
                 return procedure(bindings[v])
             case ir.LocalRef(variable=v):
                 return name(v)
@@ -471,7 +531,7 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
                 exports[public] = compiler.module.macros[internal]
             elif internal in external:
                 exports[public] = external[internal]
-            elif bindings.get(internal) in FFI_PROCEDURES:
+            elif bindings.get(internal) in FFI_PROCEDURES or bindings.get(internal) in FUTURE_OPERATIONS:
                 exports[public] = procedure(bindings[internal])
             else:
                 raise NotImplementedError(f"unsupported library export: {public}")
@@ -494,8 +554,11 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
             "const exportWrappers = new WeakMap();\n"
             "const wrapExport = value => {\n"
             "    if (typeof value !== 'function') return value;\n"
-            "    if (!exportWrappers.has(value)) exportWrappers.set(value, "
-            f"(...args) => wrapExport({invoke_export}(value, ...args)));\n"
+            "    if (!exportWrappers.has(value)) exportWrappers.set(value, " +
+            (f"(...args) => {{ const result = {invoke_export}(value, ...args); "
+             "return result instanceof Promise ? result.then(wrapExport) : wrapExport(result); });\n"
+             if asynchronous else
+             f"(...args) => wrapExport({invoke_export}(value, ...args)));\n") +
             "    return exportWrappers.get(value);\n"
             "};"
         )
@@ -509,4 +572,5 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
         plan = shared.lower_program(nodes, resolve)
         result = render(plan, emit, name, operation, helper, result, completion=completion)
     statements.append(f"return {result};")
-    return "(() => {\n" + "\n".join(statements) + "\n})()", exports, private, bindings, external
+    prefix = "(async () => {\n" if asynchronous else "(() => {\n"
+    return prefix + "\n".join(statements) + "\n})()", exports, private, bindings, external

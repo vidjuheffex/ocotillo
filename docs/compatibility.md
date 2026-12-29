@@ -42,8 +42,10 @@ See [Using libraries](libraries.md#import-a-library) for opt-in SRFI imports.
 
 The [JavaScript compilation target](javascript-experiment.md) emits standalone
 ES modules for a subset of Scheme. It does not yet support the complete
-R7RS libraries, procedural macros, Promise/await integration,
-or continuation jumps across separate JavaScript invocations. The target-only
+R7RS libraries, procedural macros, desktop scheduler/executor adapters,
+or continuation jumps across separate JavaScript invocations. Cooperative
+SRFI 290 futures and native Promise adapters are supported; they do not
+provide CPU-parallel workers or absolute SRFI 18 time objects. The target-only
 `(ocotillo javascript)` library provides automatic scalar conversion, opaque host objects,
 shared dot syntax and static ES module imports, but is not a Python library. Its numeric
 and literal mutation checks remain incomplete.

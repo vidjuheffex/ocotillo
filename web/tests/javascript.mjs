@@ -18,6 +18,7 @@ try {
         ["control", ["loop", "save", "resume", "catch"]],
         ["ffi", []],
         ["ffi-dom", ["click-count", "disconnect"]],
+        ["future-dom", ["wait-for-result"]],
     ]) {
         const file = join(output, name + ".mjs");
         execFileSync("uv", ["run", "--locked", "ocotillo", "build",
@@ -36,6 +37,8 @@ try {
         const url = new URL(route.request().url());
         if (url.origin === "http://ocotillo.test" && url.pathname === "/") {
             await route.fulfill({ contentType: "text/html", body: '<!doctype html><title>JavaScript target</title><link rel="icon" href="data:,">' });
+        } else if (url.origin === "http://ocotillo.test" && url.pathname === "/future-data") {
+            await route.fulfill({ contentType: "text/plain", body: "native fetch" });
         } else if (url.origin === "http://ocotillo.test" && modules.has(url.pathname)) {
             await route.fulfill({ contentType: "text/javascript", body: modules.get(url.pathname) });
         } else {
@@ -54,6 +57,12 @@ try {
         button.click();
         dom.disconnect();
         button.click();
+        const futures = await import("/future-dom.mjs");
+        const futureButton = document.getElementById("future-button");
+        futureButton.click();
+        const pending = futureButton.textContent;
+        const fetched = await futures["wait-for-result"]();
+        // The listener and exported waiter both resume on the native event loop.
         const saved = cps.save();
         let boundary;
         try { cps.resume(); } catch (error) { boundary = error.message; }
@@ -61,10 +70,12 @@ try {
             direct.default, direct["count-down"](150000n), direct.constant,
             cps.default, cps.loop(150000n), saved, boundary, cps.catch(), cps.loop(1n),
             ffi.default, button.textContent, dom["click-count"](),
+            pending, fetched, futureButton.textContent,
         ].map(String);
     });
     assert.deepEqual(result, ["42", "42", "42", "42", "42", "0",
-        "continuation crossed JavaScript invocation", "42", "42", "42", "clicked", "2"]);
+        "continuation crossed JavaScript invocation", "42", "42", "42", "clicked", "2",
+        "pending", "native fetch", "native fetch"]);
     assert.deepEqual(unexpected, []);
     console.log("Standalone JavaScript modules passed in Chromium");
 } finally {

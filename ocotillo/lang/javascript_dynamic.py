@@ -4,14 +4,16 @@ One active path per generated program. Continuations retain immutable paths,
 including shared mutable cells, and never depend on the JS call stack.
 """
 
-CONTROL = r"""(() => {
+_CONTROL_HEAD = r"""(() => {
     const send = (fn,...args) => new $bounce(fn,args);
     class Values { constructor(items) { this.items=items; } }
     const packet = xs => xs.length===1 ? xs[0] : new Values(xs);
     const receive = (consumer,k) => x =>
         send(consumer,k,...(x instanceof Values ? x.items : [x]));
 
-    // One driver per library initialization and one for the main program.
+"""
+
+_CONTROL_SYNC_DRIVER = r"""    // One driver per library initialization and one for the main program.
     // Capturing in an exported procedure uses its caller's current driver.
     let boundary;
     function run(entry,done,kind="library initialization") {
@@ -42,7 +44,63 @@ CONTROL = r"""(() => {
             boundary=owner;
         }
     }
-    const extend = (parent,fields) => ({
+"""
+
+_CONTROL_ASYNC_DRIVER = r"""    // A suspension is a scheduler transfer, not a dynamic-wind exit.
+    // Each logical invocation has its own owner and active path. Only a
+    // segment of one invocation runs at a time, including nested host calls.
+    let boundary, active=null;
+    class Suspension {
+        constructor(wait,resume) { this.wait=wait; this.resume=resume; }
+    }
+    function run(entry,done,kind="library initialization",initial=null) {
+        const owner={kind};
+        let path=initial;
+        function drive(step) {
+            const previous=active, previousOwner=boundary;
+            active=path; boundary=owner;
+            try {
+                while (step instanceof $bounce) {
+                    try {
+                        step=step.f(...step.args);
+                    } catch (error) {
+                        if (!(error instanceof TypeError || error instanceof RangeError)) throw error;
+                        step=signal(new SchemeError(new $text([...error.message])));
+                    }
+                }
+                if (step instanceof Suspension) {
+                    const suspended=step;
+                    return suspended.wait.then(
+                        value=>drive(send(suspended.resume,value)),
+                        error=>drive(send(signal,error)));
+                }
+                return step;
+            } finally {
+                path=active;
+                active=previous; boundary=previousOwner;
+            }
+        }
+        return drive(send(entry,done));
+    }
+    function invoke(fn,...args) {
+        return run(k=>send(fn,k,...args),x=>x,"JavaScript invocation");
+    }
+    function snapshot() {
+        const cells=new Map();
+        for (let node=active; node; node=node.parent) {
+            if (node.cells) for (const [parameter,cell] of node.cells) {
+                if (!cells.has(parameter)) cells.set(parameter,{value:cell.value});
+            }
+        }
+        return cells;
+    }
+    function task(fn,cells) {
+        const initial=extend(null,{cells});
+        return run(k=>send(fn,k),x=>x,"JavaScript future invocation",initial);
+    }
+"""
+
+_CONTROL_BODY = r"""    const extend = (parent,fields) => ({
         parent, depth:(parent?.depth ?? 0)+1, handler:parent?.handler, ...fields
     });
 
@@ -194,9 +252,24 @@ CONTROL = r"""(() => {
         ["MAKE_PARAMETER",1,2], ["WITH_HANDLER",2], ["RAISE",1],
         ["RAISE_CONTINUABLE",1], ["ERROR",1,Infinity]
     ]) controls[name]=$checked(controls[name],min,max,1);
-    controls.invoke=invoke;
+"""
+
+_CONTROL_TAIL = r"""    controls.invoke=invoke;
     return controls;
 })()"""
+
+_CONTROL_ASYNC_TAIL = r"""    controls.snapshot=snapshot;
+    controls.task=task;
+    controls.suspend=(wait,resume)=>new Suspension(wait,resume);
+    controls.single=value=>{
+        if (value instanceof Values) throw TypeError("expected one Scheme value");
+        return value;
+    };
+"""
+
+CONTROL = _CONTROL_HEAD + _CONTROL_SYNC_DRIVER + _CONTROL_BODY + _CONTROL_TAIL
+ASYNC_CONTROL = (_CONTROL_HEAD + _CONTROL_ASYNC_DRIVER + _CONTROL_BODY
+                 + _CONTROL_ASYNC_TAIL + _CONTROL_TAIL)
 
 # These helpers are emitted only for programs using the corresponding syntax.
 LAZY = r"""(() => {

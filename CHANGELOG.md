@@ -23,6 +23,11 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- Implement cooperative SRFI 290 futures on the standalone JavaScript target,
+  including native Promise adapters, lazy/eager scheduling, timed waits,
+  readiness notification, and restoration of Scheme dynamic state across
+  event-loop suspension. Keep the synchronous runtime for non-async code.
+
 - Add the JavaScript-target-only `(ocotillo javascript)` FFI for static
   ES module imports, native globals, property access, method calls,
   construction, automatic scalar conversions and Scheme callbacks. Share

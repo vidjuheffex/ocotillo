@@ -4,6 +4,7 @@ import re
 
 from ocotillo.lang.javascript_dynamic import CONTROL, LAZY, RECORDS
 from ocotillo.lang.javascript_ffi import FFI
+from ocotillo.lang.javascript_futures import FUTURES, PROMISES
 from ocotillo.lang.javascript_numbers import NUMBERS, NUMERIC
 
 # Fixed unary is the most common primitive signature. None means no upper bound.
@@ -55,6 +56,8 @@ HELPERS = {
     "numbers": NUMBERS,
     "ffi": FFI,
     "control": CONTROL,
+    "futures": FUTURES,
+    "promises": PROMISES,
     "lazy": LAZY,
     "records": RECORDS,
     "mapcps": """(collect,k,f,...lists)=>{

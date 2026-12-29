@@ -211,3 +211,11 @@ FFI = r"""(driver => {
         }
     };
 })"""
+
+# The driver returns a native Promise only when a Scheme invocation suspends.
+ASYNC_FFI = FFI.replace(
+    "return result === undefined ? undefined : toHost(result);",
+    "const convert = x => x === undefined ? undefined : toHost(x);\n"
+    "                return result instanceof Promise ? result.then(convert) : convert(result);",
+).replace("wrap, unwrap, isForeign, assertOperands,",
+          "wrap, unwrap, isForeign, assertOperands, fromHost, toHost,")
