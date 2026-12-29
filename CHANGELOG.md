@@ -9,6 +9,13 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Added experimental multi-shot continuations for embedded Scheme programs
+  through `Compiler.evaluate_source(..., persistent=True)`. A saved continuation
+  can resume through imported Scheme procedures and across a cooperative wait
+  in the same task. The default compiler still uses escape-only continuations.
+
 ## [0.15.14] - 2026-12-28
 
 ### Fixed

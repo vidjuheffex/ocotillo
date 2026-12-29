@@ -22,6 +22,40 @@ EXPRESSIONS = {
         (call-with-values
           (lambda () (call/cc (lambda (k) (apply k 20 '(12 10)))))
           (lambda (a b c) (+ a (+ b c))))"""),
+    "missing argument": (42, """
+        (guard (e ((error-object? e) 42)) ((lambda (x y) x) 1))"""),
+    "extra argument": (42, """
+        (guard (e ((error-object? e) 42)) ((lambda (x) x) 1 2))"""),
+    "missing rest prefix": (42, """
+        (guard (e ((error-object? e) 42)) ((lambda (x . rest) x)))"""),
+    "wrong number of results": (42, """
+        (guard (e ((error-object? e) 42))
+          (call-with-values (lambda () (values 1 2)) (lambda (x) x)))"""),
+    "bad arity through apply": (42, """
+        (guard (e ((error-object? e) 42)) (apply car '((1) (2))))"""),
+    "bad arity on control operation": (42, """
+        (guard (e ((error-object? e) 42)) (call/cc (lambda (k) 0) 1))"""),
+    "bad pair operand": (42, """
+        (guard (e ((error-object? e) 42)) (car 42))"""),
+    "invalid string operand": (42, """
+        (guard (e ((error-object? e) 42)) (string-append "abc" 4))"""),
+    "invalid vector operand": (42, """
+        (guard (e ((error-object? e) 42)) (vector-append 4))"""),
+    "index outside vector": (42, """
+        (guard (e ((error-object? e) 42)) (vector-ref #(2) 2))"""),
+    "index outside string": (42, """
+        (guard (e ((error-object? e) 42)) (string-ref "x" 2))"""),
+    "unwind on empty pair": (42, """
+        (let ((n 1))
+          (guard (e ((error-object? e) n))
+            (dynamic-wind (lambda () 0)
+              (lambda () (car '()))
+              (lambda () (set! n 42)))))"""),
+    "arity failure on reentry": (42, """
+        (let ((saved #f))
+          (guard (e ((error-object? e) 42))
+            (let-values (((x y) (call/cc (lambda (k) (set! saved k) (values 1 2)))))
+              (saved x))))"""),
     "zero values on reentry": (42, """
         (let ((saved #f))
           (call-with-values

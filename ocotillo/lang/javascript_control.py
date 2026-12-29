@@ -1,6 +1,7 @@
 """Render the shared CPS graph as trampoline steps and lexical JS closures."""
 
 from ocotillo.lang import cps, ir
+from ocotillo.lang.javascript_runtime import formals
 
 PUBLIC = {
     "call/cc": cps.Control.CALL_CC,
@@ -37,10 +38,11 @@ def render(plan, atom, name, operation, helper, result):
             case cps.Function(parameters=params, body=body, tag=tag, rest=rest):
                 label = name(tag) if tag is not None else ""
                 args = ", ".join(map(name, params))
-                init = ""
+                helper("arity")
+                init = formals(len(params)-1, rest, cps=True)
                 if rest is not None:
                     args += ", ...rest"
-                    init = f"let {name(rest)}={helper('list')}(rest); "
+                    init += f"let {name(rest)}={helper('list')}(rest); "
                 return f"(function {label}({args}) {{ {init}return {emit(body)}; }})"
             case cps.Resume(continuation=k, value=value):
                 return step(emit(k), emit(value))

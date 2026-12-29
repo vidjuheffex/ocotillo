@@ -1,0 +1,77 @@
+3.14.11 x86_64
+group workload stock_ms selected_ms paired_ratio stock_load_ms selected_load_ms
+alone fib 18.7147 19.4514 1.0523 4.0676 2.963
+mixed fib 10.7385 10.8714 1.0073 3.3656 4.4801
+alone selftail 25.9085 26.9707 0.9617 1.5285 1.7393
+mixed selftail 24.054 23.4135 0.933 4.1134 4.1213
+alone sieve 11.9603 12.414 1.0094 4.9363 6.4568
+mixed sieve 16.8847 16.8556 0.9853 8.8822 12.7522
+alone closures 7.6322 8.3383 1.0115 1.7555 2.1228
+mixed closures 13.0914 12.5452 1.0505 2.1882 3.2043
+alone callbacks 2.9964 2.7403 0.9534 11.2567 10.42
+mixed callbacks 2.8203 2.9299 1.0722 6.5454 9.8958
+alone mapfold 31.1313 30.674 0.9881 5.1349 6.7311
+mixed mapfold 32.0245 31.3584 0.9879 5.3562 6.9151
+alone callcc 20.7698 20.3663 1.0079 3.7467 3.8115
+mixed callcc 32.2481 32.3343 1.0249 4.3813 5.7754
+cold recursive 0.4222 0.4386 1.0845 6.508 8.6687
+forced recursive 0.3406 0.6751 1.9767 3.6576 8.6924
+resume_ns 2339.1782
+phase depth ordinary_cps_ns compact_cps_ns paired_ratio
+walk 12 20028.7 7721.7 0.4126
+saved 12 2997.6 1016.4 0.3625
+walk 100 119204.1 25308.4 0.22
+saved 100 22282.3 3732.8 0.1686
+dynamic_resume_ns 15400.887
+
+3.14.11 x86_64
+group workload stock_ms selected_ms paired_ratio stock_load_ms selected_load_ms
+alone fib 10.608 10.63 1.0117 1.1131 1.3661
+mixed fib 10.9185 10.8588 1.0406 2.0179 2.8594
+alone selftail 21.0984 22.1018 1.0427 1.4861 1.5698
+mixed selftail 25.789 26.3849 0.9891 2.3082 3.6611
+alone sieve 21.6986 21.5524 1.0226 3.7453 4.8468
+mixed sieve 16.1475 16.0486 1.0176 5.3151 7.0738
+alone closures 8.5261 8.8306 1.0351 2.15 3.0883
+mixed closures 9.2838 11.3488 1.1322 3.1443 3.7626
+alone callbacks 8.3604 7.753 0.9697 12.4255 12.5026
+mixed callbacks 6.2316 5.9964 1.0827 6.8268 8.7423
+alone mapfold 31.0131 30.8389 0.9877 31.283 25.5296
+mixed mapfold 29.8756 29.4594 0.9893 5.6642 6.881
+alone callcc 19.3594 19.2448 1.0123 2.9994 3.1259
+mixed callcc 19.1574 18.9667 1.0044 4.6868 6.3556
+cold recursive 0.3433 0.3588 1.0153 2.5044 5.1465
+forced recursive 0.3718 0.7144 1.9145 2.6127 5.4446
+resume_ns 1521.3586
+phase depth ordinary_cps_ns compact_cps_ns paired_ratio
+walk 12 14040.9 5585.6 0.4226
+saved 12 2733.2 1009.3 0.3726
+walk 100 81193.4 18875.3 0.2255
+saved 100 23524.8 3825.0 0.1633
+dynamic_resume_ns 15553.25
+
+3.14.11 x86_64
+group workload stock_ms selected_ms paired_ratio stock_load_ms selected_load_ms
+alone fib 10.8118 11.0157 1.0267 0.9241 1.2467
+mixed fib 11.7428 11.1608 0.9423 1.9895 3.0529
+alone selftail 30.0718 29.6913 0.959 5.4104 3.88
+mixed selftail 25.1212 22.5489 0.8891 9.2521 6.9143
+alone sieve 14.4422 15.1928 0.9978 3.9541 4.2621
+mixed sieve 15.742 15.3641 0.9913 5.502 6.2974
+alone closures 8.8407 8.3725 0.9898 1.8558 2.2044
+mixed closures 8.0135 7.715 0.9271 3.1634 4.4946
+alone callbacks 6.788 6.9949 0.9353 12.3562 11.2627
+mixed callbacks 4.1776 4.2821 1.011 9.667 19.1087
+alone mapfold 29.9725 29.7533 1.0354 4.7892 5.1749
+mixed mapfold 27.0842 27.2156 1.0031 5.6759 6.9255
+alone callcc 19.5746 19.6592 1.0068 3.2515 4.0254
+mixed callcc 20.2686 19.7877 0.9768 5.3364 6.325
+cold recursive 0.3456 0.3762 1.0295 2.7841 5.9034
+forced recursive 0.2159 0.4606 1.9784 2.7308 5.1952
+resume_ns 1706.2038
+phase depth ordinary_cps_ns compact_cps_ns paired_ratio
+walk 12 16314.1 7807.0 0.4487
+saved 12 3187.4 1271.8 0.3894
+walk 100 87862.8 21580.3 0.2437
+saved 100 22316.0 3826.9 0.1675
+dynamic_resume_ns 15716.226

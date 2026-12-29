@@ -1,19 +1,20 @@
-"""Private experiment for trusted, closed modules of procedure definitions.
+"""Private persistent entries for trusted Scheme code.
 
-A Python entry delimits capture. Do not mutate the returned module from
-outside or pass arbitrary Python callbacks into the selected call graph.
+Each Python invocation delimits capture. Opaque host frames cannot be resumed.
 """
 
 import ast
+import builtins
 import operator
+import sys
 from dataclasses import dataclass
 
+from ocotillo import libraries
 from ocotillo.lang import cps, python_cps_dynamic as dynamic, ir
 from ocotillo.lang.emit import Emitter
-from ocotillo.lang.expand import Expander
-from ocotillo.lang.module import Compiler, install_import
+from ocotillo.lang.module import Compiler, publish
 from ocotillo.lang.read import SourceReader
-from ocotillo.runtime import arithmetic, base_runtime, control_runtime, pairs
+from ocotillo.runtime import arithmetic, base_runtime, control_runtime, cooperative, pairs
 
 _SEGMENT_DEPTH = 24
 
@@ -29,8 +30,40 @@ _BINARY = {"+": operator.add, "-": operator.sub, "*": operator.mul,
 _CAPTURE = object()
 
 
-def _drive(step):
+@dataclass(frozen=True, slots=True)
+class _Wait:
+    request: cooperative.Call
+    target: object
+    machine: object
+
+
+def _raise(error):
+    raise error
+
+
+def _cooperate(step):
+    """Park only the driver. The reusable Scheme continuation owns no generator."""
     machine = None
+    while True:
+        result = _drive(step, machine, allow_wait=True)
+        if type(result) is not _Wait:
+            return result
+        machine = result.machine
+        try:
+            with dynamic.foreign_frame():
+                value = yield result.request
+        except Exception as exc:
+            step = dynamic.signal(control_runtime._payload(exc))
+        except BaseException as exc:
+            step = _raise, (exc,)
+        else:
+            step = result.target, (value,)
+
+
+_WAIT = object()
+
+
+def _drive(step, machine=None, *, allow_wait=False):
     while True:
         fn, args = step
         if fn is _DONE:
@@ -48,8 +81,16 @@ def _drive(step):
                 step = (fn, (value,)) if type(fn) is dynamic.Leave else fn(value)
             elif fn is _CAPTURE:
                 receiver, k = args
-                step = _invoke, (receiver, k, _Saved(k, machine.path if machine else None))
+                path = machine.path if machine else None
+                saved = _Saved(k, path, control_runtime.running_stack(), dynamic.boundary())
+                step = _invoke, (receiver, k, saved)
             elif fn is dynamic.EFFECT:
+                if args[0] is _WAIT:
+                    _, proc, target, operands = args
+                    if allow_wait:
+                        return _Wait(cooperative.request(proc, *operands), target, machine)
+                    step = _foreign(proc, target, operands)
+                    continue
                 if machine is None:
                     machine = dynamic.Machine(_invoke)
                 step = args[0](machine, *args[1:])
@@ -67,9 +108,12 @@ def _drive(step):
 
 
 @dataclass(slots=True)
-class Entry:
+class Entry(cooperative.Resumable):
     start: object
     direct: object = None
+
+    def resume_scheme(self, *args):
+        return _cooperate((self.start, (0, _DONE, *args)))
 
     def __call__(self, *args):
         if self.direct is not None and all(type(x) is int and x >= 0 for x in args):
@@ -83,14 +127,30 @@ class Entry:
 
 
 @dataclass(frozen=True, slots=True)
-class _Saved:
+class _Saved(cooperative.Resumable):
     target: object
     path: cps.Extent | None
+    stack: object
+    boundary: object
+
+    def check(self):
+        if self.stack != control_runtime.running_stack():
+            raise control_runtime.ContinuationError("continuation crossed a thread or task boundary")
+        if self.boundary is not dynamic.boundary():
+            raise control_runtime.ContinuationError("continuation crossed a foreign boundary")
 
     def __call__(self, *values):
+        if self.boundary is not None:
+            raise control_runtime.ContinuationError("continuation crossed a foreign boundary")
+        self.check()
         value = values[0] if len(values) == 1 else control_runtime.values(*values)
         step = self.target, (value,)
         return _drive(dynamic.jump(self.path, step) if self.path else step)
+
+    def resume_scheme(self, *values):
+        self.check()
+        step = self.target, (control_runtime.values(*values),)
+        return _cooperate(dynamic.jump(self.path, step) if self.path else step)
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,7 +176,8 @@ def _receive(consumer, k):
     return receive
 
 
-def _iterate(k, collect, procedure, *lists):
+def _iterate(k, collect, procedure, first, *more):
+    lists = (first, *more)
     inputs = tuple(zip(*(pairs.list_to_py(xs)[0] for xs in lists), strict=False))
 
     def visit(index, prefix):
@@ -134,7 +195,16 @@ def _convert(fn, k, value):
     # selection. Converters created in the graph must stay on this driver.
     if isinstance(fn, (Entry, _Saved, control_runtime.Parameter)) or id(fn) in _BY_ID:
         return _invoke, (fn, k, value)
-    return k, (fn(value),)
+    return _foreign(fn, k, (value,))
+
+
+def _foreign(fn, k, args):
+    try:
+        with dynamic.foreign_frame():
+            result = fn(*args)
+    except Exception as exc:
+        return dynamic.signal(control_runtime._payload(exc))
+    return k, (result,)
 
 
 def _invoke(fn, k, *args):
@@ -142,6 +212,7 @@ def _invoke(fn, k, *args):
         receiver, = args
         return _CAPTURE, (receiver, k)
     if isinstance(fn, _Saved):
+        fn.check()
         return dynamic.jump(fn.path, (fn.target, (control_runtime.values(*args),)))
     if isinstance(fn, Entry):
         return fn.start, (0, k, *args)
@@ -175,12 +246,18 @@ def _invoke(fn, k, *args):
         message, *irritants = args
         return dynamic.signal(control_runtime.SchemeError(message, pairs.py_to_list(irritants)))
     if fn is control_runtime.apply:
+        if len(args) < 2:
+            raise TypeError("apply requires a procedure and a list")
         return _invoke, (args[0], k, *args[1:-1], *pairs.list_to_py(args[-1])[0])
     if fn is base_runtime.map_ or fn is base_runtime.for_each:
         return _iterate(k, fn is base_runtime.map_, *args)
     if any(fn is item for item in _LEAVES):
         return k, (fn(*args),)
-    raise NotImplementedError("opaque call across a persistent continuation")
+    if not callable(fn):
+        raise TypeError("expected a procedure")
+    if getattr(fn, "_scheme_wait", None) is not None:
+        return dynamic.EFFECT, (_WAIT, fn, k, args)
+    return _foreign(fn, k, args)
 
 
 _LEAVES = (control_runtime.binding, control_runtime.error_object_q,
@@ -218,6 +295,11 @@ def _compile(plan, globals_, fixed, compact):
     lines = []
     namespace = {"pool": pool, "module": globals_, "entry": Entry, "invoke": _invoke}
 
+    registry = globals_.get(libraries.REGISTRY)
+    namespace["homes"] = registry.modules if registry else sys.modules
+    namespace["publish"] = publish
+    namespace["scheme_globals"] = lambda: globals_
+    library = registry is not None and globals_.get("__name__") in registry.loading
     namespace.update(to_list=pairs.py_to_list, capture=_CAPTURE, receive=_receive)
 
     def name(v):
@@ -240,7 +322,16 @@ def _compile(plan, globals_, fixed, compact):
             case ir.LocalRef(variable=v):
                 return location(v)
             case ir.GlobalRef(module=None, name=v):
+                if not node.checked and v in vars(builtins) and v not in globals_:
+                    # globals() must see the calling Scheme module, even after
+                    # a suspension. Never expose the emitter's private globals.
+                    if v == "globals":
+                        return "module.get('globals', scheme_globals)"
+                    pool.append(vars(builtins)[v])
+                    return f"module.get({v!r}, pool[{len(pool)-1}])"
                 return location(v)
+            case ir.GlobalRef(module=m, name=v):
+                return f"vars(homes[{m!r}])[{v!r}]"
             case cps.Control():
                 namespace[node.name] = _CONTROL[node]
                 return node.name
@@ -339,7 +430,7 @@ def _compile(plan, globals_, fixed, compact):
                 block(body, indent)
             case cps.Resume(continuation=cps.Join(parameter=v, body=body), value=value):
                 # Do not defer a mutable read across a later operand or a capture.
-                if isinstance(value, ir.GlobalRef) and value.name in fixed:
+                if isinstance(value, ir.GlobalRef) and value.module is None and value.name in fixed:
                     known.add(v)
                     aliases[v] = get(value)
                 elif isinstance(value, (cps.Temp, ir.Const)) or (
@@ -363,6 +454,8 @@ def _compile(plan, globals_, fixed, compact):
                 block(no, indent)
             case cps.Store(location=v, value=value, continuation=k):
                 lines.append(f"{indent}{location(v)} = {get(value)}")
+                if library and isinstance(v, str):
+                    lines.append(f"{indent}publish(module)")
                 block(cps.Resume(k, ir.Const(None)), indent)
             case cps.Capture(receiver=receiver, continuation=k):
                 lines.append(f"{indent}return capture, ({get(receiver)}, {get(k)})")
@@ -396,6 +489,8 @@ class _RecordingEmitter(Emitter):
         self.plain_functions = {}
 
     def statements(self, node):
+        if isinstance(node, (ir.Import, ir.DefineSyntax)):
+            return super().statements(node)
         if not isinstance(node, ir.Define):
             raise NotImplementedError("expected definitions only")
         if node.name in self.definitions:
@@ -424,61 +519,45 @@ def _resolver(env, definitions):
     return resolve
 
 
-def evaluate_program(source):
-    """Private whole-program entry for cross-backend conformance tests.
+def _implicit_base(source):
+    first = next(iter(SourceReader(source, "<shared-cps>")), None)
+    return not (isinstance(first, pairs.Pair) and str(first.car) == "import")
 
-    Expand before running any initializer, so even a top-level capture can
-    retain later definitions. Only scheme base is supported at this entry.
-    """
+
+def evaluate_program(source, *, filename="<shared-cps>", library_path=()):
+    """Run one trusted Scheme source, including initializers, under CPS."""
     compiler = Compiler()
-    filename = "<shared-cps>"
-    expand = Expander(compiler.module, filename=filename)
-    nodes = []
-    imported = False
-    for form in SourceReader(source, filename):
-        if not imported and not (isinstance(form, pairs.Pair) and str(form.car) == "import"):
-            install_import(compiler.env, ("scheme", "base"))
-            imported = True
-        for node in expand.toplevel(form):
-            if isinstance(node, ir.Import):
-                if nodes:
-                    raise SyntaxError("imports must precede expressions")
-                for spec in node.specs:
-                    root = spec
-                    while root[0] in ("only", "except", "rename", "prefix"):
-                        root = root[1]
-                    if root != ("scheme", "base"):
-                        raise NotImplementedError("expected a scheme base import")
-                    install_import(compiler.env, spec)
-                imported = True
-            else:
-                nodes.append(node)
-    definitions = {n.name for n in nodes if isinstance(n, ir.Define)}
-    for n in cps.children(nodes):
-        if isinstance(n, ir.SetGlobal) and n.name not in definitions:
-            raise NotImplementedError("assignment outside closed program")
-    plan = cps.lower_program(nodes, _resolver(compiler.env, definitions))
-    return _compile(plan, compiler.env, frozenset(), True)()
+    if _implicit_base(source):
+        compiler.bootstrap()
+    return compiler.evaluate_source(source, filename, persistent=True, library_path=library_path)
 
 
-def compile_module(source, *, regions=True, compact=True, loops=True, outer=True):
-    """Closed definitions with direct-only initializers. Select after linking."""
-    compiler = Compiler()
-    compiler.bootstrap()
+def compile_module(source, *, regions=True, compact=True, loops=True, outer=True,
+                   filename=None, library_path=()):
+    """Select procedure groups after imports and direct-only initialization."""
+    compiler = Compiler(filename=filename)
+    if _implicit_base(source):
+        compiler.bootstrap()
+    else:
+        from ocotillo.lang.cps_modules import attach
+        attach(compiler, filename, library_path)
     env = compiler.env
 
     def aliases(fn):
         return {key for key, value in env.items() if value is fn}
 
-    captures = aliases(control_runtime.call_cc)
-    iterators = aliases(base_runtime.for_each)
     emitter = _RecordingEmitter(compiler.module)
     compiler._emitter = emitter
     compiler.run(source)
     definitions = emitter.definitions
-    selected = cps.select(definitions, captures - definitions.keys(), iterators - definitions.keys())
+    captures = aliases(control_runtime.call_cc) - definitions.keys()
+    iterators = aliases(base_runtime.for_each) - definitions.keys()
+    imported = {key for key, value in env.items() if isinstance(value, (Entry, _Saved))}
+    selected = cps.select(definitions, captures, iterators, imported)
+    # A direct initializer may already have resolved an alias to a linked
+    # CPS entry. Recompiling the alias would lose its original environment.
     selected = frozenset(key for key in selected
-                         if not isinstance(env[key], control_runtime.Parameter))
+                         if not isinstance(env[key], (control_runtime.Parameter, Entry, _Saved)))
     safe = cps.direct_regions(definitions, selected) if regions else frozenset()
     # Never overwrite a public CPS binding with the private direct version.
     # Recursive calls inside the proof use only the original stock functions.

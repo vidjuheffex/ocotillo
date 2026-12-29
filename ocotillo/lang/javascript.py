@@ -13,7 +13,7 @@ from ocotillo.lang import cps as shared, ir
 from ocotillo.lang.expand import Expander, define_syntax, import_spec
 from ocotillo.lang.javascript_control import PUBLIC, NeedsContinuations, render
 from ocotillo.lang.javascript_numbers import NUMERIC
-from ocotillo.lang.javascript_runtime import HELPERS, PROCEDURES, prelude
+from ocotillo.lang.javascript_runtime import HELPERS, PROCEDURES, checked, formals, prelude
 from ocotillo.lang.module import Compiler, _import_plan, install_import
 from ocotillo.lang.read import SourceReader
 from ocotillo.runtime.exact_complex import ExactComplex
@@ -191,7 +191,7 @@ def _compile(source, used, link, homes, cps, filename, library=None):
         if proc in NUMERIC and proc not in ("+", "-", "*"):
             helper("numbers")
 
-        def fragment(wide):
+        def body(wide):
             expression = NUMERIC[proc] if wide and proc in NUMERIC else PROCEDURES[proc]
             if not cps:
                 return expression
@@ -202,7 +202,7 @@ def _compile(source, used, link, homes, cps, filename, library=None):
                 return f"(k,...args)=>$mapcps({collect},k,...args)"
             return f"(k,...xs)=>new $bounce(k,[({expression})(...xs)])"
 
-        used[key] = fragment
+        used[key] = lambda wide: checked(proc, body(wide), cps)
         return "$" + key
 
     def operation(op, left, right):
@@ -244,20 +244,24 @@ def _compile(source, used, link, homes, cps, filename, library=None):
                 return f"({emit(test)} !== false ? {emit(yes)} : {emit(no)})"
             case ir.Primitive(operator=op, arguments=[a, b]):
                 return operation(op, emit(a), emit(b))
-            case ir.Lambda(rest=None, keywords=None):
-                return f"(({parameters(node.parameters)}) => {emit(node.body)})"
             case ir.Lambda(keywords=None):
-                args = ", ".join([*map(name, node.parameters), "...rest"])
-                init = f"let {name(node.rest)}={helper('list')}(rest);"
-                return f"(({args}) => {{ {init} return {emit(node.body)}; }})"
+                helper("arity")
+                args = list(map(name, node.parameters))
+                init = formals(len(args), node.rest)
+                if node.rest is not None:
+                    args.append("...rest")
+                    init += f"let {name(node.rest)}={helper('list')}(rest);"
+                return f"(function({', '.join(args)}) {{ {init} return {emit(node.body)}; }})"
             case ir.Call() if not node.keywords:
                 return invoke(emit(node.function), node.arguments, node.tail)
             case ir.Let():
                 return (f"(({parameters(node.variables)}) => {emit(node.body)})"
                         f"({arguments(node.values)})")
             case ir.NamedLet():
+                helper("arity")
+                init = formals(len(node.parameters), None)
                 function = (f"(function {name(node.tag)}({parameters(node.parameters)})"
-                            f"{{ return {emit(node.body)}; }})")
+                            f"{{ {init} return {emit(node.body)}; }})")
                 return invoke(function, node.values, node.tail)
         raise NotImplementedError(f"JavaScript: unsupported {type(node).__name__}")
 

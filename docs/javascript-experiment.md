@@ -65,8 +65,11 @@ The generated runtime handles zero or multiple values, `dynamic-wind`,
 parameters, Scheme handlers and `guard`. The program can capture inside
 a call to an exported procedure. Invoking a continuation saved by a
 previous library initializer raises a JS error. Each initializer has
-its own driver. JavaScript host exceptions are outside the Scheme handler
-protocol. A value packet intended for a consumer should be unpacked
+its own driver. Scheme procedures check fixed and rest arity, including
+the consumer of `call-with-values`. During CPS execution an argument count,
+type or range error reported by the runtime goes through Scheme handlers.
+For example, `(guard (e (else 99)) (car '()))` returns 99 on both targets.
+Other JS exceptions can still escape to the host. Unpack multiple values
 inside Scheme before returning a result to JavaScript.
 
 Exact integers use BigInt. The arithmetic helpers also support reduced exact
@@ -83,6 +86,6 @@ See javascript_runtime.py and javascript_numbers.py for the procedure lists.
 Strings wrap arrays of Unicode code points, characters use JS strings, vectors
 use arrays and the empty list is null. Case conversion uses host Unicode tables.
 
-Use well-typed calls with the correct number of arguments. Arity, type and literal mutation checks are
-incomplete. The emitter has no public CLI and does not implement all R7RS
-semantics.
+Use well-typed calls. Some primitive type and literal mutation checks are
+incomplete. Host-specific exception messages can differ. The emitter has
+no public CLI and does not implement all R7RS semantics.

@@ -1,0 +1,269 @@
+"""Persistent evaluation at library, foreign and event-loop boundaries."""
+
+import asyncio
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from ocotillo import names
+from ocotillo.lang.module import Compiler
+from ocotillo.lang.python_cps import compile_module, evaluate_program
+from ocotillo.runtime import control_runtime as control, cooperative
+from ocotillo.runtime.srfi18_runtime import make_mutex
+
+
+class LibraryTests(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name)
+        self.directory = self.path / "example"
+        self.directory.mkdir()
+        (self.directory / "control.sld").write_text("""
+          (define-library (example control)
+            (export (rename take capture) resume visits via)
+            (import (scheme base))
+            (begin (define saved #f)
+                   (define visits 0)
+                   (define (take)
+                     (set! visits (+ visits 1))
+                     (call/cc (lambda (k) (set! saved k) 0)))
+                   (define (resume x) (saved x))
+                   (define-syntax via (syntax-rules () ((_) (take))))))""")
+        (self.directory / "outer.sld").write_text("""
+          (define-library (example outer)
+            (import (prefix (example control) c:))
+            (export (rename c:capture start) (rename c:resume again)
+                    (rename c:visits count)))""")
+
+    def test_selection_through_reexport(self):
+        env, selected = compile_module("""
+            (import (scheme base) (example outer))
+            (define (calculate) (+ 100 (start)))
+            (define (unrelated x) (+ 1 x))""", library_path=[self.path])
+        self.assertEqual(selected, {"calculate"})
+        failures = Compiler(env).evaluate_source("""
+            (import (srfi 64))
+            (test-begin "library capture")
+            (define runner (test-runner-current))
+            (test-equal 100 (calculate))
+            (test-equal 142 (again 42))
+            (test-equal 103 (again 3))
+            (test-equal 1 count)
+            (test-equal 42 (unrelated 41))
+            (test-end "library capture")
+            (test-runner-fail-count runner)""", "<library checks>")
+        self.assertEqual(failures, 0)
+
+    def test_selected_macro_keeps_callers_pending_addition(self):
+        env, selected = compile_module("""
+          (import (scheme base) (only (example control) via resume))
+          (define (take) 99)
+          (define (go) (+ 100 (via)))""", library_path=[self.path])
+        self.assertEqual(selected, {"go"})
+        self.assertEqual(env["go"](), 100)
+        self.assertEqual(env["resume"](42), 142)
+
+    def test_persistent_alias_keeps_library_globals(self):
+        env, selected = compile_module("""
+          (import (scheme base) (example control))
+          (define alias capture)
+          (define (go) (+ 100 (alias)))""", library_path=[self.path])
+        self.assertEqual(selected, {"go"})
+        self.assertEqual(env["go"](), 100)
+        self.assertEqual(env["resume"](42), 142)
+
+    def test_hygienic_macro_and_repeat_evaluation(self):
+        compiler = Compiler()
+        result = compiler.evaluate_source("""
+          (import (scheme base) (only (example control) via resume visits))
+          (define (take) 99)
+          (define (go) (+ 100 (via)))
+          (let ((x (go))) (if (= x 100) (resume 42) x))""",
+          "<program>", persistent=True, library_path=[self.path])
+        self.assertEqual(result, 142)
+        self.assertEqual(compiler.evaluate_source("(resume 5)", "<next>", persistent=True), 105)
+        self.assertEqual(compiler.env["visits"], 1)
+        self.assertEqual(evaluate_program("(import (example control)) visits",
+                                         library_path=[self.path]), 0)
+
+    def test_renamed_control_and_initializer(self):
+        env, selected = compile_module("""
+          (import (rename (scheme base) (call/cc save)))
+          (define saved #f)
+          (define (go) (+ 2 (save (lambda (k) (set! saved k) 0))))""")
+        self.assertIn("go", selected)
+        self.assertEqual(env["go"](), 2)
+        self.assertEqual(env["saved"](40), 42)
+
+    def test_failed_library_does_not_poison_registry(self):
+        library = self.directory / "bad.sld"
+        library.write_text("(define-library (example bad) (import (example bad)))")
+        compiler = Compiler()
+        with self.assertRaises(ImportError):
+            compiler.evaluate_source("(import (example bad))", "<program>",
+                                     persistent=True, library_path=[self.path])
+        library.write_text("""(define-library (example bad)
+            (import (scheme base)) (export n) (begin (define n 42)))""")
+        self.assertEqual(compiler.evaluate_source("(import (example bad)) n", "<again>",
+                                                  persistent=True), 42)
+
+    def test_library_initializer_limits_capture(self):
+        (self.directory / "init.sld").write_text("""
+          (define-library (example init)
+            (import (scheme base)) (export saved)
+            (begin (define saved (call/cc (lambda (k) k)))))""")
+        with self.assertRaisesRegex(control.ContinuationError, "boundary"):
+            evaluate_program("(import (example init)) (saved 42)", library_path=[self.path])
+
+
+class HostTests(unittest.TestCase):
+    def setUp(self):
+        self.compiler = Compiler()
+        self.env = self.compiler.env
+        self.evaluate("(import (scheme base))")
+
+    def evaluate(self, source):
+        return self.compiler.evaluate_source(source, "<host>", persistent=True)
+
+    def test_host_returns_and_scheme_reentry(self):
+        calls = []
+        self.env["host"] = lambda x: calls.append(x) or x + 1
+        self.assertEqual(self.evaluate("""
+          (define saved #f)
+          (+ 1 (host (call/cc (lambda (k) (set! saved k) 40))))"""), 42)
+        self.assertEqual(self.env["saved"](50), 52)
+        self.assertEqual(calls, [40, 50])
+
+    def test_python_calls_scheme_and_cannot_reconstruct_callback(self):
+        self.env["host"] = lambda f: sorted([3, 1, 2], key=f)[0]
+        self.assertEqual(self.evaluate("""
+          (define saved #f)
+          (host (lambda (x)
+                  (call/cc (lambda (k) (set! saved k) (- 0 x)))))"""), 3)
+        with self.assertRaisesRegex(control.ContinuationError, "foreign"):
+            self.env["saved"](2)
+
+    def test_jump_out_of_callback_is_rejected(self):
+        self.env["host"] = lambda callback: callback()
+        result = self.evaluate("""
+          (guard (e ((error-object? e) 42))
+            (call/cc (lambda (exit) (host (lambda () (exit 9))))))""")
+        self.assertEqual(result, 42)
+
+    def test_host_error_unwinds_and_restores(self):
+        def fail():
+            raise ValueError("host error")
+
+        self.env["host"] = fail
+        result = self.evaluate("""
+          (define p (make-parameter 2))
+          (define last 0)
+          (guard (e ((error-object? e) (+ last (p))))
+            (parameterize ((p 40))
+              (dynamic-wind (lambda () 0) (lambda () (host))
+                (lambda () (set! last (p))))))""")
+        self.assertEqual(result, 42)
+        self.assertEqual(control.current_handlers(), ())
+
+    def test_thread_boundary(self):
+        saved = self.evaluate("(call/cc (lambda (k) k))")
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with self.assertRaisesRegex(control.ContinuationError, "thread"):
+                pool.submit(saved, 42).result(timeout=5)
+        self.assertEqual(saved(42), 42)
+
+
+class CooperativeTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.compiler = Compiler()
+        self.env = self.compiler.env
+        self.evaluate("""
+          (import (scheme base) (srfi 290)
+                  (only (ocotillo future core) make-pending-future))
+          (define p (make-parameter 0))
+          (define saved #f)""")
+        self.state = cooperative._Outcome()
+        self.env["job"] = self.proc("make-pending-future")(
+            False, make_mutex(), True, self.state.wait, self.state.callbacks.register
+        )
+        self.trace = []
+        self.env["record"] = self.trace.append
+
+    def proc(self, name):
+        return self.env[names.munge(name)]
+
+    def evaluate(self, source):
+        return self.compiler.evaluate_source(source, "<task>", persistent=True)
+
+    async def result(self, future):
+        loop = asyncio.get_running_loop()
+        done = asyncio.Event()
+        withdraw = self.proc("future-on-ready!")(
+            future, lambda _: loop.call_soon_threadsafe(done.set))
+        try:
+            await asyncio.wait_for(done.wait(), 3)
+        finally:
+            withdraw()
+        return self.proc("touch")(future, 0)
+
+    async def test_persistent_return_across_one_shot_wait(self):
+        future = self.evaluate("""
+          (async
+            (parameterize ((p 40))
+              (dynamic-wind (lambda () (record (p)))
+                (lambda ()
+                  (let ((n (call/cc (lambda (k) (set! saved k) 0))))
+                    (let ((v (await job)))
+                      (if (< n 2) (saved (+ n 1)) (+ (p) (+ n v))))))
+                (lambda () (record (+ 1 (p)))))))""")
+        await asyncio.sleep(0)
+        self.assertEqual(self.trace, [40])
+        self.assertFalse(self.proc("future-ready?")(future))
+        self.assertEqual(self.env["p"](), 0)
+        self.assertEqual(control.current_handlers(), ())
+        self.state.publish(lambda: 0)
+        self.assertEqual(await self.result(future), 42)
+        self.assertEqual(self.trace, [40, 41])
+        with self.assertRaisesRegex(control.ContinuationError, "task"):
+            self.env["saved"](1)
+
+    async def test_globals_after_wait_is_calling_module(self):
+        future = self.evaluate("(async (await job) (globals))")
+        await asyncio.sleep(0)
+        self.state.publish(lambda: 1)
+        self.assertIs(await self.result(future), self.env)
+
+    async def test_failed_wait_delivers_to_restored_guard(self):
+        future = self.evaluate("""
+          (async
+            (guard (e (else (record e) 42))
+              (dynamic-wind (lambda () (record 1))
+                (lambda () (await job)) (lambda () (record 2)))))""")
+        await asyncio.sleep(0)
+        self.assertEqual(control.current_handlers(), ())
+        self.state.publish(lambda: control.raise_(3))
+        self.assertEqual(await self.result(future), 42)
+        self.assertEqual(self.trace, [1, 2, 3])
+
+    async def test_cancel_unwinds_once(self):
+        tasks = []
+        self.env["capture"] = lambda: tasks.append(asyncio.current_task())
+        future = self.evaluate("""
+          (async
+            (dynamic-wind (lambda () (record 1) (capture))
+              (lambda () (await job)) (lambda () (record 2))))""")
+        await asyncio.sleep(0)
+        task, = tasks
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await self.result(future)
+        self.assertEqual(self.trace, [1, 2])
+        self.assertEqual(self.state.callbacks._pending, {})
+
+    async def test_no_suspension_through_synchronous_python(self):
+        self.env["host"] = lambda f: f()
+        future = self.evaluate("(async (host (lambda () (await job))))")
+        with self.assertRaisesRegex(RuntimeError, "synchronous Python"):
+            await self.result(future)

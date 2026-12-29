@@ -61,7 +61,7 @@ def _escape_only(call, iterators):
     return safe(receiver.body)
 
 
-def select(definitions, captures, iterators):
+def select(definitions, captures, iterators, persistent=()):
     """Propagate capture through references, including recursive components.
 
     Group definitions connected by calls or shared globals. Any member could
@@ -77,10 +77,16 @@ def select(definitions, captures, iterators):
         for node in children(value):
             if isinstance(node, ir.Call):
                 fn = node.function
-                if isinstance(fn, ir.GlobalRef) and fn.name in captures and _escape_only(node, iterators):
+                if (isinstance(fn, ir.GlobalRef) and fn.module is None
+                        and fn.name in captures and _escape_only(node, iterators)):
                     escaped.add(fn)
             elif isinstance(node, ir.GlobalRef):
-                if node.name in captures and node not in escaped:
+                if node.module is not None:
+                    # An imported macro can refer to a private procedure in its
+                    # defining library, even when no local alias was imported.
+                    selected.add(name)
+                    continue
+                if node.name in persistent or (node.name in captures and node not in escaped):
                     selected.add(name)
                 if node.name in definitions:
                     refs.add(node.name)

@@ -612,8 +612,18 @@ class Compiler:
         for unit in self._compile(reader, reader):
             exec(unit.code, self.env)
 
-    def evaluate_source(self, source, filename):
-        """Evaluate text with source locations and return its final result."""
+    def evaluate_source(self, source, filename, *, persistent=False, library_path=()):
+        """Evaluate text and return its final result.
+
+        The experimental persistent mode gives the source one CPS return path.
+        Its first call sets up a per-compiler source library registry.
+        """
+        if persistent:
+            from ocotillo.lang import cps_modules
+            cps_modules.attach(self, filename, library_path)
+            return cps_modules.evaluate(self, source, str(filename))
+        if library_path:
+            raise ValueError("library_path requires persistent evaluation")
         result = None
         for unit in self.units(source, filename, mode="eval"):
             exec(unit.code, self.env)
@@ -674,7 +684,10 @@ class Compiler:
         emitter.locate = reader.position
         module = self.module
         filename = self.filename or DEFAULT_FILENAME
-        evaluate = lambda node: self._value(node, filename)
+
+        def evaluate(node):
+            return self._value(node, filename)
+
         if self.source_locations:
             from ocotillo.lang.debug_source import SourceExpander
 

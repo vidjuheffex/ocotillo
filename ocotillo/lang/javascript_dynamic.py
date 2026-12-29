@@ -16,7 +16,18 @@ CONTROL = r"""(() => {
     let boundary;
     function run(entry,done) {
         boundary={};
-        return $call(entry,done);
+        let step=send(entry,done);
+        while (step instanceof $bounce) {
+            try {
+                step=step.f(...step.args);
+            } catch (error) {
+                // Scheme operand and call failures use the current handler.
+                // Other host errors and uncaught Scheme objects escape once.
+                if (!(error instanceof TypeError || error instanceof RangeError)) throw error;
+                step=signal(new SchemeError(new $text([...error.message])));
+            }
+        }
+        return step;
     }
     let active=null;
     const extend = (parent,fields) => ({
@@ -75,6 +86,7 @@ CONTROL = r"""(() => {
         function create(initial) {
             const base={value:initial};
             function parameter(target,...args) {
+                $arity(args.length,0,1);
                 let cell=base;
                 for (let node=active; node; node=node.parent) {
                     if (node.cells?.has(parameter)) {
@@ -133,7 +145,7 @@ CONTROL = r"""(() => {
         active=masked;
         return send(handler.proc,returned,obj);
     }
-    return {
+    const controls={
         run, CALL_CC:capture, receive, SchemeError,
         CALL_WITH_VALUES:(k,producer,consumer)=>send(producer,receive(consumer,k)),
         VALUES:(k,...xs)=>send(k,packet(xs)),
@@ -148,4 +160,10 @@ CONTROL = r"""(() => {
         RAISE_CONTINUABLE:(k,obj)=>signal(obj,k),
         ERROR:(_,message,...xs)=>signal(new SchemeError(message,...xs))
     };
+    for (const [name,min,max=min] of [
+        ["CALL_CC",1], ["CALL_WITH_VALUES",2], ["DYNAMIC_WIND",3],
+        ["MAKE_PARAMETER",1,2], ["WITH_HANDLER",2], ["RAISE",1],
+        ["RAISE_CONTINUABLE",1], ["ERROR",1,Infinity]
+    ]) controls[name]=$checked(controls[name],min,max,1);
+    return controls;
 })()"""

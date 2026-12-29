@@ -5,7 +5,52 @@ import re
 from ocotillo.lang.javascript_dynamic import CONTROL
 from ocotillo.lang.javascript_numbers import NUMBERS, NUMERIC
 
+# Fixed unary is the most common primitive signature. None means no upper bound.
+_ARITY = {
+    **dict.fromkeys(("+", "*", "list", "append", "vector", "vector-append",
+                     "string", "string-append"), (0, None)),
+    **dict.fromkeys(("-", "/"), (1, None)),
+    **dict.fromkeys(("apply", "for-each", "map", "string=?"), (2, None)),
+    **dict.fromkeys(("make-vector", "make-string", "make-list"), (1, 2)),
+    **dict.fromkeys(("vector-copy", "vector->list", "string-copy", "string->list",
+                     "string->vector", "vector->string"), (1, 3)),
+    **dict.fromkeys(("cons", "set-car!", "set-cdr!", "list-ref", "vector-ref",
+                     "string-ref", "make-rectangular"), (2, 2)),
+    **dict.fromkeys(("vector-set!", "string-set!", "substring"), (3, 3)),
+}
+
+
+def checked(proc, expression, cps):
+    minimum, maximum = _ARITY.get(proc, (1, 1))
+    limit = "Infinity" if maximum is None else maximum
+    return f"$checked(({expression}),{minimum},{limit},{int(cps)})"
+
+
+def formals(count, rest, *, cps=False):
+    maximum = "Infinity" if rest is not None else count
+    return f"$arity(arguments.length-{int(cps)},{count},{maximum});"
+
+
 HELPERS = {
+    "arity": """(count,min,max)=>{
+    if (count<min || count>max) throw TypeError("wrong number of arguments");
+}""",
+    "checked": """(fn,min,max,offset)=>(...args)=>{
+    $arity(args.length-offset,min,max);
+    return fn(...args);
+}""",
+    "requirepair": """p=>{
+    if (!(p instanceof $pair)) throw TypeError('expected a pair');
+    return p;
+}""",
+    "requirevector": """v=>{
+    if (!Array.isArray(v)) throw TypeError('expected a vector');
+    return v;
+}""",
+    "requiretext": """s=>{
+    if (!(s instanceof $text)) throw TypeError('expected a string');
+    return s.chars;
+}""",
     "numbers": NUMBERS,
     "control": CONTROL,
     "mapcps": """(collect,k,f,...lists)=>{
@@ -44,7 +89,8 @@ HELPERS = {
     return Number(i);
 }""",
     "slice": """(xs,a=0n,b=BigInt(xs.length)) => {
-    if (a<0n || b<a || b>xs.length) throw RangeError('invalid range');
+    if (typeof a!=='bigint' || typeof b!=='bigint' || a<0n || b<a || b>xs.length)
+        throw RangeError('invalid range');
     return xs.slice(Number(a),Number(b));
 }""",
 }
@@ -64,10 +110,10 @@ PROCEDURES = {
     "-": "(x,...xs)=>xs.length ? xs.reduce((a,b)=>a-b,x) : -x",
     "not": "x=>x===false",
     "cons": "(a,d)=>new $pair(a,d)",
-    "car": "p=>p.car",
-    "cdr": "p=>p.cdr",
-    "set-car!": "(p,x)=>{p.car=x;}",
-    "set-cdr!": "(p,x)=>{p.cdr=x;}",
+    "car": "p=>$requirepair(p).car",
+    "cdr": "p=>$requirepair(p).cdr",
+    "set-car!": "(p,x)=>{$requirepair(p).car=x;}",
+    "set-cdr!": "(p,x)=>{$requirepair(p).cdr=x;}",
     "pair?": "x=>x instanceof $pair",
     "null?": "x=>x===null",
     "list?": "x=>{try{$array(x);return true;}catch{return false;}}",
@@ -85,27 +131,27 @@ PROCEDURES = {
     "vector": "(...xs)=>xs",
     "vector?": "Array.isArray",
     "make-vector": "(n,x)=>Array(Number(n)).fill(x)",
-    "vector-length": "v=>BigInt(v.length)",
-    "vector-ref": "(v,i)=>v[$index(v,i)]",
-    "vector-set!": "(v,i,x)=>{v[$index(v,i)]=x;}",
-    "vector-copy": "$slice",
-    "vector-append": "(...vs)=>vs.flat()",
-    "vector->list": "(...args)=>$list($slice(...args))",
+    "vector-length": "v=>BigInt($requirevector(v).length)",
+    "vector-ref": "(v,i)=>$requirevector(v)[$index(v,i)]",
+    "vector-set!": "(v,i,x)=>{$requirevector(v)[$index(v,i)]=x;}",
+    "vector-copy": "(v,...limits)=>$slice($requirevector(v),...limits)",
+    "vector-append": "(...vs)=>vs.flatMap($requirevector)",
+    "vector->list": "(v,...limits)=>$list($slice($requirevector(v),...limits))",
     "list->vector": "$array",
     "string": "(...cs)=>new $text(cs)",
     "string?": "x=>x instanceof $text",
     "char?": "x=>typeof x==='string'",
     "make-string": "(n,c=' ')=>new $text(Array(Number(n)).fill(c))",
-    "string-length": "s=>BigInt(s.chars.length)",
-    "string-ref": "(s,i)=>s.chars[$index(s.chars,i)]",
-    "string-set!": "(s,i,c)=>{s.chars[$index(s.chars,i)]=c;}",
-    "string-copy": "(s,...limits)=>new $text($slice(s.chars,...limits))",
-    "substring": "(s,a,b)=>new $text($slice(s.chars,a,b))",
-    "string-append": "(...ss)=>new $text(ss.flatMap(s=>s.chars))",
+    "string-length": "s=>BigInt($requiretext(s).length)",
+    "string-ref": "(s,i)=>$requiretext(s)[$index(s.chars,i)]",
+    "string-set!": "(s,i,c)=>{$requiretext(s)[$index(s.chars,i)]=c;}",
+    "string-copy": "(s,...limits)=>new $text($slice($requiretext(s),...limits))",
+    "substring": "(s,a,b)=>new $text($slice($requiretext(s),a,b))",
+    "string-append": "(...ss)=>new $text(ss.flatMap($requiretext))",
     "string=?": "(s,...ss)=>ss.every(t=>String(t)===String(s))",
-    "string->list": "(s,...limits)=>$list($slice(s.chars,...limits))",
+    "string->list": "(s,...limits)=>$list($slice($requiretext(s),...limits))",
     "list->string": "xs=>new $text($array(xs))",
-    "string->vector": "(s,...limits)=>$slice(s.chars,...limits)",
+    "string->vector": "(s,...limits)=>$slice($requiretext(s),...limits)",
     "vector->string": "(...args)=>new $text($slice(...args))",
     "string-upcase": "s=>new $text([...String(s).toUpperCase()])",
     "string-downcase": "s=>new $text([...String(s).toLowerCase()])",

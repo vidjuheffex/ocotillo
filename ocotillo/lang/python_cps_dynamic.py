@@ -4,6 +4,8 @@ Only the driver owns the active path and host restoration tokens. Saved
 continuations retain immutable paths and shared Scheme binding cells.
 """
 
+import sys
+from contextlib import contextmanager
 from dataclasses import dataclass
 from types import CellType
 
@@ -44,6 +46,31 @@ class Leave:
 
 
 _MASK = Handler(object())
+
+
+if sys.platform == "emscripten":
+    def boundary():
+        return getattr(control._state, "cps_boundary", None)
+else:
+    def boundary():
+        # Avoid an AttributeError on every jump outside a foreign call.
+        return control._state.__dict__.get("cps_boundary")
+
+
+@contextmanager
+def foreign_frame():
+    """An opaque host activation cannot be reconstructed by a Scheme jump."""
+    outer = boundary()
+    handlers = control.current_handlers()
+    control._state.cps_boundary = object()
+    # Let host errors reach the driver before invoking CPS handlers. A guard
+    # here is a control frame, not an ordinary Python exception callback.
+    control.install_handlers(())
+    try:
+        yield
+    finally:
+        control.install_handlers(handlers)
+        control._state.cps_boundary = outer
 
 
 def jump(path, step):

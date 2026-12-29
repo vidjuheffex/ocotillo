@@ -1,8 +1,63 @@
 # Shared CPS experiment
 
 Run `python -m benchmarks.shared_cps.compare` from the checkout. No command
-line switch changes the installed Scheme compiler. This is an experiment
-with a private entry point for closed, trusted definitions.
+line switch changes the installed Scheme compiler. Use trusted source for
+the Python and JavaScript experiments.
+
+## Trying a persistent computation
+
+The existing Python compiler can evaluate a source as one persistent
+computation. This includes its initialization expressions. Subsequent
+evaluations on the same compiler retain the module's bindings.
+
+```python
+from ocotillo.lang.module import Compiler
+
+compiler = Compiler()
+result = compiler.evaluate_source("""
+    (import (scheme base))
+    (define saved #f)
+    (+ 100 (call/cc (lambda (k) (set! saved k) 0)))
+""", "demo.scm", persistent=True)
+assert result == 100
+assert compiler.evaluate_source("(saved 42)", "next.scm", persistent=True) == 142
+assert compiler.env["saved"](3) == 103
+```
+
+Pass `library_path=[...]` on the first persistent evaluation to add
+source roots. A compiler's registry owns its application libraries.
+Standard imports use the existing loader. Application `define-library`
+sources are expanded with their own globals and compiled to persistent
+entries once per registry. Import sets, exports, macro homes and updates
+to shared variables use Ocotillo's ordinary binding machinery. The live
+entries stay out of the disk cache. Library initializers have independent
+return paths. An exported procedure captures in its caller's computation.
+
+The selective experiment `python_cps.compile_module` accepts imports,
+syntax rules and definitions with direct initializers. Imported persistent
+procedures and private references in imported macros select the connected
+callers. Unrelated procedures keep the stock Python bodies. Use this
+entry for the performance comparisons below. The opt-in whole-source
+evaluator conservatively lowers the whole computation.
+
+## Python callbacks and cooperative tasks
+
+A synchronous Python function can take a Scheme callback, return a value
+or throw an exception. A jump that would need to reconstruct a Python
+frame raises `ContinuationError`. A saved continuation can be called again
+after its original outer Python entry returns on the same thread and task.
+Captures inside a foreign callback stay inside that callback.
+
+For SRFI 290 waits the CPS driver yields a request to the existing cooperative
+scheduler. The scheduler parks once per wait and restores the task's state
+on resumption. A parked computation retains its parameter cells and handlers.
+Parking alone never runs wind hooks. A jump within the task may revisit a
+wait, which observes the future's current state. It cannot restart a completed
+task, duplicate a pending registration or transfer to a sibling task. A
+pending wait inside a synchronous Python callback remains an error.
+Cancellation exits winds and withdraws the outstanding registration.
+
+## Selection and lowering
 
 The shared pass in `ocotillo/lang/cps.py` uses binding identities and
 resolved primitive names. It keeps connected definitions together and
@@ -138,8 +193,8 @@ loop optimizations are separate from the common graph.
 
 Run `python -m unittest discover -s tests -p 'test_cps_parity.py'` with
 Node installed. SRFI 64 checks each backend against explicit expected
-results. The same 30 Scheme inputs run on Python and Node, including
-27 expression cases that also run through Python's selective entry.
+results. The same 43 Scheme inputs run on Python and Node, including
+40 expression cases that also run through Python's selective entry.
 The audit uses the [pinned R7RS report](../../docgen/sources/r7rs.zip).
 
 | Report | Observations checked |
@@ -151,9 +206,33 @@ The audit uses the [pinned R7RS report](../../docgen/sources/r7rs.zip).
 | §6.10, higher-order calls | Apply splices the proper-list elements. Iteration preserves the callback's return point. The map example checks Ocotillo's chosen traversal order, which the report leaves unspecified. |
 
 The tests cover this intersection of the two implementations. They do
-not establish full R7RS conformance. Invalid arities and host exceptions
-can differ. The JavaScript port also tests library boundaries, exported
-macros and control binding aliases in `tests/test_javascript.py`.
+not establish full R7RS conformance. The suite checks missing and extra
+arguments, value consumer mismatches, invalid pair operands, vector and
+string bounds, and cleanup after an exception. Exact diagnostic strings
+and host-specific failures can differ. Run `tests/test_cps_integration.py`
+for library, callback, cancellation and suspension tests and
+`tests/test_javascript.py` for the standalone JS emitter.
+
+## Integration measurements
+
+[Three CPython 3.14.11 runs](integration.txt) used CPU 4 while the local suite
+ran on CPUs 0–3. The standard comparison targets selective modules. It does
+not measure whole-source `persistent=True` evaluation or the JavaScript
+runtime. The targets remain +2% standalone, +5% mixed and +10% escape-only.
+
+Three wall-time medians exceeded their budgets. Standalone Fibonacci
+measured +2.67%, mixed closures +5.05% and mixed callbacks +7.22%.
+The test for direct workloads still compares the stock wrappers and
+procedure bodies with all 14 variants. The results establish code
+equality but cannot resolve a 2% timing difference on this host.
+
+Guarded recursion measured 1.0295× stock and forced CPS measured 1.9767×.
+A separate interleaved comparison of the shallow saved continuation
+from `compare.CAPTURE` against dafd15d measured 1.33 µs before and
+1.80 µs after adding thread, task and foreign-boundary checks. Each
+measurement timed 25,000 invocations per batch, with 16 randomized
+blocks repeated in reverse order. That cost applies to an actual
+multi-shot return, outside the three direct-code budgets.
 
 ## Performance after the port
 
@@ -294,16 +373,11 @@ taskset -c 4 python3.14 -m benchmarks.shared_cps.profile_cps
 
 ## Boundaries
 
-For `compile_module`, use closed definitions in the implicit (scheme base)
-environment. Initializers and converters installed by direct initializers
-cannot capture or cache a selected procedure. Converters created inside
-CPS procedures or `evaluate_program` run on the same driver as their caller. No external rebinding, mutable data that hides callable references,
-dynamic loading or arbitrary higher-order host calls. Only a subset of
-primitives and expanded forms is supported. Tests cover rest arguments,
-call-with-values, let-values, dynamic-wind, parameterize, guard and handlers.
-
-A Python entry delimits capture. Only dynamic scopes established in the
-selected graph travel with the continuation. Host frames, ambient Python
-state and scheduler integration remain out of scope. JavaScript rejects
-jumps across library initialization boundaries. Both experiments are
-private. The public Scheme compiler retains escape-only continuations.
+Persistent evaluation is opt-in. The default Python compiler and CLI
+retain escape-only continuations. Neither experiment implements all forms.
+Examples outside the current subset include procedural macros, arbitrary
+Python expressions inside CPS code, dynamic loading and general rebinding
+of control primitives. A compiler must use a consistent library registry
+across evaluations. Selective module initializers cannot capture or cache
+a selected procedure. Use whole-source evaluation for capturing initializers.
+A Python or JavaScript call stack cannot be restored through a foreign frame.
