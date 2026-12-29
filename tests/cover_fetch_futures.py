@@ -43,7 +43,10 @@ def main():
                     test.TEST_DIR / "test_futures.scm",
                     test.TEST_DIR / "test_executors.scm",
                     test.TEST_DIR / "test_ocotillo_fetch.scm",
-                ]
+                ],
+                # Measure the generated files above. The default suite separately
+                # exercises the same programs with live source-library entries.
+                persistent=False,
             )
             boundary = unittest.defaultTestLoader.discover(
                 str(test.TEST_DIR), "test_fetch_transport.py"

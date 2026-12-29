@@ -13,6 +13,12 @@ Python callers can pass `persistent=False` to `Session`, `load`, `eval` or
 harness checks code object equality including wrapped bodies. The limits
 remain +2% standalone, +5% mixed and +10% for escape-only call/cc.
 
+A fresh 240-block run of all seven workloads through the default
+evaluator met all three limits. The largest paired wall-time increases
+were +1.61% standalone (sieve), +2.64% mixed (mapfold) and +0.16% for
+escape-only (mixed call/cc). Stock against stock ranged from −5.58% to
++1.35%. The timings cannot establish sub-percent differences.
+
 The short run exceeded the limits for standalone self-tail recursion and
 mixed Fibonacci. In mirrored blocks the largest standalone regression was
 closures (+3.87%, stock against stock +2.39%). Repeating closures for 480
