@@ -9,7 +9,21 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Changed
+
+- Scheme arithmetic and numeric comparisons now reject booleans, strings
+  and foreign operands, including Python numeric subclasses. Use
+  `string-append` for strings and explicit Python operators for host values.
+  Opaque Python objects compare by identity under `equal?`.
+
 ### Fixed
+
+- Check integer division before conversion, reject exact zero divisors
+  even with inexact dividends, propagate NaN in `min` and `max`, and preserve
+  negative zero in unary `+`.
+- Align mixed-number arithmetic and comparisons in the JavaScript experiment
+  with Python, including first-class calls, exact rationals, integer division
+  and cycle-safe `equal?`.
 
 - Read mutable control aliases at the point of use, including after a later
   REPL assignment or continuation resumption.

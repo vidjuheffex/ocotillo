@@ -213,7 +213,8 @@
   (test-equal #t (exact-integer? (/ 6 3)))
   (test-equal 1/2 (/ 2))
   (test-equal 0.5 (/ 1.0 2))
-  (test-equal +inf.0 (/ 1.0 0))
+  (test-error ZeroDivisionError (/ 1.0 0))
+  (test-equal +inf.0 (/ 1.0 0.0))
   (test-error ZeroDivisionError (/ 1 0))
   (test-equal #t (exact-integer? (+ 1/2 1/2)))
   (test-equal 2 (* 1/2 4))
@@ -333,6 +334,29 @@
   (test-equal 5001 (string-length (write-string (expt 10 5000))))
   (test-equal 5003 (string-length (write-string (/ 1 (expt 10 5000))))))
 
+(test-group "r7rs numeric domains"
+  (test-error "boolean equality is not numeric" TypeError (= #t 1))
+  (test-error "literal strings" TypeError (= "abc" "abc"))
+  (test-error "multiplication cannot repeat strings" TypeError (* "a" 3))
+  (test-error "ordered comparison requires reals" TypeError (< 1+2i 2))
+  (test-error "apply checks the last operand" TypeError (apply < '(2 1 #f)))
+  (test-error "fractional remainder dividend" TypeError (remainder 3/2 1))
+  (test-error "fractional remainder divisor" TypeError (remainder 1 1.5))
+  (test-error "boolean remainder" TypeError (truncate-remainder #t 1))
+  (test-error "nonfinite quotient" TypeError (floor-quotient +inf.0 2))
+  (test-error "boolean numerator" TypeError (numerator #f))
+  (test-error "string denominator" TypeError (denominator "3"))
+  (test-error "boolean component" TypeError (make-rectangular #t 0))
+  (test-error "boolean projection" TypeError (real-part #t))
+  (test-error "inexact procedure" TypeError (sqrt #t))
+  (test-error "invalid radix" ValueError (number->string 2 #t))
+  (test-assert "NaN propagates through max" (nan? (max 2 +nan.0)))
+  (test-assert "NaN propagates through min" (nan? (min 2 +nan.0)))
+  (test-assert "exact rational vs inexact" (not (eqv? 1/2 0.5)))
+  (test-assert "signed zeros are numerically equal" (= 0.0 -0.0))
+  (test-assert "exactly equal complex components" (= 1+2i 1.0+2.0i))
+  (test-equal "explicit host addition" "ab" (operator..add "a" "b")))
+
 (test-group "r7rs integrated primitives"
   (test-equal '(1 2) (r7-shadowed-plus list 1 2))
   (test-equal 'mine (r7-let-shadowed-less))
@@ -341,7 +365,8 @@
   (test-equal 1/2 (- 1 1/2))
   (test-equal #t (exact-integer? (* 2/3 3/2)))
   (test-equal 2.5 (r7-inline-sum 2 0.5))
-  (test-equal "ab" (r7-inline-sum "a" "b"))
+  (test-error "numeric addition rejects strings" #t (r7-inline-sum "a" "b"))
+  (test-equal "ab" (string-append "a" "b"))
   (test-equal 6 (apply + '(1 2 3)))
   (test-equal #t (< 1 (+ 1 1) 3)))
 
@@ -367,10 +392,10 @@
   (test-equal 'done (r7-ping 50000)))
 
 (test-group "srfi-177 keywords next to local bindings"
-  (test-equal (call/kw dict (triangles 4)) (r7-kw-let 3))
-  (test-equal (call/kw dict (n 6)) (r7-kw-cell 3))
-  (test-equal (call/kw dict (size 4)) (r7-kw-internal-define))
-  (test-equal (call/kw dict (color "red")) (r7-kw-mapping))
+  (test-assert (operator..eq (call/kw dict (triangles 4)) (r7-kw-let 3)))
+  (test-assert (operator..eq (call/kw dict (n 6)) (r7-kw-cell 3)))
+  (test-assert (operator..eq (call/kw dict (size 4)) (r7-kw-internal-define)))
+  (test-assert (operator..eq (call/kw dict (color "red")) (r7-kw-mapping)))
   (test-equal '((1 #f) (1 2) 10) (r7-lambda-kw-shadow)))
 
 (test-group "r7rs scheme char"

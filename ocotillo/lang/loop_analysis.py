@@ -251,3 +251,71 @@ def counted_vector_loop(loop, inductions):
             or not _has_vector_access(work)):
         return None
     return CountedLoop(counter, bound, work, result, test_continues)
+
+
+def native_arithmetic(node, known):
+    """A result represented by a built-in int or float, without untrusted calls."""
+    if type(node) is ir.Const:
+        return node.literal_builder is None and type(node.value) in (int, float)
+    if type(node) is ir.LocalRef:
+        return node.variable in known
+    return (type(node) is ir.Primitive and node.operator in ("+", "-", "*")
+            and all(native_arithmetic(arg, known) for arg in node.arguments))
+
+
+def numeric_inductions(loop, known):
+    """Keep a candidate only if every simultaneous back edge preserves its type."""
+    if not loop.simple or not loop.tag.self_calls:
+        return known
+    candidates = {
+        v: index for index, (v, initial) in enumerate(zip(loop.parameters, loop.values))
+        if not v.assigned and not v.captured and native_arithmetic(initial, known)
+    }
+    while candidates:
+        facts = known.union(candidates)
+        rejected = [v for v, index in candidates.items()
+                    if any(not native_arithmetic(call.arguments[index], facts)
+                           for call in loop.tag.self_calls)]
+        if not rejected:
+            return facts
+        for v in rejected:
+            del candidates[v]
+    return known
+
+
+def integer_recursion(procedure, name):
+    """Recognize closed, pure integer recursion under an entry guard.
+
+    All inputs, intermediate values and exits must stay integer. In
+    particular comparisons only feed tests, never arithmetic. No stores,
+    callbacks, global operands, or other effects may invalidate the proof.
+    Keep tail loops and non-tail recursion separate.
+    """
+    if (type(name) is not str or type(procedure) is not ir.Lambda
+            or not 1 <= len(procedure.parameters) <= 4 or type(procedure.body) is not ir.If):
+        return None
+    parameters = procedure.parameters
+    calls = set()
+
+    def integer(node):
+        if type(node) is ir.LocalRef:
+            return node.variable in parameters
+        if type(node) is ir.Const:
+            return _integer(node)
+        if type(node) is ir.Primitive:
+            return node.operator in ("+", "-", "*") and all(map(integer, node.arguments))
+        if type(node) is ir.If:
+            test = node.test
+            return (type(test) is ir.Primitive and test.operator in ir.Primitive.COMPARISONS
+                    and all(map(integer, test.arguments))
+                    and integer(node.consequent) and integer(node.alternate))
+        if (type(node) is ir.Call and type(node.function) is ir.GlobalRef
+                and node.function.module is None and node.function.name == name
+                and node.keywords is None and len(node.arguments) == len(parameters)):
+            calls.add("tail" if node.tail else "recursive")
+            return all(map(integer, node.arguments))
+        return False
+
+    if integer(procedure.body) and len(calls) == 1:
+        return calls.pop()
+    return None

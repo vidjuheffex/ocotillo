@@ -61,16 +61,7 @@ def render(plan, atom, name, operation, helper, result):
             case cps.Receive(consumer=consumer, continuation=k):
                 return f"{helper('control')}.receive({emit(consumer)}, {emit(k)})"
             case cps.Primitive(operator=op, operands=items):
-                args = list(map(emit, items))
-                if len(args) == 1 and op == "-":
-                    return operation("-", "0n", args[0])
-                if op in ("+", "-", "*"):
-                    value = args[0]
-                    for arg in args[1:]:
-                        value = operation(op, value, arg)
-                    return value
-                return "(" + " && ".join(operation(op, a, b)
-                                         for a, b in zip(args, args[1:])) + ")"
+                return operation(op, *map(emit, items))
             case cps.Branch(test=test, yes=yes, no=no):
                 return f"({emit(test)} !== false ? {emit(yes)} : {emit(no)})"
             case cps.Store(location=location, value=value, continuation=k):

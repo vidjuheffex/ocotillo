@@ -449,11 +449,11 @@
   (test-equal "guard catches raised symbol" 'boom (guard (e (#t e)) (raise 'boom)))
   (test-equal "guard clause test"
               '(caught boom)
-              (guard (e ((= e 'other) 'wrong)
-                        ((= e 'boom) (list 'caught e)))
+              (guard (e ((eq? e 'other) 'wrong)
+                        ((eq? e 'boom) (list 'caught e)))
                 (raise 'boom)))
-  (test-equal "guard else" 'fallback (guard (e ((= e 'other) 'wrong) (else 'fallback)) (raise 'boom)))
-  (test-equal "guard => clause" 'boom (guard (e ((= e 'boom) => (lambda (ignored) e))) (raise 'boom)))
+  (test-equal "guard else" 'fallback (guard (e ((eq? e 'other) 'wrong) (else 'fallback)) (raise 'boom)))
+  (test-equal "guard => clause" 'boom (guard (e ((eq? e 'boom) => (lambda (ignored) e))) (raise 'boom)))
   (test-equal "guard body value" 3 (guard (e (#t 'raised)) (+ 1 2)))
   (test-equal "guard error object"
               (list "bad thing" '(1 2))
@@ -468,11 +468,11 @@
                (guard (e (#t (error-object? e))) (car 1)))
   (test-error "guard with no matching clause re-raises"
               #t
-              (guard (e ((= e 'other) 'wrong)) (raise 'boom)))
+              (guard (e ((eq? e 'other) 'wrong)) (raise 'boom)))
   (test-equal "nested guard re-raise reaches outer"
               '(outer boom)
               (guard (outer-e (#t (list 'outer outer-e)))
-                (guard (inner-e ((= inner-e 'other) 'wrong))
+                (guard (inner-e ((eq? inner-e 'other) 'wrong))
                   (raise 'boom))))
   (test-equal "with-exception-handler and raise-continuable"
               43

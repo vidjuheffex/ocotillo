@@ -12,7 +12,7 @@ from ocotillo import names as identifiers
 from ocotillo.lang import cps as shared, ir
 from ocotillo.lang.expand import Expander, define_syntax, import_spec
 from ocotillo.lang.javascript_control import PUBLIC, NeedsContinuations, render
-from ocotillo.lang.javascript_numbers import NUMERIC
+from ocotillo.lang.javascript_numbers import NUMERIC, binary
 from ocotillo.lang.javascript_runtime import HELPERS, PROCEDURES, checked, formals, prelude
 from ocotillo.lang.module import Compiler, _import_plan, install_import
 from ocotillo.lang.read import SourceReader
@@ -95,7 +95,7 @@ def _compile(source, used, link, homes, cps, filename, library=None):
                 raise SyntaxError("missing import set")
             root = root[1]
         if root not in (("scheme", "base"), ("scheme", "char"), ("scheme", "complex"),
-                        ("scheme", "lazy"), ("scheme", "case__lambda")):
+                        ("scheme", "inexact"), ("scheme", "lazy"), ("scheme", "case__lambda")):
             local, _, _ = _import_plan(spec, properties=link(root))
             for key, item in local.items():
                 if isinstance(item, str):
@@ -189,11 +189,11 @@ def _compile(source, used, link, homes, cps, filename, library=None):
 
     def procedure(proc):
         key = f"proc{list(PROCEDURES).index(proc)}"
-        if proc in NUMERIC and proc not in ("+", "-", "*"):
+        if proc in NUMERIC and proc != "eq?":
             helper("numbers")
 
-        def body(wide):
-            expression = NUMERIC[proc] if wide and proc in NUMERIC else PROCEDURES[proc]
+        def body():
+            expression = PROCEDURES[proc]
             if not cps:
                 return expression
             if proc == "apply":
@@ -203,18 +203,19 @@ def _compile(source, used, link, homes, cps, filename, library=None):
                 return f"(k,...args)=>$mapcps({collect},k,...args)"
             return f"(k,...xs)=>new $bounce(k,[({expression})(...xs)])"
 
-        used[key] = lambda wide: checked(proc, body(wide), cps)
+        used[key] = checked(proc, body(), cps)
         return "$" + key
 
-    def operation(op, left, right):
+    def operation(op, *args):
         if op not in OPERATORS:
             raise NotImplementedError(f"JavaScript primitive: {op}")
+        if len(args) != 2:
+            helper("numbers")
+            expression = NUMERIC["=" if op == "==" else op]
+            return f"({expression})({', '.join(args)})"
         key = f"binary{OPERATORS.index(op)}"
-        operator = "===" if op == "==" else op
-        used[key] = lambda wide: (
-            f"(a,b)=>$numbers.op('{op}',a,b)" if wide else f"(a,b)=>a {operator} b"
-        )
-        return f"${key}({left},{right})"
+        used[key] = lambda wide: binary(op, wide)
+        return f"${key}({args[0]},{args[1]})"
 
     def emit(node):
         match node:
@@ -253,8 +254,8 @@ def _compile(source, used, link, homes, cps, filename, library=None):
                 return f"({arguments(items)})"
             case ir.If(test=test, consequent=yes, alternate=no):
                 return f"({emit(test)} !== false ? {emit(yes)} : {emit(no)})"
-            case ir.Primitive(operator=op, arguments=[a, b]):
-                return operation(op, emit(a), emit(b))
+            case ir.Primitive(operator=op, arguments=args):
+                return operation(op, *map(emit, args))
             case ir.Lambda(keywords=None):
                 helper("arity")
                 args = list(map(name, node.parameters))

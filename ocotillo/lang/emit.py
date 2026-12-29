@@ -50,6 +50,7 @@ from ocotillo import names
 from ocotillo.lang import ir, loop_analysis
 from ocotillo.lang.syntax import Alias, FreshEnv, ModuleEnv, plain_identifier_q, shared_parts
 from ocotillo.runtime import control_runtime
+from ocotillo.runtime.arithmetic import PRIMITIVES, check_number, check_real
 from ocotillo.runtime.pairs import Pair
 from ocotillo.runtime.symbols import Symbol
 from ocotillo.runtime.text import Character, MutableString
@@ -77,6 +78,14 @@ _RESERVED = frozenset({"__import__", "globals", "int", "float", "_Z_leaf", "_Z_m
 # Python compiles at most 20 blocks inside one another, so a `while` this
 # deep in others gets a function of its own.
 _MAX_LOOP_DEPTH = 12
+
+# These immutable compiler imports can also run in private direct CPS
+# regions and in cooperative leaves without introducing suspension points.
+NUMERIC_GLOBALS = {
+    "_Z_builtins_type": type, "_Z_builtins_int": int,
+    **{"_Z_arithmetic_" + fn.__name__: fn
+       for fn in (*PRIMITIVES.values(), check_number, check_real)},
+}
 
 _OPERATORS = {"+": ast.Add, "-": ast.Sub, "*": ast.Mult}
 _COMPARISONS = {"==": ast.Eq, "<": ast.Lt, ">": ast.Gt, "<=": ast.LtE, ">=": ast.GtE}
@@ -208,6 +217,9 @@ class _SelfTail(_Return):
         """Wrap the body in a loop only when it has a matching recursive call."""
         work = []
         emitter._statement(self.procedure.body, work, self)
+        if (not getattr(emitter.module, "cooperative", False)
+                and (region := loop_analysis.integer_recursion(self.procedure, self.target))):
+            self._integer_entry(emitter, out, region)
         if self.identity is None:
             out.extend(work)
             return
@@ -215,12 +227,45 @@ class _SelfTail(_Return):
             # A named let already receives its procedure in the tag's cell.
             identity = emitter._local(self.target)
         else:
-            self.self_ref = emitter._temporary("_Z_self_ref")
+            if self.self_ref is None:
+                self.self_ref = emitter._temporary("_Z_self_ref")
             identity = _call(emitter._reference(self.self_ref))
         out.append(ast.Assign([emitter.target(self.identity)], identity))
         if self.prefix is not None:
             self._start_prefix(emitter, out)
         out.append(emitter._while(self.procedure, work))
+
+    def _integer_entry(self, emitter, out, region):
+        """Check once, then use native arithmetic throughout a closed region."""
+        parameters = self.procedure.parameters
+        args = [emitter._reference(p) for p in parameters]
+        guard = emitter._integer_guard(args)
+        self.self_ref = emitter._temporary("_Z_self_ref")
+        fast = []
+        emitter.integer_region = region
+        try:
+            emitter._statement(self.procedure.body, fast, self)
+        finally:
+            emitter.integer_region = None
+        if region == "tail":
+            # Keep the normal per-iteration rebinding check. The original
+            # body handles other numeric representations and domain errors.
+            identity = _call(emitter._reference(self.self_ref))
+            fast = [ast.Assign([emitter.target(self.identity)], identity),
+                    emitter._while(self.procedure, fast)]
+        else:
+            # Pass the private entry explicitly to avoid a closure cycle.
+            same = ast.Compare(_load(self.target), [ast.Is()],
+                               [_call(emitter._reference(self.self_ref))])
+            guard = ast.BoolOp(ast.And(), [guard, same])
+            private = ast.FunctionDef(
+                name="_Z_numeric", args=ast.arguments(
+                    posonlyargs=[], args=[ast.arg("_Z_recur"), *map(emitter._argument, parameters)],
+                    kwonlyargs=[], kw_defaults=[], defaults=[]),
+                body=fast, decorator_list=[], type_params=[],
+            )
+            fast = [private, ast.Return(_call(_load("_Z_numeric"), _load("_Z_numeric"), *args))]
+        out.append(emitter._at(ast.If(guard, fast, []), self.procedure))
 
     def _start_prefix(self, emitter, out):
         """Start a private chain and attach the final value at every exit."""
@@ -473,6 +518,9 @@ class Emitter:
         # How many `while` loops of the function being compiled are open.
         self.depth = 0
         self.nonnegative_indices = frozenset()
+        self.native_numbers = frozenset()
+        self.integer_region = None
+        self.validated_test = None
         self.versioning_loop = False
 
     # -- Entry points -------------------------------------------------------
@@ -521,6 +569,9 @@ class Emitter:
         self.uses_tail = False
         self.depth = 0
         self.nonnegative_indices = frozenset()
+        self.native_numbers = frozenset()
+        self.integer_region = None
+        self.validated_test = None
         self.versioning_loop = False
 
     def _finish(self, statements):
@@ -1086,6 +1137,8 @@ class Emitter:
         )
 
     def _call_node(self, node, *, effect=False):
+        if self.integer_region == "recursive":
+            return _call(_load("_Z_recur"), _load("_Z_recur"), *map(self.emit, node.arguments))
         function = self.emit(node.function)
         if function.__class__ is ast.Constant:
             # Python warns when a literal is called, even though Scheme needs
@@ -1140,9 +1193,59 @@ class Emitter:
             [],
         )
 
+    def _integer_guard(self, values):
+        kind = self._runtime("builtins", "type")
+        integer = self._runtime("builtins", "int")
+        tests = [ast.Compare(_call(kind, value), [ast.Is()], [integer]) for value in values]
+        return tests[0] if len(tests) == 1 else ast.BoolOp(ast.And(), tests)
+
     def _primitive(self, node):
-        operator = node.operator
-        arguments = [self.emit(argument) for argument in node.arguments]
+        if self.integer_region or node is self.validated_test:
+            return self._operator(node.operator, list(map(self.emit, node.arguments)))
+
+        # Version only a pure tree of locals and literals. No user code can
+        # run between the guards and reads. Emit a single fallback for the
+        # tree so nested expressions never multiply the generated code.
+        unknown = {}
+
+        def native(arg):
+            if type(arg) is ir.LocalRef and not arg.variable.boxed:
+                value = self._local(arg.variable)
+                if arg.variable not in self.native_numbers:
+                    unknown[arg.variable] = value
+                return value
+            if type(arg) is ir.Const and arg.literal_builder is None and type(arg.value) in (int, float):
+                return self.emit(arg)
+            if type(arg) is ir.Primitive and arg.operator in _OPERATORS:
+                return tree(arg)
+            return None
+
+        def tree(expr):
+            args = []
+            for arg in expr.arguments:
+                value = native(arg)
+                if value is None or len(unknown) > 3:
+                    return None
+                args.append(value)
+            return self._operator(expr.operator, args)
+
+        fast = tree(node)
+        if fast is None:
+            return self._checked(node, self.emit)
+        if not unknown:
+            return fast
+
+        def slow(arg):
+            return self._checked(arg, slow) if type(arg) is ir.Primitive else self.emit(arg)
+
+        return ast.IfExp(self._integer_guard(unknown.values()), fast, slow(node))
+
+    def _checked(self, node, emit):
+        fn = self._runtime("ocotillo.runtime.arithmetic", PRIMITIVES[node.operator].__name__)
+        return _call(fn, *map(emit, node.arguments))
+
+    @staticmethod
+    def _operator(operator, arguments):
         if operator in _OPERATORS:
             if len(arguments) == 1:
                 return ast.UnaryOp(ast.USub(), arguments[0])
@@ -1923,8 +2026,7 @@ class Emitter:
         ), node)
         # A named let's final counter is the bound, including an empty range.
         finish = self._at(ast.Assign([self.target(counter)], bound), node)
-        # Non-integer bounds may have custom comparison behavior. Invert the
-        # actual comparison if needed, rather than substituting a new one.
+        # Preserve the original comparison and its numeric domain on a miss.
         condition = self._test(node.body.test)
         self.flush(out)
         if not plan.test_continues:
@@ -1937,6 +2039,28 @@ class Emitter:
         out.append(self._at(ast.If(guard, [native, finish], [fallback]), node))
         self._statement(plan.result, out, tail)
 
+    def _validate_loop_test(self, loop, out):
+        # The first comparison always runs, even for an empty range. Hoist
+        # just its stable local bound. This gives no new facts about uses
+        # elsewhere (equality can accept complex values, for example).
+        if type(loop.body) is not ir.If or self.debug_names:
+            return None
+        test = loop.body.test
+        if (type(test) is not ir.Primitive or test.operator not in _COMPARISONS
+                or len(test.arguments) != 2 or not all(type(a) is ir.LocalRef for a in test.arguments)):
+            return None
+        first, second = (a.variable for a in test.arguments)
+        bound = second if first in self.native_numbers else first
+        if (bound.assigned or bound.boxed or bound in loop.parameters
+                or bound in self.native_numbers
+                or (first not in self.native_numbers and second not in self.native_numbers)):
+            return None
+        check = "check_number" if test.operator == "==" else "check_real"
+        fn = self._runtime("ocotillo.runtime.arithmetic", check)
+        who = "=" if test.operator == "==" else test.operator
+        out.append(self._at(ast.Expr(_call(fn, self._local(bound), ast.Constant(who))), test))
+        return test
+
     def _loop_body(self, node, out, tail):
         """Emit a simple loop after its initial values have been bound."""
         saved = self.nonnegative_indices
@@ -1945,6 +2069,10 @@ class Emitter:
         inductions = (frozenset() if self.debug_names else
                       loop_analysis.nonnegative_inductions(node))
         self.nonnegative_indices = saved | inductions
+        previous = self.native_numbers
+        saved_test = self.validated_test
+        if not self.debug_names:
+            self.native_numbers = loop_analysis.numeric_inductions(node, previous)
         self.depth += 1
         try:
             plan = (None if self.versioning_loop else
@@ -1952,12 +2080,15 @@ class Emitter:
             if plan is not None:
                 self._counted_loop(node, plan, out, tail)
             else:
+                self.validated_test = self._validate_loop_test(node, out)
                 work = []
                 self._statement(node.body, work, _LoopTail(node, tail))
                 out.append(self._while(node, work))
                 tail.after(out)
         finally:
             self.nonnegative_indices = saved
+            self.native_numbers = previous
+            self.validated_test = saved_test
             self.depth -= 1
 
     def _loop(self, node, out, tail):

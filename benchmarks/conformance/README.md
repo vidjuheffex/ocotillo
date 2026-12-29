@@ -1,5 +1,31 @@
 # R7RS-small audit after shared CPS
 
+## Numeric and equality follow-up
+
+The original observations in sections 3 and 4 below describe the merged
+#184 baseline. The numeric changes in #186 address roadmap items 4 and 5.
+Run [values.py](values.py) for the diagnostic matrix and
+`python -m unittest tests.test_cps_parity tests.test_numeric_runtime tests.test_hashing`
+for executable expectations. The diagnostics include unrelated operations
+that remain outside the JavaScript subset.
+
+| Probe | Result after the change |
+|---|---|
+| `(= #t 1)`, `(= "abc" "abc")`, `(+ "a" "b")`, `(* "a" 3)`, `(+ #t 1)`, `(< "a" "b")` | Catchable numeric domain errors on both targets |
+| `(equal? #t 1)`, `(eqv? #f 0)` | Both false |
+| `(= 1 1.0)`, `(eqv? 1 1.0)`, `(eqv? (+ 1 1.0) 2.0)` | True, false, true with or without an unrelated rational literal |
+| `(= 1/10 0.1)`, `(= 9007199254740993 9007199254740992.0)` | Both false without rounding the exact side |
+| `(truncate-remainder 3/2 2)`, `(floor-quotient #t 1)` | Rejected before conversion |
+| `(floor/ -5.0 2)` | Two inexact values, −3.0 and 1.0 |
+| `(max 2 +nan.0)`, `(min 2 +nan.0)` | Both return NaN |
+| Two distinct Python objects with a value-based `__eq__` | Distinct under `equal?` and as SRFI 69 keys, including inside a vector |
+
+R7RS §§6.1 and 6.2 distinguish valid equivalence results from numeric
+procedure domains. Signaling a domain error consistently is Ocotillo's
+policy for erroneous programs under §1.3.2. SRFI 128's default comparator
+continues to use mathematical equality for numbers. A default set can
+therefore coalesce 1 and 1.0 even when an `eqv?` table stores both.
+
 ## Results after the first three fixes
 
 The investigation below records the original #184 baseline. Repeating the

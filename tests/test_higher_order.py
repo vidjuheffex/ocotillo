@@ -113,6 +113,9 @@ class HigherOrderTests(unittest.TestCase):
             def __add__(self, acc):
                 return acc + 10
 
+        with self.assertRaisesRegex(TypeError, "expected a number"):
+            total(scheme_list(1, Element(), 2))
+        env["_Zplus_"] = lambda item, acc: item + acc
         self.assertEqual(total(scheme_list(1, Element(), 2)), 13)
         env["_Zplus_"] = lambda item, acc: item - acc
         self.assertEqual(total(scheme_list(3, 4)), 1)

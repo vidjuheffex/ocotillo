@@ -3,19 +3,22 @@
 import re
 
 from ocotillo.lang.javascript_dynamic import CONTROL, LAZY, RECORDS
-from ocotillo.lang.javascript_numbers import NUMBERS, NUMERIC
+from ocotillo.lang.javascript_numbers import EQUAL, NUMBERS, NUMERIC
 
 # Fixed unary is the most common primitive signature. None means no upper bound.
 _ARITY = {
-    **dict.fromkeys(("+", "*", "list", "append", "vector", "vector-append",
+    **dict.fromkeys(("+", "*", "gcd", "lcm", "list", "append", "vector", "vector-append",
                      "string", "string-append"), (0, None)),
-    **dict.fromkeys(("-", "/"), (1, None)),
-    **dict.fromkeys(("apply", "for-each", "map", "string=?"), (2, None)),
+    **dict.fromkeys(("-", "/", "max", "min"), (1, None)),
+    **dict.fromkeys(("apply", "for-each", "map", "string=?", "=", "<", ">", "<=", ">="), (2, None)),
     **dict.fromkeys(("make-vector", "make-string", "make-list"), (1, 2)),
     **dict.fromkeys(("vector-copy", "vector->list", "string-copy", "string->list",
                      "string->vector", "vector->string"), (1, 3)),
     **dict.fromkeys(("cons", "set-car!", "set-cdr!", "list-ref", "vector-ref",
-                     "string-ref", "make-rectangular"), (2, 2)),
+                     "string-ref", "make-rectangular", "eq?", "eqv?", "equal?",
+                     "floor-quotient", "floor-remainder", "truncate-quotient",
+                     "truncate-remainder", "quotient", "remainder", "modulo",
+                     "floor/", "truncate/", "expt"), (2, 2)),
     **dict.fromkeys(("vector-set!", "string-set!", "substring"), (3, 3)),
 }
 
@@ -52,6 +55,7 @@ HELPERS = {
     return s.chars;
 }""",
     "numbers": NUMBERS,
+    "equal": EQUAL,
     "control": CONTROL,
     "lazy": LAZY,
     "records": RECORDS,
@@ -107,9 +111,6 @@ PROCEDURES = {
     for(let i=0; i<n; i++) $call(f,...arrays.map(a=>a[i]));
 }""",
     "apply": "(f,...args)=>new $bounce(f,args.slice(0,-1).concat($array(args.at(-1))))",
-    "+": "(...xs)=>xs.reduce((a,b)=>a+b,0n)",
-    "*": "(...xs)=>xs.reduce((a,b)=>a*b,1n)",
-    "-": "(x,...xs)=>xs.length ? xs.reduce((a,b)=>a-b,x) : -x",
     "not": "x=>x===false",
     "cons": "(a,d)=>new $pair(a,d)",
     "car": "p=>$requirepair(p).car",

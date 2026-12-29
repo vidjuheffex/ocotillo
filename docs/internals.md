@@ -111,7 +111,9 @@ callback entries when needed.
 ## What the compiler emits
 
 The recursive `fib` procedure in the [benchmarks](benchmarks.md#results)
-compiles to essentially the same code as the hand-written Python function.
+checks its argument type and procedure binding once at entry. The private
+integer path then recurses with native Python arithmetic. Calling a saved
+alias after rebinding `fib` takes the checked path and sees the new binding.
 The following examples show how `ocotillo/lang/emit.py` translates common
 Scheme forms into Python.
 
@@ -123,10 +125,19 @@ Scheme forms into Python.
   argument, `if` is a conditional expression and `let` binds with `:=`. A
   `lambda` there is a `def` just before the statement, named `lambda_`.
   A documentation string is the `def`'s docstring.
-- `+`, `-`, and `*` with two or more arguments (and `(- x)`) are Python
-  operators, as are `=`, `<`, `>`, `<=`, and `>=` with two arguments, or
-  more when every argument is a variable or number. None of these
-  arithmetic specializations applies once the name is rebound.
+- For resolved arithmetic and comparison bindings, the emitter uses
+  native operators on proven integer or float operands. It checks every
+  back edge before trusting a loop accumulator and can validate a stable
+  bound once before the first comparison. A small tree of locals and
+  literals can share an integer guard. Calls, boxed reads and effects stay
+  in the checked path. In particular, every operand of a chained comparison
+  runs even when its first two values already decide the answer.
+- First-class numeric procedures, failed guards and persistent Python
+  entries share `runtime/arithmetic.py`. This includes saved binary returns
+  and compacted folds. The type check precedes host dispatch so a Python
+  subclass cannot supply an implicit arithmetic operation. An explicit
+  call like `(operator..add a b)` with dot syntax enabled retains Python
+  semantics. For Scheme strings use `string-append`.
 - Inside procedures, direct calls to the pair primitives from `(scheme base)`
   check the current procedure against the runtime binding. A matching
   `cons` constructs a `Pair` directly. `pair?` uses Python's `isinstance`,
