@@ -12,6 +12,7 @@ from ocotillo import names as identifiers
 from ocotillo.lang import cps as shared, ir
 from ocotillo.lang.expand import Expander, define_syntax, import_spec
 from ocotillo.lang.javascript_control import PUBLIC, NeedsContinuations, render
+from ocotillo.lang.javascript_ffi import CALLBACK, FFI_PROCEDURES
 from ocotillo.lang.javascript_numbers import NUMERIC
 from ocotillo.lang.javascript_runtime import HELPERS, PROCEDURES, checked, formals, prelude
 from ocotillo.lang.module import Compiler, _import_plan, install_import
@@ -45,8 +46,25 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
     modules = {}
     pending = set()
     declarations = []
+    imports = []
 
     def link(root):
+        # A target-specific library exposing a native ES module namespace.
+        if isinstance(root, tuple) and root[:2] == ("ocotillo", "javascript") and len(root) == 3:
+            if module_exports is None:
+                raise NotImplementedError("JavaScript module imports require compile_javascript")
+            if not isinstance(root[2], str):
+                raise SyntaxError("JavaScript module specifier must be an identifier")
+            if root not in modules:
+                specifier = identifiers.demunge(root[2])
+                if not specifier:
+                    raise SyntaxError("empty JavaScript module specifier")
+                index = len(imports)
+                imports.append(f"import * as host{index} from {json.dumps(specifier)};")
+                used["ffi"] = HELPERS["ffi"]
+                declarations.append(f"const namespace{index} = $ffi.wrap(host{index});")
+                modules[root] = {"namespace": f"namespace{index}"}
+            return modules[root]
         if root in pending:
             raise ImportError(f"cyclic JavaScript import: {root!r}")
         if root not in modules:
@@ -59,7 +77,7 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
                 path = found.path
                 sources[root] = path.read_text(encoding="utf-8")
             try:
-                code, exports, private, bindings = _compile(
+                code, exports, private, bindings, external = _compile(
                     sources[root], used, link, homes, cps, path, root
                 )
             except (NotImplementedError, ImportError, SyntaxError) as error:
@@ -70,7 +88,7 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
             label = f"lib{len(modules)}"
             declarations.append(f"const {label} = {code};")
             slots = {key: f"{label}[{i}]" for i, key in enumerate(private)}
-            homes[repr(root)] = slots, bindings
+            homes[repr(root)] = external | slots, bindings
             modules[root] = {key: slots.get(item, item) for key, item in exports.items()}
         return modules[root]
 
@@ -89,7 +107,8 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
     exports = [f"{names[0]} as default"]
     exports.extend(f"{name} as {json.dumps(public)}"
                    for name, public in zip(names[1:], module_exports, strict=True))
-    return f"const [{', '.join(names)}] = {expression};\nexport {{ {', '.join(exports)} }};\n"
+    prefix = "".join(line + "\n" for line in imports)
+    return prefix + f"const [{', '.join(names)}] = {expression};\nexport {{ {', '.join(exports)} }};\n"
 
 
 def _compile(source, used, link, homes, cps, filename, library=None, *, module_exports=None):
@@ -107,6 +126,11 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
             if len(root) < 2:
                 raise SyntaxError("missing import set")
             root = root[1]
+        if root == ("ocotillo", "javascript"):
+            properties = {identifiers.munge(proc): proc for proc in FFI_PROCEDURES}
+            local, _, _ = _import_plan(spec, properties=properties)
+            bindings.update(local)
+            return
         if root not in (("scheme", "base"), ("scheme", "char"), ("scheme", "complex"),
                         ("scheme", "lazy"), ("scheme", "case__lambda")):
             local, _, _ = _import_plan(spec, properties=link(root))
@@ -203,12 +227,34 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
         return f"{helper('call')}({function}{', ' if args else ''}{args})"
 
     def procedure(proc):
+        if proc in FFI_PROCEDURES:
+            key = f"foreign{list(FFI_PROCEDURES).index(proc)}"
+            operation, minimum, maximum = FFI_PROCEDURES[proc]
+            helper("ffi")
+            if proc == "js->scheme":
+                # Host Numbers are inexact even when no numeric literals
+                # in the Scheme program require the wider runtime.
+                helper("numbers")
+            if proc == "js-callback":
+                driver = f"{helper('control')}.invoke" if cps else helper("call")
+                used["callback"] = f"{CALLBACK}({driver})"
+                fn = "$callback"
+            else:
+                fn = f"$ffi.{operation}"
+            expression = f"(k,...args)=>new $bounce(k,[{fn}(...args)])" if cps else fn
+            limit = "Infinity" if maximum is None else maximum
+            used[key] = f"$checked(({expression}),{minimum},{limit},{int(cps)})"
+            return "$" + key
         key = f"proc{list(PROCEDURES).index(proc)}"
         if proc in NUMERIC and proc not in ("+", "-", "*"):
             helper("numbers")
 
         def body(wide):
             expression = NUMERIC[proc] if wide and proc in NUMERIC else PROCEDURES[proc]
+            if "ffi" in used and proc in NUMERIC and proc not in (
+                "number?", "complex?", "real?", "rational?", "integer?", "exact-integer?",
+            ):
+                expression = f"(...args)=>{{$ffi.assertOperands(args);return ({expression})(...args);}}"
             if not cps:
                 return expression
             if proc == "apply":
@@ -226,9 +272,14 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
             raise NotImplementedError(f"JavaScript primitive: {op}")
         key = f"binary{OPERATORS.index(op)}"
         operator = "===" if op == "==" else op
-        used[key] = lambda wide: (
-            f"(a,b)=>$numbers.op('{op}',a,b)" if wide else f"(a,b)=>a {operator} b"
-        )
+
+        def body(wide):
+            value = f"$numbers.op('{op}',a,b)" if wide else f"a {operator} b"
+            if "ffi" in used:
+                return ("(a,b)=>{if($ffi.isForeign(a)||$ffi.isForeign(b))"
+                        f"throw TypeError('opaque JavaScript value; use js->scheme');return {value};}}")
+            return f"(a,b)=>{value}"
+        used[key] = body
         return f"${key}({left},{right})"
 
     def emit(node):
@@ -241,10 +292,11 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
                 slots, original = homes[m]
                 if v in slots:
                     return slots[v]
-                if original.get(v) not in PROCEDURES:
+                if original.get(v) not in PROCEDURES and original.get(v) not in FFI_PROCEDURES:
                     raise NotImplementedError(f"JavaScript macro reference: {v}")
                 return procedure(original[v])
-            case ir.GlobalRef(module=None, name=v) if v not in globals_ and bindings.get(v) in PROCEDURES:
+            case ir.GlobalRef(module=None, name=v) if v not in globals_ and (
+                    bindings.get(v) in PROCEDURES or bindings.get(v) in FFI_PROCEDURES):
                 return procedure(bindings[v])
             case ir.LocalRef(variable=v):
                 return name(v)
@@ -339,6 +391,8 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
                 exports[public] = compiler.module.macros[internal]
             elif internal in external:
                 exports[public] = external[internal]
+            elif bindings.get(internal) in FFI_PROCEDURES:
+                exports[public] = procedure(bindings[internal])
             else:
                 raise NotImplementedError(f"unsupported library export: {public}")
         if all(isinstance(item, str) for item in exports.values()):
@@ -375,4 +429,4 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
         plan = shared.lower_program(nodes, resolve)
         result = render(plan, emit, name, operation, helper, result, completion=completion)
     statements.append(f"return {result};")
-    return "(() => {\n" + "\n".join(statements) + "\n})()", exports, private, bindings
+    return "(() => {\n" + "\n".join(statements) + "\n})()", exports, private, bindings, external
