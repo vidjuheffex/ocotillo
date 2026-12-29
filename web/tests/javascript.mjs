@@ -17,7 +17,7 @@ try {
         ["arith", ["count-down", "constant"]],
         ["control", ["loop", "save", "resume", "catch"]],
         ["ffi", []],
-        ["ffi-dom", ["click-count"]],
+        ["ffi-dom", ["click-count", "disconnect"]],
     ]) {
         const file = join(output, name + ".mjs");
         execFileSync("uv", ["run", "--locked", "ocotillo", "build",
@@ -51,6 +51,8 @@ try {
         const dom = await import("/ffi-dom.mjs");
         const button = document.getElementById("scheme-button");
         button.click();
+        button.click();
+        dom.disconnect();
         button.click();
         const saved = cps.save();
         let boundary;

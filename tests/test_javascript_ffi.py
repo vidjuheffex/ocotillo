@@ -101,6 +101,20 @@ class JavaScriptFFITests(unittest.TestCase):
         with self.assertRaisesRegex(NotImplementedError, "require compile_javascript"):
             compile_expression(source)
 
+    def test_shared_dot_syntax_keeps_scheme_lazy_internal(self):
+        source = """(import (scheme base) (scheme lazy) (ocotillo javascript))
+            (define promised (delay (+ 40 2)))
+            (force promised)"""
+        js = compile_javascript(source)
+        self.assertNotIn("import *", js)
+        self.assertNotIn("$ffi", js)
+        self.assertEqual(self.run_module(source), "42")
+        self.assertEqual(self.run_module(IMPORTS + """
+            (import (scheme lazy))
+            (define promised (delay (call-method (make-object host.Counter 40) "add" 2)))
+            (force promised)
+        """), "42")
+
     def test_dot_syntax_is_opt_in_and_hygienic(self):
         self.assertEqual(self.run_module("""
             (import (scheme base) (except (ocotillo javascript) dot-syntax))

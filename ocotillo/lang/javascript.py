@@ -58,10 +58,11 @@ def _lower_dot(nodes, native):
             case ir.Call(function=ir.Attribute(value=base, attributes=attrs), keywords=None):
                 return method_call(path(visit(base), attrs[:-1]), attrs[-1], node.arguments,
                               tail=node.tail)
-            case ir.Call(function=ir.PyRef(constant=False, module=module, attributes=attrs), keywords=None):
+            case ir.Call(function=ir.PyRef(constant=False, module=module, attributes=attrs) as ref,
+                         keywords=None) if shared.internal_control(ref) is None:
                 return method_call(path(native(module), attrs[:-1]), attrs[-1], node.arguments,
-                              tail=node.tail)
-            case ir.PyRef(constant=False, module=module, attributes=attrs):
+                                   tail=node.tail)
+            case ir.PyRef(constant=False, module=module, attributes=attrs) if shared.internal_control(node) is None:
                 return path(native(module), attrs)
             case ir.Attribute(value=base, attributes=attrs):
                 return path(visit(base), attrs)
@@ -254,7 +255,8 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
         return ir.GlobalRef(specifier, "$javascript-native")
 
     if any(isinstance(node, (ir.Attribute, ir.SetAttribute, ir.MethodCall))
-           or isinstance(node, ir.PyRef) and not node.constant
+           or (isinstance(node, ir.PyRef) and not node.constant
+               and shared.internal_control(node) is None)
            for node in shared.children(nodes)):
         nodes = _lower_dot(nodes, native)
     names = {}

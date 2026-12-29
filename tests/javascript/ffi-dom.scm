@@ -12,3 +12,5 @@
 (.addEventListener button "click" clicked)
 (.appendChild document.body button)
 (define (click-count) count)
+(define (disconnect)
+  (.removeEventListener button "click" clicked))
