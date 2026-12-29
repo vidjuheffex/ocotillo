@@ -252,6 +252,34 @@ def _compile(plan, globals_, fixed, compact):
             return atom(item, indent)
 
         match node:
+            case cps.TailLoop(body, calls):
+                for i in range(calls):
+                    lines.append(f"{indent}back{i} = None")
+                lines.append(f"{indent}while True:")
+                block(body, indent + "    ")
+            case cps.Repeat(parameters, operands):
+                if parameters:
+                    params = ", ".join(map(name, parameters))
+                    values = ", ".join(map(get, operands))
+                    lines.append(f"{indent}{params} = {values}")
+                lines.append(f"{indent}continue")
+            case cps.LoopCall(index, call, immediate):
+                target = get(call.operator)
+                args = ", ".join(map(get, call.operands))
+                k = call.continuation
+                # A join can observe this iteration only after we leave
+                # the loop. No driver runs before the identity check.
+                back = f"back{index}"
+                lines.append(f"{indent}if {back} is None:")
+                join = atom(k, indent + "    ")
+                lines.append(f"{indent}    {back} = {join}")
+                lines.append(f"{indent}if depth >= {_SEGMENT_DEPTH}:")
+                lines.append(f"{indent}    return {target}.start, (0, {back}, {args})")
+                lines.append(f"{indent}step = {target}.start(depth + 1, {back}, {args})")
+                lines.append(f"{indent}if step[0] is not {back}:")
+                lines.append(f"{indent}    return step")
+                lines.append(f"{indent}{name(k.parameter)}, = step[1]")
+                block(immediate, indent)
             case cps.FoldLoop(operator=op, parts=parts):
                 namespace.update(packed=_Pending, operation=_BINARY[op])
                 lines.append(f"{indent}pending = []")
@@ -350,7 +378,7 @@ class _RecordingEmitter(Emitter):
         return statements
 
 
-def compile_module(source, *, regions=True, compact=True, loops=True):
+def compile_module(source, *, regions=True, compact=True, loops=True, outer=True):
     """Closed definitions with direct-only initializers. Select after linking."""
     compiler = Compiler()
     compiler.bootstrap()
@@ -391,7 +419,9 @@ def compile_module(source, *, regions=True, compact=True, loops=True):
                 return _BY_ID.get(id(getattr(control_runtime, attr, None)))
         return None
 
-    plans = {name: cps.lower(definitions[name], resolve) for name in selected}
+    loop_targets = fixed if compact and loops and outer else None
+    plans = {name: cps.lower(definitions[name], resolve, loop_targets=loop_targets)
+             for name in selected}
     if compact and loops:
         plans = cps.fold_loops(plans, fixed)
     for name, plan in plans.items():

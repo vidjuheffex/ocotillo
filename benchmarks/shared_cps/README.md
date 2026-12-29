@@ -70,8 +70,29 @@ The pass requires fixed bindings and checks arity. It excludes rest
 parameters, assigned parameters and mixed operators within a cycle. A
 closure, unknown call or complex join ends the loop before that expression
 runs. Inlining at most one sibling bounds code duplication. Use `loops=False`
-to isolate the effect with compact frames still enabled. `regions=False`
-continues to disable the direct-region guard independently.
+to disable both loop optimizations with compact frames still enabled.
+`regions=False` disables the direct-region guard independently.
+
+### Named loops and immediate returns
+
+The shared pass recognizes tail-only named lets with unassigned parameters.
+A `Repeat` updates all loop arguments simultaneously. A `LoopCall` keeps
+the original CPS call alongside a straight-line path back to the loop.
+It applies to a fixed procedure when its return point leads directly to
+the next iteration. Creating a closure, capturing a continuation or
+calling an unknown procedure ends the optimized path.
+
+Python creates one return closure per reached call site in each activation.
+The callee returns a trampoline step. When the step targets that exact
+closure, the caller consumes the result locally and continues. The driver
+has not run yet, so no capture has seen the closure. Any other step leaves
+the activation immediately. Its locals now remain available to the original
+return point, even if it is resumed repeatedly. The next iteration after a
+transfer runs in a fresh activation. The existing native depth limit still
+forces a trampoline step at the boundary.
+
+Use `outer=False` to retain the inner fold optimization and disable only
+this named-loop transformation.
 
 ### Dynamic extents
 
@@ -124,10 +145,10 @@ branch's return point once. There are three integration requirements.
 ## Measured cost
 
 Linux x86-64, CPython 3.14.11, CPU 4. Ratios are medians of three process
-medians of paired samples. [Current results and profiles](loops.txt)
+medians of paired samples. [Current results and profiles](outer.txt)
 include both the standard comparison and the additional controls. For
-history see [5fe6b12](optimized.txt) and the [wall](results.txt) and
-[CPU](cpu.txt) measurements at b6f298a.
+history see [3a00fe6](loops.txt), [5fe6b12](optimized.txt) and the
+[wall](results.txt) and [CPU](cpu.txt) measurements at b6f298a.
 
 ### Standard comparison
 
@@ -139,24 +160,49 @@ escape-only**. Bold entries exceed their budget.
 
 | Workload | Alone | Mixed |
 | --- | ---: | ---: |
-| Fibonacci | 0.9862 | 0.9843 |
-| Self tail calls | 0.9476 | **1.0659** |
-| Sieve | 0.9736 | **1.0728** |
-| Closures | 0.9875 | 0.9996 |
-| Callbacks | **1.0774** | **1.0911** |
-| Map and fold | 0.9817 | 0.9886 |
-| Escape-only search | 0.9833 | 0.9422 |
+| Fibonacci | 1.0058 | **1.0503** |
+| Self tail calls | 0.9524 | 1.0357 |
+| Sieve | 0.9292 | 1.0016 |
+| Closures | 0.9970 | 0.9760 |
+| Callbacks | **1.1187** | **1.0633** |
+| Map and fold | 0.9637 | 1.0342 |
+| Escape-only search | 0.9769 | 1.0081 |
 
-The guarded recursive workload measured 1.0048× stock. Forcing CPS on
-the same workload measured 2.8022× stock, previously 5.9181×. This
+The guarded recursive workload measured 0.9646× stock. Forcing CPS on
+the same workload measured 1.8939× stock, previously 2.8022×. This
 workload does 500 depth-12 walks and never takes its capture branch.
-A shallow resume measured 1.01 µs. Re-entry through a parameter, wind
-hooks and a continuable raise took 14.55 µs, including the Scheme work.
+A shallow resume measured 0.98 µs. Re-entry through a parameter, wind
+hooks and a continuable raise took 13.73 µs, including the Scheme work.
 
-### Isolating loop formation
+### Isolating outer dispatch
 
-The paired experiment disables direct regions in both variants. The only
-difference is `loops=False` versus `loops=True`. It checks the value and
+The paired experiment keeps folds enabled and direct regions disabled,
+varying only `outer`. Each process alternates 32 measured pairs of eight
+calls after four warmup pairs. Each call runs 500 iterations. The
+capture cases check two independent resumes and count visits in the
+remaining suffix. The columns show median microseconds and the median
+paired ratio. Individual pairs determine the ratio, so it can differ
+from the quotient of the time columns.
+
+| Case | Previous dispatch | Local returns | Paired ratio | Functions created |
+| --- | ---: | ---: | ---: | ---: |
+| Depth-12 walks, no capture | 780.61 | 571.14 | 0.6996 | 501 → 2 |
+| Capture at index 250 | 331.84 | 135.36 | 0.3856 | 501 → 3 |
+| Capture every iteration | 991.58 | 987.79 | 1.0418 | 501 → 501 |
+
+A separate instruction trace counts executed `MAKE_FUNCTION` instructions
+in `run` and its nested code. It excludes the callee and does not measure
+total memory allocations. The no-capture case creates the named procedure
+and one join. The profile shows one loop entry and zero join calls,
+previously 501 entries and 500 join calls. The 500 inner calls still run.
+With a capture on every iteration, no join can be reused. The paired
+median was 4.18% slower, with process ratios from 0.9786 to 1.0705.
+
+### Earlier inner-loop experiment at 3a00fe6
+
+The original paired experiment disables direct regions and holds outer
+dispatch constant. The harness now passes `outer=False` explicitly to
+preserve that comparison. It checks the value and
 visit counter after each batch. Walk captures at depth zero. Resume
 invokes the same saved continuation repeatedly without replaying the walk.
 Columns show median microseconds. The last column uses individual paired
@@ -174,8 +220,8 @@ The shallow walk was inconclusive. Process-level ratios ranged from
 0.8671 to 1.1056. The forced workload and depth-100 resumes improved in
 all three processes. In the separate cProfile run, generated `f0` calls
 fell from 6,501 to 501 per forced workload. The 6,000 replaced calls
-became list appends. The driver still dispatches the outer loop and
-its joins.
+became list appends. That revision still dispatched the outer loop and
+its joins through the driver.
 
 At depth 10,000, median traced allocations still live after capture fell
 from 1,022,936 to 391,320 bytes. Peak traced memory fell from 1,023,256
@@ -186,7 +232,7 @@ and exclude allocations made before tracing.
 ### Direct-path controls
 
 The focused suite checks code equality for direct procedure bodies and
-their trampoline wrappers in all 14 configurations. The four misses
+their trampoline wrappers in all 14 configurations. The three misses
 above did not reproduce in a separate controlled run. This leaves the
 standard budget checks open. Repeat on a quiet host before claiming
 a 2% margin.
@@ -198,9 +244,8 @@ same calls with GC enabled. The table shows wall ratios.
 
 | Workload | Stock / stock | Alone | Mixed |
 | --- | ---: | ---: | ---: |
-| Callbacks | 0.9993 | 0.9951 | 0.9851 |
-| Sieve | 0.9927 | 1.0016 | 0.9993 |
-| Self tail calls | 1.0155 | 1.0098 | 1.0059 |
+| Callbacks | 1.0017 | 0.9640 | 1.0296 |
+| Fibonacci | 1.0128 | 1.0029 | 1.0024 |
 
 Earlier map/fold misses also varied across runs, including between two
 stock copies. The default map/fold diagnostic additionally runs with GC
@@ -209,15 +254,15 @@ disabled to help identify collection effects.
 ### Reproduction
 
 Run from the updated checkout, substituting an available CPU for 4.
-Profiling and allocation tracing are separate from the timed samples.
+Profiling and instruction tracing are separate from the timed samples.
 
 ```sh
 for i in 1 2 3; do
-    taskset -c 4 python3.14 -m benchmarks.shared_cps.fold_loops
+    taskset -c 4 python3.14 -m benchmarks.shared_cps.outer
     taskset -c 4 python3.14 -m benchmarks.shared_cps.compare
     taskset -c 4 python3.14 - <<'PYTHON'
 from benchmarks.shared_cps.mapfold import compare
-for name in ("callbacks", "sieve", "selftail"):
+for name in ("callbacks", "fib"):
     compare(workload=name, gc_modes=(True,))
 PYTHON
 done

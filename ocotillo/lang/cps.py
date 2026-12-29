@@ -217,7 +217,7 @@ def transition(active, target):
     return active, tuple(entering)
 
 
-def lower(procedure, resolve):
+def lower(procedure, resolve, *, loop_targets=None):
     """Lower expanded Scheme. A tail call receives its caller's continuation."""
     from itertools import count
     ids = count()
@@ -272,6 +272,8 @@ def lower(procedure, resolve):
                 return bind(node.values, lambda vs: Transfer(fn, k, vs))
             case ir.NamedLet() if not node.tag.assigned:
                 fn = function(node.parameters, node.body, node.tag)
+                if node.loop and loop_targets is not None:
+                    fn = _tail_loop(fn, loop_targets)
                 return bind(node.values, lambda vs: Transfer(fn, k, vs))
             case ir.SetLocal(variable=v) | ir.SetGlobal(name=v, module=None):
                 return bind([node.value], lambda vs: Store(v, vs[0], k))
@@ -280,6 +282,80 @@ def lower(procedure, resolve):
     if not isinstance(procedure, ir.Lambda) or procedure.keywords:
         raise NotImplementedError("CPS requires a positional procedure")
     return function(procedure.parameters, procedure.body, rest=procedure.rest)
+
+
+@dataclass(frozen=True, slots=True)
+class TailLoop:
+    """A named loop with local back edges and optional immediate returns."""
+    body: object
+    calls: int
+
+
+@dataclass(frozen=True, slots=True)
+class Repeat:
+    parameters: tuple
+    operands: tuple
+
+
+@dataclass(frozen=True, slots=True)
+class LoopCall:
+    """Keep the original return point for any transfer out of this iteration."""
+    index: int
+    call: Transfer
+    immediate: object
+
+
+def _tail_loop(fn, fixed):
+    """Replace only paths that can reuse the iteration's local bindings.
+
+    A closure, capture or indirect call ends the optimized path. A fixed
+    call can continue locally if it returns straight to its join. Otherwise
+    the original join runs with this iteration's locals and a fresh loop
+    activation handles the next iteration.
+    """
+    parent, *params = fn.parameters
+    if any(v.assigned for v in params):
+        return fn
+    returns = {parent}
+    self_refs = set()
+    callees = set()
+    repeats = calls = 0
+
+    def visit(node, in_join=False):
+        nonlocal repeats, calls
+        match node:
+            case Resume(Join(v, body), x) if isinstance(
+                x, (ir.Const, ir.LocalRef, ir.GlobalRef, Temp, Primitive, Control)
+            ):
+                if isinstance(x, Temp) and x in returns:
+                    returns.add(v)
+                if isinstance(x, ir.LocalRef) and x.variable is fn.tag:
+                    self_refs.add(v)
+                if isinstance(x, ir.GlobalRef) and x.module is None and x.name in fixed:
+                    callees.add(v)
+                return Resume(Join(v, visit(body, in_join)), x)
+            case Store(loc, value, Join(v, body)):
+                return Store(loc, value, Join(v, visit(body, in_join)))
+            case Branch(test, yes, no) if not in_join:
+                return Branch(test, visit(yes), visit(no))
+            case Transfer(Temp() as op, Temp() as k, args) if (
+                op in self_refs and k in returns and len(args) == len(params)
+            ):
+                repeats += 1
+                return Repeat(tuple(params), args)
+            case Transfer(Temp() as op, Join(_, body), _) if not in_join and op in callees:
+                # Only duplicate a straight-line suffix ending in a back edge.
+                before = repeats
+                immediate = visit(body, True)
+                if repeats != before:
+                    calls += 1
+                    return LoopCall(calls - 1, node, immediate)
+        return node
+
+    body = visit(fn.body)
+    if not repeats:
+        return fn
+    return Function(fn.parameters, TailLoop(body, calls), fn.tag)
 
 
 @dataclass(frozen=True, slots=True)

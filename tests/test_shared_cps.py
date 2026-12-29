@@ -8,6 +8,122 @@ from ocotillo.runtime.control_runtime import ContinuationError
 
 
 class SharedControl(unittest.TestCase):
+    def test_outer_loop_return_sites(self):
+        from unittest.mock import patch
+
+        from benchmarks.shared_cps.compare import COLD
+        from ocotillo.lang import cps, python_cps
+
+        def plan(source, **options):
+            with patch.object(python_cps, "_compile", wraps=python_cps._compile) as emit:
+                compile_module(source, regions=False, **options)
+            # Inspect the named let after the initial operands are bound.
+            for call in emit.call_args_list:
+                node = call.args[0].body
+                while isinstance(node, cps.Resume) and isinstance(node.continuation, cps.Join):
+                    node = node.continuation.body
+                if isinstance(node, cps.Transfer) and isinstance(node.operator, cps.Function):
+                    return node.operator.body
+            self.fail("missing named let")
+
+        loop = plan(COLD)
+        self.assertIsInstance(loop, cps.TailLoop)
+        self.assertEqual(loop.calls, 1)
+        for option in ("compact", "loops", "outer"):
+            self.assertNotIsInstance(plan(COLD, **{option: False}), cps.TailLoop)
+        rebound = COLD + "(define (replace x) (set! left x))"
+        self.assertNotIsInstance(plan(rebound), cps.TailLoop)
+        mutable = COLD.replace("(loop (+ i 1)", "(loop (begin (set! i (+ i 1)) i)")
+        self.assertNotIsInstance(plan(mutable), cps.TailLoop)
+
+    def test_outer_loop_midpoint_escape(self):
+        from benchmarks.shared_cps.outer import workload
+
+        env, _ = compile_module(workload("(= i 250)"), regions=False)
+        result = Compiler(env).evaluate_source("""
+          (import (srfi 64))
+          (test-begin "outer loop re-entry")
+          (define runner (test-runner-current))
+          (test-equal 124750 (run))
+          (define original saved)
+          (test-equal 500 visits)
+          (test-equal 124501 (original 1))
+          (test-equal 749 visits)
+          (test-equal 124750 (run))
+          (test-equal 124503 (original 3))
+          (test-equal 124499 (saved -1))
+          (test-equal 1747 visits)
+          (test-end "outer loop re-entry")
+          (test-runner-fail-count runner)""", "<outer-loop>")
+        self.assertEqual(result, 0)
+
+    def test_outer_loop_distinct_sites_and_depth_fallback(self):
+        from unittest.mock import patch
+
+        source = """
+          (define saved #f)
+          (define value 1)
+          (define (work n)
+            (set! value (+ value 1))
+            (if (= n 5) (call/cc (lambda (k) (set! saved k) n)) n))
+          (define (run)
+            (let loop ((i 0) (a 3) (b 7))
+              (if (= i 9) (- a b)
+                  (if (< i 3)
+                      (loop (+ i 1) b (+ value (work a)))
+                      (loop (+ i 1) b (- a (work i)))))))"""
+        def outcomes(outer, limit):
+            with patch("ocotillo.lang.python_cps._SEGMENT_DEPTH", limit):
+                env, _ = compile_module(source, regions=False, outer=outer)
+            result = env["run"]()
+            self.assertEqual(env["value"], 10)
+            resume = env["saved"]
+            return result, resume(4), resume(20), env["value"]
+
+        reference = outcomes(False, 24)
+        self.assertEqual(reference[-1], 16)
+        self.assertEqual(outcomes(True, 24), reference)
+        self.assertEqual(outcomes(True, 0), reference)
+
+    def test_outer_loop_dynamic_reentry_with_pending_returns(self):
+        source = """
+          (define saved #f)
+          (define p (make-parameter 1))
+          (define seen 0)
+          (define (walk n)
+            (if (< n 0)
+                (parameterize ((p 10))
+                  (dynamic-wind (lambda () (set! seen (+ seen (p))))
+                    (lambda () (+ (p) (call/cc (lambda (k) (set! saved k) 1))))
+                    (lambda () (set! seen (+ seen (p))))))
+                (if (= n 0) 0 (- n (walk (- n 2))))))
+          (define (run)
+            (let loop ((i 0) (sum 0))
+              (if (= i 6) sum (loop (+ i 1) (+ sum (walk i))))))"""
+        for outer in (False, True):
+            env, _ = compile_module(source, regions=False, outer=outer)
+            self.assertEqual(env["run"](), -1)
+            resume = env["saved"]
+            self.assertEqual(resume(2), -2)
+            self.assertEqual(resume(5), -5)
+            self.assertEqual(env["seen"], 100)
+            self.assertEqual(env["p"](), 1)
+
+    def test_outer_loop_avoids_reusing_captured_locals(self):
+        env, _ = compile_module("""
+          (define saved #f)
+          (define first #f)
+          (define (run)
+            (let loop ((i 0))
+              (if (= i 0)
+                  (begin (set! first (lambda () i)) (loop (+ i 1)))
+                  (if (= i 5000)
+                      (call/cc (lambda (k) (set! saved k) 42))
+                      (loop (+ i 1))))))""", regions=False)
+        self.assertEqual(env["run"](), 42)
+        self.assertEqual(env["saved"](10), 10)
+        self.assertEqual(env["first"](), 0)
+
     def test_repeated_capture_after_loop_exit(self):
         env, _ = compile_module("""
           (define a #f)

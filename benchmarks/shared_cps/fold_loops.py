@@ -12,7 +12,7 @@ from ocotillo.lang.python_cps import compile_module
 def variants(source):
     envs = []
     for enabled in (False, True):
-        env, routes = compile_module(source, regions=False, loops=enabled)
+        env, routes = compile_module(source, regions=False, loops=enabled, outer=False)
         if any(env[key].direct is not None for key in routes):
             raise AssertionError("direct path enabled")
         envs.append(env)
