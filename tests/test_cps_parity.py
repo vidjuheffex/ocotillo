@@ -11,6 +11,27 @@ from ocotillo.lang.python_cps import compile_module, evaluate_program
 
 # The expression cases can also run inside a selected Python procedure.
 EXPRESSIONS = {
+    "mutual letrec retains caller": (42, """
+        (let ((saved #f))
+          (letrec ((even (lambda (n) (if (= n 0)
+                        (call/cc (lambda (k) (set! saved k) 0)) (odd (- n 1)))))
+                   (odd (lambda (n) (even (- n 1)))))
+            (let ((x (+ 2 (even 20000)))) (if (= x 2) (saved 40) x))))"""),
+    "internal definitions share locations": (42, """
+        (let ()
+          (define saved #f)
+          (define (take) (call/cc (lambda (k) (set! saved k) 0)))
+          (define n (take))
+          (define (again) (if (< n 2) (saved (+ n 1)) (+ 40 n)))
+          (again))"""),
+    "internal record survives reentry": (42, """
+        (let ()
+          (define-record-type box (make-box x) box? (x unbox put!))
+          (define b (make-box 40))
+          (define saved #f)
+          (define x (call/cc (lambda (k) (set! saved k) 0)))
+          (put! b (+ (unbox b) 1))
+          (if (= x 0) (saved 1) (if (box? b) (unbox b) 0)))"""),
     "multi-shot lexical locations": (42, """
         (let ((saved #f) (count 0))
           (let ((n (call/cc (lambda (k) (set! saved k) 0))))
@@ -200,6 +221,35 @@ EXPRESSIONS = {
 
 PROGRAMS = {
     **EXPRESSIONS,
+    "define-values with rest resumes consumers": (42, """
+        (define saved #f)
+        (define-values (x y . more)
+          (call/cc (lambda (k) (set! saved k) (values 0 1 2))))
+        (if (= x 0) (saved 39 1 2) (+ x y (car more)))"""),
+    "case-lambda first matching clause and rest": (42, """
+        (import (scheme base) (scheme case-lambda))
+        (define saved #f)
+        (define f (case-lambda
+                    ((x) (call/cc (lambda (k) (set! saved k) x)))
+                    ((x . rest) (+ x (car rest)))))
+        (let ((x (+ 1 (f 0)))) (if (= x 1) (saved 39) (f x 2)))"""),
+    "case-lambda arity error": (42, """
+        (import (scheme base) (scheme case-lambda))
+        (guard (e ((error-object? e) 42)) ((case-lambda ((x) x))))"""),
+    "forcing twice retains memoized result": (42, """
+        (import (scheme base) (scheme lazy))
+        (define saved #f)
+        (define n 0)
+        (define p (delay (call/cc (lambda (k) (set! saved k) 20))))
+        (let ((v (force p)))
+          (set! n (+ n 1))
+          (if (= n 1) (saved 100) (+ v (force p) n)))"""),
+    "delay-force follows long chains": (42, """
+        (import (scheme base) (scheme lazy))
+        (define (down n)
+          (delay-force (if (= n 0) (make-promise 42) (down (- n 1)))))
+        (define p (down 20000))
+        (if (promise? p) (force p) 0)"""),
     "initializer resumes remaining definitions": (42, """
         (define saved #f)
         (define x (call/cc (lambda (k) (set! saved k) 0)))

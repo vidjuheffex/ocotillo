@@ -615,8 +615,8 @@ class Compiler:
     def evaluate_source(self, source, filename, *, persistent=False, library_path=()):
         """Evaluate text and return its final result.
 
-        The experimental persistent mode gives the source one CPS return path.
-        Its first call sets up a per-compiler source library registry.
+        In persistent mode, select capturing forms for CPS and compile
+        ordinary procedures directly. The first call creates the library registry.
         """
         if persistent:
             from ocotillo.lang import cps_modules
@@ -679,6 +679,32 @@ class Compiler:
         reader = SourceReader(source, self.filename)
         return self._compile(list(reader), reader, mode, name)
 
+    def _unit(self, node, filename, line, mode):
+        emitter = self._emitter
+        statements = emitter.statements(node)
+        tree = ast.Module(statements, [])
+        value = (
+            mode in ("single", "eval")
+            and (mode == "single" or node.__class__ not in _EFFECTS)
+            and bool(statements)
+            and statements[-1].__class__ is ast.Expr
+        )
+        if value:
+            # A form echoes one value, its last node's, and
+            # that isn't known until the nodes before it ran.
+            kept = ast.Assign(
+                [ast.Name(_ECHO, ast.Store())], statements[-1].value
+            )
+            run = ast.Module([*statements[:-1], ast.copy_location(kept, statements[-1])], [])
+        else:
+            run = tree
+        try:
+            code = _code(run, filename, "exec", line)
+        except BaseException:
+            emitter.discard()
+            raise
+        return Unit(tree, code), value
+
     def _compile(self, forms, reader, mode="exec", name=None):
         emitter = self._emitter
         emitter.locate = reader.position
@@ -718,29 +744,11 @@ class Compiler:
                             if offset is not None:
                                 unit_line = unit_reader.position(offset)[0]
                             emitter.locate = partial(expander.locate, unit_reader)
-                        statements = emitter.statements(node)
-                        tree = ast.Module(statements, [])
-                        value = (
-                            mode in ("single", "eval")
-                            and (mode == "single" or node.__class__ not in _EFFECTS)
-                            and bool(statements)
-                            and statements[-1].__class__ is ast.Expr
-                        )
-                        if value:
-                            # A form echoes one value, its last node's, and
-                            # that isn't known until the nodes before it ran.
-                            kept = ast.Assign(
-                                [ast.Name(_ECHO, ast.Store())], statements[-1].value
-                            )
-                            run = ast.Module([*statements[:-1], ast.copy_location(kept, statements[-1])], [])
-                        else:
-                            run = tree
-                        try:
-                            code = _code(run, name or unit_filename, "exec", unit_line)
-                        except BaseException:
-                            emitter.discard()
-                            raise
-                        yield Unit(tree, code)
+                        if mode == "persistent":
+                            yield node, unit_filename, unit_line, emitter.locate
+                            continue
+                        unit, value = self._unit(node, name or unit_filename, unit_line, mode)
+                        yield unit
                     if value and mode == "single":
                         yield Unit(None, _ECHO_CODE)
                 except SyntaxError as error:

@@ -78,8 +78,10 @@ before a request. See the [Fetch limitations](fetch-futures.md).
 
 The table describes the default compiler. The [experimental CPS mode](../benchmarks/shared_cps/README.md)
 can resume saved continuations multiple times within one thread and task.
-It supports a subset of expanded Scheme forms. Jumps across foreign callbacks
-and library initialization boundaries are rejected.
+It compiles direct procedures normally and supports capture in recursive
+local bindings, multiple-value definitions, case-lambda clauses, promises
+and records. A coroutine can escape to its waiting caller. Reconstructing
+an opaque Python frame or restarting a library initializer is unsupported.
 
 | Area | Compatibility or portability caveat |
 | --- | --- |

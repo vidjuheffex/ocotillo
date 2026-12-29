@@ -61,6 +61,14 @@ invoked twice, each time returning two values to the original consumer.
     (if (< a 2) (saved (+ a 1) b) (+ a b))))
 ```
 
+The shared pass allocates lexical locations for `letrec` and internal
+definitions before evaluating their initializers. It handles fixed and
+dotted `define-values` bindings, `define-record-type` and first-match
+dispatch from `(scheme case-lambda)`. Import `(scheme lazy)` for `delay`,
+`delay-force`, `force`, `make-promise` and `promise?`. Forcing uses a
+trampoline and rechecks the shared promise after a thunk returns, so
+re-entry cannot overwrite an already memoized result.
+
 The generated runtime handles zero or multiple values, `dynamic-wind`,
 parameters, Scheme handlers and `guard`. The program can capture inside
 a call to an exported procedure. Invoking a continuation saved by a
@@ -80,8 +88,9 @@ Ocotillo. Transcendental functions are outside this subset.
 
 ## Other limits
 
-The implicit import is (scheme base) when no imports are present. Only selected
-bindings from (scheme base), (scheme char) and (scheme complex) are implemented.
+The implicit import is (scheme base) when no imports are present. The
+standard import set includes selected bindings from (scheme base), (scheme
+char), (scheme complex), (scheme case-lambda) and (scheme lazy).
 See javascript_runtime.py and javascript_numbers.py for the procedure lists.
 Strings wrap arrays of Unicode code points, characters use JS strings, vectors
 use arrays and the empty list is null. Case conversion uses host Unicode tables.

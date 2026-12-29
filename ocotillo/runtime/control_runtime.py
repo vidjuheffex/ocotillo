@@ -290,7 +290,10 @@ call_with_values = make_procedure(_call_with_values_raw, "call-with-values")
 def values_list(producer, required, has_rest):
     """The values `producer` returns, checked against `define-values` formals."""
 
-    result = producer()
+    return values_items(producer(), required, has_rest)
+
+
+def values_items(result, required, has_rest):
     items = result.items if result.__class__ is Values else (result,)
     if len(items) < required or (not has_rest and len(items) > required):
         expected = f"at least {required}" if has_rest else str(required)
@@ -850,4 +853,6 @@ def case_lambda(arities, *procedures):
                 return TailCall(procedure, *args)
         raise TypeError(f"case-lambda: no clause accepts {count} arguments")
 
-    return make_procedure(dispatch, "case-lambda")
+    proc = make_procedure(dispatch, "case-lambda")
+    proc._scheme_clauses = procedures
+    return proc

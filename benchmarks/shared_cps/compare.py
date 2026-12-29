@@ -8,7 +8,7 @@ from pathlib import Path
 from time import perf_counter_ns
 
 from ocotillo.lang.module import Compiler
-from ocotillo.lang.python_cps import compile_module
+from ocotillo.lang.python_cps import Entry, compile_module
 
 WORK = Path(__file__).resolve().parents[1] / "workloads"
 CAPTURE = """
@@ -79,13 +79,25 @@ def direct(source):
     return c.env, frozenset()
 
 
-def measure(source, expected, routes, *, regions=True):
+def persistent(source):
+    c = Compiler()
+    c.bootstrap()
+    c.evaluate_source(source, "<bench>", persistent=True)
+    return c.env, {name for name, value in c.env.items() if isinstance(value, Entry)}
+
+
+def measure(source, expected, routes, *, regions=True, public=False):
     build, run = [[], []], [[], []]
     functions = [None, None]
     for i in range(6):
         for j in (i % 2, 1 - i % 2):
             start = perf_counter_ns()
-            env, selected = compile_module(source, regions=regions) if j else direct(source)
+            if not j:
+                env, selected = direct(source)
+            elif public:
+                env, selected = persistent(source)
+            else:
+                env, selected = compile_module(source, regions=regions)
             elapsed = perf_counter_ns() - start
             if j and selected != routes:
                 raise AssertionError(selected)
@@ -116,13 +128,13 @@ def main():
         source = (WORK / f"{name}.scm").read_text()
         expected = runpy.run_path(str(WORK / f"{name}.py"))["EXPECTED"]
         for group, extra, routes in (("alone", "", set()), ("mixed", CAPTURE, {"capture"})):
-            a, b, c, d, ratio = measure(source + extra, expected, routes)
+            a, b, c, d, ratio = measure(source + extra, expected, routes, public=True)
             print(group, name, *(round(x, 4) for x in (a, b, ratio, c, d)), flush=True)
-    a, b, c, d, ratio = measure(COLD, 39000, {"left", "right", "run"})
+    a, b, c, d, ratio = measure(COLD, 39000, {"left", "right", "run"}, public=True)
     print("cold recursive", *(round(x, 4) for x in (a, b, ratio, c, d)))
     a, b, c, d, ratio = measure(COLD, 39000, {"left", "right", "run"}, regions=False)
     print("forced recursive", *(round(x, 4) for x in (a, b, ratio, c, d)))
-    env, _ = compile_module(CAPTURE)
+    env, _ = persistent(CAPTURE)
     saved = env["capture"]()
     if saved != 1:
         raise AssertionError(saved)
@@ -138,7 +150,7 @@ def main():
     print("resume_ns", statistics.median(times))
     print("phase depth ordinary_cps_ns compact_cps_ns paired_ratio")
     compare_frames()
-    env, _ = compile_module(Path(__file__).with_name("dynamic.scm").read_text())
+    env, _ = persistent(Path(__file__).with_name("dynamic.scm").read_text())
     if env["run"]() != 7:
         raise AssertionError("dynamic capture")
     resume = env["saved"]

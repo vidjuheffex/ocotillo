@@ -9,6 +9,7 @@ import types
 from pathlib import Path
 from typing import Any
 
+from ocotillo import libraries
 from ocotillo.lang.module import Compiler, main_module
 from ocotillo.runtime.printer import write_string
 
@@ -241,10 +242,15 @@ def _srfi64_attr(name: str) -> Any:
     # `srfi64` is generated from Scheme source. Its Python attribute names are
     # munged from Scheme exports, so static analyzers cannot know them
     # from the `.sld` file. Keep the dynamic boundary explicit here.
-    return getattr(importlib.import_module("srfi64"), name)
+    registry = vars(sys.modules["__main__"]).get(libraries.REGISTRY)
+    module = registry.modules["srfi64"] if registry else importlib.import_module("srfi64")
+    return getattr(module, name)
 
 
 def _compile(reader, code: str, filename: Path) -> str:
+    if reader.env.get("persistent__test__mode"):
+        reader.env["__file__"] = str(filename)
+        return reader.evaluate_source(code, filename, persistent=True)
     return reader.run(code, filename)
 
 
@@ -507,11 +513,12 @@ def _record_template_library_checks() -> None:
             del sys.modules[module.__name__]
 
 
-def run_suites(files, *, check_compiler=False) -> int:
+def run_suites(files, *, check_compiler=False, persistent=False) -> int:
     """Run the selected SRFI-64 suites."""
     sys.path.insert(0, str(TEST_DIR))  # Scheme suites can import local fixtures.
 
     env = main_module().__dict__
+    env["persistent__test__mode"] = persistent
     env["__file__"] = str(TEST_DIR / "<scheme-tests>")
 
     reader = Compiler(env, filename=str(TEST_DIR / "<scheme-tests>"))
@@ -538,7 +545,7 @@ def run_suites(files, *, check_compiler=False) -> int:
 
 
 def main() -> int:
-    local_result = run_suites(TEST_FILES, check_compiler=True)
+    local_result = run_suites(TEST_FILES, check_compiler=True, persistent="--persistent" in sys.argv)
     chibi_result = subprocess.run([sys.executable, str(TEST_DIR / "chibi" / "run.py")])
     soop_result = subprocess.run([sys.executable, str(TEST_DIR / "soop" / "run.py")])
     export_result = subprocess.run(

@@ -264,6 +264,7 @@ def make_coroutine_generator(procedure):
     def generator():
         return coroutine.next()
 
+    generator._scheme_coroutine = True
     # At exit the bodies are stopped where they are, as daemon threads are.
     weakref.finalize(generator, coroutine.cancel).atexit = False
     return generator

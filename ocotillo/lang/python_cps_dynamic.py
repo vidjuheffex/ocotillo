@@ -57,12 +57,27 @@ else:
         return control._state.__dict__.get("cps_boundary")
 
 
+@dataclass(frozen=True, slots=True)
+class Native:
+    """A runtime callback can unwind through its owner but cannot restore it."""
+    parent: object
+
+
+def can_unwind(target):
+    frame = boundary()
+    while isinstance(frame, Native):
+        frame = frame.parent
+        if frame is target:
+            return True
+    return False
+
+
 @contextmanager
-def foreign_frame():
+def foreign_frame(*, native=False):
     """An opaque host activation cannot be reconstructed by a Scheme jump."""
     outer = boundary()
     handlers = control.current_handlers()
-    control._state.cps_boundary = object()
+    control._state.cps_boundary = Native(outer) if native else object()
     # Let host errors reach the driver before invoking CPS handlers. A guard
     # here is a control frame, not an ordinary Python exception callback.
     control.install_handlers(())

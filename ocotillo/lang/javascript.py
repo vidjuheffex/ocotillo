@@ -94,7 +94,8 @@ def _compile(source, used, link, homes, cps, filename, library=None):
             if len(root) < 2:
                 raise SyntaxError("missing import set")
             root = root[1]
-        if root not in (("scheme", "base"), ("scheme", "char"), ("scheme", "complex")):
+        if root not in (("scheme", "base"), ("scheme", "char"), ("scheme", "complex"),
+                        ("scheme", "lazy"), ("scheme", "case__lambda")):
             local, _, _ = _import_plan(spec, properties=link(root))
             for key, item in local.items():
                 if isinstance(item, str):
@@ -280,7 +281,7 @@ def _compile(source, used, link, homes, cps, filename, library=None):
         return None
 
     for node in shared.children(nodes):
-        if not cps and resolve(node) is not None:
+        if not cps and (isinstance(node, ir.Scope) or resolve(node) is not None):
             raise NeedsContinuations
         if isinstance(node, ir.SetGlobal) and (
                 node.module is not None or library is not None or node.name not in globals_):

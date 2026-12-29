@@ -14,7 +14,10 @@ minor number and anything else raises the patch number.
 - Added experimental multi-shot continuations for embedded Scheme programs
   through `Compiler.evaluate_source(..., persistent=True)`. A saved continuation
   can resume through imported Scheme procedures and across a cooperative wait
-  in the same task. The default compiler still uses escape-only continuations.
+  in the same task. Procedures that need no persistent return point keep
+  their ordinary Python code. Both experimental backends support recursive
+  local definitions, multiple-value definitions, case-lambda, promises and
+  records. The default compiler still uses escape-only continuations.
 
 ## [0.15.14] - 2026-12-28
 

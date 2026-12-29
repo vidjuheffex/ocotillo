@@ -8,17 +8,17 @@ from statistics import median, quantiles
 from time import perf_counter_ns, process_time_ns
 from types import FunctionType
 
-from benchmarks.shared_cps.compare import CAPTURE, WORK, compile_module, direct
+from benchmarks.shared_cps.compare import CAPTURE, WORK, direct, persistent
 
 PAIRS = (("control", 0, 1), ("alone", 0, 2), ("mixed", 3, 4))
 
 
 def procedures(source):
     envs = []
-    for build, extra in ((direct, ""), (direct, ""), (compile_module, ""),
-                         (direct, CAPTURE), (compile_module, CAPTURE)):
+    for build, extra in ((direct, ""), (direct, ""), (persistent, ""),
+                         (direct, CAPTURE), (persistent, CAPTURE)):
         env, routes = build(source + extra)
-        if routes != ({"capture"} if extra and build is compile_module else set()):
+        if routes != ({"capture"} if extra and build is persistent else set()):
             raise AssertionError(routes)
         envs.append(env)
     # A trampoline's own code equality says nothing about its wrapped body.

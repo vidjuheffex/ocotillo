@@ -261,26 +261,27 @@ class SharedControl(unittest.TestCase):
     def test_direct_workloads_keep_stock_bodies(self):
         from types import FunctionType
 
-        from benchmarks.shared_cps.compare import CAPTURE, WORK, direct
+        from benchmarks.shared_cps.compare import CAPTURE, WORK, direct, persistent
 
         for workload in ("fib", "selftail", "sieve", "closures", "callbacks", "mapfold", "callcc"):
             source = (WORK / f"{workload}.scm").read_text()
             for extra in ("", CAPTURE):
                 with self.subTest(workload=workload, mixed=bool(extra)):
                     stock, _ = direct(source + extra)
-                    env, routes = compile_module(source + extra)
-                    self.assertEqual(routes, {"capture"} if extra else set())
-                    checked = set()
-                    for name, fn in stock.items():
-                        if name in routes or not isinstance(fn, FunctionType):
-                            continue
-                        body = getattr(fn, "_scheme_raw", fn)
-                        if body.__globals__ is stock:
-                            self.assertEqual(fn.__code__, env[name].__code__, name)
-                            self.assertEqual(body.__code__,
-                                             getattr(env[name], "_scheme_raw", env[name]).__code__, name)
-                            checked.add(name)
-                    self.assertIn("run", checked)
+                    for build in (compile_module, persistent):
+                        env, routes = build(source + extra)
+                        self.assertEqual(routes, {"capture"} if extra else set())
+                        checked = set()
+                        for name, fn in stock.items():
+                            if name in routes or not isinstance(fn, FunctionType):
+                                continue
+                            body = getattr(fn, "_scheme_raw", fn)
+                            if body.__globals__ is stock:
+                                self.assertEqual(fn.__code__, env[name].__code__, name)
+                                self.assertEqual(body.__code__,
+                                                 getattr(env[name], "_scheme_raw", env[name]).__code__, name)
+                                checked.add(name)
+                        self.assertIn("run", checked)
 
     def test_shared_control_uses_binding_identity(self):
         from ocotillo.lang import cps, ir

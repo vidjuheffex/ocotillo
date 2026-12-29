@@ -2,7 +2,7 @@
 
 import re
 
-from ocotillo.lang.javascript_dynamic import CONTROL
+from ocotillo.lang.javascript_dynamic import CONTROL, LAZY, RECORDS
 from ocotillo.lang.javascript_numbers import NUMBERS, NUMERIC
 
 # Fixed unary is the most common primitive signature. None means no upper bound.
@@ -53,6 +53,8 @@ HELPERS = {
 }""",
     "numbers": NUMBERS,
     "control": CONTROL,
+    "lazy": LAZY,
+    "records": RECORDS,
     "mapcps": """(collect,k,f,...lists)=>{
     const arrays=lists.map($array), n=Math.min(...arrays.map(a=>a.length));
     function next(i,rev) {

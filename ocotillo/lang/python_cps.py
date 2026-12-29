@@ -8,13 +8,17 @@ import builtins
 import operator
 import sys
 from dataclasses import dataclass
+from types import FunctionType
 
 from ocotillo import libraries
 from ocotillo.lang import cps, python_cps_dynamic as dynamic, ir
 from ocotillo.lang.emit import Emitter
 from ocotillo.lang.module import Compiler, publish
 from ocotillo.lang.read import SourceReader
-from ocotillo.runtime import arithmetic, base_runtime, control_runtime, cooperative, pairs
+from ocotillo.runtime import (
+    arithmetic, base_runtime, control_runtime, cooperative, pairs, promises, records,
+    srfi69_runtime as tables, srfi125_runtime as hash_tables,
+)
 
 _SEGMENT_DEPTH = 24
 
@@ -82,6 +86,10 @@ def _drive(step, machine=None, *, allow_wait=False):
             elif fn is _CAPTURE:
                 receiver, k = args
                 path = machine.path if machine else None
+                # Tail calls share a return point. A suspended SRFI 158
+                # caller lends its stack only while the receiver is active.
+                if not isinstance(k, _Return):
+                    k = _Return(k)
                 saved = _Saved(k, path, control_runtime.running_stack(), dynamic.boundary())
                 step = _invoke, (receiver, k, saved)
             elif fn is dynamic.EFFECT:
@@ -111,12 +119,14 @@ def _drive(step, machine=None, *, allow_wait=False):
 class Entry(cooperative.Resumable):
     start: object
     direct: object = None
+    valid: object = None
 
     def resume_scheme(self, *args):
         return _cooperate((self.start, (0, _DONE, *args)))
 
     def __call__(self, *args):
-        if self.direct is not None and all(type(x) is int and x >= 0 for x in args):
+        if (self.direct is not None and all(type(x) is int and x >= 0 for x in args)
+                and (self.valid is None or self.valid())):
             try:
                 return self.direct(*args)
             except RecursionError:
@@ -124,6 +134,16 @@ class Entry(cooperative.Resumable):
                 # Restart only this pure region under the stackless driver.
                 pass
         return _drive(self.start(0, _DONE, *args))
+
+
+@dataclass(slots=True)
+class _Return:
+    target: object
+    active: bool = True
+
+    def __call__(self, value):
+        self.active = False
+        return self.target, (value,)
 
 
 @dataclass(frozen=True, slots=True)
@@ -199,19 +219,95 @@ def _convert(fn, k, value):
 
 
 def _foreign(fn, k, args):
+    # Runtime collection primitives may unwind a live escape. Arbitrary
+    # Python frames remain opaque in both directions.
+    native = (fn is hash_tables.hash_table_map_bang
+              or isinstance(fn, FunctionType) and getattr(fn, "_scheme_native_callback", False))
+    raw = fn._scheme_raw if control_runtime.is_trampoline(fn) else fn
     try:
-        with dynamic.foreign_frame():
-            result = fn(*args)
+        with dynamic.foreign_frame(native=native):
+            result = raw(*args)
+    except control_runtime.ContinuationInvoked as signal:
+        saved = signal.continuation
+        if not isinstance(saved, _Saved) or saved.boundary is not dynamic.boundary():
+            raise
+        return dynamic.jump(saved.path, (saved.target, (signal.value,)))
     except Exception as exc:
         return dynamic.signal(control_runtime._payload(exc))
+    if isinstance(result, control_runtime.TailCall):
+        return _invoke, (result.procedure, k, *result.args)
     return k, (result,)
 
 
+def _entries(k, entries, proc, seed=None, *, walk=False):
+    # Retain the remaining traversal, never an already-consumed iterator.
+    items = tuple(entries)
+
+    def visit(index, acc):
+        if index == len(items):
+            return k, (None if walk else acc,)
+        args = items[index] if walk else (*items[index], acc)
+        return _invoke, (proc, lambda x: visit(index + 1, x), *args)
+
+    return visit(0, seed)
+
+
+def _table_fold(k, proc, seed, table):
+    if hash_tables.hash_table_q(proc):
+        proc, seed, table = seed, table, proc
+    table = hash_tables._table(table)
+    readers = []
+
+    def before():
+        reader = table.reading()
+        reader.__enter__()
+        readers.append(reader)
+
+    def after():
+        readers.pop().__exit__(None, None, None)
+
+    def start(depth, target):
+        return _entries(target, table.associations(), proc, seed)
+
+    return dynamic.scope(dynamic.Wind(before, after), Entry(start), k)
+
+
+def _force(node, k):
+    node = node.root()
+    if node.ready:
+        return k, (node.payload,)
+
+    def resume(result):
+        return _force, (node.resolve(result), k)
+
+    return _invoke, (node.payload, resume)
+
+
 def _invoke(fn, k, *args):
+    if isinstance(fn, FunctionType) and getattr(fn, "_scheme_coroutine", False):
+        try:
+            return k, (fn(*args),)
+        except control_runtime.ContinuationInvoked as signal:
+            saved = signal.continuation
+            if not isinstance(saved, _Saved) or saved.stack != control_runtime.running_stack():
+                raise
+            saved.check()
+            return dynamic.jump(saved.path, (saved.target, (signal.value,)))
+        except Exception as exc:
+            return dynamic.signal(control_runtime._payload(exc))
     if fn is control_runtime.call_cc:
         receiver, = args
         return _CAPTURE, (receiver, k)
     if isinstance(fn, _Saved):
+        if (fn.target.active and fn.stack == control_runtime.running_stack()
+                and dynamic.can_unwind(fn.boundary)):
+            raise control_runtime.ContinuationInvoked(fn, control_runtime.values(*args))
+        if (fn.target.active and fn.stack != control_runtime.running_stack()
+                and fn.stack in getattr(control_runtime._state, "callers", ())
+                and dynamic.boundary() is None):
+            # The body must unwind on its own stack. Only the waiting
+            # generator call on the owner stack can perform the transfer.
+            raise control_runtime.ContinuationInvoked(fn, control_runtime.values(*args))
         fn.check()
         return dynamic.jump(fn.path, (fn.target, (control_runtime.values(*args),)))
     if isinstance(fn, Entry):
@@ -221,6 +317,27 @@ def _invoke(fn, k, *args):
             value, = args
             return _convert(fn.converter, lambda x: dynamic.assign(fn, x, k), value)
         return k, (fn(*args),)
+    if isinstance(fn, FunctionType) and hasattr(fn, "_scheme_clauses"):
+        call = fn._scheme_raw(*args)
+        return _invoke, (call.procedure, k, *call.args)
+    if fn is control_runtime.case_lambda:
+        dispatch = control_runtime.case_lambda(*args)._scheme_raw
+
+        def start(depth, target, *values):
+            call = dispatch(*values)
+            return _invoke, (call.procedure, target, *call.args)
+
+        return k, (Entry(start),)
+    if fn is control_runtime.values_list:
+        producer, required, rest = args
+
+        def unpack(result):
+            return k, (control_runtime.values_items(result, required, rest),)
+
+        return _invoke, (producer, unpack)
+    if fn is promises.force:
+        value, = args
+        return (_force, (value, k)) if promises.promise_q(value) else (k, (value,))
     if fn is control_runtime.make_parameter:
         return dynamic.make_parameter(_invoke, k, *args)
     if fn is control_runtime.values:
@@ -251,16 +368,39 @@ def _invoke(fn, k, *args):
         return _invoke, (args[0], k, *args[1:-1], *pairs.list_to_py(args[-1])[0])
     if fn is base_runtime.map_ or fn is base_runtime.for_each:
         return _iterate(k, fn is base_runtime.map_, *args)
+    if fn is tables.hash_table_walk:
+        table, proc = args
+        table = tables._require_hash_table(table, "hash-table-walk")
+        return _entries(k, table.associations(), proc, walk=True)
+    if fn is tables.hash_table_fold:
+        table, proc, seed = args
+        table = tables._require_hash_table(table, "hash-table-fold")
+        return _entries(k, table.associations(), proc, seed)
+    if fn is hash_tables.hash_table_fold:
+        return _table_fold(k, *args)
+    if isinstance(fn, FunctionType) and hasattr(fn, "_scheme_fold_entries"):
+        proc, seed, mapping = args
+        return _entries(k, fn._scheme_fold_entries(mapping), proc, seed)
     if any(fn is item for item in _LEAVES):
         return k, (fn(*args),)
-    if not callable(fn):
-        raise TypeError("expected a procedure")
     if getattr(fn, "_scheme_wait", None) is not None:
         return dynamic.EFFECT, (_WAIT, fn, k, args)
+    if (isinstance(fn, FunctionType) and hasattr(fn, "_scheme_cps_body")
+            and (any(isinstance(arg, (Entry, _Saved)) for arg in args)
+                 or (not args and control_runtime.current_handlers()))):
+        # A direct Scheme library can receive a capturing callback long
+        # after it was compiled. Lower just the called procedure, in place.
+        if not hasattr(fn, "_scheme_cps_entry"):
+            env = getattr(fn, "_scheme_raw", fn).__globals__
+            plan = cps.lower(fn._scheme_cps_body, _resolver(env, ()))
+            fn._scheme_cps_entry = _compile(plan, env, frozenset(), True)
+        return fn._scheme_cps_entry.start, (0, k, *args)
+    if not callable(fn):
+        raise TypeError("expected a procedure")
     return _foreign(fn, k, args)
 
 
-_LEAVES = (control_runtime.binding, control_runtime.error_object_q,
+_LEAVES = (control_runtime.binding, control_runtime.current_exception_handler, control_runtime.error_object_q,
            control_runtime.error_object_message, control_runtime.error_object_irritants,
            pairs.cons, pairs.reverse, pairs.pair_q, pairs.null_q,
            arithmetic.add, pairs.scheme_list, pairs.car, pairs.cdr)
@@ -278,6 +418,23 @@ _CONTROL = {
     cps.Control.PARAMETERIZE: control_runtime.parameterize_,
     cps.Control.MAKE_PARAMETER: control_runtime.make_parameter,
     cps.Control.ERROR: control_runtime.error,
+    cps.Control.CASE_LAMBDA: control_runtime.case_lambda,
+    cps.Control.VALUES_LIST: control_runtime.values_list,
+    cps.Control.GETITEM: operator.getitem,
+    cps.Control.SLICE: slice,
+    cps.Control.TO_LIST: pairs.py_to_list,
+    cps.Control.CONS: pairs.cons,
+    cps.Control.APPEND: pairs.scheme_append,
+    cps.Control.LIST_TO_VECTOR: pairs.list_to_vector,
+    cps.Control.PROMISE: promises.Promise,
+    cps.Control.FORCE: promises.force,
+    cps.Control.MAKE_PROMISE: promises.make_promise,
+    cps.Control.PROMISE_Q: promises.promise_q,
+    cps.Control.MAKE_RECORD_TYPE: records.make_record_type,
+    cps.Control.RECORD_CONSTRUCTOR: records.record_constructor,
+    cps.Control.RECORD_PREDICATE: records.record_predicate,
+    cps.Control.RECORD_ACCESSOR: records.record_accessor,
+    cps.Control.RECORD_MODIFIER: records.record_modifier,
 }
 _BY_ID = {id(value): op for op, value in _CONTROL.items()}
 
@@ -368,8 +525,11 @@ def _compile(plan, globals_, fixed, compact):
                     lines.append(f"{indent}    depth = 0")
                 block(body, indent + "    ")
                 return fn
-            case cps.Primitive(operator=op, operands=(a, b)) if op in _BINARY:
-                return f"({atom(a, indent)} {op} {atom(b, indent)})"
+            case cps.Primitive(operator=op, operands=items) if op in _BINARY:
+                args = [atom(x, indent) for x in items]
+                if len(args) == 1 and op == "-":
+                    return f"(-{args[0]})"
+                return "(" + f" {op} ".join(args) + ")"
         raise NotImplementedError(type(node).__name__)
 
     def block(node, indent):
@@ -507,6 +667,72 @@ class _RecordingEmitter(Emitter):
         return statements
 
 
+def _private_functions(emitter, env, safe):
+    # Never overwrite a public CPS binding with the private direct version.
+    # Recursive calls inside the proof use only the original stock functions.
+    direct = {}
+    if safe and safe <= emitter.plain_functions.keys():
+        # Normal def creation preserves CPython's direct-call specialization.
+        private = env.copy()
+        functions = [fn for key, fn in emitter.plain_functions.items() if key in safe]
+        tree = ast.fix_missing_locations(ast.Module(functions, []))
+        exec(compile(tree, "<direct-region>", "exec"), private)
+        direct = {key: private[key] for key in safe}
+    return direct
+
+
+def _guard_public(compiler, definitions, selected):
+    """Share the direct-region proof without assuming a permanent namespace."""
+    safe = cps.direct_regions(definitions, selected)
+    if not safe:
+        return
+    env = compiler.env
+    bindings = {name: env[name] for name in safe}
+    if not all(isinstance(value, Entry) for value in bindings.values()):
+        return
+    emitter = _RecordingEmitter(compiler.module)
+    for name in safe:
+        emitter.statements(ir.Define(name, definitions[name]))
+    direct = _private_functions(emitter, env, safe)
+
+    def valid():
+        # An embedding may redefine a procedure in a later evaluation.
+        return all(env.get(key) is fn for key, fn in bindings.items())
+
+    for name, fn in direct.items():
+        bindings[name].direct = fn
+        bindings[name].valid = valid
+
+
+def _select(env, definitions, *, companions=False):
+    def aliases(fn):
+        return {key for key, value in env.items() if value is fn} - definitions.keys()
+
+    def persistent(value):
+        return isinstance(value, (Entry, _Saved)) or (
+            isinstance(value, promises.Promise) and isinstance(value.root().payload, Entry))
+
+    def qualified(ref):
+        registry = env.get(libraries.REGISTRY)
+        home = (registry.modules if registry else sys.modules).get(ref.module)
+        value = getattr(home, ref.name, None)
+        return persistent(value) or value is control_runtime.call_cc
+
+    imported = {key for key, value in env.items() if persistent(value)}
+    # An unmatched guard must resume with the dynamic state at the raise.
+    reraises = aliases(control_runtime.raise_continuable)
+    if reraises:
+        for key, body in definitions.items():
+            for call in cps.children(body):
+                if (isinstance(call, ir.Call) and cps.internal_control(call.function) is cps.Control.GUARD
+                        and any(isinstance(n, ir.GlobalRef) and n.name in reraises
+                                for n in cps.children(call.arguments[-1]))):
+                    imported.add(key)
+                    break
+    return cps.select(definitions, aliases(control_runtime.call_cc),
+                      aliases(base_runtime.for_each), imported, qualified=qualified, companions=companions)
+
+
 def _resolver(env, definitions):
     def resolve(ref):
         match ref:
@@ -543,31 +769,17 @@ def compile_module(source, *, regions=True, compact=True, loops=True, outer=True
         attach(compiler, filename, library_path)
     env = compiler.env
 
-    def aliases(fn):
-        return {key for key, value in env.items() if value is fn}
-
     emitter = _RecordingEmitter(compiler.module)
     compiler._emitter = emitter
     compiler.run(source)
     definitions = emitter.definitions
-    captures = aliases(control_runtime.call_cc) - definitions.keys()
-    iterators = aliases(base_runtime.for_each) - definitions.keys()
-    imported = {key for key, value in env.items() if isinstance(value, (Entry, _Saved))}
-    selected = cps.select(definitions, captures, iterators, imported)
+    selected = _select(env, definitions)
     # A direct initializer may already have resolved an alias to a linked
     # CPS entry. Recompiling the alias would lose its original environment.
     selected = frozenset(key for key in selected
                          if not isinstance(env[key], (control_runtime.Parameter, Entry, _Saved)))
     safe = cps.direct_regions(definitions, selected) if regions else frozenset()
-    # Never overwrite a public CPS binding with the private direct version.
-    # Recursive calls inside the proof use only the original stock functions.
-    direct = {}
-    if safe and safe <= emitter.plain_functions.keys():
-        # Normal def creation preserves CPython's direct-call specialization.
-        private = env.copy()
-        functions = [fn for key, fn in emitter.plain_functions.items() if key in safe]
-        exec(compile(ast.Module(functions, []), "<direct-region>", "exec"), private)
-        direct = {key: private[key] for key in safe}
+    direct = _private_functions(emitter, env, safe)
     fixed = selected
     if selected:
         fixed = selected - {n.name for value in definitions.values()

@@ -1,4 +1,4 @@
-"""Experimental control selection and CPS lowering for closed Scheme modules.
+"""Experimental control selection and CPS lowering for Scheme programs.
 
 Backends supply resolved primitive names. The output has explicit continuation
 parameters, tail transfers and lexical cells, with no target language syntax.
@@ -13,6 +13,8 @@ from ocotillo.lang import ir
 def children(value):
     if isinstance(value, ir.Node):
         yield value
+        if isinstance(value, (ir.Const, ir.Python)):
+            return
         for slot in value.__slots__:
             yield from children(getattr(value, slot))
     elif isinstance(value, (tuple, list)):
@@ -32,6 +34,8 @@ def _escape_only(call, iterators):
         return False
 
     def safe(node, operator=False):
+        if isinstance(node, (ir.Const, ir.Python)):
+            return True
         if isinstance(node, ir.LocalRef):
             return node.variable is not target or operator
         if isinstance(node, ir.Lambda) or (isinstance(node, ir.NamedLet) and not node.loop):
@@ -61,7 +65,7 @@ def _escape_only(call, iterators):
     return safe(receiver.body)
 
 
-def select(definitions, captures, iterators, persistent=()):
+def select(definitions, captures, iterators, persistent=(), *, qualified=None, companions=False):
     """Propagate capture through references, including recursive components.
 
     Group definitions connected by calls or shared globals. Any member could
@@ -69,7 +73,8 @@ def select(definitions, captures, iterators, persistent=()):
     because both mention the same runtime primitive.
     """
     dependencies = {}
-    selected = set()
+    stores = set()
+    selected = set(persistent).intersection(definitions)
     assigned = set()
     for name, value in definitions.items():
         refs = set()
@@ -84,7 +89,8 @@ def select(definitions, captures, iterators, persistent=()):
                 if node.module is not None:
                     # An imported macro can refer to a private procedure in its
                     # defining library, even when no local alias was imported.
-                    selected.add(name)
+                    if qualified is None or qualified(node):
+                        selected.add(name)
                     continue
                 if node.name in persistent or (node.name in captures and node not in escaped):
                     selected.add(name)
@@ -93,6 +99,7 @@ def select(definitions, captures, iterators, persistent=()):
             elif isinstance(node, ir.SetGlobal):
                 refs.add(node.name)
                 assigned.add(node.name)
+                stores.add((name, node.name))
         dependencies[name] = refs
     if assigned & (captures | iterators):
         raise NotImplementedError("rebinding a control primitive")
@@ -102,7 +109,12 @@ def select(definitions, captures, iterators, persistent=()):
         for ref in refs:
             if ref not in adjacent:
                 raise NotImplementedError("assignment outside closed module")
-            adjacent[name].add(ref)
+            # A direct callee with a CPS companion can accept capturing
+            # callbacks without marking every unrelated caller as persistent.
+            if (not companions or (name, ref) in stores
+                    or (isinstance(definitions[name], ir.Lambda)
+                        and isinstance(definitions[ref], ir.Lambda))):
+                adjacent[name].add(ref)
             adjacent[ref].add(name)
     pending = list(selected)
     while pending:
@@ -135,20 +147,55 @@ class Control(Enum):
     PARAMETERIZE = auto()
     MAKE_PARAMETER = auto()
     ERROR = auto()
+    CASE_LAMBDA = auto()
+    VALUES_LIST = auto()
+    GETITEM = auto()
+    SLICE = auto()
+    TO_LIST = auto()
+    CONS = auto()
+    APPEND = auto()
+    LIST_TO_VECTOR = auto()
+    PROMISE = auto()
+    FORCE = auto()
+    MAKE_PROMISE = auto()
+    PROMISE_Q = auto()
+    MAKE_RECORD_TYPE = auto()
+    RECORD_CONSTRUCTOR = auto()
+    RECORD_PREDICATE = auto()
+    RECORD_ACCESSOR = auto()
+    RECORD_MODIFIER = auto()
+
+
+_INTERNAL = {
+    ("ocotillo.runtime.control_runtime", "guard_"): Control.GUARD,
+    ("ocotillo.runtime.control_runtime", "GUARD_NO_MATCH"): Control.GUARD_NO_MATCH,
+    ("ocotillo.runtime.control_runtime", "binding"): Control.BINDING,
+    ("ocotillo.runtime.control_runtime", "parameterize_"): Control.PARAMETERIZE,
+    ("ocotillo.runtime.control_runtime", "call_with_values"): Control.CALL_WITH_VALUES,
+    ("ocotillo.runtime.control_runtime", "case_lambda"): Control.CASE_LAMBDA,
+    ("ocotillo.runtime.control_runtime", "values_list"): Control.VALUES_LIST,
+    ("operator", "getitem"): Control.GETITEM,
+    ("builtins", "slice"): Control.SLICE,
+    ("ocotillo.runtime.pairs", "cons"): Control.CONS,
+    ("ocotillo.runtime.pairs", "scheme_append"): Control.APPEND,
+    ("ocotillo.runtime.pairs", "list_to_vector"): Control.LIST_TO_VECTOR,
+    ("ocotillo.runtime.pairs", "py_to_list"): Control.TO_LIST,
+    ("ocotillo.runtime.records", "make_record_type"): Control.MAKE_RECORD_TYPE,
+    ("ocotillo.runtime.records", "record_constructor"): Control.RECORD_CONSTRUCTOR,
+    ("ocotillo.runtime.records", "record_predicate"): Control.RECORD_PREDICATE,
+    ("ocotillo.runtime.records", "record_accessor"): Control.RECORD_ACCESSOR,
+    ("ocotillo.runtime.records", "record_modifier"): Control.RECORD_MODIFIER,
+}
 
 
 def internal_control(ref):
     """Recognize hygienic runtime references introduced by core syntax."""
-    if (isinstance(ref, ir.PyRef) and ref.constant
-            and ref.module == "ocotillo.runtime.control_runtime"
-            and len(ref.attributes) == 1):
-        return {
-            "guard_": Control.GUARD,
-            "GUARD_NO_MATCH": Control.GUARD_NO_MATCH,
-            "binding": Control.BINDING,
-            "parameterize_": Control.PARAMETERIZE,
-            "call_with_values": Control.CALL_WITH_VALUES,
-        }.get(ref.attributes[0])
+    if isinstance(ref, ir.PyRef) and len(ref.attributes) == 1:
+        key = ref.module, ref.attributes[0]
+        if key == ("ocotillo.runtime.promises", "Promise"):
+            return Control.PROMISE
+        if ref.constant:
+            return _INTERNAL.get(key)
     return None
 
 
@@ -275,13 +322,16 @@ def lower(procedure, resolve, *, loop_targets=None):
             case ir.GlobalRef() | ir.PyRef():
                 control = resolve(node)
                 if control is None and isinstance(node, ir.PyRef):
-                    raise NotImplementedError("host reference in shared CPS")
+                    raise NotImplementedError(f"host reference in shared CPS: {node.module}{node.attributes}")
                 return Resume(k, control if control is not None else node)
             case ir.Lambda(keywords=None):
                 return Resume(k, function(node.parameters, node.body, rest=node.rest))
             case ir.Call(function=fn, arguments=args) if not node.keywords:
                 # Only resolved, immutable bindings can skip operator evaluation.
                 if isinstance(fn, (ir.GlobalRef, ir.PyRef)) and (op := resolve(fn)) is not None:
+                    if op is Control.CASE_LAMBDA and isinstance(args[0], ir.Python):
+                        # Clause descriptors are compiler literals, never executable host code.
+                        args = [ir.Const([list(pair) for pair in args[0].value]), *args[1:]]
                     if op is Control.CALL_CC and len(args) == 1:
                         return bind(args, lambda vs: Capture(vs[0], k))
                     if op is Control.CALL_WITH_VALUES and len(args) == 2:
@@ -299,6 +349,15 @@ def lower(procedure, resolve, *, loop_targets=None):
                 test, target = fresh(), fresh()
                 branch = Branch(test, visit(node.consequent, target), visit(node.alternate, target))
                 return Resume(Join(target, visit(node.test, Join(test, branch))), k)
+            case ir.Scope():
+                # Allocate every location before evaluating the first RHS.
+                # Each re-entry observes the same lexical cells.
+                for variable in node.variables:
+                    variable.assigned = True
+                body = ir.Seq([ir.SetLocal(v, rhs) if v is not None else rhs
+                               for v, rhs in node.items])
+                fn = function(node.variables, body)
+                return Transfer(fn, k, tuple(ir.Const(None) for _ in node.variables))
             case ir.Let():
                 fn = function(node.variables, node.body)
                 return bind(node.values, lambda vs: Transfer(fn, k, vs))

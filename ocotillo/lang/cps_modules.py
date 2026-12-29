@@ -4,13 +4,14 @@ A registry owns each program's source libraries. They contain live CPS
 entries and must never replace a stock Python module or its on-disk cache.
 """
 
-from types import ModuleType
+from types import FunctionType, ModuleType
 
 from ocotillo import libraries
 from ocotillo.lang import cps, ir, python_cps_dynamic as dynamic
-from ocotillo.lang.expand import Expander, import_spec, written_definitions
-from ocotillo.lang.module import Compiler, install_import, install_library_exports
+from ocotillo.lang.expand import import_spec
+from ocotillo.lang.module import Compiler, InteractionProcedure, _ECHO
 from ocotillo.lang.read import SourceReader
+from ocotillo.runtime import control_runtime
 from ocotillo.runtime.pairs import Pair
 
 
@@ -20,7 +21,7 @@ class Registry(libraries.Registry):
         path = library.path
         if name in self.modules:
             return self.modules[name]
-        if path is None or path == libraries.bundled_libraries().get(name):
+        if path is None:
             return super().instantiate(library)
         module = ModuleType(name)
         module.__file__ = str(path)
@@ -51,10 +52,7 @@ def attach(compiler, filename, library_path):
 
 
 def evaluate(compiler, source, filename, *, library=None):
-    from ocotillo.lang.python_cps import _compile, _resolver
-
     compiler.filename = filename
-    module = compiler.module
     env = compiler.env
     reader = SourceReader(source, filename)
     forms = list(reader)
@@ -64,42 +62,136 @@ def evaluate(compiler, source, filename, *, library=None):
                 or (library.declaration is not None
                     and import_spec(forms[0].cdr.car) != library.declaration)):
             raise ImportError(f"expected define-library for {library.name}")
-    expand = Expander(module, filename=filename, positions=reader.positions,
-                      evaluate=compiler._value)
-    nodes = []
-    exports = None
-    outer = module.upcoming
-    module.upcoming = written_definitions(forms, dict(outer))
-    try:
-        for form in forms:
-            for node in expand.toplevel(form):
-                if isinstance(node, ir.Import):
-                    if nodes:
-                        raise SyntaxError("imports must precede expressions")
-                    install_import(env, *node.specs)
-                elif isinstance(node, ir.DefineSyntax):
-                    if node.transformer is not None:
-                        raise NotImplementedError("procedural macro in CPS source")
-                    emitter = compiler._emitter
-                    compiler._run(emitter.statements(node), filename, emitter)
-                elif isinstance(node, ir.Exports):
-                    exports = node
-                else:
-                    nodes.append(node)
-    finally:
-        module.upcoming = outer
+    from ocotillo.runtime.load_runtime import load
 
-    if library is not None and exports is None:
+    pending = []
+    bundled = library is not None and library.path == libraries.bundled_libraries().get(library.name)
+    result = None
+    exported = False
+    for item in compiler._compile(forms, reader, "persistent"):
+        node, path, line, locate = item
+        if bundled:
+            # Preserve ordinary expansion and execution order for runtime
+            # libraries, retaining a callable companion for direct procedures.
+            exported |= isinstance(node, ir.Exports)
+            direct, _ = compiler._unit(node, path, line, "exec")
+            exec(direct.code, env)
+            _remember(node, env)
+        elif (isinstance(node, (ir.Import, ir.DefineSyntax, ir.DefineAlias, ir.Exports))
+                or (isinstance(node, ir.Call) and isinstance(node.function, ir.PyRef)
+                    and node.function.module == "ocotillo.lang.expand")):
+            # Declarations must be installed before expanding subsequent forms.
+            if pending and isinstance(node, ir.DefineSyntax) and node.transformer is None:
+                # An inert declaration still consumes the preceding result.
+                pending.append((ir.Const(None), path, line, locate))
+            elif pending:
+                _execute(compiler, pending)
+                pending = []
+            exported |= isinstance(node, ir.Exports)
+            compiler._emitter.locate = locate
+            unit, _ = compiler._unit(node, path, line, "eval")
+            exec(unit.code, env)
+            result = None
+        else:
+            pending.append(item)
+            # Loading code can introduce syntax needed by the very next form.
+            if any(isinstance(ref, ir.GlobalRef)
+                   and isinstance(proc := env.get(ref.name), InteractionProcedure)
+                   and proc.func is load.func for ref in cps.children(node)):
+                result = _execute(compiler, pending)
+                pending = []
+    if library is not None and not exported:
         raise ImportError(f"missing exports for {library.name}")
-    definitions = {n.name for n in nodes if isinstance(n, ir.Define)}
-    for n in cps.children(nodes):
-        if isinstance(n, ir.SetGlobal) and (
-                n.module is not None or (n.name not in definitions and n.name not in module.defined)):
-            raise NotImplementedError("assignment outside program definitions")
-    if not nodes or isinstance(nodes[-1], ir.Define):
-        nodes.append(ir.Const(None))
-    plan = cps.lower_program(nodes, _resolver(env, definitions))
-    result = _compile(plan, env, frozenset(), True)()
-    if exports is not None:
-        install_library_exports(env, exports.specs, exports.assigned)
+    if pending:
+        result = _execute(compiler, pending)
+    return result
+
+
+def _remember(node, env):
+    """Retain procedure bodies for callbacks passed by later compilations."""
+    if not isinstance(node, ir.Define):
+        return
+    value = node.value
+    proc = env.get(node.name)
+    if isinstance(value, ir.Lambda) and not value.keywords and isinstance(proc, FunctionType):
+        proc._scheme_cps_body = value
+    elif (isinstance(value, ir.Call)
+          and cps.internal_control(value.function) is cps.Control.CASE_LAMBDA):
+        for clause, body in zip(proc._scheme_clauses, value.arguments[1:], strict=True):
+            clause._scheme_cps_body = body
+
+
+def _refine_calls(node, earlier, env):
+    """Recover the normal expander's tail-call proof after delayed emission."""
+    for call in cps.children(node):
+        if not isinstance(call, ir.Call) or not call.tail:
+            continue
+        ref = call.function
+        if isinstance(ref, ir.GlobalRef) and ref.module is None and ref.name in earlier:
+            fn = env.get(ref.name)
+            if callable(fn) and not control_runtime.is_trampoline(fn):
+                call.tail = False
+
+
+def _execute(compiler, pending):
+    """Select once, then run initializers in source order, exactly once per visit."""
+    from ocotillo.lang.python_cps import _compile, _DONE, _drive, _guard_public, _resolver, _select
+
+    env = compiler.env
+    keys = []
+    definitions = {}
+    for node, *_ in pending:
+        key = node.name if isinstance(node, ir.Define) else object()
+        value = node.value if isinstance(node, ir.Define) else node
+        keys.append(key)
+        if key in definitions:
+            value = ir.Seq([definitions[key], value])
+        definitions[key] = value
+    local = set(definitions)
+    for node in cps.children(tuple(definitions.values())):
+        if isinstance(node, ir.SetGlobal):
+            if node.module is not None:
+                raise NotImplementedError("assignment to an imported binding")
+            definitions.setdefault(node.name, ir.Const(None))
+    selected = _select(env, definitions, companions=True)
+    resolve = _resolver(env, local)
+    units = [None] * len(pending)
+    earlier = set()
+
+    def advance(index):
+        result = None
+        while index < len(pending):
+            node, path, line, locate = pending[index]
+            unit = units[index]
+            if keys[index] in selected:
+                if unit is None:
+                    body = [node, ir.Const(None)] if isinstance(node, ir.Define) else [node]
+                    plan = cps.lower_program(body, resolve)
+                    unit = units[index] = _compile(plan, env, frozenset(), True)
+
+                # An immutable index keeps this suffix reusable across jumps.
+                def resume(value, next_index=index + 1):
+                    return advance(next_index)
+
+                k = resume if index + 1 < len(pending) else _DONE
+                return unit.start, (0, k)
+            if unit is None:
+                compiler._emitter.locate = locate
+                _refine_calls(node, earlier, env)
+                direct, _ = compiler._unit(node, path, line, "eval")
+                unit = units[index] = direct.code
+            exec(unit, env)
+            _remember(node, env)
+            if isinstance(node, ir.Define) and isinstance(definitions[node.name], ir.Lambda):
+                earlier.add(node.name)
+            result = env.pop(_ECHO, None)
+            index += 1
+        return _DONE, (result,)
+
+    result = _drive(advance(0))
+    # Install specializations only after a group of plain definitions
+    # has finished binding. No initializer runs to construct a fast path.
+    if selected and all(isinstance(n, ir.Define) and isinstance(n.value, (ir.Lambda, ir.Const))
+                        for n, *_ in pending):
+        _guard_public(compiler, definitions, selected)
     return result

@@ -26,19 +26,25 @@ assert compiler.env["saved"](3) == 103
 
 Pass `library_path=[...]` on the first persistent evaluation to add
 source roots. A compiler's registry owns its application libraries.
-Standard imports use the existing loader. Application `define-library`
-sources are expanded with their own globals and compiled to persistent
-entries once per registry. Import sets, exports, macro homes and updates
-to shared variables use Ocotillo's ordinary binding machinery. The live
-entries stay out of the disk cache. Library initializers have independent
-return paths. An exported procedure captures in its caller's computation.
+The normal expander and import planner resolve aliases, re-exports and
+private macro references. A source library initializes once per registry.
+Its live entries stay out of the disk cache. Bundled source libraries
+initialize in direct mode. When a direct Scheme procedure receives a CPS
+callback, the driver can compile its retained body in the original module.
+The caller keeps the pending computation across that call.
 
-The selective experiment `python_cps.compile_module` accepts imports,
-syntax rules and definitions with direct initializers. Imported persistent
-procedures and private references in imported macros select the connected
-callers. Unrelated procedures keep the stock Python bodies. Use this
-entry for the performance comparisons below. The opt-in whole-source
-evaluator conservatively lowers the whole computation.
+The public evaluator selects after expansion, before executing the selected
+initializers. It emits ordinary units through the stock emitter and gives
+capturing forms an explicit continuation for the remaining units. A jump
+can revisit a suffix without re-running earlier initializers. A plain group
+of definitions can use the same guarded integer specialization as the
+benchmark harness. Rebinding a member invalidates that fast path.
+
+Use `uv run python -m ocotillo.test --persistent` to run the local Scheme
+suites through this evaluator. It runs the bounded multi-shot assertion in
+place of the expired-continuation assertion and enables the six SRFI 225
+fold re-entry groups. The separate Chibi, SOOP and Python export checks
+keep their existing runners. `make test` continues to test the default.
 
 ## Python callbacks and cooperative tasks
 
@@ -68,7 +74,7 @@ order, branches, stores and tail transfers independently of a host language.
 An escaping named-let tag can retain a receiver just as a lambda can. Only
 a tag proven to be a loop gets the ordinary loop treatment in that analysis.
 
-The Python prototype uses the stock compiler to load definitions once, then
+The private `compile_module` harness loads direct initializers once and
 replaces selected procedure entries with generated Python blocks. Administrative
 joins become assignments. Return points use reusable closures or immutable
 frames that retain evaluated operands. Calling from Python starts a fresh trampoline.
@@ -193,8 +199,8 @@ loop optimizations are separate from the common graph.
 
 Run `python -m unittest discover -s tests -p 'test_cps_parity.py'` with
 Node installed. SRFI 64 checks each backend against explicit expected
-results. The same 43 Scheme inputs run on Python and Node, including
-40 expression cases that also run through Python's selective entry.
+results. The same 51 Scheme inputs run on Python and Node, including
+43 expression cases that also run through the forced procedure harness.
 The audit uses the [pinned R7RS report](../../docgen/sources/r7rs.zip).
 
 | Report | Observations checked |
@@ -213,10 +219,64 @@ and host-specific failures can differ. Run `tests/test_cps_integration.py`
 for library, callback, cancellation and suspension tests and
 `tests/test_javascript.py` for the standalone JS emitter.
 
-## Integration measurements
+## Public evaluator measurements
+
+The standalone and mixed pairs in `compare.py` and `mapfold.py` now use
+`Compiler.evaluate_source(..., persistent=True)`. The guarded recursion
+and saved-return probes in `compare.py` also use this entry. Forced
+recursion and the frame comparison use the private compiler to disable
+individual optimizations. Loading and steady-state execution are timed
+separately. Code-object comparisons cover both wrappers and underlying
+procedure bodies for every direct workload.
+
+Run the longer control with GC enabled. The two stock copies quantify
+ordinary variation. Pair each experimental copy with its corresponding
+stock program, including the extra capturing definition in both mixed
+programs. Use an available CPU in place of 4.
+
+```sh
+taskset -c 4 python -m benchmarks.shared_cps.compare
+taskset -c 4 python - <<'PYTHON'
+from benchmarks.shared_cps.mapfold import compare
+for name in ("fib", "selftail", "sieve", "closures", "callbacks", "mapfold", "callcc"):
+    compare(blocks=120, workload=name, gc_modes=(True,))
+PYTHON
+```
+
+[Raw runs on CPython 3.14.11, x86-64](public.txt) include two mirrored
+runs and the shorter alternating comparisons. Each number below is the
+median paired wall-time ratio to stock from the second 120-block run.
+Both mirrored runs met the unchanged runtime targets of +2% standalone,
++5% mixed and +10% escape-only. All 14 variants retained identical Python
+code objects for direct procedures and their wrappers.
+
+| Workload | Stock / stock | Persistent / stock | Mixed / stock |
+| --- | ---: | ---: | ---: |
+| fib | 1.0090 | 1.0058 | 0.9923 |
+| selftail | 1.0141 | 0.9969 | 0.9685 |
+| sieve | 0.9819 | 0.9898 | 1.0065 |
+| closures | 1.0055 | 1.0044 | 0.9980 |
+| callbacks | 0.9774 | 0.9822 | 0.9907 |
+| mapfold | 1.0008 | 0.9630 | 1.0094 |
+| callcc | 1.0030 | 0.9964 | 1.0114 |
+
+The shorter comparisons remain noisy. The last one showed +12.73% for
+mixed self-tail recursion, +5.15% for mixed closures and +5.67% for
+standalone mapfold. None repeated in the longer controlled comparison.
+The stock controls and wide quartiles limit the precision of any claim
+about a 2% margin on this host. Source loading costs more in persistent
+mode. The runtime targets exclude compilation, import time and work that
+actually uses a reusable continuation.
+
+The local SRFI 64 run on Python 3.14.11 passed 101,605 assertions with
+90 skips in persistent mode. The default passed 101,563 with 96 skips.
+The difference comes from enabling the six SRFI 225 fold groups. Both
+runs had zero failures.
+
+## Earlier integration measurements
 
 [Three CPython 3.14.11 runs](integration.txt) used CPU 4 while the local suite
-ran on CPUs 0–3. The standard comparison targets selective modules. It does
+ran on CPUs 0–3. That comparison targeted selective modules. It did
 not measure whole-source `persistent=True` evaluation or the JavaScript
 runtime. The targets remain +2% standalone, +5% mixed and +10% escape-only.
 
@@ -375,9 +435,16 @@ taskset -c 4 python3.14 -m benchmarks.shared_cps.profile_cps
 
 Persistent evaluation is opt-in. The default Python compiler and CLI
 retain escape-only continuations. Neither experiment implements all forms.
-Examples outside the current subset include procedural macros, arbitrary
-Python expressions inside CPS code, dynamic loading and general rebinding
-of control primitives. A compiler must use a consistent library registry
-across evaluations. Selective module initializers cannot capture or cache
-a selected procedure. Use whole-source evaluation for capturing initializers.
-A Python or JavaScript call stack cannot be restored through a foreign frame.
+The Python expander supports procedural transformers through its ordinary
+compile-time path. A runtime `load`, new imports and declarations requiring
+evaluation can end a selection batch. Captures do not replay expansion or
+continue into later batches. Loaded files still use the stock loader. A
+compiler must retain the same registry across evaluations.
+
+Arbitrary host expressions and keyword procedures inside a selected body,
+rebinding control primitives and restoring foreign frames remain outside
+the supported subset. Some runtime traversals have explicit return points,
+including dictionary folds. A live escape can unwind through a supported
+native traversal or an SRFI 158 caller waiting for its coroutine. Neither
+operation makes arbitrary Python callbacks resumable. The private
+`compile_module` benchmark harness still requires direct initializers.

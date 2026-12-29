@@ -16,6 +16,17 @@ class Promise:
             node = node.parent
         return node
 
+    def resolve(self, result):
+        # A recursive force may already have resolved or joined this promise.
+        node = self.root()
+        if not node.ready:
+            target = result.root()
+            if target is not node:
+                node.payload, node.ready = target.payload, target.ready
+                target.parent = node
+                target.payload = None
+        return node
+
 
 def promise_q(value):
     return isinstance(value, Promise)
@@ -31,12 +42,5 @@ def force(value):
     node = value.root()
     while not node.ready:
         result = node.payload()
-        # A recursive force may already have resolved or joined this promise.
-        node = node.root()
-        if not node.ready:
-            target = result.root()
-            if target is not node:
-                node.payload, node.ready = target.payload, target.ready
-                target.parent = node
-                target.payload = None
+        node = node.resolve(result)
     return node.payload

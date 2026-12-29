@@ -149,6 +149,23 @@ CONTROL = r"""(() => {
         run, CALL_CC:capture, receive, SchemeError,
         CALL_WITH_VALUES:(k,producer,consumer)=>send(producer,receive(consumer,k)),
         VALUES:(k,...xs)=>send(k,packet(xs)),
+        VALUES_LIST:(k,producer,min,rest)=>send(producer,result=>{
+            const xs=result instanceof Values ? result.items : [result];
+            if (xs.length<min || (!rest && xs.length!==Number(min)))
+                throw TypeError("wrong number of results for define-values");
+            return send(k,xs);
+        }),
+        SLICE:(k,start)=>send(k,{start:Number(start)}),
+        GETITEM:(k,xs,i)=>send(k,typeof i==="object" ? xs.slice(i.start) : xs[i]),
+        TO_LIST:(k,xs)=>send(k,$list(xs)),
+        CONS:(k,a,d)=>send(k,new $pair(a,d)),
+        APPEND:(k,xs,rest)=>send(k,$list($array(xs),rest)),
+        LIST_TO_VECTOR:(k,xs)=>send(k,$array(xs)),
+        CASE_LAMBDA:(k,arities,...clauses)=>send(k,(target,...xs)=>{
+            const i=arities.findIndex(([n,rest])=>rest ? xs.length>=n : xs.length===Number(n));
+            if (i<0) throw TypeError("no matching case-lambda clause");
+            return send(clauses[i],target,...xs);
+        }),
         DYNAMIC_WIND:(k,before,thunk,after)=>scope(k,thunk,{before,after}),
         MAKE_PARAMETER:makeParameter,
         BINDING:(k,p,x)=>send(k,[p,x]),
@@ -166,4 +183,83 @@ CONTROL = r"""(() => {
         ["RAISE_CONTINUABLE",1], ["ERROR",1,Infinity]
     ]) controls[name]=$checked(controls[name],min,max,1);
     return controls;
+})()"""
+
+# These helpers are emitted only for programs using the corresponding syntax.
+LAZY = r"""(() => {
+    const send=(fn,...args)=>new $bounce(fn,args);
+    class Cell {
+        constructor(value,ready=false) { this.value=value; this.ready=ready; }
+        root() {
+            let p=this;
+            while (p.parent) {
+                if (p.parent.parent) p.parent=p.parent.parent;
+                p=p.parent;
+            }
+            return p;
+        }
+    }
+    function force(k,p) {
+        if (!(p instanceof Cell)) return send(k,p);
+        const node=p.root();
+        if (node.ready) return send(k,node.value);
+        return send(node.value,result=>{
+            const a=node.root();
+            if (!a.ready) {
+                if (!(result instanceof Cell)) throw TypeError("expected promise");
+                const b=result.root();
+                if (a!==b) {
+                    a.value=b.value; a.ready=b.ready;
+                    b.parent=a; b.value=undefined;
+                }
+            }
+            return send(force,k,a);
+        });
+    }
+    return {
+        PROMISE:(k,x,ready)=>send(k,new Cell(x,ready)),
+        FORCE:$checked(force,1,1,1),
+        PROMISE_Q:$checked((k,x)=>send(k,x instanceof Cell),1,1,1),
+        MAKE_PROMISE:$checked((k,x)=>send(k,x instanceof Cell ? x : new Cell(x,true)),1,1,1)
+    };
+})()"""
+
+RECORDS = r"""(() => {
+    const send=(fn,...args)=>new $bounce(fn,args);
+    class Record {
+        constructor(type) { this.type=type; this.fields=new Map(); }
+    }
+    function field(type,key) {
+        if (!type.has(key)) throw TypeError("unknown field");
+        return obj=>{
+            if (!(obj instanceof Record && obj.type===type)) throw TypeError("wrong record type");
+            return obj.fields;
+        };
+    }
+    return {
+        MAKE_RECORD_TYPE:(k,name,fields)=>{
+            const keys=$array(fields), type=new Set(keys);
+            if (type.size!==keys.length) throw TypeError("duplicate record field");
+            return send(k,type);
+        },
+        RECORD_CONSTRUCTOR:(k,type,name,fields)=>{
+            const keys=$array(fields);
+            keys.forEach(key=>field(type,key));
+            return send(k,$checked((target,...xs)=>{
+                const obj=new Record(type);
+                keys.forEach((key,i)=>obj.fields.set(key,xs[i]));
+                return send(target,obj);
+            },keys.length,keys.length,1));
+        },
+        RECORD_PREDICATE:(k,type)=>send(k,$checked((t,x)=>
+            send(t,x instanceof Record && x.type===type),1,1,1)),
+        RECORD_ACCESSOR:(k,type,name,key)=>{
+            const read=field(type,key);
+            return send(k,$checked((t,x)=>send(t,read(x).get(key)),1,1,1));
+        },
+        RECORD_MODIFIER:(k,type,name,key)=>{
+            const read=field(type,key);
+            return send(k,$checked((t,x,v)=>{read(x).set(key,v);return send(t,false);},2,2,1));
+        }
+    };
 })()"""

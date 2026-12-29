@@ -127,6 +127,49 @@ class HostTests(unittest.TestCase):
     def evaluate(self, source):
         return self.compiler.evaluate_source(source, "<host>", persistent=True)
 
+    def test_ordinary_compilation_retains_pure_guard_until_redefinition(self):
+        from benchmarks.shared_cps.compare import COLD
+        self.evaluate(COLD)
+        run = self.env["run"]
+        self.assertIsNotNone(run.direct)
+        self.assertEqual(run(), 39000)
+        self.assertEqual(self.env["left"](-1), 1)
+        self.assertEqual(self.env["saved"](42), 42)
+        self.evaluate("(define (left n) 1)")
+        self.assertEqual(run(), 500)
+
+    def test_return_replays_only_the_initializer_suffix(self):
+        events = []
+        self.env["record"] = events.append
+        self.assertEqual(self.evaluate("""
+          (record 1)
+          (define saved #f)
+          (define x (call/cc (lambda (k) (set! saved k) 2)))
+          (record x)
+          (define (inc x) (+ x 1))
+          (inc x)"""), 3)
+        self.assertEqual(self.evaluate("(saved 41)"), 42)
+        self.assertEqual(self.env["saved"](4), 5)
+        self.assertEqual(events, [1, 2, 41, 4])
+
+    def test_callback_through_earlier_direct_definition(self):
+        self.evaluate("(define (twice f) (+ 2 (f)))")
+        self.assertEqual(self.evaluate("""
+          (define saved #f)
+          (+ 10 (twice (lambda () (call/cc (lambda (k) (set! saved k) 0)))))"""), 12)
+        self.assertEqual(self.env["saved"](30), 42)
+        self.assertEqual(self.env["saved"](8), 20)
+
+    def test_syntax_between_initializer_and_return(self):
+        self.assertEqual(self.evaluate("""
+          (define saved #f)
+          (define x (call/cc (lambda (k) (set! saved k) 0)))
+          (define-syntax plus-two (syntax-rules () ((_ x) (+ x 2))))
+          (plus-two x)"""), 2)
+        self.assertEqual(self.env["saved"](40), 42)
+        self.assertIsNone(self.evaluate("""
+          12 (define-syntax answer (syntax-rules () ((_) 42)))"""))
+
     def test_host_returns_and_scheme_reentry(self):
         calls = []
         self.env["host"] = lambda x: calls.append(x) or x + 1

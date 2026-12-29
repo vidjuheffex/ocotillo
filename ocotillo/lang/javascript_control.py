@@ -14,6 +14,9 @@ PUBLIC = {
     "raise-continuable": cps.Control.RAISE_CONTINUABLE,
     "make-parameter": cps.Control.MAKE_PARAMETER,
     "error": cps.Control.ERROR,
+    "force": cps.Control.FORCE,
+    "make-promise": cps.Control.MAKE_PROMISE,
+    "promise?": cps.Control.PROMISE_Q,
 }
 
 
@@ -30,6 +33,11 @@ def render(plan, atom, name, operation, helper, result):
             case ir.Const() | ir.GlobalRef() | ir.LocalRef():
                 return atom(node)
             case cps.Control():
+                if node in (cps.Control.FORCE, cps.Control.PROMISE, cps.Control.MAKE_PROMISE,
+                            cps.Control.PROMISE_Q):
+                    return f"{helper('lazy')}.{node.name}"
+                if node.name.startswith(("RECORD_", "MAKE_RECORD_")):
+                    return f"{helper('records')}.{node.name}"
                 return f"{helper('control')}.{node.name}"
             case cps.Temp():
                 return name(node)
@@ -53,7 +61,16 @@ def render(plan, atom, name, operation, helper, result):
             case cps.Receive(consumer=consumer, continuation=k):
                 return f"{helper('control')}.receive({emit(consumer)}, {emit(k)})"
             case cps.Primitive(operator=op, operands=items):
-                return operation(op, *map(emit, items))
+                args = list(map(emit, items))
+                if len(args) == 1 and op == "-":
+                    return operation("-", "0n", args[0])
+                if op in ("+", "-", "*"):
+                    value = args[0]
+                    for arg in args[1:]:
+                        value = operation(op, value, arg)
+                    return value
+                return "(" + " && ".join(operation(op, a, b)
+                                         for a, b in zip(args, args[1:])) + ")"
             case cps.Branch(test=test, yes=yes, no=no):
                 return f"({emit(test)} !== false ? {emit(yes)} : {emit(no)})"
             case cps.Store(location=location, value=value, continuation=k):
