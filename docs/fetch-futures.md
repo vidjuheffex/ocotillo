@@ -630,17 +630,54 @@ cooperative tasks.
 
 An executor with pending readiness observers can start one additional
 desktop thread to deliver notifications after releasing execution slots.
-Keep observers short because they share that delivery thread. A blocked
-job still keeps its slot, so awaiting a child queued behind it can
-deadlock a single-slot executor. Ordinary `async` expressions do not
-automatically use an executor.
+Keep observers short because they share that delivery thread.
 
 `executor-shutdown!` closes admission and lets accepted jobs finish.
 Further submissions raise. `executor-await-termination!` waits for closure
-and publication of every result. Native thread teardown and observer
-delivery may finish later. `call-with-executor` shuts down and waits on
+and publication of every result, including completion of job-worker
+cleanup. Observer delivery and observer cleanup may finish later. `call-with-executor` shuts down and waits on
 exit, including on an exception or continuation escape. Job failures
 are raised when their futures are retrieved.
+
+### Worker-local resources
+
+`(make-worker-local initialize cleanup)` returns a zero-argument procedure.
+Define it once, outside the jobs. Calling it on a worker runs `initialize`
+on first use and returns that worker's value on subsequent calls.
+
+```scheme
+(import (scheme base) (only (scheme bytevector) bytevector-fill!)
+        (ocotillo executors) (srfi 290))
+
+(define buffer
+  (make-worker-local
+    (lambda () (make-bytevector 4096 0))
+    (lambda (bytes) (bytevector-fill! bytes 0))))
+
+(call-with-executor (make-bounded-executor 2)
+  (lambda (pool)
+    (parameterize ((current-executor pool))
+      (await-all (list (async (bytevector-length (buffer)))
+                       (async (bytevector-length (buffer))))))))
+;; => (4096 4096)
+```
+
+A desktop pool reuses each thread's values across jobs. Eager background
+threads keep theirs until retirement. A dedicated Scheme thread or browser
+task has its own values for that single run. Direct calls on the main thread
+share values until normal interpreter shutdown. This includes asyncio tasks
+and Qt callbacks on that thread. Avoid holding an exclusive resource across
+a suspension. No value is copied into a new worker.
+
+If initialization raises, the next call retries. A successful `#f` is cached.
+On retirement the owner calls `cleanup` once per initialized value in reverse
+order of initialization. Failures are logged and remaining cleanups continue.
+A cleanup can use a still-open dependency but cannot initialize a new value.
+Keep cleanup synchronous and avoid waiting for the owning pool to terminate.
+
+Use `call-with-executor` when cleanup must finish before returning. Dropping
+the getter does not release the resource early. Active daemon jobs at process
+exit and threads owned by external hosts have no guaranteed cleanup.
 
 ## Workers
 

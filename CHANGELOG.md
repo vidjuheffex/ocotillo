@@ -9,6 +9,10 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+- Added `make-worker-local` to `(ocotillo executors)`. Its callable getter
+  lazily creates one resource per worker. Executor termination now waits
+  for job workers to finish cleanup.
+
 ## [0.15.12] - 2026-12-28
 
 - `(ocotillo executors)` now exports `current-executor`. Parameterize it

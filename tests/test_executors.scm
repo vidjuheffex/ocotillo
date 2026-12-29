@@ -119,3 +119,38 @@
                      (set! child (async 42))
                      (guard (err (else 'blocked)) (await child))) 5))
           (test-equal 42 (await child 5)))))))
+
+(test-group "callable worker-local resources"
+  (test-error #t (make-worker-local #f values))
+  (test-error #t (make-worker-local values #f))
+  (let* ((opened 0) (closed '())
+         (resource (make-worker-local
+                     (lambda () (set! opened (+ opened 1)) (vector opened))
+                     (lambda (value) (set! closed (cons value closed))))))
+    (test-assert (procedure? resource))
+    (test-equal "lazy creation" 0 opened)
+    (test-error "no setter" #t (resource 42))
+    (call-with-executor (make-bounded-executor 1)
+      (lambda (pool)
+        (parameterize ((current-executor pool))
+          (test-assert "same value within a job"
+            (await (async (eq? (resource) (resource))) 5))
+          (test-assert "getter can be submitted directly"
+            (vector? (await (spawn resource) 5))))))
+    (test-equal "one close per initialized value" opened (length closed)))
+  (let* ((attempts 0) (closed '())
+         (get (make-worker-local
+                (lambda ()
+                  (set! attempts (+ attempts 1))
+                  (when (= attempts 1) (error "unavailable"))
+                  #f)
+                (lambda (v) (set! closed (cons v closed))))))
+    (call-with-executor (make-bounded-executor 1)
+      (lambda (pool)
+        (parameterize ((current-executor pool))
+          (test-equal '(failed #f #f)
+            (await (async (let* ((a (guard (e (else 'failed)) (get)))
+                                 (b (get)))
+                            (list a b (get)))) 5)))))
+    (test-equal 2 attempts)
+    (test-equal '(#f) closed)))

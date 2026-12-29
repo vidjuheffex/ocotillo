@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 
-from ocotillo.runtime import control_runtime, symbols
+from ocotillo.runtime import control_runtime, symbols, worker_local
 from .notifications import ReadyCallbacks
 
 if sys.platform == "emscripten":
@@ -114,8 +114,17 @@ class SchemeThread:
         except BaseException as error:
             self.exception = UncaughtException(error)
         finally:
-            for notify in self._publish():
-                notify()
+            # A dedicated thread or browser task owns exactly one job.
+            # Persistent native workers clean up when their loop ends.
+            dedicated = browser_tasks or self._thread is not None
+            if dedicated:
+                worker_local.close_resources()
+            try:
+                for notify in self._publish():
+                    notify()
+            finally:
+                if dedicated:
+                    worker_local.close_resources()
 
     def _publish(self):
         with self._done:

@@ -1,9 +1,11 @@
 """Reuse idle native threads without queuing eager futures behind busy ones."""
 
+import atexit
 import os
 import threading
 from contextvars import Context
 
+from . import worker_local
 from .srfi18_runtime import SchemeThread, browser_tasks, thread_start_bang
 
 __all__ = ["start_worker"]
@@ -21,7 +23,7 @@ class _Cache:
         # most recently idle thread so a burst's other workers can expire.
         with self.lock:
             if self.idle:
-                wake, slot = self.idle.popitem()
+                wake, (slot, _) = self.idle.popitem()
                 slot.append(job)
                 wake.notify()
                 return
@@ -31,6 +33,12 @@ class _Cache:
         Context().run(worker.start)
 
     def _serve(self, slot):
+        try:
+            self._run_jobs(slot)
+        finally:
+            worker_local.close_resources()
+
+    def _run_jobs(self, slot):
         wake = threading.Condition(self.lock)
         while True:
             # Pop before invoking: even an idle thread's target arguments
@@ -39,13 +47,28 @@ class _Cache:
             with self.lock:
                 if len(self.idle) >= self.limit:
                     return
-                self.idle[wake] = slot
-                if not wake.wait_for(lambda: slot, self.timeout):
-                    del self.idle[wake]
+                self.idle[wake] = (slot, threading.current_thread())
+                wake.wait_for(lambda: slot or wake not in self.idle, self.timeout)
+                if not slot:
+                    self.idle.pop(wake, None)
                     return
+
+    def retire_idle(self):
+        with self.lock:
+            threads = [thread for _, thread in self.idle.values()]
+            for wake in self.idle:
+                wake.notify()
+            self.idle.clear()
+        for thread in threads:
+            thread.join()
 
 
 _cache = _Cache()
+
+
+@atexit.register
+def _retire_idle():
+    _cache.retire_idle()
 
 
 def _after_fork():

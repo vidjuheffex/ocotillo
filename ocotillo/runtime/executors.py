@@ -6,9 +6,9 @@ from contextvars import Context
 from functools import partial
 from queue import SimpleQueue
 from time import monotonic
-from weakref import finalize
+from weakref import finalize, ref
 
-from . import control_runtime
+from . import control_runtime, worker_local
 from .srfi18_runtime import (
     Condition, SchemeThread, SchemeTime, browser_tasks, current_thread, thread_start_bang,
 )
@@ -60,7 +60,7 @@ class _Job(SchemeThread):
         return super()._publish()
 
 
-def _worker(queue):
+def _drain(queue):
     # Keep only the queue alive while idle. A finalizer can then wake us
     # even if the owner drops the last reference without explicit shutdown.
     while True:
@@ -74,8 +74,22 @@ def _worker(queue):
             del job
 
 
-def _start_worker(queue):
-    worker = threading.Thread(target=_worker, args=(queue,), daemon=True)
+def _worker(queue, owner):
+    try:
+        _drain(queue)
+    finally:
+        worker_local.close_resources()
+        # Only job workers participate in termination. Observers may
+        # themselves wait for the executor to terminate.
+        pool = owner() if owner is not None else None
+        if pool is not None:
+            with pool.changed:
+                pool.workers -= 1
+                pool.changed.notify_all()
+
+
+def _start_worker(queue, owner=None):
+    worker = threading.Thread(target=_worker, args=(queue, owner), daemon=True)
     Context().run(worker.start)
 
 
@@ -91,11 +105,11 @@ class Executor:
         self.changed = Condition()
         self.closed = False
         self.outstanding = 0
+        self.workers = 0
         if browser_tasks:
             self.queue = deque()
         else:
             self.queue = SimpleQueue()
-            self.workers = 0
             self.stop = finalize(self, self.queue.put, None)
             self.notifications = None
             self.stop_notifications = None
@@ -110,7 +124,7 @@ class Executor:
 
         # Start before enqueueing: a failed start must not commit a job.
         if self.workers < self.slots and self.workers <= self.outstanding:
-            _start_worker(self.queue)
+            _start_worker(self.queue, ref(self))
             self.workers += 1
         self.queue.put(job)
 
@@ -212,7 +226,7 @@ def closed(pool):
 def await_termination(pool, timeout):
     deadline = _deadline(timeout)
     with pool.changed:
-        while not pool.closed or pool.outstanding:
+        while not pool.closed or pool.outstanding or pool.workers:
             if deadline is not None and monotonic() >= deadline:
                 return False
             _wait(pool.changed, deadline)
