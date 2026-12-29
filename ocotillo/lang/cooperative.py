@@ -66,7 +66,7 @@ class _Lower(ast.NodeTransformer):
         if not isinstance(node.func, ast.Name):
             return slow
         name = node.func.id
-        if name in ("_Z_pairs_Pair", "_Z_builtins_type", "_Z_self_ref"):
+        if name in ("_Z_pairs_Pair", "_Z_builtins_type", "_Z_builtins_globals", "_Z_self_ref"):
             return node
         strategy = self.specialize(name)
         if strategy is None:

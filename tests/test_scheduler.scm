@@ -18,6 +18,9 @@
 (test-assert "indirect callback" (scheduler-required? (lambda (f) (f 1))))
 (test-assert "unknown primitive" (scheduler-required? values))
 
+(define (caller-namespace) (globals))
+(define (shadowed globals) (globals))
+
 ;; A deterministic owner-thread queue. Only this thread produces events here.
 (let* ((queue '()) (timers '()) (stops 0) (posts 0)
        (enqueue (lambda (callback) (set! queue (append queue (list callback)))))
@@ -28,6 +31,14 @@
        (step (lambda () (let ((callback (car queue))) (set! queue (cdr queue)) (callback))))
        (host (make-scheduler enqueue post later))
        (other (make-scheduler enqueue post later)))
+  (let ((expected (caller-namespace)))
+    (let ((job (with-scheduler host
+                 (lambda ()
+                   (async (and (eq? expected (globals))
+                               (eq? expected (caller-namespace))
+                               (shadowed (lambda () #t))))))))
+      (step)
+      (test-assert "cooperative globals preserves caller and shadowing" (await job 0))))
   (test-error "check thunk" #t (with-scheduler host #f))
   (test-equal "multiple values" '(1 2)
     (call-with-values (lambda () (with-scheduler host (lambda () (values 1 2)))) list))

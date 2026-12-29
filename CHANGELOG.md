@@ -9,6 +9,13 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.15.14] - 2026-12-28
+
+### Fixed
+
+- Cooperative calls to Python’s `(globals)` now return the calling Scheme
+  module’s namespace, matching direct execution.
+
 ## [0.15.13] - 2026-12-28
 
 - Added `make-worker-local` to `(ocotillo executors)`. Its callable getter
@@ -1033,7 +1040,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.13...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.14...HEAD
+[0.15.14]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.13...v0.15.14
 [0.15.13]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.12...v0.15.13
 [0.15.12]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.11...v0.15.12
 [0.15.11]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.10...v0.15.11
