@@ -9,6 +9,11 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Fixed
+
+- Check indices before reading or mutating Scheme lists. The experimental
+  JavaScript target now supports circular `list-ref`, `list-tail` and `list-set!`.
+
 ## [0.16.0] - 2026-12-29
 
 ### Changed
