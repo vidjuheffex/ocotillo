@@ -35,8 +35,7 @@
       acc
       (loop (+ i 1) (+ acc i)))))
 
-;; A tail call to an earlier definition that makes no tail calls of its own
-;; is an ordinary call. These hold either way.
+;; Tail calls must continue to work after a replacement of an earlier leaf.
 (define (tc-plain x) (list 'plain x))
 (define (tc-calls-plain x) (tc-plain x))
 (define (tc-calls-given tc-plain x) (tc-plain x))
@@ -632,3 +631,18 @@
     (case n
       ((0) (test-assert "recipient call stays in tail position" #t))
       (else => (lambda (key) (loop (- key 1)))))))
+
+
+(define (tc-old-leaf n) n)
+(define (tc-forward n) (tc-old-leaf n))
+(set! tc-old-leaf (lambda (n) (if (= n 0) 42 (tc-forward (- n 1)))))
+(define tc-kw-loop
+  (lambda/kw (n (step-size))
+    (if (= n 0) 42 (call/kw tc-kw-loop (- n step-size) (step-size 1)))))
+
+(test-group "tail transfers across procedures"
+  (test-equal "replace a leaf with a tail caller" 42 (tc-forward 5000))
+  (test-equal "renamed keyword formal" 42 (call/kw tc-kw-loop 5000 (step-size 1)))
+  (test-equal "tail call from an escape receiver" 42
+    (let loop ((i 5000))
+      (call/cc (lambda (k) (if (= i 0) (k 42) (loop (- i 1))))))))

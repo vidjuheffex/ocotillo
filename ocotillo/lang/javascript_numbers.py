@@ -77,9 +77,15 @@ NUMBERS = """(()=>{
     }
     const number=x=>typeof x==='number'||typeof x==='bigint'||
         (x!=null && (typeof x.d==='bigint'||x.r!==undefined));
+    function eqv(x,y) {
+        if (Object.is(x,y)) return true;
+        if (!number(x) || !number(y)) return false;
+        if (x.r!==undefined && y.r!==undefined) return eqv(x.r,y.r)&&eqv(x.i,y.i);
+        return x.d!==undefined && x.n===y.n && x.d===y.d;
+    }
     const isReal=x=>number(x)&&imag(x)==0;
     const isRational=x=>isReal(x)&&(exact(x)||Number.isFinite(real(x)));
-    return {ratio,complex,op,real,imag,exact,asExact,asInexact,number,isReal,isRational};
+    return {ratio,complex,op,eqv,real,imag,exact,asExact,asInexact,number,isReal,isRational};
 })()"""
 
 NUMERIC = {

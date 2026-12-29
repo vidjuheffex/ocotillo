@@ -283,16 +283,29 @@ def _wind(before, thunk, after):
         yield request(after)
 
 
-def _escape(procedure):
-    target = control.Continuation()
-    try:
-        return (yield request(procedure, target))
-    except control.ContinuationInvoked as signal:
-        if signal.continuation is target:
-            return signal.value
-        raise
-    finally:
-        target.active = False
+class _Escape:
+    """A suspended escape delimiter following the machine's send/throw protocol."""
+
+    __slots__ = ("receiver", "target")
+
+    def __init__(self, receiver):
+        self.receiver = receiver
+        self.target = None
+
+    def send(self, value):
+        if self.target is None:
+            self.target = control.Continuation()
+            event = request(self.receiver, self.target)
+            self.receiver = None
+            return event
+        self.target.active = False
+        raise StopIteration(value)
+
+    def throw(self, failure):
+        self.target.active = False
+        if isinstance(failure, control.ContinuationInvoked) and failure.continuation is self.target:
+            raise StopIteration(failure.value)
+        raise failure
 
 
 _adapters = {
@@ -306,7 +319,7 @@ _adapters = {
     control.guard_: _guard,
     control.with_exception_handler: _with_handler,
     control.dynamic_wind: _wind,
-    control.call_cc: _escape,
+    control.call_cc: _Escape,
 }
 
 
@@ -435,6 +448,13 @@ class Machine:
             # Resolve tail calls without creating a new parent activation.
             while True:
                 try:
+                    # A receiver that tail-calls call/cc has already dropped
+                    # its activation. Reuse the adjacent return point only.
+                    if (event.procedure is control.call_cc and self.frames
+                            and isinstance(self.frames[-1], _Escape) and len(event.args) == 1
+                            and not event.kwargs):
+                        receiver, = event.args
+                        event = request(receiver, self.frames[-1].target)
                     suspends, result = _dispatch(event)
                 except BaseException as failure:
                     error, value = failure, None

@@ -207,19 +207,30 @@ Scheme forms into Python.
   when the closure is created. It invokes a plain callback directly and
   returns a pending call for a trampolined target. A parameter that can
   change through `set!` is still read on each call.
-- A tail call to a Python callable bound by a Scheme `import` (such as
-  `cons` or `car`), or written as `module..name`, is a direct call. A
-  Python callable can't continue a chain of Scheme tail calls, so this
-  keeps tail calls proper. Bare Python builtins
-  still go through the trampoline, since a later Scheme definition may
-  replace them.
-- A tail call to a procedure that makes no tail calls of its own is a
-  direct call too, when the procedure was imported or defined by an
-  earlier top-level form of the same source. It returns to its caller, so
-  it can't continue a chain either. The choice is made when the caller is
-  compiled: assigning the callee later, with `set!`, to a procedure that
-  tail-calls the caller back leaves that pair calling each other on the
-  Python stack.
+- An imported leaf with no mutable library binding can be called directly.
+  Expansion retains tail position on mutable globals. For a simple
+  forwarder such as `(define (read obj) (get obj))`, the compiler can save
+  the original leaf at definition time. The generated procedure reads the
+  current operator once. On an identity match it calls the leaf directly.
+  On a miss it transfers to the replacement, starting a driver only for
+  external calls. Both entries share the same Python code. Replaying the
+  generated module establishes the guard against its own bindings.
+- The same distinction applies when lowering a call to a control primitive.
+  Imports can name a fixed operation. A user variable initialized to
+  `call/cc` still denotes a location. The shared pass saves the actual
+  operator before evaluating operands. A later `set!` changes future
+  lookups without changing the operator of a suspended application.
+- A direct `call/cc` keeps its escape valid while following pending calls.
+  Adjacent tail receivers share the return point. A non-tail application
+  establishes a new one. The cooperative driver uses the same rule when
+  an escape delimiter is the immediate parent. Selected code uses the
+  shared explicit continuation. Scheme `eval` can hand its last expanded
+  expression back to the caller's driver, including after a spliced
+  `begin`. Its evaluator still compiles the datum in direct mode.
+- A keyword application carries options separately from ordinary positional
+  arguments. Selected Python code uses a keyword transfer and normalizes
+  optional arguments at the receiving procedure. Direct keyword calls bind
+  options on the pending target. Positional calls retain their usual layout.
 - A named `let` that only calls its tag from its own tail positions is
   a `while` loop, as `do` is: an iteration assigns the loop variables and
   makes no call. When a closure captures a variable bound in the loop,

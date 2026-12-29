@@ -16,8 +16,9 @@ from ocotillo.lang.cps_modules import _select
 from ocotillo.lang.emit import Emitter
 from ocotillo.lang.module import EXPORT_TABLE, Compiler, publish
 from ocotillo.lang.read import SourceReader
+from ocotillo.lang.syntax import ModuleEnv
 from ocotillo.runtime import (
-    arithmetic, base_runtime, control_runtime, cooperative, pairs, promises, records,
+    arithmetic, base_runtime, control_runtime, cooperative, keywords, pairs, promises, records,
     srfi1_runtime, srfi69_runtime as tables, srfi125_runtime as hash_tables,
 )
 
@@ -137,6 +138,46 @@ class Entry(cooperative.Resumable):
         return _drive(self.start(0, _DONE, *args))
 
 
+class _KeywordEntry(Entry):
+    """Normalize keywords only at the edge of a keyword procedure."""
+
+    __slots__ = ("body", "names", "arity")
+    __scheme_keyword_procedure__ = True
+
+    def __init__(self, body, names, arity):
+        self.body, self.names, self.arity = body, names, arity
+
+        def positional(depth, k, *args):
+            if len(args) != arity:
+                raise TypeError(f"lambda/kw expected {arity} positional arguments")
+            return body.start(depth, k, *args, *(False for _ in names))
+
+        super().__init__(positional)
+
+    def transfer(self, k, args, options):
+        if len(args) != self.arity:
+            raise TypeError(f"lambda/kw expected {self.arity} positional arguments")
+        for key in options:
+            if key not in self.names:
+                raise TypeError(f"lambda/kw received unknown keyword {key!r}")
+        return self.body.start, (0, k, *args, *(options.get(key, False) for key in self.names))
+
+    def __call__(self, *args, **options):
+        return _drive(self.transfer(_DONE, args, options))
+
+    def resume_scheme(self, *args, **options):
+        return _cooperate(self.transfer(_DONE, args, options))
+
+
+def _invoke_keywords(fn, k, args, options, spellings=()):
+    if isinstance(fn, _KeywordEntry):
+        return fn.transfer(k, args, options)
+    if spellings:
+        fn = keywords.keyword_target(fn, spellings)
+    call = control_runtime.keyword_tail(fn, *args, **options)
+    return _invoke, (call.procedure, k, *call.args)
+
+
 @dataclass(slots=True)
 class _Return:
     target: object
@@ -161,6 +202,9 @@ class _Saved(cooperative.Resumable):
             raise control_runtime.ContinuationError("continuation crossed a foreign boundary")
 
     def __call__(self, *values):
+        if (self.target.active and self.stack == control_runtime.running_stack()
+                and dynamic.can_unwind(self.boundary)):
+            raise control_runtime.ContinuationInvoked(self, control_runtime.values(*values))
         if self.boundary is not None:
             raise control_runtime.ContinuationError("continuation crossed a foreign boundary")
         self.check()
@@ -222,10 +266,10 @@ def _convert(fn, k, value):
 def _foreign(fn, k, args):
     # Runtime collection primitives may unwind a live escape. Arbitrary
     # Python frames remain opaque in both directions.
+    raw = control_runtime.tail_entry(fn)
     native = (fn is hash_tables.hash_table_map_bang or fn is srfi1_runtime.fold
-              or (isinstance(fn, FunctionType) and EXPORT_TABLE in fn.__globals__)
+              or (isinstance(raw, FunctionType) and EXPORT_TABLE in raw.__globals__)
               or isinstance(fn, FunctionType) and getattr(fn, "_scheme_native_callback", False))
-    raw = fn._scheme_raw if control_runtime.is_trampoline(fn) else fn
     try:
         with dynamic.foreign_frame(native=native):
             result = raw(*args)
@@ -364,6 +408,10 @@ def _invoke(fn, k, *args):
     if fn is control_runtime.error:
         message, *irritants = args
         return dynamic.signal(control_runtime.SchemeError(message, pairs.py_to_list(irritants)))
+    if fn is keywords.apply_kw:
+        target, *rest = args
+        positional, options = keywords.keyword_arguments(target, *rest)
+        return _invoke_keywords(target, k, positional, options)
     if fn is control_runtime.apply:
         if len(args) < 2:
             raise TypeError("apply requires a procedure and a list")
@@ -454,6 +502,8 @@ def _namespace(module, pool):
 
 
 _ENTRY_OPERATIONS = {op.name: fn for op, fn in _CONTROL.items()}
+_ENTRY_OPERATIONS.update(eqv=base_runtime.eqv_q, keyword_entry=_KeywordEntry,
+                         invoke_keywords=_invoke_keywords)
 _ENTRY_OPERATIONS.update({"op_" + fn.__name__: fn for fn in _BINARY.values()})
 
 
@@ -527,6 +577,11 @@ def _compile(plan, globals_, fixed, compact, *, factory=None, record=None):
             case ir.Const(value=value):
                 pool.append(value)
                 return f"pool[{len(pool)-1}]"
+            case ir.CaseTest(variable=v, data=labels):
+                namespace["eqv"] = base_runtime.eqv_q
+                key = location(v)
+                tests = (f"eqv({key}, {atom(ir.Const(label), indent)})" for label in labels)
+                return "(" + " or ".join(tests) + ")"
             case ir.LocalRef(variable=v):
                 return location(v)
             case ir.GlobalRef(module=None, name=v):
@@ -545,6 +600,10 @@ def _compile(plan, globals_, fixed, compact, *, factory=None, record=None):
                 return node.name
             case cps.Receive(consumer=consumer, continuation=k):
                 return f"receive({atom(consumer, indent)}, {atom(k, indent)})"
+            case cps.KeywordFunction(function=fn, names=keys):
+                namespace["keyword_entry"] = _KeywordEntry
+                arity = len(fn.parameters) - 1 - len(keys)
+                return f"keyword_entry({atom(fn, indent)}, {keys!r}, {arity})"
             case cps.Function(parameters=(k, *params), body=body, tag=tag, rest=rest):
                 if tag is not None and not tag.assigned:
                     tags.add(tag)
@@ -670,6 +729,12 @@ def _compile(plan, globals_, fixed, compact, *, factory=None, record=None):
                 block(cps.Resume(k, ir.Const(None)), indent)
             case cps.Capture(receiver=receiver, continuation=k):
                 lines.append(f"{indent}return capture, ({get(receiver)}, {get(k)})")
+            case cps.KeywordTransfer(op, k, operands, options, spellings):
+                namespace["invoke_keywords"] = _invoke_keywords
+                args = ", ".join(map(get, operands))
+                named = ", ".join(f"{key!r}: {get(x)}" for key, x in options)
+                lines.append(f"{indent}return invoke_keywords({get(op)}, {get(k)}, "
+                             f"[{args}], {{{named}}}, {spellings!r})")
             case cps.Transfer(operator=op, continuation=k, operands=operands):
                 if isinstance(op, cps.Function) or (isinstance(op, cps.Temp) and op in known):
                     target = get(op)
@@ -760,9 +825,13 @@ def _guard_public(compiler, definitions, selected):
 
 
 def _resolver(env, definitions):
+    # The identity of a value at expansion time does not freeze its cell.
+    # Mutable aliases flow through _invoke, even in a later submission.
+    module = ModuleEnv.of(env)
+
     def resolve(ref):
         match ref:
-            case ir.GlobalRef(module=None, name=key) if key not in definitions:
+            case ir.GlobalRef(module=None, name=key) if key not in definitions and module.stable_import(key):
                 return _BY_ID.get(id(env.get(key)))
             case ir.PyRef():
                 return cps.internal_control(ref)

@@ -65,10 +65,13 @@ def eqv_q(first, second):
     if first_type is bool or second_type is bool:
         return False
     if isinstance(first, _NUMBER_TYPES) and isinstance(second, _NUMBER_TYPES):
-        return (
-            isinstance(first, _EXACT_NUMBERS) == isinstance(second, _EXACT_NUMBERS)
-            and first == second
-        )
+        if isinstance(first, _EXACT_NUMBERS):
+            return isinstance(second, _EXACT_NUMBERS) and first == second
+        if isinstance(second, _EXACT_NUMBERS) or first != second:
+            return False
+        # Equal inexact components can still have opposite zero signs.
+        return (math.copysign(1, first.real) == math.copysign(1, second.real)
+                and math.copysign(1, first.imag) == math.copysign(1, second.imag))
     if first_type is second_type and first_type in (str, Character):
         return first == second
     return False

@@ -12,6 +12,26 @@ from ocotillo.lang.python_cps import compile_module, evaluate_program
 
 # The expression cases can also run inside a selected Python procedure.
 EXPRESSIONS = {
+    "case key and recipient evaluated once": (42, """
+        (let ((count 0))
+          (case (begin (set! count (+ count 1)) 1)
+            ((#t 1.0) 0)
+            ((1) => (begin (set! count (+ 1 count))
+                           (lambda (v) (+ (* count 20) (+ 1 v)))))
+            (else 0)))"""),
+    "case tail recipient": (42, """
+        (let loop ((i 4096))
+          (case i ((0) 42) (else => (lambda (key) (loop (- key 1))))))"""),
+    "case rationals": (42, "(case 3/4 ((0.75) 0) ((1/2 3/4) 42) (else 1))"),
+    "case complex": (42, "(case 1+2i ((1.0+2.0i) 0) ((1+2i) 42) (else 1))"),
+    "case signed zero": (42, "(case -0.0 ((0.0) 0) (else 42))"),
+    "case symbols": (42, "(case 'ok ((oops) 0) ((ok) 42))"),
+    "resume in case key": (42, """
+        (let ((saved #f))
+          (case (call/cc (lambda (k) (set! saved k) 1))
+            ((1) (saved 2))
+            ((2) 42)
+            (else 0)))"""),
     "nested winds reenter a handler with two values": (12341234, """
         (let ((saved #f) (trace 0) (p (make-parameter 9)))
           (define (mark n) (set! trace (+ (* 10 trace) n)))

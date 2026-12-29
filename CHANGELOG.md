@@ -11,6 +11,14 @@ minor number and anything else raises the patch number.
 
 ### Fixed
 
+- Read mutable control aliases at the point of use, including after a later
+  REPL assignment or continuation resumption.
+- Compile `case` and `case =>` through shared CPS and in JavaScript. Keep
+  signed zeros distinct in `eqv?`, `equal?`, case labels and equivalence tables.
+- Keep tail calls stack-bounded through `call/cc` receivers, Scheme `eval`,
+  changed procedure bindings and keyword application. Support captures
+  in selected Python keyword procedures.
+
 - Preserve multi-shot callback returns through local aliases and assignments
   in generated libraries, including nested dynamic bindings and handlers.
 - Reduce generated Python size for persistent libraries. Optional callback

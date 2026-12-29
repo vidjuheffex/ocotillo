@@ -61,6 +61,11 @@ invoked twice, each time returning two values to the original consumer.
     (if (< a 2) (saved (+ a 1) b) (+ a b))))
 ```
 
+Both direct and CPS code bind the `case` key once and pass that same value
+to a selected `=>` recipient. Simple labels use `Object.is`, preserving
+numeric exactness and the sign of zero. Rational and complex labels also
+use the numeric helper. This does not add general equality procedures.
+
 The shared pass allocates lexical locations for `letrec` and internal
 definitions before evaluating their initializers. It handles fixed and
 dotted `define-values` bindings, `define-record-type` and first-match

@@ -4,7 +4,7 @@ import ast
 from itertools import islice
 from types import CodeType
 
-from ocotillo.lang.emit import TAIL_CALL
+from ocotillo.lang.emit import KEYWORD_TAIL, TAIL_CALL
 
 _RUNTIME = "ocotillo.runtime.cooperative"
 
@@ -29,7 +29,7 @@ class _Lower(ast.NodeTransformer):
 
     @staticmethod
     def _tail(call):
-        return isinstance(call.func, ast.Name) and call.func.id == TAIL_CALL
+        return isinstance(call.func, ast.Name) and call.func.id in (TAIL_CALL, KEYWORD_TAIL)
 
     def visit_Return(self, node):
         call = node.value

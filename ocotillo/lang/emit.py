@@ -49,12 +49,14 @@ import re
 from ocotillo import names
 from ocotillo.lang import ir, loop_analysis
 from ocotillo.lang.syntax import Alias, FreshEnv, ModuleEnv, plain_identifier_q, shared_parts
+from ocotillo.runtime import control_runtime
 from ocotillo.runtime.pairs import Pair
 from ocotillo.runtime.symbols import Symbol
 from ocotillo.runtime.text import Character, MutableString
 
 CONSTANT_PREFIX = names.PRIVATE
 TAIL_CALL = names.PRIVATE + "scheme_tail_call"
+KEYWORD_TAIL = names.PRIVATE + "scheme_keyword_tail"
 TRAMPOLINE = names.PRIVATE + "scheme_procedure"
 
 # A traceback shows the source line of a form. Where the form ends isn't
@@ -70,7 +72,7 @@ _MODULE = "ocotillo.lang.module"
 _PACKAGES = ("ocotillo.runtime.", "ocotillo.lang.", "ocotillo.")
 
 # Names the generated code uses bare, which no local may take.
-_RESERVED = frozenset({"__import__", "globals", "int", "float"})
+_RESERVED = frozenset({"__import__", "globals", "int", "float", "_Z_leaf", "_Z_miss", "_Z_fn"})
 
 # Python compiles at most 20 blocks inside one another, so a `while` this
 # deep in others gets a function of its own.
@@ -153,6 +155,7 @@ def _runtime_name(module, attributes):
 
 _RUNTIME_NAMES = {
     (_CONTROL, ("TailCall",)): TAIL_CALL,
+    (_CONTROL, ("keyword_tail",)): KEYWORD_TAIL,
     (_CONTROL, ("trampolined",)): TRAMPOLINE,
 }
 
@@ -494,9 +497,10 @@ class Emitter:
             out.append(_like(ast.Expr(value), value))
         return self._finish(out)
 
-    def expression(self, node):
+    def expression(self, node, *, tail=False):
         """The statements to run before, and the expression for, a node's value."""
         self._begin(node)
+        self.tail_ok = tail
         out = []
         value = self._expression(node, out)
         return self._finish(out), value
@@ -1106,6 +1110,10 @@ class Emitter:
                         ),
                     )
                 )
+            if node.tail and self.tail_ok:
+                self.uses_tail = True
+                return ast.Call(self._runtime(_CONTROL, "keyword_tail"),
+                                [function, *arguments], keywords)
             return ast.Call(function, arguments, keywords)
         if isinstance(function, ast.Name) and function.id == "globals" and not arguments:
             # Python inspects the caller's frame. Keep the builtin here across
@@ -1429,7 +1437,7 @@ class Emitter:
                 key,
                 self._literal(label),
             )
-            if kind is int or (kind is float and math.isfinite(label)):
+            if kind is int or (kind is float and label != 0 and math.isfinite(label)):
                 tests.append(
                     ast.IfExp(
                         ast.Compare(
@@ -1780,8 +1788,27 @@ class Emitter:
                     and type(variable.home) is ir.Lambda and variable in variable.home.parameters):
                 callback = ir.Variable("_Z_callback")
 
+        # A common record wrapper simply forwards its arguments to an
+        # earlier leaf. Keep the bare Python call while the binding matches.
+        # Never depend on a build-time object surviving source replay.
+        forward = (tail is not None and isinstance(target, str) and type(call) is ir.Call
+                   and call.tail and call.keywords is None and type(call.function) is ir.GlobalRef
+                   and call.function.module is None and call.function.name != target
+                   and not getattr(self.module, "cooperative", False)
+                   and call.function.name in self.module.defined
+                   and callable(self.module.globals.get(call.function.name))
+                   and not control_runtime.has_tail_entry(self.module.globals[call.function.name])
+                   and all(type(arg) in (ir.LocalRef, ir.Const) for arg in call.arguments))
+
         def body(out):
-            if callback is not None:
+            if forward:
+                operator = self.emit(call.function)
+                args = [self.emit(arg) for arg in call.arguments]
+                out.append(ast.Assign([_store("_Z_fn")], operator))
+                same = ast.Compare(_load("_Z_fn"), [ast.Is()], [_load("_Z_leaf")])
+                out.append(ast.Return(ast.IfExp(same, _call(_load("_Z_fn"), *args),
+                                               _call(_load("_Z_miss"), _load("_Z_fn"), *args))))
+            elif callback is not None:
                 self.scope.own(callback)
                 direct = ir.Call(ir.LocalRef(callback), call.arguments)
                 direct.pos = call.pos
@@ -1802,6 +1829,14 @@ class Emitter:
             uses_tail = self.uses_tail
         finally:
             self.tail_ok, self.uses_tail = saved
+        if forward:
+            function.args.kwonlyargs.extend([ast.arg("_Z_leaf"), ast.arg("_Z_miss")])
+            function.args.kw_defaults.extend([
+                _call(self._runtime(_CONTROL, "leaf_target"), self._globals(),
+                      ast.Constant(call.function.name)),
+                self._runtime(_CONTROL, "call_replacement"),
+            ])
+            function.decorator_list.append(self._runtime(_CONTROL, "guarded_leaf"))
         if callback is not None:
             select = self._runtime(_CONTROL, "callback_target")
             function.args.kwonlyargs.append(self._argument(callback))
@@ -1815,7 +1850,8 @@ class Emitter:
             function.decorator_list.append(self._runtime(_CONTROL, decorator))
         elif uses_tail:
             # The body can return a pending tail call.
-            function.decorator_list.append(self._runtime(_CONTROL, "trampolined"))
+            decorator = "keyword_trampolined" if node.keywords else "trampolined"
+            function.decorator_list.append(self._runtime(_CONTROL, decorator))
         return self._at(self._named(function, target), node)
 
     def _lambda(self, node):

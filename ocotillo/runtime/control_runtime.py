@@ -61,7 +61,7 @@ def _trampoline(raw):
         result = raw(*args)
         while result.__class__ is TailCall:
             target = result.procedure
-            if _is_trampoline(target):
+            if has_tail_entry(target):
                 target = target._scheme_raw
             result = target(*result.args)
         return result
@@ -89,20 +89,28 @@ def _trampoline_code(name, qualname, doc):
     )
 
 
-def _is_trampoline(target):
+def has_tail_entry(target):
     # functools.wraps can copy the wrapper's attributes onto a decorator.
     return type(target) is FunctionType and (
         getattr(target, "_scheme_trampoline_code", None) is target.__code__
     )
 
 
-is_trampoline = _is_trampoline
+def is_trampoline(target):
+    """Guarded direct functions also provide a tail entry, without a wrapper."""
+    return has_tail_entry(target) and not getattr(target, "_scheme_guarded", False)
+
+
+def tail_entry(target):
+    return target._scheme_raw if has_tail_entry(target) else target
+
+
 _GLOBALS = globals()
 
 
 def callback_target(procedure):
     """Select direct invocation or a pending call for a fixed callback."""
-    if _is_trampoline(procedure):
+    if has_tail_entry(procedure):
         return partial(TailCall, procedure)
     return procedure
 
@@ -148,6 +156,59 @@ def trampolined(raw):
     wrapper._scheme_trampoline_code = code
     wrapper._scheme_raw = raw
     return wrapper
+
+
+@trampolined
+def call_replacement(target, *args):
+    return TailCall(target, *args)
+
+
+def leaf_target(env, name):
+    # A replay may see an unbound name or a different calling convention.
+    target = env.get(name)
+    return target if type(target) is FunctionType and not has_tail_entry(target) else None
+
+
+def guarded_leaf(procedure):
+    """Give a bare forwarder a second entry for calls from a tail driver.
+
+    Both use the same code and fast branch. Only an external caller needs
+    to start a driver on a guard miss. A tail caller already has one.
+    """
+    raw = FunctionType(procedure.__code__, procedure.__globals__, closure=procedure.__closure__)
+    raw.__kwdefaults__ = dict(procedure.__kwdefaults__, _Z_miss=TailCall)
+    procedure._scheme_raw = raw
+    procedure._scheme_trampoline_code = procedure.__code__
+    procedure._scheme_guarded = True
+    return procedure
+
+
+def keyword_tail(procedure, /, *args, **keywords):
+    """Keep keyword storage off the hot positional TailCall path."""
+    if not keywords:
+        return TailCall(procedure, *args)
+    if has_tail_entry(procedure):
+        procedure = procedure._scheme_raw
+    return TailCall(partial(procedure, **keywords), *args)
+
+
+def keyword_trampolined(raw):
+    """Accept native keyword calls and hand pending results to the same driver."""
+    def procedure(*args, **keywords):
+        result = raw(*args, **keywords)
+        while result.__class__ is TailCall:
+            target = result.procedure
+            if has_tail_entry(target):
+                target = target._scheme_raw
+            result = target(*result.args)
+        return result
+
+    procedure.__name__ = raw.__name__
+    procedure.__qualname__ = raw.__qualname__
+    procedure.__doc__ = raw.__doc__
+    procedure._scheme_trampoline_code = procedure.__code__
+    procedure._scheme_raw = raw
+    return procedure
 
 
 def _bind_self(raw, procedure):
@@ -363,16 +424,33 @@ class Continuation:
         return f"<continuation {state}>"
 
 
-def call_cc(procedure):
+def _call_cc_raw(procedure):
+    # A chain of tail receivers has a single logical return point. Keep
+    # its escape live through every transfer, including apply and eval.
+    # Non-tail calls still get independent escape scopes.
     continuation = Continuation()
     try:
-        return procedure(continuation)
+        if has_tail_entry(procedure):
+            procedure = procedure._scheme_raw
+        result = procedure(continuation)
+        while result.__class__ is TailCall:
+            target, args = result.procedure, result.args
+            if target is call_cc and len(args) == 1:
+                target, = args
+                args = (continuation,)
+            if has_tail_entry(target):
+                target = target._scheme_raw
+            result = target(*args)
+        return result
     except ContinuationInvoked as signal:
         if signal.continuation is continuation:
             return signal.value
         raise
     finally:
         continuation.active = False
+
+
+call_cc = make_procedure(_call_cc_raw, "call_cc")
 
 
 def dynamic_wind(before, thunk, after):

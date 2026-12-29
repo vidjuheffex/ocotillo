@@ -218,6 +218,16 @@ def _compile(source, used, link, homes, cps, filename, library=None):
 
     def emit(node):
         match node:
+            case ir.CaseTest(variable=v, data=labels):
+                # Expansion binds the key once, including for => recipients.
+                # Object.is distinguishes booleans, BigInts and signed zero.
+                def matches(label):
+                    value = literal(label)
+                    if isinstance(label, (Fraction, ExactComplex, complex)):
+                        return f"{helper('numbers')}.eqv({name(v)}, {value})"
+                    return f"Object.is({name(v)}, {value})"
+
+                return "(" + " || ".join(map(matches, labels)) + ")"
             case ir.Const(value=value):
                 return literal(value)
             case ir.GlobalRef(module=None, name=v) if v not in globals_ and v in external:

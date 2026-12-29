@@ -30,7 +30,7 @@ def render(plan, atom, name, operation, helper, result):
 
     def emit(node):
         match node:
-            case ir.Const() | ir.GlobalRef() | ir.LocalRef():
+            case ir.Const() | ir.GlobalRef() | ir.LocalRef() | ir.CaseTest():
                 return atom(node)
             case cps.Control():
                 if node in (cps.Control.FORCE, cps.Control.PROMISE, cps.Control.MAKE_PROMISE,

@@ -1,12 +1,41 @@
 # R7RS-small audit after shared CPS
 
+## Results after the first three fixes
+
+The investigation below records the original #184 baseline. Repeating the
+same probes after the binding, case and tail changes gives these peaks in
+live host frames. Each entry stayed constant at 8, 64, 512 and 4,096 steps.
+
+| Path | Python default | Python with capture | Node |
+|---|---:|---:|---:|
+| `case` recipient | 13 | 13 | 13 |
+| `call/cc` receiver ignores k | 14 | 13 | 13 |
+| `apply` and values consumer | 13 | 13 | 13 |
+| `eval` | 13 | 13 | unavailable |
+| Rebound leaf | 13 | 13 | unmeasured |
+| Keyword loop | 13 | 14 | unavailable |
+
+The direct non-tail control still grew to 524 frames at 512 iterations.
+All three mutable aliases returned 12 then 22. The selected case returned
+42. The signed-zero table had two entries. A keyword capture returned
+12, 17 and 19. The cooperative receiver test also bounds suspended machine
+frames across a wait. See [tail transfers](../../tests/test_tail_transfers.py),
+[cross-target checks](../../tests/test_cps_parity.py) and
+[cooperative tests](../../tests/test_cooperative.py).
+
+These results address the first three roadmap entries and the signed-zero
+and keyword cases they depend on. They do not establish bounded space for
+all programs. Re-entry through Scheme `eval` and `load` still fails in the
+boundary probes. Other numerical and host qualifications remain separate.
+
+## Original investigation
+
 **Baseline** [b3b3ea0](https://github.com/vidjuheffex/ocotillo/commit/b3b3ea08768176b5920bec864277d5ed8ac27868)
 (the merge of [#184](https://github.com/vidjuheffex/ocotillo/pull/184)), compared with its parent
 [dba518c](https://github.com/vidjuheffex/ocotillo/commit/dba518c0db5e953d981d6fc59d20c057eea374c9).
 Linux x86-64, CPython 3.14.11, recursion limit 1,000, Node 24.24.0.
 This is an investigation for [#56](https://github.com/vidjuheffex/ocotillo/issues/56)
-and [#57](https://github.com/vidjuheffex/ocotillo/issues/57). It neither changes execution
-nor certifies conformance. The parent had no JavaScript compiler in this tree.
+and [#57](https://github.com/vidjuheffex/ocotillo/issues/57). The original probes measure behavior without changing the runtime. The parent had no JavaScript compiler in this tree.
 Code paths below are relative to `ocotillo/`, with the enclosing directory
 omitted for neighboring files.
 
@@ -477,8 +506,7 @@ and `expand._primitive` already limits chaining to suitable operands.
 ### Gates for every implementation PR
 
 Keep [the established protocol](../shared_cps/README.md) and fixtures.
-No compiler or runtime code changes in this investigation. No new speed
-claim follows from these probes. Compare the unmodified merged baseline
+The semantic probes establish no speed claim. Compare the unmodified merged baseline
 with each candidate on the same pinned CPU and Python, with identical GC
 settings, balanced order, stock-versus-stock controls and reported variance.
 
