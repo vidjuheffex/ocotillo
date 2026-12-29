@@ -9,7 +9,6 @@ from fractions import Fraction
 from ocotillo.runtime.text import string_text
 from ocotillo.runtime.exact_complex import ExactComplex, rectangular
 
-_EXACT_TYPES = (int, Fraction)
 _DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
 
 
@@ -69,19 +68,25 @@ def _normalize(value):
     return value
 
 
+# Python subclasses can override arithmetic, equality and conversion. Only
+# these concrete representations belong to the Scheme number tower.
+EXACT_REALS = (int, Rational, Fraction)
+REALS = (*EXACT_REALS, float)
+EXACT_NUMBERS = (*EXACT_REALS, ExactComplex)
+NUMBERS = (*REALS, complex, ExactComplex)
+
+
 def exact(value):
-    if isinstance(value, _EXACT_TYPES) and value.__class__ is not bool:
-        return value
-    if isinstance(value, ExactComplex):
-        return value
-    if isinstance(value, complex):
+    if type(value) in EXACT_NUMBERS:
+        return _normalize(value)
+    if type(value) is complex:
         return rectangular(exact(value.real), exact(value.imag))
-    if isinstance(value, float):
+    if type(value) is float:
         if not math.isfinite(value):
             raise ValueError(f"exact: no exact representation of {value!r}")
         # Integral built-in floats convert exactly to an arbitrary-precision
-        # int. Leave fractional values and foreign subclasses to Fraction.
-        if type(value) is float and value.is_integer():
+        # int. Leave fractional values to Fraction.
+        if value.is_integer():
             return int(value)
         return _normalize(Fraction(value))
     raise TypeError(f"exact: not a real number: {value!r}")
@@ -140,6 +145,8 @@ def _parse_integer(text, radix):
 
 
 def string_to_number(text, radix=10):
+    if type(radix) is not int or not 2 <= radix <= 36:
+        raise ValueError("string->number: expected an integer radix from 2 to 36")
     text = string_text(text, "string->number").lower()
     exactness = None
     while len(text) >= 2 and text[0] == "#":

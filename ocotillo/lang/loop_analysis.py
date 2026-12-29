@@ -251,3 +251,270 @@ def counted_vector_loop(loop, inductions):
             or not _has_vector_access(work)):
         return None
     return CountedLoop(counter, bound, work, result, test_continues)
+
+
+def native_arithmetic(node, known):
+    """A result represented by a built-in int or float, without untrusted calls."""
+    if type(node) is ir.Const:
+        return node.literal_builder is None and type(node.value) in (int, float)
+    if type(node) is ir.LocalRef:
+        return node.variable in known
+    return (type(node) is ir.Primitive and node.operator in ("+", "-", "*")
+            and all(native_arithmetic(arg, known) for arg in node.arguments))
+
+
+def numeric_inductions(loop, known):
+    """Keep a candidate only if every simultaneous back edge preserves its type."""
+    if not loop.simple or not loop.tag.self_calls:
+        return known
+    candidates = {
+        v: index for index, (v, initial) in enumerate(zip(loop.parameters, loop.values))
+        if not v.assigned and not v.captured and native_arithmetic(initial, known)
+    }
+    while candidates:
+        facts = known.union(candidates)
+        rejected = [v for v, index in candidates.items()
+                    if any(not native_arithmetic(call.arguments[index], facts)
+                           for call in loop.tag.self_calls)]
+        if not rejected:
+            return facts
+        for v in rejected:
+            del candidates[v]
+    return known
+
+
+def integer_recursion(procedure, name):
+    """Recognize closed, pure integer recursion under an entry guard.
+
+    All inputs, intermediate values and exits must stay integer. In
+    particular comparisons only feed tests, never arithmetic. No stores,
+    callbacks, global operands, or other effects may invalidate the proof.
+    Keep tail loops and non-tail recursion separate.
+    """
+    if (type(name) is not str or type(procedure) is not ir.Lambda
+            or not 1 <= len(procedure.parameters) <= 4 or type(procedure.body) is not ir.If):
+        return None
+    parameters = procedure.parameters
+    calls = set()
+
+    pending = [procedure.body]
+    while pending:
+        node = pending.pop()
+        if _integer(node) or (type(node) is ir.LocalRef and node.variable in parameters):
+            continue
+        if type(node) is ir.Primitive and node.operator in ("+", "-", "*"):
+            pending.extend(node.arguments)
+        elif type(node) is ir.If:
+            test = node.test
+            if type(test) is not ir.Primitive or test.operator not in ir.Primitive.COMPARISONS:
+                return None
+            pending.extend(test.arguments)
+            pending.extend((node.consequent, node.alternate))
+        elif (type(node) is ir.Call and type(node.function) is ir.GlobalRef
+              and node.function.module is None and node.function.name == name
+              and node.keywords is None and len(node.arguments) == len(parameters)):
+            calls.add("tail" if node.tail else "recursive")
+            pending.extend(node.arguments)
+        else:
+            return None
+    return calls.pop() if len(calls) == 1 else None
+
+
+@dataclass(frozen=True, slots=True)
+class BufferedCallback:
+    item: ir.Variable
+    body: ir.Node
+    integers: bool
+
+
+def _integer_expression(node, inputs):
+    if type(node) is ir.LocalRef:
+        return node.variable in inputs
+    if type(node) is ir.Primitive and node.operator in ("+", "-", "*"):
+        return all(_integer_expression(arg, inputs) for arg in node.arguments)
+    return _integer(node)
+
+
+def _integer_pipeline(node, x, mapper, y, visitor):
+    # Only a private, integer-initialized accumulator may be trusted over
+    # the whole traversal. No other calls or aliases can change its value.
+    if (type(visitor) is not ir.SetLocal or visitor.variable not in node.variables[:-1]
+            or len(node.body.items) != 2 or not _reference(node.body.items[1], visitor.variable)):
+        return False
+    state = visitor.variable
+    return (_integer(node.values[node.variables.index(state)])
+            and _integer_expression(mapper, (x,))
+            and _integer_expression(visitor.value, (y, state)))
+
+
+def private_map(node):
+    """A map result whose only use is the next for-each's input.
+
+    Keep the two traversals separate. In particular the mapper may fail or
+    change the for-each binding before any consumer callback should run.
+    """
+    if type(node.body) is not ir.Seq or len(node.body.items) < 2 or not node.values:
+        return None
+    producer = node.values[-1]
+    consumer = node.body.items[0]
+    binding = node.variables[-1]
+    if (type(producer) is ir.Call and producer.list_op and producer.list_op[1] == "map_"
+            and type(consumer) is ir.Call and consumer.list_op and consumer.list_op[1] == "for_each"
+            and not consumer.tail and not binding.assigned and not binding.captured
+            and binding.references == 1
+            and _reference(consumer.arguments[1], binding)):
+        x, y = ir.Variable("_Z_item"), ir.Variable("_Z_item")
+        mapper = list_callback(producer.arguments[0], [x])
+        visitor = list_callback(consumer.arguments[0], [y])
+        if mapper is not None and visitor is not None:
+            integers = _integer_pipeline(node, x, mapper, y, visitor)
+            return BufferedCallback(x, mapper, integers), BufferedCallback(y, visitor, integers)
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class Accumulator:
+    """A closed factory for a single numeric cell and its update operation."""
+
+    initial: int
+    operator: str
+    state_first: bool
+
+
+def accumulator_factory(procedure):
+    """Recognize a numeric update that returns the new state on each call."""
+    outer = procedure.body
+    if (type(outer) is not ir.Let or len(outer.values) != 1 or not _integer(outer.values[0])
+            or len(procedure.parameters) != 1 or procedure.rest is not None or procedure.keywords is not None):
+        return None
+    closure = outer.body
+    if (type(closure) is not ir.Lambda or closure.parameters or closure.rest is not None
+            or closure.keywords is not None
+            or type(closure.body) is not ir.Seq or len(closure.body.items) != 2):
+        return None
+    state = outer.variables[0]
+    step = procedure.parameters[0]
+    update, result = closure.body.items
+    if (type(update) is not ir.SetLocal or update.variable is not state
+            or not _reference(result, state) or type(update.value) is not ir.Primitive
+            or update.value.operator not in ("+", "-", "*") or len(update.value.arguments) != 2):
+        return None
+    left, right = update.value.arguments
+    first = _reference(left, state) and _reference(right, step)
+    if first or (_reference(left, step) and _reference(right, state)):
+        return Accumulator(outer.values[0].value, update.value.operator, first)
+    return None
+
+
+def _replace_calls(node, binding, update):
+    """Only copy straight-line code where the procedure cannot escape."""
+    kind = type(node)
+    if kind is ir.LocalRef:
+        return None if node.variable is binding else node
+    if kind is ir.Const:
+        return node if node.literal_builder is None else None
+    if (kind is ir.Call and not node.arguments and node.keywords is None
+            and _reference(node.function, binding)):
+        return update
+    if kind is ir.Seq:
+        children = node.items
+    elif kind is ir.Primitive and node.operator in ir.Primitive.COMPARISONS and len(node.arguments) > 2:
+        return None
+    elif kind is ir.Primitive or (kind is ir.Call and node.continues is not None):
+        children = node.arguments
+    else:
+        return None
+    values = []
+    for child in children:
+        value = _replace_calls(child, binding, update)
+        if value is None:
+            return None
+        values.append(value)
+    result = copy(node)
+    if kind is ir.Seq:
+        result.items = values
+    else:
+        result.arguments = values
+    return result
+
+
+def inline_accumulator(node, factories, known):
+    """Replace a nonescaping closure with a fresh local, subject to identity."""
+    if len(node.values) != 1:
+        return None
+    call = node.values[0]
+    binding = node.variables[0]
+    if (type(call) is not ir.Call or type(call.function) is not ir.GlobalRef
+            or call.function.module is not None or call.keywords is not None or len(call.arguments) != 1
+            or binding.assigned or binding.captured or not 1 <= binding.references <= 8):
+        return None
+    entry = factories.get(call.function.name)
+    step = call.arguments[0]
+    if entry is None or not (_integer(step) or (type(step) is ir.LocalRef and step.variable in known)):
+        return None
+    alias, factory = entry
+    if type(factory) is not Accumulator:
+        return None
+    state = ir.Variable("_Z_state")
+    args = [ir.LocalRef(state), step]
+    if not factory.state_first:
+        args.reverse()
+    update = ir.SetLocal(state, ir.Primitive(factory.operator, args))
+    body = _replace_calls(node.body, binding, update)
+    if body is not None:
+        return alias, state, factory.initial, body
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class Composition:
+    parameter: object
+    doc: str | None
+    order: tuple[int, ...]
+
+
+def composition_factory(procedure):
+    """Identify a factory returning a closed chain of unary parameter calls."""
+    inner = procedure.body
+    params = procedure.parameters
+    if (type(inner) is not ir.Lambda or not 2 <= len(params) <= 4
+            or procedure.rest is not None or procedure.keywords is not None
+            or len(inner.parameters) != 1 or inner.rest is not None or inner.keywords is not None):
+        return None
+    argument = inner.parameters[0]
+    node = inner.body
+    order = []
+    while (type(node) is ir.Call and node.keywords is None and len(node.arguments) == 1
+           and type(node.function) is ir.LocalRef and node.function.variable in params):
+        order.append(params.index(node.function.variable))
+        node = node.arguments[0]
+    if _reference(node, argument) and sorted(order) == list(range(len(params))):
+        return Composition(argument.name, inner.doc, tuple(reversed(order)))
+    return None
+
+
+def integer_composition(call, factories):
+    """Only inline closed arithmetic lambdas with integer-preserving results."""
+    if (type(call.function) is not ir.GlobalRef or call.function.module is not None
+            or call.keywords is not None or call.tail):
+        return None
+    entry = factories.get(call.function.name)
+    if entry is None:
+        return None
+    alias, factory = entry
+    if type(factory) is not Composition or len(call.arguments) != len(factory.order):
+        return None
+    value = ir.Variable(factory.parameter)
+    stages = []
+    for index in factory.order:
+        fn = call.arguments[index]
+        if (type(fn) is not ir.Lambda or len(fn.parameters) != 1
+                or not _integer_expression(fn.body, fn.parameters)):
+            return None
+        stage = list_callback(fn, [value])
+        if stage is None:
+            return None
+        stages.append(stage)
+    if not any(type(stage) is ir.Primitive for stage in stages):
+        return None
+    return alias, value, factory.doc, stages

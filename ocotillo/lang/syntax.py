@@ -717,6 +717,10 @@ class ModuleEnv:
         homes = self.globals.get(IMPORTED_HOMES)
         return homes.get(name) if homes else None
 
+    def stable_import(self, name):
+        """An imported binding with no mutable library home or local replacement."""
+        return name in self.origins and name not in self.assigned and self.home(name) is None
+
     def constant(self, name):
         """Whether no Scheme code can change the value of the variable `name`.
 

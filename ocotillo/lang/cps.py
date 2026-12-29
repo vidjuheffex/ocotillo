@@ -21,6 +21,22 @@ class Function:
 
 
 @dataclass(frozen=True, slots=True)
+class KeywordFunction:
+    """Positional body with normalized trailing arguments for optional keywords."""
+    function: Function
+    names: tuple
+
+
+@dataclass(frozen=True, slots=True)
+class KeywordTransfer:
+    operator: object
+    continuation: object
+    operands: tuple
+    keywords: tuple
+    spellings: tuple
+
+
+@dataclass(frozen=True, slots=True)
 class Capture:
     """Give receiver a reusable copy of this return point and dynamic path."""
     receiver: object
@@ -138,7 +154,7 @@ def lower(procedure, resolve, *, loop_targets=None):
 
     def visit(node, k):
         match node:
-            case ir.Const() | ir.LocalRef():
+            case ir.Const() | ir.LocalRef() | ir.CaseTest():
                 return Resume(k, node)
             case ir.GlobalRef() | ir.PyRef():
                 control = resolve(node)
@@ -147,6 +163,28 @@ def lower(procedure, resolve, *, loop_targets=None):
                 return Resume(k, control if control is not None else node)
             case ir.Lambda(keywords=None):
                 return Resume(k, function(node.parameters, node.body, rest=node.rest))
+            case ir.Call(function=ir.PyRef(module="ocotillo.runtime.keywords",
+                                           attributes=("scheme_keyword_procedure",), constant=True),
+                         arguments=[ir.Lambda() as proc]):
+                keys = proc.keywords or ()
+                body = function((*proc.parameters, *keys), proc.body)
+                return Resume(k, KeywordFunction(body, tuple(v.fixed for v in keys)))
+            case ir.Call(function=fn, arguments=args, keywords=keys) if keys:
+                # The expander wraps operators with a spelling adapter for
+                # Python calls. Preserve the original operator through capture.
+                spellings = ()
+                if (isinstance(fn, ir.Call) and isinstance(fn.function, ir.PyRef)
+                        and fn.function.constant and fn.function.module == "ocotillo.runtime.keywords"
+                        and fn.function.attributes == ("keyword_target",)):
+                    fn, descriptor = fn.arguments
+                    spellings = descriptor.value
+
+                def transfer(vs):
+                    end = 1 + len(args)
+                    named = tuple((key, value) for (key, _), value in zip(keys, vs[end:], strict=True))
+                    return KeywordTransfer(vs[0], k, vs[1:end], named, spellings)
+
+                return bind([fn, *args, *(item for _, item in keys)], transfer)
             case ir.Call(function=fn, arguments=args) if not node.keywords:
                 # Only resolved, immutable bindings can skip operator evaluation.
                 if isinstance(fn, (ir.GlobalRef, ir.PyRef)) and (op := resolve(fn)) is not None:

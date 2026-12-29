@@ -337,6 +337,11 @@ invoked twice, each time returning two values to the original consumer.
     (if (< a 2) (saved (+ a 1) b) (+ a b))))
 ```
 
+Both direct and CPS code bind the `case` key once and pass that same value
+to a selected `=>` recipient. Simple labels use `Object.is`, preserving
+numeric exactness and the sign of zero. Rational and complex labels also
+use the numeric helper. This does not add general equality procedures.
+
 The shared pass allocates lexical locations for `letrec` and internal
 definitions before evaluating their initializers. It handles fixed and
 dotted `define-values` bindings, `define-record-type` and first-match
@@ -359,15 +364,27 @@ inside Scheme before returning a result to JavaScript.
 
 Exact integers use BigInt. The arithmetic helpers also support reduced exact
 fractions, JS floating-point numbers and rectangular complex numbers.
-Integer-only arithmetic omits the wider numeric runtime. Extreme magnitudes,
-nonfinite values, signed zero and host string formatting can differ from
-Ocotillo. Transcendental functions are outside this subset.
+Binary arithmetic on unboxed numbers can omit the wider runtime.
+Both implementations validate operand types and promote mixed arithmetic.
+Mixed comparisons keep the exact operand intact, including above 2^53.
+An unrelated fraction in another expression cannot change the answer.
+Integer division accepts finite integral numbers and preserves inexactness
+except for the exact-zero case. Exact rationals and rectangular numbers
+are tagged by the runtime that constructed them.
+
+`=` compares numbers. `eqv?` distinguishes exactness and the signs of
+inexact zero. `equal?` also compares strings, pairs and vectors by content
+and terminates on cycles. `eq?` uses identity for boxed values.
+The backend supports the finite, infinite and NaN predicates from
+`(scheme inexact)`. Transcendental procedures and Scheme number formatting
+remain outside the subset. Extreme inexact and complex calculations can
+still differ with host floating-point behavior.
 
 ## Other limits
 
 The implicit import is (scheme base) when no imports are present. The
 standard import set includes selected bindings from (scheme base), (scheme
-char), (scheme complex), (scheme case-lambda) and (scheme lazy).
+char), (scheme complex), (scheme inexact), (scheme case-lambda) and (scheme lazy).
 See javascript_runtime.py and javascript_numbers.py for the procedure lists.
 Strings wrap arrays of Unicode code points, characters use JS strings, vectors
 use arrays and the empty list is null. Case conversion uses host Unicode tables.

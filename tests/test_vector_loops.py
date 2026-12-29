@@ -42,7 +42,7 @@ class VectorLoopTests(unittest.TestCase):
         del env["f64vector__ref"]
         self.assertEqual(env["named"](None, 0), [0, 0.0])
 
-    def test_foreign_bound_keeps_original_comparisons(self):
+    def test_foreign_bound_cannot_override_numeric_comparison(self):
         env, _ = self.compile("""
             (define (read-n v n)
               (let loop ((i 0) (sum 0.0))
@@ -56,9 +56,11 @@ class VectorLoopTests(unittest.TestCase):
                 return super().__eq__(other)
 
         v = rt.from_elements("f64", [1.0, 2.0, 3.0])
-        self.assertEqual(env["read__n"](v, Limit(3)), 6.0)
-        self.assertEqual(seen, [0, 1, 2, 3])
-        self.assertEqual(env["read__n"](v, True), 1.0)
+        for invalid in (Limit(3), True):
+            with self.assertRaisesRegex(TypeError, "expected a number"):
+                env["read__n"](v, invalid)
+        self.assertEqual(seen, [])
+        self.assertEqual(env["read__n"](v, int(Limit(3))), 6.0)
 
     def test_bound_order_and_simultaneous_steps(self):
         env, python = self.compile("""
@@ -242,8 +244,10 @@ class VectorLoopTests(unittest.TestCase):
             def __add__(self, other):
                 return -1
 
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(TypeError, "expected a number"):
             env["external"](v, Foreign())
+        with self.assertRaises(ValueError):
+            env["external"](v, -2)
 
     def test_proven_float_elements_and_integer_ranges(self):
         env, python = self.compile("""
