@@ -38,10 +38,10 @@ class JavaScriptFFITests(unittest.TestCase):
 
     def test_property_write_and_object_identity(self):
         self.assertEqual(self.run_module(IMPORTS + """
-            (define obj (js-ref host "object"))
-            (js-set! obj "value" (scheme->js 42))
-            (if (js-eq? obj (js-ref host "object"))
-                (js->scheme (js-ref obj "value")) 0)
+            (define obj (attribute-ref host "object"))
+            (attribute-set! obj "value" (scheme->js 42))
+            (if (js-eq? obj (attribute-ref host "object"))
+                (js->scheme (attribute-ref obj "value")) 0)
         """), "42")
 
     def test_native_global_and_number_conversion(self):
@@ -162,15 +162,15 @@ class JavaScriptFFITests(unittest.TestCase):
             (define saved #f)
             (define callback (js-callback (lambda (x)
                 (scheme->js (+ 1 (call/cc (lambda (k) (set! saved k) (js->scheme x))))))))
-            (js-invoke host "invoke" callback (scheme->js 41))
+            (call-method host "invoke" callback (scheme->js 41))
             (guard (e (else (error-object-message e)))
-                (js-invoke host "invoke"
+                (call-method host "invoke"
                     (js-callback (lambda (x) (saved (js->scheme x)))) (scheme->js 4)))
         """), "JavaScript method call: continuation crossed JavaScript invocation")
 
     def test_host_errors_and_conversion_rejection(self):
         for expression, message in (
-            ('(js-call (js-ref host "fail"))', "JavaScript call: host failure"),
+            ('(js-call (attribute-ref host "fail"))', "JavaScript call: host failure"),
             ('(js->scheme (js-null))', "js->scheme requires"),
             ('(attribute-set! host.object "value" 9007199254740993)', "safe exact integer"),
             ('(attribute-set! host.object "value" (vector 1 2))', "convert explicitly"),
@@ -192,7 +192,7 @@ class JavaScriptFFITests(unittest.TestCase):
                 (import (scheme base) (prefix (ocotillo javascript) ffi:)
                         (rename (ocotillo javascript |./ffi-host.mjs|) (namespace host)))
                 (begin (define (answer)
-                    (ffi:js->scheme (ffi:js-ref (ffi:js-ref host "object") "value")))))
+                    (ffi:js->scheme (ffi:attribute-ref (ffi:attribute-ref host "object") "value")))))
         """}
         self.assertEqual(self.run_module("""
             (import (scheme base) (app interop))
@@ -206,12 +206,18 @@ class JavaScriptFFITests(unittest.TestCase):
                 (import (scheme base) (ocotillo javascript)
                         (rename (ocotillo javascript |./ffi-host.mjs|) (namespace host)))
                 (begin (define-syntax get-value
-                    (syntax-rules () ((_)(js->scheme (js-ref (js-ref host "object") "value")))))))
+                    (syntax-rules () ((_)(js->scheme (attribute-ref (attribute-ref host "object") "value")))))))
         """}
         self.assertEqual(self.run_module("""
             (import (scheme base) (app ffi))
             (if (js-global "Math") (+ (get-value) 2) 0)
         """, libraries=libraries), "42")
+
+    def test_removed_interop_aliases_are_not_exported(self):
+        for name in ("js-ref", "js-set!", "js-invoke", "js-new"):
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(JavaScriptCompileError, name):
+                    compile_javascript(f"(import (only (ocotillo javascript) {name})) 42")
 
     def test_selective_runtime_and_expression_restriction(self):
         js = compile_javascript("(import (scheme base) (ocotillo javascript)) (+ 40 2)")

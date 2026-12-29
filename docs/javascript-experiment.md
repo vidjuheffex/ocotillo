@@ -190,9 +190,7 @@ modules cannot exchange opaque wrappers without an explicit host interface.
 | `(js-call function arg ...)` | Call opaque native function with undefined receiver |
 | `(js-callback procedure)` | Explicitly obtain an opaque native callback (normally unnecessary) |
 
-Attribute and method names are Scheme strings. The former `js-ref`,
-`js-set!`, `js-invoke` and `js-new` names are aliases for
-`attribute-ref`, `attribute-set!`, `call-method` and `make-object`.
+Attribute and method names are Scheme strings.
 
 The same compiler binding `dot-syntax` is exported by both host libraries.
 It is local to the importing module, including hygienic macro templates.
