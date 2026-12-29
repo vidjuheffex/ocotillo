@@ -8,6 +8,23 @@ from ocotillo.runtime.control_runtime import ContinuationError
 
 
 class TailTransfers(unittest.TestCase):
+    def test_control_index_visits_operators_before_operands(self):
+        from ocotillo.lang import cps, ir
+
+        test = ir.CaseTest(ir.Variable("key"), [1, 2])
+        call = ir.Call(
+            ir.GlobalRef("f"), [ir.GlobalRef("x")], keywords=[("kw", ir.GlobalRef("y"))]
+        )
+        leaf = ir.Const(False)
+        tree = ir.If(test, call, leaf)
+        for _ in range(2000):
+            tree = ir.Lambda([], None, tree)
+        nodes = list(cps.children(tree))
+        self.assertEqual(
+            nodes[-6:],
+            [test, call, call.function, call.arguments[0], call.keywords[0][1], leaf],
+        )
+
     def test_live_depth(self):
         # Sample the whole stack, including the transitions between drivers.
         # Count every Scheme entry so an accidentally skipped loop cannot pass.
