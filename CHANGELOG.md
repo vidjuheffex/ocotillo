@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.15.13] - 2026-12-28
+
 - Added `make-worker-local` to `(ocotillo executors)`. Its callable getter
   lazily creates one resource per worker. Executor termination now waits
   for job workers to finish cleanup.
@@ -1031,7 +1033,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.12...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.13...HEAD
+[0.15.13]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.12...v0.15.13
 [0.15.12]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.11...v0.15.12
 [0.15.11]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.10...v0.15.11
 [0.15.10]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.9...v0.15.10
