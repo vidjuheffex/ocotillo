@@ -1,21 +1,25 @@
 """Numeric operations for the experimental JS target."""
 
-NUMBERS = """(()=>{
+NUMBERS = """(checkForeign=>{
     const boxed=new WeakSet();
     function box(x) { boxed.add(x); return Object.freeze(x); }
     const number=x=>typeof x==='bigint'||typeof x==='number'||boxed.has(x);
     const isReal=x=>number(x)&&x.r===undefined;
     const isRational=x=>isReal(x)&&(exact(x)||Number.isFinite(x));
+    function invalid(x,who,expected) {
+        if (checkForeign) checkForeign([x]);
+        throw TypeError(who+': expected '+expected);
+    }
     function requireNumber(x,who) {
-        if (!number(x)) throw TypeError(who+': expected a number');
+        if (!number(x)) invalid(x,who,'a number');
         return x;
     }
     function requireReal(x,who) {
-        if (!isReal(x)) throw TypeError(who+': expected a real number');
+        if (!isReal(x)) invalid(x,who,'a real number');
         return x;
     }
     function integer(x,who) {
-        if (typeof x!=='bigint'&&!Number.isInteger(x)) throw TypeError(who+': expected an integer');
+        if (typeof x!=='bigint'&&!Number.isInteger(x)) invalid(x,who,'an integer');
         return BigInt(x);
     }
     function ratio(n,d) {
@@ -211,7 +215,7 @@ NUMBERS = """(()=>{
     }
     return {ratio,complex,op,eqv,real,imag,exact,asExact,asInexact,number,isReal,isRational,
             requireNumber,requireReal,integer,compare,extreme,divide,component,negate,rounded,common,power,integerSqrt};
-})()"""
+})"""
 
 EQUAL = """(a,b)=>{
     const todo=[[a,b]], seen=new Map();

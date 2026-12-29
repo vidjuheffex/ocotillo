@@ -13,7 +13,8 @@ def compile_javascript(source, *, exports=(), libraries=None, library_path=(), f
     The default export is the final expression (undefined for a definitions-only
     program). Named exports select top-level definitions by their Scheme spelling.
     Exported procedures accept the target's Scheme value representations; no
-    automatic JavaScript FFI conversions are performed.
+    automatic JavaScript FFI conversions are performed. Explicit native imports
+    are emitted as ES module dependencies.
     """
     from ocotillo.lang.javascript import _program
     from ocotillo.lang.javascript_control import NeedsContinuations

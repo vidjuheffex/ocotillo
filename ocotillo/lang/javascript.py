@@ -10,16 +10,80 @@ from fractions import Fraction
 from ocotillo import libraries as resolver
 from ocotillo import names as identifiers
 from ocotillo.lang import cps as shared, ir
-from ocotillo.lang.expand import Expander, define_syntax, import_spec
+from ocotillo.lang.expand import DOT_SYNTAX, Expander, define_syntax, import_spec
 from ocotillo.lang.javascript_control import PUBLIC, NeedsContinuations, render
-from ocotillo.lang.javascript_numbers import NUMERIC, binary
+from ocotillo.lang.javascript_ffi import FFI_PROCEDURES
+from ocotillo.lang.javascript_numbers import NUMBERS, NUMERIC, binary
 from ocotillo.lang.javascript_runtime import HELPERS, PROCEDURES, checked, formals, prelude
 from ocotillo.lang.module import Compiler, _import_plan, install_import
 from ocotillo.lang.read import SourceReader
+from ocotillo.lang.syntax import MISSING
 from ocotillo.runtime.exact_complex import ExactComplex
 from ocotillo.runtime.pairs import Pair
 from ocotillo.runtime.symbols import Symbol
 from ocotillo.runtime.text import Character
+
+
+class JavaScriptExpander(Expander):
+    def python_value(self, module, attributes):
+        # Dotted native references must never resolve Python modules during expansion.
+        return MISSING
+
+
+def _ffi_fragment(cps):
+    return HELPERS["ffi"] + ("($control.invoke)" if cps else "($call)")
+
+
+def _lower_dot(nodes, native):
+    """Use the shared dot IR, lowering only for this target before direct/CPS emission."""
+    def call(proc, *args, tail=False):
+        return ir.Call(ir.GlobalRef(proc, "$javascript-ffi"), list(args), tail=tail)
+
+    def property_name(attr):
+        return ir.Const(identifiers.demunge_symbol(attr))
+
+    def path(base, attributes):
+        for attr in attributes:
+            base = call("attribute-ref", base, property_name(attr))
+        return base
+
+    def method_call(base, attr, args, *, tail=False):
+        # Resolve the property before evaluating the arguments, as in native
+        # method syntax. A getter or an argument may modify the receiver.
+        return call("js-call", call("method-ref", base, property_name(attr)),
+                    *map(visit, args), tail=tail)
+
+    def visit(node):
+        match node:
+            case ir.Call(function=ir.Attribute(value=base, attributes=attrs), keywords=None):
+                return method_call(path(visit(base), attrs[:-1]), attrs[-1], node.arguments,
+                              tail=node.tail)
+            case ir.Call(function=ir.PyRef(constant=False, module=module, attributes=attrs) as ref,
+                         keywords=None) if shared.internal_control(ref) is None:
+                return method_call(path(native(module), attrs[:-1]), attrs[-1], node.arguments,
+                                   tail=node.tail)
+            case ir.PyRef(constant=False, module=module, attributes=attrs) if shared.internal_control(node) is None:
+                return path(native(module), attrs)
+            case ir.Attribute(value=base, attributes=attrs):
+                return path(visit(base), attrs)
+            case ir.SetAttribute(target=base, attribute=attr, value=value):
+                return call("attribute-set!", visit(base), property_name(attr), visit(value))
+            case ir.MethodCall(value=base, method=method, arguments=args):
+                return method_call(visit(base), method, args)
+            case ir.Const() | ir.Python() | ir.GlobalRef() | ir.LocalRef() | ir.PyRef():
+                return node
+            case ir.Node():
+                for slot in node.__slots__:
+                    item = getattr(node, slot)
+                    if isinstance(item, (ir.Node, list, tuple)):
+                        setattr(node, slot, visit(item))
+            case list():
+                return [visit(item) for item in node]
+            case tuple():
+                return tuple(visit(item) for item in node)
+        return node
+
+    return visit(nodes)
 
 
 OPERATORS = ("+", "-", "*", "==", "<", ">", "<=", ">=")
@@ -45,8 +109,25 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
     modules = {}
     pending = set()
     declarations = []
+    imports = []
 
     def link(root):
+        # A target-specific library exposing a native ES module namespace.
+        if isinstance(root, tuple) and root[:2] == ("ocotillo", "javascript") and len(root) == 3:
+            if module_exports is None:
+                raise NotImplementedError("JavaScript module imports require compile_javascript")
+            if not isinstance(root[2], str):
+                raise SyntaxError("JavaScript module specifier must be an identifier")
+            if root not in modules:
+                specifier = identifiers.demunge(root[2])
+                if not specifier:
+                    raise SyntaxError("empty JavaScript module specifier")
+                index = len(imports)
+                imports.append(f"import * as host{index} from {json.dumps(specifier)};")
+                used["ffi"] = _ffi_fragment(cps)
+                declarations.append(f"const namespace{index} = $ffi.wrap(host{index});")
+                modules[root] = {"namespace": f"namespace{index}"}
+            return modules[root]
         if root in pending:
             raise ImportError(f"cyclic JavaScript import: {root!r}")
         if root not in modules:
@@ -59,7 +140,7 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
                 path = found.path
                 sources[root] = path.read_text(encoding="utf-8")
             try:
-                code, exports, private, bindings = _compile(
+                code, exports, private, bindings, external = _compile(
                     sources[root], used, link, homes, cps, path, root
                 )
             except (NotImplementedError, ImportError, SyntaxError) as error:
@@ -70,7 +151,7 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
             label = f"lib{len(modules)}"
             declarations.append(f"const {label} = {code};")
             slots = {key: f"{label}[{i}]" for i, key in enumerate(private)}
-            homes[repr(root)] = slots, bindings
+            homes[repr(root)] = external | slots, bindings
             modules[root] = {key: slots.get(item, item) for key, item in exports.items()}
         return modules[root]
 
@@ -81,6 +162,8 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
     for key, fragment in used.items():
         if callable(fragment):
             used[key] = fragment("numbers" in used)
+    if "ffi" in used and "numbers" in used:
+        used["numbers"] = NUMBERS + "($ffi.assertOperands)"
     lines = prelude(used) + declarations + [f"return {program};"]
     expression = "(() => {\n" + "\n".join(lines) + "\n})()"
     if module_exports is None:
@@ -89,14 +172,15 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
     exports = [f"{names[0]} as default"]
     exports.extend(f"{name} as {json.dumps(public)}"
                    for name, public in zip(names[1:], module_exports, strict=True))
-    return f"const [{', '.join(names)}] = {expression};\nexport {{ {', '.join(exports)} }};\n"
+    prefix = "".join(line + "\n" for line in imports)
+    return prefix + f"const [{', '.join(names)}] = {expression};\nexport {{ {', '.join(exports)} }};\n"
 
 
 def _compile(source, used, link, homes, cps, filename, library=None, *, module_exports=None):
     filename = str(filename or "<javascript>")
     compiler = Compiler(qualname=repr(library) if library else None)
     external = {}
-    expand = Expander(compiler.module, filename=filename)
+    expand = JavaScriptExpander(compiler.module, filename=filename)
     bindings = {}
     nodes = []
     imported = False
@@ -107,6 +191,16 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
             if len(root) < 2:
                 raise SyntaxError("missing import set")
             root = root[1]
+        if root == ("ocotillo", "javascript"):
+            properties = {identifiers.munge(proc): proc for proc in FFI_PROCEDURES}
+            properties[identifiers.munge("dot-syntax")] = DOT_SYNTAX
+            local, _, _ = _import_plan(spec, properties=properties)
+            for key, item in local.items():
+                if item is DOT_SYNTAX:
+                    compiler.module.macros[key] = item
+                else:
+                    bindings[key] = item
+            return
         if root not in (("scheme", "base"), ("scheme", "char"), ("scheme", "complex"),
                         ("scheme", "inexact"), ("scheme", "lazy"), ("scheme", "case__lambda")):
             local, _, _ = _import_plan(spec, properties=link(root))
@@ -152,6 +246,21 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
         if module_exports is None:
             raise SyntaxError("expected a final expression")
         nodes.append(ir.Const(None))
+    # A module reference in the shared dot syntax is a static ES module import,
+    # not a Python import. Lower synthetic calls before the common CPS graph.
+    native_refs = {}
+    def native(specifier):
+        specifier = identifiers.demunge_symbol(specifier)
+        if specifier not in native_refs:
+            root = ("ocotillo", "javascript", identifiers.munge(specifier))
+            native_refs[specifier] = link(root)["namespace"]
+        return ir.GlobalRef(specifier, "$javascript-native")
+
+    if any(isinstance(node, (ir.Attribute, ir.SetAttribute, ir.MethodCall))
+           or (isinstance(node, ir.PyRef) and not node.constant
+               and shared.internal_control(node) is None)
+           for node in shared.children(nodes)):
+        nodes = _lower_dot(nodes, native)
     names = {}
 
     def name(key):
@@ -164,7 +273,7 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
         return ", ".join(map(name, items))
 
     def helper(key):
-        used[key] = HELPERS[key]
+        used[key] = _ffi_fragment(cps) if key == "ffi" else HELPERS[key]
         return "$" + key
 
     def literal(value):
@@ -203,6 +312,17 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
         return f"{helper('call')}({function}{', ' if args else ''}{args})"
 
     def procedure(proc):
+        if proc in FFI_PROCEDURES:
+            key = f"foreign{list(FFI_PROCEDURES).index(proc)}"
+            operation, minimum, maximum = FFI_PROCEDURES[proc]
+            helper("ffi")
+            # Host Numbers may enter Scheme through any foreign operation.
+            helper("numbers")
+            fn = f"$ffi.{operation}"
+            expression = f"(k,...args)=>new $bounce(k,[{fn}(...args)])" if cps else fn
+            limit = "Infinity" if maximum is None else maximum
+            used[key] = f"$checked(({expression}),{minimum},{limit},{int(cps)})"
+            return "$" + key
         key = f"proc{list(PROCEDURES).index(proc)}"
         if proc in NUMERIC and proc != "eq?":
             helper("numbers")
@@ -246,16 +366,21 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
                 return "(" + " || ".join(map(matches, labels)) + ")"
             case ir.Const(value=value):
                 return literal(value)
+            case ir.GlobalRef(module="$javascript-ffi", name=v):
+                return procedure(v)
+            case ir.GlobalRef(module="$javascript-native", name=v):
+                return native_refs[v]
             case ir.GlobalRef(module=None, name=v) if v not in globals_ and v in external:
                 return external[v]
             case ir.GlobalRef(module=m, name=v) if m in homes:
                 slots, original = homes[m]
                 if v in slots:
                     return slots[v]
-                if original.get(v) not in PROCEDURES:
+                if original.get(v) not in PROCEDURES and original.get(v) not in FFI_PROCEDURES:
                     raise NotImplementedError(f"JavaScript macro reference: {v}")
                 return procedure(original[v])
-            case ir.GlobalRef(module=None, name=v) if v not in globals_ and bindings.get(v) in PROCEDURES:
+            case ir.GlobalRef(module=None, name=v) if v not in globals_ and (
+                    bindings.get(v) in PROCEDURES or bindings.get(v) in FFI_PROCEDURES):
                 return procedure(bindings[v])
             case ir.LocalRef(variable=v):
                 return name(v)
@@ -350,6 +475,8 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
                 exports[public] = compiler.module.macros[internal]
             elif internal in external:
                 exports[public] = external[internal]
+            elif bindings.get(internal) in FFI_PROCEDURES:
+                exports[public] = procedure(bindings[internal])
             else:
                 raise NotImplementedError(f"unsupported library export: {public}")
         if all(isinstance(item, str) for item in exports.values()):
@@ -386,4 +513,4 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
         plan = shared.lower_program(nodes, resolve)
         result = render(plan, emit, name, operation, helper, result, completion=completion)
     statements.append(f"return {result};")
-    return "(() => {\n" + "\n".join(statements) + "\n})()", exports, private, bindings
+    return "(() => {\n" + "\n".join(statements) + "\n})()", exports, private, bindings, external

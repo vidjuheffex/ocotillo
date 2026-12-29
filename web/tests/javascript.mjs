@@ -16,6 +16,8 @@ try {
     for (const [name, exports] of [
         ["arith", ["count-down", "constant"]],
         ["control", ["loop", "save", "resume", "catch"]],
+        ["ffi", []],
+        ["ffi-dom", ["click-count", "disconnect"]],
     ]) {
         const file = join(output, name + ".mjs");
         execFileSync("uv", ["run", "--locked", "ocotillo", "build",
@@ -23,6 +25,7 @@ try {
             "-o", file, ...exports.flatMap(value => ["--export", value])], { cwd: root });
         modules.set("/" + name + ".mjs", readFileSync(file, "utf8"));
     }
+    modules.set("/ffi-host.mjs", readFileSync(join(root, "tests/javascript/ffi-host.mjs"), "utf8"));
     browser = await chromium.launch({
         ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
         args: ["--no-sandbox"],
@@ -44,16 +47,24 @@ try {
     const result = await page.evaluate(async () => {
         const direct = await import("/arith.mjs");
         const cps = await import("/control.mjs");
+        const ffi = await import("/ffi.mjs");
+        const dom = await import("/ffi-dom.mjs");
+        const button = document.getElementById("scheme-button");
+        button.click();
+        button.click();
+        dom.disconnect();
+        button.click();
         const saved = cps.save();
         let boundary;
         try { cps.resume(); } catch (error) { boundary = error.message; }
         return [
             direct.default, direct["count-down"](150000n), direct.constant,
             cps.default, cps.loop(150000n), saved, boundary, cps.catch(), cps.loop(1n),
+            ffi.default, button.textContent, dom["click-count"](),
         ].map(String);
     });
     assert.deepEqual(result, ["42", "42", "42", "42", "42", "0",
-        "continuation crossed JavaScript invocation", "42", "42"]);
+        "continuation crossed JavaScript invocation", "42", "42", "42", "clicked", "2"]);
     assert.deepEqual(unexpected, []);
     console.log("Standalone JavaScript modules passed in Chromium");
 } finally {

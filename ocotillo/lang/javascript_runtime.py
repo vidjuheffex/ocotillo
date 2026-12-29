@@ -3,6 +3,7 @@
 import re
 
 from ocotillo.lang.javascript_dynamic import CONTROL, LAZY, RECORDS
+from ocotillo.lang.javascript_ffi import FFI
 from ocotillo.lang.javascript_numbers import EQUAL, NUMBERS, NUMERIC
 
 # Fixed unary is the most common primitive signature. None means no upper bound.
@@ -54,7 +55,8 @@ HELPERS = {
     if (!(s instanceof $text)) throw TypeError('expected a string');
     return s.chars;
 }""",
-    "numbers": NUMBERS,
+    "numbers": NUMBERS + "()",
+    "ffi": FFI,
     "equal": EQUAL,
     "control": CONTROL,
     "lazy": LAZY,
@@ -177,7 +179,8 @@ def prelude(used):
         if key in definitions:
             return
         for dependency in re.findall(r"\$([a-z]+)", expression):
-            add(dependency, HELPERS[dependency])
+            if dependency not in definitions:
+                add(dependency, used[dependency] if dependency in used else HELPERS[dependency])
         definitions[key] = f"const ${key} = {expression};"
 
     for key, expression in used.items():

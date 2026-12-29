@@ -3,6 +3,9 @@
 A Scheme library is a Python module, so each language imports the other.
 This page covers importing Python from Scheme, the dot syntax, how Scheme
 names are spelled in Python, and running Scheme from a Python program.
+The [JavaScript FFI](javascript-experiment.md#javascript-interoperability)
+shares its object operation names and dot syntax, with target-specific
+conversion rules.
 
 ## Importing Python modules
 

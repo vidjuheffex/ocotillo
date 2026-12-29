@@ -16,6 +16,12 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- Add the JavaScript-target-only `(ocotillo javascript)` FFI for static
+  ES module imports, native globals, property access, method calls,
+  construction, automatic scalar conversions and Scheme callbacks. Share
+  object operation names and dot syntax with the Python FFI; preserve
+  explicit conversions for ambiguous values and opaque native objects.
+
 - Expose the experimental JavaScript target through `compile_javascript`,
   `build_javascript`, and `ocotillo build --target javascript`. Generate
   standalone ES modules with explicit named exports and a default result,
