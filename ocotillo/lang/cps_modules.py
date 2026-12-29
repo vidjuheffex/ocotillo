@@ -219,7 +219,14 @@ def _execute(compiler, pending, output, *, suffix=None, defer=False, tail=False,
                 references[ref.name] = ()
     # Even an otherwise direct final eval expression must transfer to its
     # caller without nesting a second driver (R7RS 3.5).
-    selected = local if tail else _select(env, definitions, companions=True, index=references)
+    # Loaded expressions also need a return point when an outer Scheme
+    # handler may resume them. Declarations still install through the emitter.
+    if defer and isinstance(pending[0][0], (ir.Import, ir.DefineSyntax, ir.DefineAlias, ir.Exports)):
+        selected = frozenset()
+    elif tail or (defer and control_runtime.current_handlers()):
+        selected = local
+    else:
+        selected = _select(env, definitions, companions=True, index=references)
     if output is not None:
         from ocotillo.lang.cps_output import passive_targets
         passive = passive_targets(env, definitions, references)

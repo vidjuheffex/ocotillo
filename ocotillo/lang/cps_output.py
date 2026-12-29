@@ -168,11 +168,15 @@ def _sources(value):
 
 
 def _callback(proc, references, passive, env):
-    # A zero-argument wrapper can observe the handler installed by its caller.
+    # A procedure can need a companion even without a callback argument.
+    # Returning from an outer handler must resume its suspended computation.
+    if any(isinstance(ref, ir.GlobalRef) and
+           (env.get(ref.name) is control_runtime.raise_continuable or
+            env.get(ref.name) is control_runtime.current_exception_handler)
+           for ref in references):
+        return True
     if not proc.parameters:
-        return any(isinstance(ref, ir.GlobalRef)
-                   and env.get(ref.name) is control_runtime.current_exception_handler
-                   for ref in references)
+        return False
 
     # Trace possible callees back through lexical aliases. Assignments can
     # run out of source order and form cycles, so visit each variable once.

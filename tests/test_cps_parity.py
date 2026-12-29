@@ -12,6 +12,24 @@ from ocotillo.lang.python_cps import compile_module, evaluate_program
 
 # The expression cases can also run inside a selected Python procedure.
 EXPRESSIONS = {
+    "shortest list with circular input": (42, """
+        (let ((xs (list 20)))
+          (set-cdr! xs xs)
+          (if (equal? (map + xs '(1 2 3)) '(21 22 23)) 42 0))"""),
+    "reenter middle of list map": (42, """
+        (let ((saved #f) (first #f))
+          (let ((xs (map (lambda (x)
+                           (if (= x 2) (call/cc (lambda (k) (set! saved k) 20)) x))
+                         '(1 2 3))))
+            (if first
+                (if (and (equal? first '(1 20 3)) (equal? xs '(1 22 3))) 42 0)
+                (begin (set! first xs) (saved 22)))))"""),
+    "return multiple values from handler": (42, """
+        (call-with-values
+          (lambda ()
+            (with-exception-handler (lambda (x) (values 2 40))
+              (lambda () (raise-continuable 0))))
+          +)"""),
     "vector escape": (42, """
         (call/cc (lambda (exit) (vector-map (lambda (x) (exit x)) #(42))))"""),
     "map preserves earlier result": (42, """

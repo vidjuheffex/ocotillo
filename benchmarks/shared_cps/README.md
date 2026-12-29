@@ -494,19 +494,22 @@ taskset -c 4 python3.14 -m benchmarks.shared_cps.profile_cps
 
 Generated Python and prebuilt libraries recreate their entries at import
 time. Ordinary direct functions may have companion entries for callbacks.
-Unsupported host expressions, keyword arguments or excessively nested
-bodies can prevent emission of an optional companion. A direct procedure
-without a companion cannot restore a suspended callback through itself.
-Scheme `eval` and `--show-python` retain direct execution.
-The Python expander supports procedural transformers through its ordinary
-compile-time path. A runtime `load`, new imports and declarations requiring
-evaluation can end a selection batch. Captures do not replay expansion or
-continue into later batches. Loaded files still use the stock loader. A
-compiler must retain the same registry across evaluations.
+Unsupported host expressions or extreme syntax nesting can prevent
+emission of an optional companion. Long continuation chains are outlined
+into separate driver steps. The Python expander supports procedural
+transformers through its ordinary compile-time path.
 
-Arbitrary host expressions and keyword procedures inside a selected body,
-rebinding control primitives and restoring foreign frames remain outside
-the supported subset. Some runtime traversals have explicit return points,
+In persistent mode Scheme `eval` and `load` share the active driver. The
+last expression of `eval` gets the caller's return point. A loaded file's
+remaining forms are expanded incrementally and reused on re-entry.
+A successful library initialization publishes its Scheme instance before
+an external caller may resume the saved suffix. Neither the import operation
+nor the Python frame that performed it is replayed. A compiler must retain
+the same registry across evaluations. `--show-python` retains direct execution.
+
+Selected Scheme keyword procedures and mutable aliases of control
+procedures are supported. Runtime traversals have explicit return points
+for standard collection callbacks, `call-with-port` and several extensions,
 including dictionary folds. A live escape can unwind through a supported
 native traversal or an SRFI 158 caller waiting for its coroutine. Neither
 operation makes arbitrary Python callbacks resumable. The private

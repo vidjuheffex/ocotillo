@@ -29,7 +29,7 @@ omits one disputed hexadecimal example. There are no expected failures.
 | 3.5 Proper tail recursion | test_tail_transfers.py, benchmarks/conformance/tails.py | Compare peak live frames across increasing depths, including recipients, apply, values, eval and rebound operators. The non-tail control should grow. |
 | 4.1 Primitive expressions | test_base_syntax.scm, test_r7rs.scm | Variables, literals, calls, lambdas, conditionals, assignment and inclusion. Avoid assuming operand order. |
 | 4.2.1–4.2.4 Conditionals, binding, sequencing and iteration | test_base_syntax.scm, test_tail_transfers.py | Recipient calls, local definitions, named let, multiple bindings and loop transfers. |
-| 4.2.5–4.2.7 Delay, dynamic bindings and exceptions | test_control.scm, test_shared_cps.py, r7rs/control.scm | Promise memoization, parameter restoration on re-entry, guard and continuable raises. |
+| 4.2.5–4.2.7 Delay, dynamic bindings and exceptions | test_r7rs.scm, test_shared_cps.py, r7rs/control.scm | Promise memoization, parameter restoration on re-entry, guard and continuable raises. |
 | 4.2.8–4.2.9 Quasiquotation and case-lambda | test_r7rs.scm, test_cps_integration.py | Splicing, fixed and rest arities, capture inside clauses. |
 | 4.3.1–4.3.3 Macros | test_syntax_rules.scm, test_macro_libraries.py | Keyword scope, patterns, hygiene and syntax errors. |
 | 5.1–5.2 Programs and imports | test_library_imports.scm, test_build.py | Import sets, library search and generated code. |
@@ -76,7 +76,7 @@ is a legacy extension. Portable code imports it from `(scheme base)`.
 | eval | 2 | test_scheme_eval.scm |
 | file | 10 | test_scheme_file.scm |
 | inexact | 12 | test_r7rs.scm |
-| lazy | 5 | test_control.scm |
+| lazy | 5 | test_r7rs.scm |
 | load | 1 | test_scheme_load.scm |
 | process-context | 5 | test_cli.py |
 | read | 1 | test_scheme_read.scm |

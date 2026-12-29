@@ -89,6 +89,25 @@ class ControlTests(unittest.TestCase):
                         self.assertEqual((env["before"], env["inside"], env["visits"]), (1, i, i))
                     path.write_text(forms)
 
+    def test_continuable_handler_returns_into_loaded_and_evaluated_code(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "raising.scm"
+            path.write_text("""
+                (set! first (+ 2 (raise-continuable 39)))
+                (set! second (+ 2 (ask 39)))""")
+            source = f"""
+              (import (scheme base) (scheme load) (scheme eval) (scheme repl))
+              (define first 0) (define second 0)
+              (define (ask n) (raise-continuable n))
+              (define third
+                (with-exception-handler (lambda (x) (+ x 1))
+                  (lambda ()
+                    (load "{path.as_posix()}")
+                    (eval '(+ 1 (ask 40)) (interaction-environment)))))"""
+            for mode, env in instances(source):
+                with self.subTest(mode=mode):
+                    self.assertEqual((env["first"], env["second"], env["third"]), (42, 42, 42))
+
     def test_reenter_port_after_escape_and_close_on_return(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "text"
@@ -126,6 +145,8 @@ class ControlTests(unittest.TestCase):
               (define got (run {('(lambda (n) ' + capture + ')' if deferred else 'id')} 2))"""
             for mode, env in instances(source):
                 with self.subTest(mode=mode, deferred=deferred):
+                    if deferred and mode == "generated":
+                        self.assertTrue(hasattr(env["run"], "_scheme_cps_factory"))
                     self.assertEqual(env["got"], 4)
                     env["saved"](40)
                     self.assertEqual(env["got"], 42)

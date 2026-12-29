@@ -506,7 +506,7 @@ def _invoke(fn, k, *args):
             and (hasattr(fn, "_scheme_cps_body") or hasattr(fn, "_scheme_cps_entry")
                  or hasattr(fn, "_scheme_cps_factory"))
             and (any(isinstance(arg, (Entry, _Saved)) for arg in args)
-                 or (not args and control_runtime.current_handlers()))):
+                 or control_runtime.current_handlers())):
         # A direct Scheme library can receive a capturing callback long
         # after it was compiled. Lower just the called procedure, in place.
         if hasattr(fn, "_scheme_cps_factory") and not hasattr(fn, "_scheme_cps_entry"):

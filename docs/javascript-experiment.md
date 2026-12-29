@@ -445,7 +445,10 @@ still differ with host floating-point behavior.
 The implicit import is (scheme base) when no imports are present. The
 standard import set includes selected bindings from (scheme base), (scheme
 char), (scheme complex), (scheme inexact), (scheme case-lambda) and (scheme lazy).
-See javascript_runtime.py and javascript_numbers.py for the procedure lists.
+List, vector and string mapping and iteration support callback re-entry,
+as do custom comparisons for `member` and `assoc`. A finite input can bound
+a traversal of a circular list. See javascript_runtime.py and
+javascript_numbers.py for the procedure lists.
 Strings wrap arrays of Unicode code points, characters use JS strings, vectors
 use arrays and the empty list is null. Case conversion uses host Unicode tables.
 
