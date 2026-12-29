@@ -31,7 +31,7 @@ class JavascriptTests(unittest.TestCase):
                 self.assertEqual(result.strip(), str(expected))
 
     def test_unsupported(self):
-        for source in ("(import (scheme file)) 1", "1.5", "(lambda args args)"):
+        for source in ("(import (scheme file)) 1", "(eval 1)", "(lambda args args)"):
             with self.assertRaises(NotImplementedError):
                 compile_expression(source)
 
@@ -41,6 +41,25 @@ class JavascriptTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "requires Node.js")
     def test_tail_and_collections(self):
         cases = [
+            ("(exact 0.125)", "1/8"),
+            ("(inexact 1/4)", "0.25"),
+            ("(if (= 1/10 0.1) 0 1)", "1"),
+            ("(if (number? 1+2i) 1 0)", "1"),
+            ("""(define saved #f)
+                (define answer (+ 1 (call/cc (lambda (k) (set! saved k) 0))))
+                (if (< answer 5) (saved answer) answer)""", "5"),
+            ("(call-with-current-continuation (lambda (k) (apply + (list 1/2 1/4))))", "3/4"),
+            ("(call/cc (lambda (k) (let loop ((n 100000)) (if (= n 0) (k 42) (loop (- n 1))))))", "42"),
+            ("(+ 1/3 (/ 1 6))", "1/2"),
+            ("(* 1/2 3.0)", "1.5"),
+            ("(/ 3+4i 1+2i)", "11/5-2/5i"),
+            ("(import (scheme base) (scheme complex)) (imag-part (* 1+2i 3+4i))", "10"),
+            ("(if (exact? (/ 1 3)) 1 0)", "1"),
+            ("(+ 2 (call/cc (lambda (k) (+ 10 (k 40)))))", "42"),
+            ("""(let ((save #f))
+                 (let ((n (call/cc (lambda (k) (set! save k) 0))))
+                   (if (< n 10000) (save (+ n 1)) n)))""", "10000"),
+            ("(call/cc (lambda (k) (car (map k (list 42)))))", "42"),
             ("""(define (step n) (if (= n 0) 9 (apply step (list (- n 1)))))
                 (step 100000)""", "9"),
             ("(car (map + '(2 3) '(4 5)))", "6"),
@@ -103,3 +122,26 @@ class JavascriptTests(unittest.TestCase):
         source = "(define-library (app cycle) (import (app cycle)))"
         with self.assertRaises(ImportError):
             compile_expression("(import (app cycle)) 0", libraries={("app", "cycle"): source})
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_discover_exported_macro(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as root:
+            path = Path(root) / "app" / "math.sld"
+            path.parent.mkdir()
+            path.write_text("""(define-library (app math)
+              (export (rename double twice))
+              (import (scheme base))
+              (begin
+                (define (helper n) (+ n n))
+                (define-syntax double (syntax-rules () ((_ x) (helper x))))))""")
+            js = compile_expression("""
+              (import (scheme base) (prefix (only (app math) twice) math:))
+              (define (helper n) 99)
+              (math:twice 21)""", library_path=[root])
+            result = subprocess.check_output(
+                ["node", "-e", f"console.log(String({js}))"], text=True, timeout=5
+            )
+            self.assertEqual(result.strip(), "42")

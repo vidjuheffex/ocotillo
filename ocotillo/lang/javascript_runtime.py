@@ -2,7 +2,19 @@
 
 import re
 
+from ocotillo.lang.javascript_numbers import NUMBERS, NUMERIC
+
 HELPERS = {
+    "numbers": NUMBERS,
+    "mapcps": """(k,f,...lists)=>{
+    const arrays=lists.map($array), n=Math.min(...arrays.map(a=>a.length));
+    function next(i,rev) {
+        if (i===n) return new $bounce(k,[$list($array(rev).reverse())]);
+        const collect=x=>next(i+1,new $pair(x,rev));
+        return new $bounce(f,[collect,...arrays.map(a=>a[i])]);
+    }
+    return next(0,null);
+}""",
     "bounce": "class { constructor(f, args) { this.f=f; this.args=args; } }",
     "call": """(f,...args) => {
     let result = f(...args);
@@ -35,7 +47,12 @@ HELPERS = {
 }""",
 }
 
+CAPTURE = "(k,f)=>new $bounce(f,[k,(_,value)=>new $bounce(k,[value])])"
+
 PROCEDURES = {
+    **NUMERIC,
+    "call/cc": CAPTURE,
+    "call-with-current-continuation": CAPTURE,
     "apply": "(f,...args)=>new $bounce(f,args.slice(0,-1).concat($array(args.at(-1))))",
     "+": "(...xs)=>xs.reduce((a,b)=>a+b,0n)",
     "*": "(...xs)=>xs.reduce((a,b)=>a*b,1n)",
