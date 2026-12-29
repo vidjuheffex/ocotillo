@@ -105,6 +105,7 @@ class Function:
     parameters: tuple
     body: object
     tag: object = None
+    rest: object = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +153,14 @@ class Join:
     body: object
 
 
+def shared_prefix(active, target):
+    """Compare dynamic extents by invocation identity, never by contents."""
+    for index, (a, b) in enumerate(zip(active, target)):
+        if a is not b:
+            return index
+    return min(len(active), len(target))
+
+
 def lower(procedure):
     """Lower expanded Scheme. A tail call receives its caller's continuation."""
     from itertools import count
@@ -167,16 +176,16 @@ def lower(procedure):
             body = visit(item, Join(arg, body))
         return body
 
-    def function(params, body, tag=None):
+    def function(params, body, tag=None, rest=None):
         k = fresh()
-        return Function((k, *params), visit(body, k), tag)
+        return Function((k, *params), visit(body, k), tag, rest)
 
     def visit(node, k):
         match node:
-            case ir.Const() | ir.LocalRef() | ir.GlobalRef():
+            case ir.Const() | ir.LocalRef() | ir.GlobalRef() | ir.PyRef():
                 return Resume(k, node)
-            case ir.Lambda(rest=None, keywords=None):
-                return Resume(k, function(node.parameters, node.body))
+            case ir.Lambda(keywords=None):
+                return Resume(k, function(node.parameters, node.body, rest=node.rest))
             case ir.Call() if not node.keywords:
                 return bind([node.function, *node.arguments], lambda vs: Transfer(vs[0], k, vs[1:]))
             case ir.Primitive():
@@ -200,9 +209,9 @@ def lower(procedure):
                 return bind([node.value], lambda vs: Store(v, vs[0], k))
         raise NotImplementedError(f"CPS lowering: {type(node).__name__}")
 
-    if not isinstance(procedure, ir.Lambda) or procedure.rest or procedure.keywords:
-        raise NotImplementedError("CPS requires a fixed-arity procedure")
-    return function(procedure.parameters, procedure.body)
+    if not isinstance(procedure, ir.Lambda) or procedure.keywords:
+        raise NotImplementedError("CPS requires a positional procedure")
+    return function(procedure.parameters, procedure.body, rest=procedure.rest)
 
 
 class _Unproven(Exception):

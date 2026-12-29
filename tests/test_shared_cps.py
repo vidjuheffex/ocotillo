@@ -8,6 +8,111 @@ from ocotillo.runtime.control_runtime import ContinuationError
 
 
 class SharedControl(unittest.TestCase):
+    def test_arity_error_unwinds_and_preserves_saved_path(self):
+        env, _ = compile_module("""
+          (define saved #f)
+          (define p (make-parameter 1))
+          (define (run)
+            (parameterize ((p 10))
+              (let-values (((a b) (call/cc (lambda (k) (set! saved k) (values 2 3)))))
+                (+ (p) (+ a b)))))""")
+        self.assertEqual(env["run"](), 15)
+        with self.assertRaises(TypeError):
+            env["saved"](1)
+        self.assertEqual(env["p"](), 1)
+        self.assertEqual(env["saved"](4, 5), 19)
+
+    def test_error_in_before_does_not_run_after(self):
+        env, _ = compile_module("""
+          (define saved #f)
+          (define entered #f)
+          (define count 0)
+          (define (run)
+            (guard (x (else 99))
+              (dynamic-wind
+                (lambda () (if entered (error "again") (set! entered #t)))
+                (lambda () (call/cc (lambda (k) (set! saved k) 1)))
+                (lambda () (set! count (+ count 1))))))""")
+        self.assertEqual(env["run"](), 1)
+        self.assertEqual(env["saved"](2), 99)
+        self.assertEqual(env["count"], 1)
+
+    def test_sibling_winds_share_outer_extent(self):
+        env, _ = compile_module("""
+          (define saved #f)
+          (define log 0)
+          (define (mark n) (set! log (+ (* 10 log) n)))
+          (define (run)
+            (dynamic-wind (lambda () (mark 1))
+              (lambda ()
+                (let ((x (dynamic-wind (lambda () (mark 2))
+                           (lambda () (call/cc (lambda (k) (set! saved k) 0)))
+                           (lambda () (mark 3)))))
+                  (if (= x 0)
+                      (dynamic-wind (lambda () (mark 4))
+                        (lambda () (saved 7)) (lambda () (mark 5)))
+                      x)))
+              (lambda () (mark 6))))""")
+        self.assertEqual(env["run"](), 7)
+        self.assertEqual(env["log"], 12345236)
+        self.assertEqual(env["saved"](9), 9)
+        self.assertEqual(env["log"], 123452361236)
+
+    def test_dynamic_values(self):
+        env, _ = compile_module("""
+          (define saved #f)
+          (define p (make-parameter 2))
+          (define (run)
+            (call-with-values
+              (lambda ()
+                (parameterize ((p 5))
+                  (dynamic-wind (lambda () (p (+ (p) 1)))
+                    (lambda ()
+                      (call-with-values
+                        (lambda () (call/cc (lambda (k) (set! saved k) (values))))
+                        (lambda xs (values (p) xs))))
+                    (lambda () (values 1 2)))))
+              (lambda (n xs) (list n xs (p)))))""")
+        result = Compiler(env).evaluate_source("""
+          (import (srfi 64))
+          (test-begin "dynamic returns")
+          (define runner (test-runner-current))
+          (test-equal '(6 () 2) (run))
+          (test-equal '(7 (3 4) 2) (saved 3 4))
+          (test-equal '(8 (1) 2) (saved 1))
+          (test-equal '(9 () 2) (saved))
+          (test-end "dynamic returns")
+          (test-runner-fail-count runner)""", "<dynamic-checks>")
+        self.assertEqual(result, 0)
+
+    def test_nested_handlers_and_guard(self):
+        env, _ = compile_module("""
+          (define saved #f)
+          (define (run)
+            (with-exception-handler (lambda (x) (+ x 10))
+              (lambda ()
+                (guard (x (#f 0))
+                  (with-exception-handler (lambda (x) (raise-continuable (+ x 1)))
+                    (lambda ()
+                      (raise-continuable
+                        (call/cc (lambda (k) (set! saved k) 1)))))))))""")
+        self.assertEqual(env["run"](), 12)
+        self.assertEqual(env["saved"](4), 15)
+
+    def test_after_raises_and_restores(self):
+        env, _ = compile_module("""
+          (define saved #f)
+          (define p (make-parameter 9))
+          (define (run)
+            (guard (x (else (+ (p) x)))
+              (parameterize ((p 1))
+                (dynamic-wind (lambda () 0)
+                  (lambda () (call/cc (lambda (k) (set! saved k) 1)))
+                  (lambda () (raise (p)))))))""")
+        self.assertEqual(env["run"](), 10)
+        self.assertEqual(env["saved"](2), 10)
+        self.assertEqual(env["p"](), 9)
+
     def test_multi_shot_after_return(self):
         source = """
           (define saved #f)

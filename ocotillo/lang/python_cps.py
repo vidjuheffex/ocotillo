@@ -8,10 +8,10 @@ import ast
 import operator
 from dataclasses import dataclass
 
-from ocotillo.lang import cps, ir
+from ocotillo.lang import cps, python_cps_dynamic as dynamic, ir
 from ocotillo.lang.emit import Emitter
 from ocotillo.lang.module import Compiler
-from ocotillo.runtime import base_runtime, control_runtime
+from ocotillo.runtime import arithmetic, base_runtime, control_runtime, pairs
 
 _SEGMENT_DEPTH = 24
 
@@ -24,22 +24,43 @@ _BINARY = {"+": operator.add, "-": operator.sub, "*": operator.mul,
            ">=": operator.ge, "==": operator.eq}
 
 
+_CAPTURE = object()
+
+
 def _drive(step):
+    machine = None
     while True:
         fn, args = step
         if fn is _DONE:
             return args[0]
-        if type(fn) is tuple:
-            # A captured chain is persistent. Only advance the local cursor.
-            value, = args
-            while type(fn) is tuple:
-                op, left, fn = fn
-                value = op(left, value)
-            if fn is _DONE:
-                return value
-            step = fn(value)
-        else:
-            step = fn(*args)
+        if fn is dynamic.FAIL:
+            raise args[0]
+        try:
+            if type(fn) is tuple:
+                value, = args
+                while type(fn) is tuple:
+                    op, left, fn = fn
+                    value = op(left, value)
+                if fn is _DONE:
+                    return value
+                step = fn(value)
+            elif fn is _CAPTURE:
+                receiver, k = args
+                step = _invoke, (receiver, k, _Saved(k, machine.path if machine else ()))
+            elif fn is dynamic.EFFECT:
+                if machine is None:
+                    machine = dynamic.Machine(_invoke)
+                action, *operands = args
+                step = action(machine, *operands)
+            else:
+                step = fn(*args)
+        except BaseException as exc:
+            if not machine or not machine.path:
+                raise
+            if isinstance(exc, Exception) and not getattr(exc, control_runtime._DELIVERED, False):
+                step = dynamic.signal(control_runtime._payload(exc))
+            else:
+                step = dynamic.jump((), (dynamic.FAIL, (exc,)))
 
 
 @dataclass(slots=True)
@@ -61,21 +82,59 @@ class Entry:
 @dataclass(frozen=True, slots=True)
 class _Saved:
     target: object
+    path: tuple
 
-    def __call__(self, value):
-        return _drive((self.target, (value,)))
+    def __call__(self, *values):
+        value = values[0] if len(values) == 1 else control_runtime.values(*values)
+        step = self.target, (value,)
+        return _drive(dynamic.jump(self.path, step) if self.path else step)
 
 
 def _invoke(fn, k, *args):
     if fn is control_runtime.call_cc:
         receiver, = args
-        return _invoke, (receiver, k, _Saved(k))
+        return _CAPTURE, (receiver, k)
     if isinstance(fn, _Saved):
-        value, = args
-        return fn.target, (value,)
+        return dynamic.jump(fn.path, (fn.target, (control_runtime.values(*args),)))
     if isinstance(fn, Entry):
         return fn.start, (k, *args)
+    if fn is control_runtime.values:
+        return k, (control_runtime.values(*args),)
+    if fn is control_runtime.call_with_values:
+        producer, consumer = args
+
+        def receive(result):
+            items = result.items if isinstance(result, control_runtime.Values) else (result,)
+            return _invoke, (consumer, k, *items)
+
+        return _invoke, (producer, receive)
+    if fn is control_runtime.dynamic_wind:
+        before, thunk, after = args
+        return dynamic.scope(dynamic.Wind(before, after), thunk, k)
+    if fn is control_runtime.parameterize_:
+        return dynamic.parameterize(args[0], args[1:], k)
+    if fn is control_runtime.with_exception_handler:
+        handler, thunk = args
+        return dynamic.scope(dynamic.Handler(handler), thunk, k)
+    if fn is control_runtime.guard_:
+        handler, thunk = args
+        return dynamic.scope(dynamic.Guard(handler, (), k), thunk, k)
+    if fn is control_runtime.raise_continuable or fn is control_runtime.raise_:
+        obj, = args
+        return dynamic.signal(obj, k if fn is control_runtime.raise_continuable else None)
+    if fn is control_runtime.error:
+        message, *irritants = args
+        return dynamic.signal(control_runtime.SchemeError(message, pairs.py_to_list(irritants)))
+    if fn is control_runtime.apply:
+        return _invoke, (args[0], k, *args[1:-1], *pairs.list_to_py(args[-1]))
+    if isinstance(fn, control_runtime.Parameter) or any(fn is item for item in _LEAVES):
+        return k, (fn(*args),)
     raise NotImplementedError("opaque call across a persistent continuation")
+
+
+_LEAVES = (control_runtime.binding, control_runtime.make_parameter,
+           arithmetic.add, pairs.scheme_list, pairs.car, pairs.cdr)
+_INTERNAL = {"binding", "parameterize_", "call_with_values", "guard_", "GUARD_NO_MATCH"}
 
 
 def _compile(plan, globals_, fixed, compact):
@@ -91,7 +150,7 @@ def _compile(plan, globals_, fixed, compact):
     lines = []
     namespace = {"pool": pool, "module": globals_, "entry": Entry, "invoke": _invoke}
 
-    namespace["binary"] = _BINARY
+    namespace.update(binary=_BINARY, to_list=pairs.py_to_list, control=control_runtime)
 
     def name(v):
         return names.setdefault(v, f"v{len(names)}")
@@ -112,14 +171,22 @@ def _compile(plan, globals_, fixed, compact):
                 return location(v)
             case ir.GlobalRef(module=None, name=v):
                 return location(v)
-            case cps.Function(parameters=(k, *params), body=body, tag=tag):
+            case ir.PyRef(module="ocotillo.runtime.control_runtime", attributes=(attr,)) if attr in _INTERNAL:
+                return f"control.{attr}"
+            case cps.Function(parameters=(k, *params), body=body, tag=tag, rest=rest):
                 if tag is not None and not tag.assigned:
                     tags.add(tag)
                 fn = name(tag) if tag is not None else f"f{len(lines)}"
                 args = ", ".join(map(name, (k, *params)))
                 lines.append(f"{indent}@entry")
                 extra = ", *, depth=0" if compact else ""
+                if rest is not None:
+                    args += f", *{name(rest)}"
+                    extra = ", depth=0" if compact else ""
                 lines.append(f"{indent}def {fn}({args}{extra}):")
+                if rest is not None:
+                    lines.append(f"{indent}    {name(rest)} = to_list({name(rest)})")
+                    params.append(rest)
                 for param in params:
                     if param.assigned:
                         lines.append(f"{indent}    {name(param)} = [{name(param)}]")
@@ -233,6 +300,8 @@ def compile_module(source, *, regions=True, compact=True):
     compiler.run(source)
     definitions = emitter.definitions
     selected = cps.select(definitions, captures - definitions.keys(), iterators - definitions.keys())
+    selected = frozenset(key for key in selected
+                         if not isinstance(env[key], control_runtime.Parameter))
     safe = cps.direct_regions(definitions, selected) if regions else frozenset()
     # Never overwrite a public CPS binding with the private direct version.
     # Recursive calls inside the proof use only the original stock functions.
