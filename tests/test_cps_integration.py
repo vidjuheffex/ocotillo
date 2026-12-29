@@ -358,17 +358,28 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(compiler.evaluate_source("(import (example bad)) n", "<again>",
                                                   persistent=True), 42)
 
-    def test_library_initializer_limits_capture(self):
+    def test_library_initializer_resumes_only_its_scheme_suffix(self):
         (self.directory / "init.sld").write_text("""
           (define-library (example init)
-            (import (scheme base)) (export saved)
-            (begin (define saved (call/cc (lambda (k) k)))))""")
-        with self.assertRaisesRegex(control.ContinuationError, "boundary"):
-            evaluate_program("(import (example init)) (saved 42)", library_path=[self.path])
+            (import (scheme base)) (export saved visits result before)
+            (begin (define before (list 0))
+                   (define saved #f)
+                   (define visits 0)
+                   (define result (+ 10 (call/cc (lambda (k) (set! saved k) 2))))
+                   (set! visits (+ visits 1))))""")
+        # A cold compile and a fresh import of the cached module must agree.
         for _ in range(2):
             session = Session(library_path=[self.path])
-            with self.assertRaisesRegex(control.ContinuationError, "boundary"):
-                session.eval("(import (example init)) (saved 42)")
+            self.assertEqual(session.eval("""
+                (import (scheme base) (example init))
+                (define first before)
+                (+ 100 result)"""), 112)
+            for i, value in enumerate((32, 9), start=2):
+                session.eval(f"(saved {value})")
+                self.assertEqual(session.eval("result"), 10 + value)
+                self.assertEqual(session.eval("visits"), i)
+                self.assertTrue(session.eval("(eq? first before)"))
+                self.assertEqual(session.eval("(import (example init)) visits"), i)
 
 
 class HostTests(unittest.TestCase):

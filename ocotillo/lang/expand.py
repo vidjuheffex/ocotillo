@@ -1339,10 +1339,16 @@ class Expander:
                 name = module.introduce(identifier) if identifier.__class__ is Alias else _python_name(identifier)
                 yield self._at(form, ir.DefineAlias(name, target, meaning, use_env))
             else:
-                yield self.expand(
+                final = tail and all(type(item) is _Spliced for item, _ in pending)
+                expression = self.expand(
                     form, use_env, written=written if written.__class__ is Pair else None,
-                    tail=tail and all(type(item) is _Spliced for item, _ in pending),
+                    tail=final,
                 )
+                if final:
+                    # eval can transfer directly to its caller without expanding
+                    # the next top-level form ahead of the current one's effects.
+                    self.final_expression = expression
+                yield expression
 
     def _introduce_definitions(self, forms, env):
         """Name the variables that the forms of a macro's `begin` define.

@@ -1,5 +1,9 @@
 # R7RS-small audit after shared CPS
 
+See the [current coverage matrix](../../docs/r7rs-conformance.md) for later
+changes to standard callbacks, Scheme evaluation and initialization.
+The measurements below describe the revisions named in each section.
+
 ## Numeric and equality follow-up
 
 The original observations in sections 3 and 4 below describe the merged
@@ -51,7 +55,7 @@ frames across a wait. See [tail transfers](../../tests/test_tail_transfers.py),
 
 These results address the first three roadmap entries and the signed-zero
 and keyword cases they depend on. They do not establish bounded space for
-all programs. Re-entry through Scheme `eval` and `load` still fails in the
+all programs. Re-entry through Scheme `eval` and `load` failed at that revision in the
 boundary probes. Other numerical and host qualifications remain separate.
 
 ## Original investigation

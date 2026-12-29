@@ -4,13 +4,16 @@ The default `uv run python -m ocotillo.test` command runs the local SRFI-64 suit
 
 [r7rs-tests.scm](r7rs-tests.scm) is an unmodified copy from [Chibi commit f4e6258](https://github.com/ashinn/chibi-scheme/blob/f4e6258c44a49fb58d91386c48f7de05c0dc7fd0/tests/r7rs-tests.scm). See [COPYING](COPYING) for the license.
 
+The adapter and examples share a compiler and a test registry. The persistent
+driver now runs the original dynamic-wind re-entry example on lines 1789–1805.
+The complete selected run has 1,239 passing assertions.
+
 ## Why some upstream cases are excluded
 
 The runner includes each upstream case unless its lines appear in `OMIT`. Every selected case is currently expected to pass. The line numbers below refer to the [pinned Scheme source](r7rs-tests.scm).
 
 | Upstream lines | Feature | Reason for exclusion |
 | --- | --- | --- |
-| 1789–1805 | Continuation re-entry | Chibi saves a continuation, leaves a `dynamic-wind` body, then invokes the continuation to re-enter it. Ocotillo supports escaping while the original `call/cc` is active. Re-entry after it returns is unsupported. |
 | 2465 | Hexadecimal rational | Chibi expects `#f` when parsing `#x4000000000000001/3e1`. The reader applies radix 16 to both halves of the fraction. In that radix, `e` is a digit and the denominator `3e1` is 993, so the reader returns an exact rational. |
 
 Three omitted ranges are harness details. Lines 1–42 and 2537 contain upstream setup and the outer test-group boundaries, which the local adapter and runner replace. Lines 603–621 are examples already commented out upstream.

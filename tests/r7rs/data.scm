@@ -1,0 +1,22 @@
+(import (scheme base) (scheme char) (scheme read) (scheme write))
+
+(define (check label expected actual)
+  (unless (equal? expected actual) (error "data" label expected actual)))
+
+(check 'exactness #f (eqv? 1 1.0))
+(check 'numeric #t (= 1 1.0))
+(check 'fraction 3/4 (string->number "#e0.75"))
+(check 'quotient '(-3 1) (call-with-values (lambda () (floor/ -5 2)) list))
+(check 'truth '(0 "" ()) (map (lambda (x) (if x x #f)) '(0 "" ())))
+(check 'mutable-copy '(a b)
+       (let* ((literal '(a b)) (copy (list-copy literal)))
+         (set-car! copy 'changed)
+         literal))
+(check 'utf8 "café" (utf8->string (string->utf8 "café")))
+(check 'fold #t (string-ci=? "Alpha" "ALPHA"))
+(check 'datum '(a . b) (read (open-input-string "#;ignored (a . b)")))
+(check 'round-trip '(#(x 1) "y" #u8(10 20))
+       (let ((out (open-output-string)))
+         (write '(#(x 1) "y" #u8(10 20)) out)
+         (read (open-input-string (get-output-string out)))))
+#t

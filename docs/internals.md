@@ -259,7 +259,12 @@ Scheme forms into Python.
   an escape delimiter is the immediate parent. Selected code uses the
   shared explicit continuation. Scheme `eval` can hand its last expanded
   expression back to the caller's driver, including after a spliced
-  `begin`. Its evaluator still compiles the datum in direct mode.
+  `begin`. In persistent mode each dynamic form gets a memoized successor.
+  A jump back into `load` reuses the compiled suffix and its original
+  environment. Definitions and imports take effect before expansion proceeds.
+  Long generated continuations are split into driver steps before reaching
+  Python's indentation limit. The compiler passes live lexical locations
+  to those steps so mutable bindings remain shared across visits.
 - A keyword application carries options separately from ordinary positional
   arguments. Selected Python code uses a keyword transfer and normalizes
   optional arguments at the receiving procedure. Direct keyword calls bind

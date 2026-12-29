@@ -39,7 +39,8 @@ class Output:
             else:
                 if self.emitter is None:
                     self.emitter = Emitter(self.compiler.module)
-                statements, expression = self.emitter.expression(ir.Const(value))
+                literal = value if isinstance(value, ir.SyntaxTemplate) else ir.Const(value)
+                statements, expression = self.emitter.expression(literal)
                 self.parts.extend(ast.unparse(ast.fix_missing_locations(s)) for s in statements)
                 values.append(ast.unparse(expression))
         if deferred:
@@ -102,6 +103,7 @@ class Output:
             self.steps.clear()
 
     def python(self):
+        self.flush()
         return "\n\n".join(self.parts) + "\n" if self.parts else ""
 
 

@@ -12,6 +12,35 @@ from ocotillo.lang.python_cps import compile_module, evaluate_program
 
 # The expression cases can also run inside a selected Python procedure.
 EXPRESSIONS = {
+    "vector escape": (42, """
+        (call/cc (lambda (exit) (vector-map (lambda (x) (exit x)) #(42))))"""),
+    "map preserves earlier result": (42, """
+        (let ((saved #f) (old #f))
+          (let ((v (vector-map (lambda (x) (call/cc (lambda (k) (set! saved k) x))) #(2))))
+            (if old (+ (vector-ref old 0) (vector-ref v 0))
+                (begin (set! old v) (saved 40)))))"""),
+    "string result snapshots": (42, """
+        (let ((saved #f) (old #f))
+          (let ((s (string-map (lambda (x) (call/cc (lambda (k) (set! saved k) x))) "a")))
+            (if old (if (and (string=? old "a") (string=? s "b")) 42 0)
+                (begin (set! old s) (saved #\\b)))))"""),
+    "unequal iteration lengths": (42, """
+        (if (and (equal? (vector-map + #(1 2) #(3)) #(4))
+                 (string=? (string-map (lambda (x y) y) "ab" "c") "c")
+                 (equal? (member 2 '(1 2)) '(2))
+                 (equal? (assoc 1 '((1 . a))) '(1 . a))) 42 0)"""),
+    **{f"resume {name} twice": (42, f"""
+        (let ((saved #f) (visits 0))
+          ({name} {args})
+          (set! visits (+ visits 1))
+          (if (< visits 3) (saved #t) (+ visits 39)))""")
+       for name, args in (
+           ("vector-for-each", "(lambda (x) (call/cc (lambda (k) (set! saved k)))) #(1)"),
+           ("string-for-each", '(lambda (x) (call/cc (lambda (k) (set! saved k)))) "a"'),
+           ("member", "1 '(1) (lambda (x y) (call/cc (lambda (k) (set! saved k) #t)))"),
+           ("assoc", "1 '((1 . 2)) (lambda (x y) (call/cc (lambda (k) (set! saved k) #t)))"),
+       )},
+
     "bytevector contents": (42, """
         (let ((x (bytevector 1 2)) (y (make-bytevector 2 1)))
           (bytevector-u8-set! y 1 2)

@@ -9,6 +9,19 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve reusable continuations in collection callbacks, port procedures,
+  Scheme `eval` and `load`, and the Scheme suffix of published library
+  initializers. Split long generated continuation bodies into smaller steps.
+- Support polar numeric syntax in the reader and `string->number`. Reject
+  repeated radix prefixes and return `#f` for invalid exact infinities and NaNs.
+
+### Added
+
+- Restore Chibi's dynamic-wind re-entry example and add portable R7RS tests
+  and a [specification coverage matrix](docs/r7rs-conformance.md).
+
 ## [0.16.1] - 2026-12-29
 
 ### Fixed

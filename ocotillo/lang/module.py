@@ -889,7 +889,7 @@ def compile_library(module, path, declaration=None, *, source_locations=False):
         from ocotillo.lang.cps_modules import emit_forms
         from ocotillo.lang.python_cps_dynamic import foreign_frame
         bundled = libraries.bundled_libraries().get(module.__name__) == Path(path)
-        with foreign_frame():
+        with foreign_frame(initializer=env):
             return emit_forms(compiler, reader, forms, bundled=bundled)
     return _execute(compiler._compile(forms, reader), env)
 

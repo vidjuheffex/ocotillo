@@ -1,4 +1,5 @@
 (import (scheme base)
+        (only (scheme complex) imag-part)
         (only (ocotillo python) dot-syntax)
         (scheme file)
         (scheme read)
@@ -127,3 +128,19 @@
   (test-equal "bad bytevector" 'read-error (read-error-from "#u8(256)"))
   (test-equal "unknown character" 'read-error (read-error-from "#\\bogus"))
   (test-equal "undefined label" 'read-error (read-error-from "#3#")))
+
+(test-group "R7RS external representations"
+  (test-equal "polar datum" 2 (read (open-input-string "2@0")))
+  (test-equal "polar exact components" 3/2 (string->number "#e1.5@0"))
+  (test-assert "polar inexact prefix" (inexact? (string->number "#i#x10@0")))
+  (test-assert "negative polar angle"
+    (< (abs (- (imag-part (string->number "2@-1.5707963267948966")) -2.0)) 1e-12))
+  (for-each
+    (lambda (text) (test-equal text #f (string->number text)))
+    '("#b#x1" "#d#d1" "#e#i1" "#e+inf.0" "#e+nan.0" "1@" "@1" "1@0@1" "1@2i"))
+  (test-assert "read errors reach guard"
+    (guard (e ((read-error? e) #t)) (read (open-input-string "(")) #f))
+  (test-assert "cyclic datum labels"
+    (let ((p (read (open-input-string "#0=(a . #0#)")))) (eq? p (cdr p))))
+  (test-assert "quoted vector back reference"
+    (let ((v '#0=#(#0#))) (eq? v (vector-ref v 0)))))
