@@ -39,17 +39,19 @@ def direct(source):
     return c.env, frozenset()
 
 
-def measure(source, expected, routes):
+def measure(source, expected, routes, *, regions=True):
     build, run = [[], []], [[], []]
     functions = [None, None]
     for i in range(6):
         for j in (i % 2, 1 - i % 2):
             start = perf_counter_ns()
-            env, selected = (direct, compile_module)[j](source)
+            env, selected = compile_module(source, regions=regions) if j else direct(source)
             elapsed = perf_counter_ns() - start
             if j and selected != routes:
                 raise AssertionError(selected)
             functions[j] = env["run"]
+            if j and source == COLD and (functions[j].direct is not None) != regions:
+                raise AssertionError("unexpected guarded route")
             if i:
                 build[j].append(elapsed)
     for i in range(28):
@@ -78,6 +80,8 @@ def main():
             print(group, name, *(round(x, 4) for x in (a, b, ratio, c, d)), flush=True)
     a, b, c, d, ratio = measure(COLD, 39000, {"left", "right", "run"})
     print("cold recursive", *(round(x, 4) for x in (a, b, ratio, c, d)))
+    a, b, c, d, ratio = measure(COLD, 39000, {"left", "right", "run"}, regions=False)
+    print("forced recursive", *(round(x, 4) for x in (a, b, ratio, c, d)))
     env, _ = compile_module(CAPTURE)
     saved = env["capture"]()
     if saved != 1:

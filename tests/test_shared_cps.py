@@ -105,3 +105,101 @@ class SharedControl(unittest.TestCase):
           (test-end "shared CPS")
           (test-runner-fail-count runner)""", "<cps-checks>")
         self.assertEqual(result, 0)
+
+    def test_guarded_cycle_and_actual_capture(self):
+        from benchmarks.shared_cps.compare import COLD
+
+        for regions in (True, False):
+            env, routes = compile_module(COLD, regions=regions)
+            self.assertEqual(routes, {"left", "right", "run"})
+            self.assertEqual(env["left"].direct is not None, regions)
+            self.assertEqual(env["run"].direct is not None, regions)
+            self.assertEqual(env["run"](), 39000)
+            self.assertIs(env["saved"], False)
+            self.assertEqual(env["right"](-2), -1)
+            resume = env["saved"]
+            self.assertEqual(resume(20), 18)
+            self.assertEqual(resume(21), 19)
+            self.assertEqual(env["left"](4), 10)
+
+    def test_recursive_guard_must_hold_at_every_call(self):
+        env, _ = compile_module("""
+          (define saved #f)
+          (define (first n) (second (- n 2)))
+          (define (second n)
+            (if (< n 0) (call/cc (lambda (k) (set! saved k) 7))
+                (first n)))
+          (define (run) (+ 10 (second 3)))""")
+        for key in ("first", "second", "run"):
+            self.assertIsNone(env[key].direct)
+        self.assertEqual(env["run"](), 17)
+        self.assertEqual(env["saved"](32), 42)
+
+    def test_no_replay_before_capture(self):
+        env, _ = compile_module("""
+          (define saved #f)
+          (define visits 0)
+          (define (walk n)
+            (set! visits (+ visits 1))
+            (if (< n 0)
+                (call/cc (lambda (k) (set! saved k) 0))
+                (+ 1 (walk (- n 1)))))""")
+        self.assertIsNone(env["walk"].direct)
+        self.assertEqual(env["walk"](3), 4)
+        self.assertEqual(env["visits"], 5)
+        self.assertEqual(env["saved"](38), 42)
+        self.assertEqual(env["visits"], 5)
+
+    def test_mutable_read_stays_before_capture(self):
+        env, _ = compile_module("""
+          (define saved #f)
+          (define (run)
+            (let ((x 10))
+              (+ x (call/cc (lambda (k) (set! x 99) (set! saved k) 1)))))""")
+        self.assertEqual(env["run"](), 11)
+        self.assertEqual(env["saved"](32), 42)
+
+    def test_unproven_loop_argument_never_uses_direct_copy(self):
+        env, _ = compile_module("""
+          (define saved #f)
+          (define (worker n)
+            (if (< n 0) (call/cc (lambda (k) (set! saved k) 7)) n))
+          (define (run)
+            (let loop ((n 1))
+              (if (< n 0) (+ 2 (worker n)) (loop (- n 1)))))""")
+        self.assertIsNone(env["run"].direct)
+        self.assertEqual(env["run"](), 9)
+        self.assertEqual(env["saved"](40), 42)
+
+    def test_guarded_stack_limit(self):
+        import sys
+        from benchmarks.shared_cps.compare import COLD
+
+        env, _ = compile_module(COLD)
+        limit = sys.getrecursionlimit()
+        try:
+            sys.setrecursionlimit(500)
+            self.assertEqual(env["left"](5000), 12502500)
+        finally:
+            sys.setrecursionlimit(limit)
+        self.assertIs(env["saved"], False)
+
+    def test_guard_decisions_match_forced_cps(self):
+        from benchmarks.shared_cps.compare import COLD
+        from itertools import product
+
+        definitions = COLD.split("(define (run)")[0]
+        for step, cutoff, base in product((1, 2, 3), (-2, 0, 2), (0, 1, 3)):
+            source = (definitions.replace("(< n 0)", f"(< n {cutoff})")
+                      .replace("(= n 0)", f"(= n {base})")
+                      .replace("(- n 1)", f"(- n {step})"))
+            guarded, _ = compile_module(source)
+            forced, _ = compile_module(source, regions=False)
+            for fn, n in product(("left", "right"), range(-3, 26)):
+                previous = guarded["saved"], forced["saved"]
+                self.assertEqual(guarded[fn](n), forced[fn](n))
+                captured = guarded["saved"] is not previous[0]
+                self.assertEqual(captured, forced["saved"] is not previous[1])
+                if captured:
+                    for value in (14, -3):
+                        self.assertEqual(guarded["saved"](value), forced["saved"](value))

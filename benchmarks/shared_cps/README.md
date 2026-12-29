@@ -17,6 +17,29 @@ joins become assignments. Real return points become closures that share the
 original mutable cells. Calling from Python starts a fresh trampoline.
 A saved continuation can be invoked again after the original entry returned.
 
+## Guarded direct calls
+
+The shared pass computes a closed set of procedures safe to run with
+nonnegative exact integer arguments. It tracks lower bounds through branches,
+lets, addition and subtraction by constants. Every reachable global call must
+satisfy the callee's argument contract. An unproven procedure is removed,
+then its callers are reconsidered until the set stops changing. Named loops
+discard the bounds of their initial values on entry to the body.
+
+The Python entry checks argument types and signs. Passing this guard permits
+ordinary calls through a private namespace containing only the proven group
+as specialized definitions. Re-emitting plain function declarations there
+preserves CPython 3.14 call specialization. No initializer, decorator or
+default argument runs twice. If a pure region reaches Python's recursion
+limit it can restart in CPS because the accepted paths exclude effects,
+mutable reads and unknown calls. Negative or unproven inputs use CPS from
+the beginning. One procedure can therefore support both kinds of call.
+
+CPS blocks forward immutable temporaries directly and skip generic invocation
+for known fixed entries. Mutable reads still occur in operand order. Set
+`regions=False` on `compile_module` to disable the guard and test the same
+control graph on the persistent path.
+
 ## Measured cost
 
 Linux x86-64, CPython 3.14.11, CPU 4, three processes. Each process alternated
@@ -29,24 +52,26 @@ compilation and initializers. Small timing differences can reflect host noise.
 
 | Workload | Alone | Mixed |
 | --- | ---: | ---: |
-| Fibonacci | 0.987 | 0.989 |
-| Self tail calls | 0.997 | 1.004 |
-| Sieve | 1.024 | 0.987 |
-| Closures | 0.997 | 1.010 |
-| Callbacks | 0.994 | 1.002 |
-| Map and fold | 1.004 | 0.993 |
-| Escape-only search | 1.004 | 0.992 |
+| Fibonacci | 1.004 | 0.986 |
+| Self tail calls | 0.992 | 1.002 |
+| Sieve | 1.014 | 0.997 |
+| Closures | 0.991 | 1.001 |
+| Callbacks | 1.005 | 0.986 |
+| Map and fold | 0.990 | 1.015 |
+| Escape-only search | 0.998 | 1.005 |
 
-The standalone sieve exceeds the proposed 2% budget by 0.4 percentage points.
-Mixed results meet 5% and escape-only meets 10% in this sample. The tests
-check routing, and selected examples compare direct bytecode. More runs on
-a quiet machine are needed to establish a 2% bound. Load costs and cooperative
-scheduling need independent budgets.
+The three-process medians meet the experimental 2% standalone, 5% mixed
+and 10% escape-only budgets. Some individual runs exceed 2%. These are
+warmed execution measurements. Loading a mixed module incurs extra work
+to build the persistent blocks. Scheduling needs separate measurement.
 
-The negative control puts a real capture behind an untaken branch inside
-mutual recursion. Its connected group runs 15.23 times as slowly even though
-no continuation is captured. Each process also resumed the same continuation
-45,000 times across nine batches. Median time per resume was 1.28 microseconds.
+The cold probe places a capture behind an untaken branch in mutual recursion.
+The prior revision measured 15.23 times stock time. The guarded entry now
+measures 0.998 times stock (0.995 to 1.037 across processes). Forcing the
+same recursion through CPS still costs 9.71 times stock. The guard removes
+this cost only for proven inputs. Each process also resumed the same
+continuation 45,000 times across nine batches. The median of process medians
+was 0.98 microseconds per resume.
 
 ## Boundaries
 
@@ -62,5 +87,5 @@ A Python entry delimits the continuation. No capture of host frames,
 dynamic-wind, parameter or handler restoration, multiple values or scheduling
 integration. The other backend has not been ported to this graph. Keep both
 public targets escape-only until common semantics and costs are validated.
-The next optimization to measure is splitting cold capture branches without
-replaying operands or effects already executed on the direct path.
+Future benchmarks should include unknown callback targets and effectful
+branches that must stay on the persistent path.

@@ -203,3 +203,98 @@ def lower(procedure):
     if not isinstance(procedure, ir.Lambda) or procedure.rest or procedure.keywords:
         raise NotImplementedError("CPS requires a fixed-arity procedure")
     return function(procedure.parameters, procedure.body)
+
+
+class _Unproven(Exception):
+    pass
+
+
+def _check_region(procedure, candidates):
+    """Check a pure region under nonnegative exact-integer entry arguments.
+
+    A bound is an inclusive integer lower bound. None means unconstrained.
+    Never infer a bound for the result of a recursive call. At a named loop
+    header discard all loop-carried bounds, including the initial values.
+    """
+    if procedure.rest or procedure.keywords:
+        raise _Unproven
+
+    def check(node, bounds, loops):
+        def visit(expr):
+            return check(expr, bounds, loops)
+
+        match node:
+            case ir.Const(value=x) if type(x) is int:
+                return x
+            case ir.LocalRef(variable=v) if v in bounds and not v.assigned:
+                return bounds[v]
+            case ir.Primitive(operator=op, arguments=[a, b]) if op in (
+                "+", "-", "*", "==", "<", "<=", ">", ">="
+            ):
+                left, right = visit(a), visit(b)
+                if left is not None and right is not None:
+                    if op == "+":
+                        return left + right
+                    if op == "-" and isinstance(b, ir.Const):
+                        return left - right
+                return None
+            case ir.If(test=test, consequent=yes, alternate=no):
+                visit(test)
+                then, otherwise = bounds.copy(), bounds.copy()
+                match test:
+                    case ir.Primitive(operator=op, arguments=[ir.LocalRef(variable=v), ir.Const(value=n)]):
+                        low = bounds[v]
+                        if low is not None:
+                            if (op in ("<", "==") and low > n) or (op == "<" and low == n):
+                                return visit(no)
+                            if op == "<":
+                                otherwise[v] = n
+                            elif op == "==":
+                                then[v] = n
+                                if low == n:
+                                    otherwise[v] = n + 1
+                a = check(yes, then, loops)
+                b = check(no, otherwise, loops)
+                return min(a, b) if a is not None and b is not None else None
+            case ir.Call(function=ir.GlobalRef(module=None, name=name)) if not node.keywords:
+                if name not in candidates or len(node.arguments) != candidates[name]:
+                    raise _Unproven
+                for arg in node.arguments:
+                    low = visit(arg)
+                    if low is None or low < 0:
+                        raise _Unproven
+                return None
+            case ir.Call(function=ir.LocalRef(variable=v)) if v in loops and not node.keywords:
+                for arg in node.arguments:
+                    visit(arg)
+                return None
+            case ir.NamedLet() if not node.tag.assigned:
+                for arg in node.values:
+                    visit(arg)
+                return check(node.body, bounds | dict.fromkeys(node.parameters), loops | {node.tag})
+            case ir.Let():
+                values = [visit(x) for x in node.values]
+                return check(node.body, bounds | dict(zip(node.variables, values, strict=True)), loops)
+            case _:
+                raise _Unproven
+
+    check(procedure.body, dict.fromkeys(procedure.parameters, 0), set())
+
+
+def direct_regions(definitions, selected):
+    """Greatest closed subset safe for guarded stock calls, including cycles."""
+    if not selected:
+        return frozenset()
+    changed = {n.name for value in definitions.values() for n in children(value)
+               if isinstance(n, ir.SetGlobal)}
+    candidates = {name: len(definitions[name].parameters) for name in selected - changed
+                  if isinstance(definitions[name], ir.Lambda)}
+    while True:
+        previous = len(candidates)
+        for name in tuple(candidates):
+            try:
+                _check_region(definitions[name], candidates)
+            except _Unproven:
+                del candidates[name]
+        if len(candidates) == previous:
+            return frozenset(candidates)

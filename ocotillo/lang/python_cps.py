@@ -4,6 +4,7 @@ A Python entry delimits capture. Do not mutate the returned module from
 outside or pass arbitrary Python callbacks into the selected call graph.
 """
 
+import ast
 from dataclasses import dataclass
 
 from ocotillo.lang import cps, ir
@@ -28,8 +29,16 @@ def _drive(step):
 @dataclass(slots=True)
 class Entry:
     start: object
+    direct: object = None
 
     def __call__(self, *args):
+        if self.direct is not None and all(type(x) is int and x >= 0 for x in args):
+            try:
+                return self.direct(*args)
+            except RecursionError:
+                # The proof excludes effects, mutable reads and callbacks.
+                # Restart only this pure region under the stackless driver.
+                pass
         return _drive(self.start(_done, *args))
 
 
@@ -43,12 +52,14 @@ def _invoke(fn, k, *args):
     raise NotImplementedError("opaque call across a persistent continuation")
 
 
-def _compile(plan, globals_):
+def _compile(plan, globals_, fixed):
     """Emit Python blocks. Inline administrative joins, retaining real return
     points as reusable Python closures. Only mutable locations need boxes.
     All generated identifiers are internal. Constants stay in the pool.
     """
     names = {}
+    aliases = {}
+    known = set()
     pool = []
     lines = []
     namespace = {"pool": pool, "module": globals_, "entry": Entry, "invoke": _invoke}
@@ -64,7 +75,7 @@ def _compile(plan, globals_):
     def atom(node, indent):
         match node:
             case cps.Temp():
-                return name(node)
+                return aliases.get(node, name(node))
             case ir.Const(value=value):
                 pool.append(value)
                 return f"pool[{len(pool)-1}]"
@@ -97,7 +108,15 @@ def _compile(plan, globals_):
 
         match node:
             case cps.Resume(continuation=cps.Join(parameter=v, body=body), value=value):
-                lines.append(f"{indent}{name(v)} = {get(value)}")
+                # Do not defer a mutable read across a later operand or a capture.
+                if isinstance(value, (cps.Temp, ir.Const)) or (
+                    isinstance(value, ir.LocalRef) and not value.variable.assigned
+                ):
+                    aliases[v] = get(value)
+                else:
+                    lines.append(f"{indent}{name(v)} = {get(value)}")
+                if isinstance(value, ir.GlobalRef) and value.name in fixed:
+                    known.add(v)
                 block(body, indent)
             case cps.Resume(continuation=k, value=value):
                 lines.append(f"{indent}return {get(k)}, ({get(value)},)")
@@ -109,8 +128,13 @@ def _compile(plan, globals_):
                 lines.append(f"{indent}{location(v)} = {get(value)}")
                 block(cps.Resume(k, ir.Const(None)), indent)
             case cps.Transfer(operator=op, continuation=k, operands=operands):
-                args = ", ".join(map(get, (op, k, *operands)))
-                lines.append(f"{indent}return invoke({args})")
+                if isinstance(op, cps.Function) or (isinstance(op, cps.Temp) and op in known):
+                    target = get(op)
+                    args = ", ".join(map(get, (k, *operands)))
+                    lines.append(f"{indent}return {target}.start, ({args},)")
+                else:
+                    args = ", ".join(map(get, (op, k, *operands)))
+                    lines.append(f"{indent}return invoke({args})")
             case _:
                 raise NotImplementedError(type(node).__name__)
 
@@ -125,6 +149,7 @@ class _RecordingEmitter(Emitter):
     def __init__(self, module):
         super().__init__(module)
         self.definitions = {}
+        self.plain_functions = {}
 
     def statements(self, node):
         if not isinstance(node, ir.Define):
@@ -132,10 +157,18 @@ class _RecordingEmitter(Emitter):
         if node.name in self.definitions:
             raise SyntaxError("duplicate definition")
         self.definitions[node.name] = node.value
-        return super().statements(node)
+        statements = super().statements(node)
+        # Only retain single function declarations whose creation cannot
+        # re-evaluate defaults, decorators or other module initialization.
+        if len(statements) == 1 and isinstance(statements[0], ast.FunctionDef):
+            fn = statements[0]
+            if (fn.name == node.name and not fn.decorator_list and not fn.args.defaults
+                    and not fn.args.kwonlyargs):
+                self.plain_functions[node.name] = fn
+        return statements
 
 
-def compile_module(source):
+def compile_module(source, *, regions=True):
     """Closed definitions with direct-only initializers. Select after linking."""
     compiler = Compiler()
     compiler.bootstrap()
@@ -151,6 +184,21 @@ def compile_module(source):
     compiler.run(source)
     definitions = emitter.definitions
     selected = cps.select(definitions, captures - definitions.keys(), iterators - definitions.keys())
+    safe = cps.direct_regions(definitions, selected) if regions else frozenset()
+    # Never overwrite a public CPS binding with the private direct version.
+    # Recursive calls inside the proof use only the original stock functions.
+    direct = {}
+    if safe and safe <= emitter.plain_functions.keys():
+        # Normal def creation preserves CPython's direct-call specialization.
+        private = env.copy()
+        functions = [fn for key, fn in emitter.plain_functions.items() if key in safe]
+        exec(compile(ast.Module(functions, []), "<direct-region>", "exec"), private)
+        direct = {key: private[key] for key in safe}
+    fixed = selected
+    if selected:
+        fixed = selected - {n.name for value in definitions.values()
+                            for n in cps.children(value) if isinstance(n, ir.SetGlobal)}
     for name in selected:
-        env[name] = _compile(cps.lower(definitions[name]), env)
+        env[name] = _compile(cps.lower(definitions[name]), env, fixed)
+        env[name].direct = direct.get(name)
     return env, selected
