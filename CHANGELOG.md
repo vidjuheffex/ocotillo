@@ -14,6 +14,13 @@ minor number and anything else raises the patch number.
 - Check indices before reading or mutating Scheme lists. The experimental
   JavaScript target now supports circular `list-ref`, `list-tail` and `list-set!`.
 
+### Added
+
+- Expose the experimental JavaScript target through `compile_javascript`,
+  `build_javascript`, and `ocotillo build --target javascript`. Generate
+  standalone ES modules with explicit named exports and a default result,
+  including stack-safe exported Scheme procedure calls.
+
 ## [0.16.0] - 2026-12-29
 
 ### Changed

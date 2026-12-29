@@ -34,7 +34,7 @@ def compile_expression(source, *, libraries=None, library_path=(), filename=None
     return _program(source, libraries, library_path, filename, True)
 
 
-def _program(source, libraries, library_path, filename, cps):
+def _program(source, libraries, library_path, filename, cps, module_exports=None):
     sources = {
         tuple(identifiers.munge(part) if isinstance(part, str) else part for part in key): text
         for key, text in (libraries or {}).items()
@@ -58,9 +58,14 @@ def _program(source, libraries, library_path, filename, cps):
                     raise NotImplementedError(f"JavaScript library: {root!r}")
                 path = found.path
                 sources[root] = path.read_text(encoding="utf-8")
-            code, exports, private, bindings = _compile(
-                sources[root], used, link, homes, cps, path, root
-            )
+            try:
+                code, exports, private, bindings = _compile(
+                    sources[root], used, link, homes, cps, path, root
+                )
+            except (NotImplementedError, ImportError, SyntaxError) as error:
+                if module_exports is None:
+                    raise
+                raise type(error)(f"{path or root}: {error}") from error
             pending.remove(root)
             label = f"lib{len(modules)}"
             declarations.append(f"const {label} = {code};")
@@ -69,17 +74,25 @@ def _program(source, libraries, library_path, filename, cps):
             modules[root] = {key: slots.get(item, item) for key, item in exports.items()}
         return modules[root]
 
-    program, *_ = _compile(source, used, link, homes, cps, filename)
+    program, *_ = _compile(source, used, link, homes, cps, filename,
+                           module_exports=module_exports)
     # Resolve arithmetic once across the linked program. Integer-only snippets
     # need neither fractions nor complex arithmetic.
     for key, fragment in used.items():
         if callable(fragment):
             used[key] = fragment("numbers" in used)
     lines = prelude(used) + declarations + [f"return {program};"]
-    return "(() => {\n" + "\n".join(lines) + "\n})()"
+    expression = "(() => {\n" + "\n".join(lines) + "\n})()"
+    if module_exports is None:
+        return expression
+    names = [f"export{i}" for i in range(len(module_exports) + 1)]
+    exports = [f"{names[0]} as default"]
+    exports.extend(f"{name} as {json.dumps(public)}"
+                   for name, public in zip(names[1:], module_exports, strict=True))
+    return f"const [{', '.join(names)}] = {expression};\nexport {{ {', '.join(exports)} }};\n"
 
 
-def _compile(source, used, link, homes, cps, filename, library=None):
+def _compile(source, used, link, homes, cps, filename, library=None, *, module_exports=None):
     filename = str(filename or "<javascript>")
     compiler = Compiler(qualname=repr(library) if library else None)
     external = {}
@@ -136,7 +149,9 @@ def _compile(source, used, link, homes, cps, filename, library=None):
             else:
                 nodes.append(node)
     if not nodes or isinstance(nodes[-1], ir.Define):
-        raise SyntaxError("expected a final expression")
+        if module_exports is None:
+            raise SyntaxError("expected a final expression")
+        nodes.append(ir.Const(None))
     names = {}
 
     def name(key):
@@ -275,6 +290,10 @@ def _compile(source, used, link, homes, cps, filename, library=None):
                 function = (f"(function {name(node.tag)}({parameters(node.parameters)})"
                             f"{{ {init} return {emit(node.body)}; }})")
                 return invoke(function, node.values, node.tail)
+        if isinstance(node, ir.GlobalRef):
+            raise NotImplementedError(
+                f"JavaScript binding not supported: {identifiers.demunge(node.name)}"
+            )
         raise NotImplementedError(f"JavaScript: unsupported {type(node).__name__}")
 
     globals_ = {n.name for n in nodes if isinstance(n, ir.Define)}
@@ -292,6 +311,11 @@ def _compile(source, used, link, homes, cps, filename, library=None):
         return None
 
     for node in shared.children(nodes):
+        if module_exports is not None:
+            if isinstance(node, (ir.Call, ir.Lambda)) and node.keywords:
+                raise NotImplementedError("JavaScript keyword arguments and procedures")
+            if isinstance(node, ir.Exports):
+                raise NotImplementedError("JavaScript build entry must be a program, not define-library")
         if not cps and (isinstance(node, ir.Scope) or resolve(node) is not None):
             raise NeedsContinuations
         if isinstance(node, ir.SetGlobal) and (
@@ -331,10 +355,35 @@ def _compile(source, used, link, homes, cps, filename, library=None):
         if all(isinstance(item, str) for item in exports.values()):
             private = [key for key in private if key in exports.values()]
         result = "[" + ", ".join(map(name, private)) + "]"
+    completion = None
+    if module_exports is not None:
+        keys = [identifiers.munge(public) for public in module_exports]
+        for key, public in zip(keys, module_exports, strict=True):
+            if key not in globals_:
+                raise SyntaxError(f"JavaScript export is not a program definition: {public}")
+        # Export procedures through the same driver as internal calls. Values
+        # are snapshots of bindings, not live aliases into the Scheme program.
+        if cps:
+            invoke_export = f"{helper('control')}.invoke"
+        else:
+            invoke_export = helper("call")
+        statements.append(
+            "const exportWrappers = new WeakMap();\n"
+            "const wrapExport = value => {\n"
+            "    if (typeof value !== 'function') return value;\n"
+            "    if (!exportWrappers.has(value)) exportWrappers.set(value, "
+            f"(...args) => wrapExport({invoke_export}(value, ...args)));\n"
+            "    return exportWrappers.get(value);\n"
+            "};"
+        )
+        items = ", ".join(f"wrapExport({name(key)})" for key in keys)
+        completion = "value => [wrapExport(value)" + (", " + items if items else "") + "]"
+        if not cps:
+            result = f"({completion})({result})"
     if cps:
         if library is not None:
             nodes[-1] = ir.Const(None)
         plan = shared.lower_program(nodes, resolve)
-        result = render(plan, emit, name, operation, helper, result)
+        result = render(plan, emit, name, operation, helper, result, completion=completion)
     statements.append(f"return {result};")
     return "(() => {\n" + "\n".join(statements) + "\n})()", exports, private, bindings

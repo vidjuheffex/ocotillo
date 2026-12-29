@@ -126,6 +126,13 @@ and program entry point. Python bytecode must match the target interpreter.
 A file under `__pycache__` alone does not qualify. Ordinary build caches
 continue to use generated source.
 
+### Compiling to JavaScript
+
+For a standalone ES module rather than a Python deployment directory, use
+`ocotillo build --target javascript app.scm -o app.mjs`. See the
+[JavaScript target guide](javascript-experiment.md) for named exports,
+the Python compilation API and the supported subset.
+
 ### Akku packages
 
 Akku handles package selection, version locking, and installation for a project.

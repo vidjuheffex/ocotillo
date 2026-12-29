@@ -1,0 +1,62 @@
+// The emitted ES modules are loaded by a real browser without the REPL,
+// Pyodide, or any other runtime asset.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const output = mkdtempSync(join(tmpdir(), "ocotillo-js-"));
+let browser;
+try {
+    const modules = new Map();
+    for (const [name, exports] of [
+        ["arith", ["count-down", "constant"]],
+        ["control", ["loop", "save", "resume", "catch"]],
+    ]) {
+        const file = join(output, name + ".mjs");
+        execFileSync("uv", ["run", "--locked", "ocotillo", "build",
+            "--target", "javascript", "tests/javascript/" + name + ".scm",
+            "-o", file, ...exports.flatMap(value => ["--export", value])], { cwd: root });
+        modules.set("/" + name + ".mjs", readFileSync(file, "utf8"));
+    }
+    browser = await chromium.launch({
+        ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+        args: ["--no-sandbox"],
+    });
+    const page = await browser.newPage();
+    const unexpected = [];
+    await page.route("**/*", async route => {
+        const url = new URL(route.request().url());
+        if (url.origin === "http://ocotillo.test" && url.pathname === "/") {
+            await route.fulfill({ contentType: "text/html", body: '<!doctype html><title>JavaScript target</title><link rel="icon" href="data:,">' });
+        } else if (url.origin === "http://ocotillo.test" && modules.has(url.pathname)) {
+            await route.fulfill({ contentType: "text/javascript", body: modules.get(url.pathname) });
+        } else {
+            unexpected.push(url.href);
+            await route.abort();
+        }
+    });
+    await page.goto("http://ocotillo.test/");
+    const result = await page.evaluate(async () => {
+        const direct = await import("/arith.mjs");
+        const cps = await import("/control.mjs");
+        const saved = cps.save();
+        let boundary;
+        try { cps.resume(); } catch (error) { boundary = error.message; }
+        return [
+            direct.default, direct["count-down"](150000n), direct.constant,
+            cps.default, cps.loop(150000n), saved, boundary, cps.catch(), cps.loop(1n),
+        ].map(String);
+    });
+    assert.deepEqual(result, ["42", "42", "42", "42", "42", "0",
+        "continuation crossed JavaScript invocation", "42", "42"]);
+    assert.deepEqual(unexpected, []);
+    console.log("Standalone JavaScript modules passed in Chromium");
+} finally {
+    await browser?.close();
+    rmSync(output, { recursive: true, force: true });
+}

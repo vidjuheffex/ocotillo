@@ -24,7 +24,7 @@ class NeedsContinuations(Exception):
     """Restart emission with a uniform continuation argument across libraries."""
 
 
-def render(plan, atom, name, operation, helper, result):
+def render(plan, atom, name, operation, helper, result, *, completion=None):
     def step(function, *args):
         return f"new {helper('bounce')}({function}, [{', '.join(args)}])"
 
@@ -68,5 +68,6 @@ def render(plan, atom, name, operation, helper, result):
                 return step(emit(k), f"({name(location)}={emit(value)}, void 0)")
         raise NotImplementedError(f"JavaScript CPS: {type(node).__name__}")
 
-    done = "x=>x" if result is None else f"()=>{result}"
-    return f"{helper('control')}.run({emit(plan)}, {done})"
+    done = completion or ("x=>x" if result is None else f"()=>{result}")
+    boundary = ', "module initialization"' if completion is not None else ""
+    return f"{helper('control')}.run({emit(plan)}, {done}{boundary})"

@@ -1,0 +1,128 @@
+"""Public JavaScript build API and ES module execution in Node."""
+
+import shutil
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from ocotillo import JavaScriptCompileError, build_javascript, compile_javascript
+
+FIXTURES = Path(__file__).parent / "javascript"
+
+
+class JavaScriptBuildTests(unittest.TestCase):
+    def setUp(self):
+        root = TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        self.root = Path(root.name)
+
+    def node(self, script):
+        result = subprocess.run(
+            ["node", "--input-type=module", "-e", script],
+            cwd=self.root, capture_output=True, text=True, timeout=15,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.strip()
+
+    def cli(self, *args):
+        return subprocess.run(
+            [sys.executable, "-m", "ocotillo", "build", *map(str, args)],
+            cwd=self.root, capture_output=True, text=True, timeout=15,
+        )
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_direct_exports_and_library_discovery(self):
+        output = self.root / "module.mjs"
+        build_javascript(FIXTURES / "arith.scm", output, exports=["count-down", "constant"])
+        source = output.read_text()
+        for unused in ("$control", "$pair", "$numbers", "$text"):
+            self.assertNotIn(unused, source)
+        self.assertEqual(self.node("""
+            import result, { "count-down" as count, constant } from './module.mjs';
+            console.log(String(result), String(count(150000n)), String(constant));
+        """), "42 42 42")
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_cps_exports_and_boundary(self):
+        output = self.root / "module.mjs"
+        result = self.cli("--target", "javascript", FIXTURES / "control.scm",
+                          "-o", output, "--export", "loop", "--export", "save",
+                          "--export", "resume", "--export", "catch")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.node("""
+            import value, { loop, save, resume, catch as recover } from './module.mjs';
+            console.log(String(value), String(loop(150000n)), String(save()));
+            try { resume(); } catch(e) { console.log(e.message); }
+            console.log(String(recover()), String(loop(1n)));
+        """), "42 42 0\ncontinuation crossed JavaScript invocation\n42 42")
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_definition_only_and_snapshot(self):
+        output = self.root / "module.mjs"
+        output.write_text(compile_javascript("""
+            (define n 0)
+            (define (increment!) (set! n (+ n 1)) n)
+        """, exports=["n", "increment!"]))
+        self.assertEqual(self.node("""
+            import value, { n, "increment!" as increment } from './module.mjs';
+            console.log(value, String(n), String(increment()), String(increment()), String(n));
+        """), "undefined 0 1 2 0")
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_default_procedure(self):
+        (self.root / "module.mjs").write_text(compile_javascript(
+            "(lambda (x) (call/cc (lambda (k) (k (+ x 1)))))"
+        ))
+        self.assertEqual(self.node("""
+            import increment from './module.mjs';
+            console.log(String(increment(41n)));
+        """), "42")
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_exported_procedure_result_and_identity(self):
+        (self.root / "module.mjs").write_text(compile_javascript("""
+            (define (make-adder x)
+              (lambda (y) (call/cc (lambda (k) (k (+ x y))))))
+            (define alias make-adder)
+            make-adder
+        """, exports=["make-adder", "alias"]))
+        self.assertEqual(self.node("""
+            import make, { "make-adder" as named, alias } from './module.mjs';
+            console.log(make === named, alias === named, String(make(40n)(2n)));
+        """), "true true 42")
+
+    def test_diagnostics_and_no_output_on_error(self):
+        entry = self.root / "bad.scm"
+        entry.write_text("(import (scheme file)) 1")
+        output = self.root / "module.mjs"
+        result = self.cli("--target", "javascript", entry, "-o", output)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("JavaScript target", result.stderr)
+        self.assertIn("file", result.stderr)
+        self.assertIn("bad.scm", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertFalse(output.exists())
+        for exports in (["missing"], ["default"], ["x", "x"], "x"):
+            with self.subTest(exports=exports), self.assertRaises(JavaScriptCompileError):
+                compile_javascript("(define x 42)", exports=exports)
+        with self.assertRaisesRegex(JavaScriptCompileError, "unsupported-binding"):
+            compile_javascript("(unsupported-binding 1)")
+
+    def test_invalid_cli_options(self):
+        entry = FIXTURES / "arith.scm"
+        output = self.root / "module.mjs"
+        for args in ((entry, entry), (entry, "--build-dir", self.root)):
+            result = self.cli("--target", "javascript", *args, "-o", output)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertFalse(output.exists())
+
+    def test_build_does_not_execute_initializers(self):
+        source = compile_javascript("(define (loop) (loop)) (loop)")
+        self.assertIn("export", source)
+
+
+if __name__ == "__main__":
+    unittest.main()
