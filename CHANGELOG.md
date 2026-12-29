@@ -11,6 +11,44 @@ minor number and anything else raises the patch number.
 
 ### Fixed
 
+- Check indices before reading or mutating Scheme lists. The experimental
+  JavaScript target now supports circular `list-ref`, `list-tail` and `list-set!`.
+
+### Added
+
+- Expose the experimental JavaScript target through `compile_javascript`,
+  `build_javascript`, and `ocotillo build --target javascript`. Generate
+  standalone ES modules with explicit named exports and a default result,
+  including stack-safe exported Scheme procedure calls.
+
+## [0.16.0] - 2026-12-29
+
+### Changed
+
+- Scheme arithmetic and numeric comparisons now reject booleans, strings
+  and foreign operands, including Python numeric subclasses. Use
+  `string-append` for strings and explicit Python operators for host values.
+  Opaque Python objects compare by identity under `equal?`.
+- Speed up local numeric closures, composed arithmetic callbacks and
+  single-use `map` results consumed by `for-each` in compiled Python.
+
+### Fixed
+
+- Check integer division before conversion, reject exact zero divisors
+  even with inexact dividends, propagate NaN in `min` and `max`, and preserve
+  negative zero in unary `+`.
+- Align mixed-number arithmetic and comparisons in the JavaScript experiment
+  with Python, including first-class calls, exact rationals, integer division
+  and cycle-safe `equal?`.
+
+- Read mutable control aliases at the point of use, including after a later
+  REPL assignment or continuation resumption.
+- Compile `case` and `case =>` through shared CPS and in JavaScript. Keep
+  signed zeros distinct in `eqv?`, `equal?`, case labels and equivalence tables.
+- Keep tail calls stack-bounded through `call/cc` receivers, Scheme `eval`,
+  changed procedure bindings and keyword application. Support captures
+  in selected Python keyword procedures.
+
 - Preserve multi-shot callback returns through local aliases and assignments
   in generated libraries, including nested dynamic bindings and handlers.
 - Reduce generated Python size for persistent libraries. Optional callback
@@ -22,11 +60,6 @@ minor number and anything else raises the patch number.
   continuation compiler and binding callback helpers on warm imports.
 
 ### Added
-
-- Expose the experimental JavaScript target through `compile_javascript`,
-  `build_javascript`, and `ocotillo build --target javascript`. Generate
-  standalone ES modules with explicit named exports and a default result,
-  including stack-safe exported Scheme procedure calls.
 
 - Load standalone Python bytecode from prebuilt library directories when
   the corresponding generated Python source is absent.
@@ -1076,7 +1109,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.14...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.14...v0.16.0
 [0.15.14]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.13...v0.15.14
 [0.15.13]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.12...v0.15.13
 [0.15.12]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.11...v0.15.12

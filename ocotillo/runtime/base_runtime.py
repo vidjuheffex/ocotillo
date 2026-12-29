@@ -5,8 +5,7 @@ Numbers use Python's types: `int` and `fractions.Fraction` are exact,
 always normalized to `int`. Python's `bool` is a subclass of `int`, but it is
 not a Scheme number.
 
-Arithmetic stays generic over Python's operators, so `(+ "a" "b")` still
-concatenates, which library code relies on for strings and tuples.
+Use explicit Python operators for foreign operands.
 """
 
 from __future__ import annotations
@@ -15,33 +14,30 @@ import cmath
 import math
 from fractions import Fraction
 
-from ocotillo.runtime.pairs import Pair, py_to_list
+from ocotillo.runtime.pairs import Pair, _list_position, py_to_list
 from ocotillo.runtime.immutable_pairs import IPair
 from ocotillo.runtime.random_access_lists import RPair
 
 from ocotillo.runtime import control_runtime
-from ocotillo.runtime.arithmetic import mul
-from ocotillo.runtime.exact_complex import ExactComplex
+from ocotillo.runtime.arithmetic import check_number as _check_number, check_real, mul
+from ocotillo.runtime.exact_complex import ExactComplex, rectangular
 from ocotillo.runtime.printer import decimal_integer, write_string
-from ocotillo.runtime.numeric_syntax import _normalize
+from ocotillo.runtime.numeric_syntax import (
+    EXACT_NUMBERS, EXACT_REALS, NUMBERS, REALS, _normalize,
+)
 from ocotillo.runtime.symbols import Symbol
-from ocotillo.runtime.text import Character, MutableString, string_q
-
-_EXACT_TYPES = (int, Fraction)
-_NUMBER_TYPES = (int, Fraction, float, complex, ExactComplex)
-_EXACT_NUMBERS = (*_EXACT_TYPES, ExactComplex)
-
+from ocotillo.runtime.text import Character, MutableString, Text
 
 # Equivalence
 
 
 def number_q(value):
-    return isinstance(value, _NUMBER_TYPES) and value.__class__ is not bool
+    return type(value) in NUMBERS
 
 
 def exact_q(value):
     _check_number(value, "exact?")
-    return isinstance(value, _EXACT_NUMBERS)
+    return type(value) in EXACT_NUMBERS
 
 
 def eq_q(first, second):
@@ -50,7 +46,7 @@ def eq_q(first, second):
     if type(first) is RPair and type(second) is RPair:
         return first.same_location(second)
     # Small integers and characters are immediate values in most Schemes.
-    if first.__class__ is second.__class__ and first.__class__ in (int, str, Character):
+    if type(first) is type(second) and type(first) in (int, str, Character):
         return first == second
     return False
 
@@ -60,15 +56,18 @@ def eqv_q(first, second):
         return True
     if type(first) is RPair and type(second) is RPair:
         return first.same_location(second)
-    first_type = first.__class__
-    second_type = second.__class__
+    first_type = type(first)
+    second_type = type(second)
     if first_type is bool or second_type is bool:
         return False
-    if isinstance(first, _NUMBER_TYPES) and isinstance(second, _NUMBER_TYPES):
-        return (
-            isinstance(first, _EXACT_NUMBERS) == isinstance(second, _EXACT_NUMBERS)
-            and first == second
-        )
+    if first_type in NUMBERS and second_type in NUMBERS:
+        if first_type in EXACT_NUMBERS:
+            return second_type in EXACT_NUMBERS and first == second
+        if first_type is not second_type or first != second:
+            return False
+        # Equal inexact components can still have opposite zero signs.
+        return (math.copysign(1, first.real) == math.copysign(1, second.real)
+                and math.copysign(1, first.imag) == math.copysign(1, second.imag))
     if first_type is second_type and first_type in (str, Character):
         return first == second
     return False
@@ -90,7 +89,7 @@ def equal_q(first, second):
     is started again by `_equal_graphs`, which keeps track of where it has
     been.
     """
-    kind = first.__class__
+    kind = type(first)
     if kind not in (Pair, IPair, RPair, list):
         if eqv_q(first, second):
             return True
@@ -103,14 +102,22 @@ def equal_q(first, second):
 
 def _equal_atoms(first, second):
     """`equal?` of two objects that aren't `eqv?` and aren't both lists or both vectors."""
-    if isinstance(first, (Symbol, Pair, IPair, RPair, bool)) or isinstance(second, (Symbol, Pair, IPair, RPair, bool)):
+    # Opaque Python objects have identity semantics. In particular don't
+    # dispatch arbitrary __eq__ methods, even when nested inside vectors.
+    kind = type(first)
+    if kind in (str, MutableString):
+        return type(second) in (str, MutableString) and first == second
+    if kind in (bytes, bytearray):
+        return type(second) in (bytes, bytearray) and first == second
+    if kind is not type(second):
         return False
-    if string_q(first) and string_q(second):
-        return first == second
-    if number_q(first) or number_q(second):
+    if kind in NUMBERS or kind in (bool, Character, Symbol):
         return False
-    # Bytevectors and other Python values compare structurally.
-    return first.__class__ is second.__class__ and first == second
+    # These SRFIs define value types backed by private runtime classes.
+    from ocotillo.runtime.srfi160_runtime import NumericVector
+    from ocotillo.runtime.srfi170_runtime import PosixTime
+
+    return kind in (Text, NumericVector, PosixTime) and first == second
 
 
 def _equal_trees(first, second, depth):
@@ -124,7 +131,7 @@ def _equal_trees(first, second, depth):
     while True:
         if eqv_q(first, second):
             return True
-        if first.__class__ in (Pair, IPair, RPair) and second.__class__ is first.__class__:
+        if type(first) in (Pair, IPair, RPair) and type(second) is type(first):
             if first is mark:
                 raise _Deep
             item = first.car
@@ -137,7 +144,7 @@ def _equal_trees(first, second, depth):
                 limit += limit
             first, second = first.cdr, second.cdr
             continue
-        if first.__class__ is list and second.__class__ is list:
+        if type(first) is list and type(second) is list:
             if len(first) != len(second):
                 return False
             for a, b in zip(first, second):
@@ -174,8 +181,8 @@ def _equal_graphs(first, second):
         while True:
             if eqv_q(first, second):
                 break
-            kind = first.__class__
-            if kind in (Pair, IPair, RPair) and second.__class__ is kind:
+            kind = type(first)
+            if kind in (Pair, IPair, RPair) and type(second) is kind:
                 one, other = find(id(first)), find(id(second))
                 if one == other:
                     break
@@ -183,7 +190,7 @@ def _equal_graphs(first, second):
                 waiting.append((first.car, second.car))
                 first, second = first.cdr, second.cdr
                 continue
-            if kind is list and second.__class__ is list:
+            if kind is list and type(second) is list:
                 if len(first) != len(second):
                     return False
                 one, other = find(id(first)), find(id(second))
@@ -200,62 +207,51 @@ def _equal_graphs(first, second):
 # Numbers
 
 
-def _check_number(value, who):
-    if not number_q(value):
-        raise TypeError(f"{who}: not a number: {value!r}")
-
-
 def complex_q(value):
     return number_q(value)
 
 
 def real_q(value):
-    return number_q(value) and not isinstance(value, (complex, ExactComplex))
+    return type(value) in REALS
 
 
 def rational_q(value):
-    if isinstance(value, float):
-        return math.isfinite(value)
-    return number_q(value) and isinstance(value, _EXACT_TYPES)
+    return type(value) in EXACT_REALS or (type(value) is float and math.isfinite(value))
 
 
 def integer_q(value):
-    if not number_q(value):
-        return False
-    if value.__class__ is int:
-        return True
-    if isinstance(value, float):
-        return value.is_integer()
-    return False
+    return exact_integer_q(value) or (type(value) is float and value.is_integer())
 
 
 def inexact_q(value):
     _check_number(value, "inexact?")
-    return not isinstance(value, _EXACT_NUMBERS)
+    return type(value) not in EXACT_NUMBERS
 
 
 def exact_integer_q(value):
-    return value.__class__ is int
+    return type(value) is int or (type(value) is Fraction and value.denominator == 1)
 
 
 def nan_q(value):
+    _check_number(value, "nan?")
     if isinstance(value, complex):
         return cmath.isnan(value)
     return isinstance(value, float) and math.isnan(value)
 
 
 def infinite_q(value):
+    _check_number(value, "infinite?")
     if isinstance(value, complex):
         return cmath.isinf(value)
     return isinstance(value, float) and math.isinf(value)
 
 
 def finite_q(value):
+    _check_number(value, "finite?")
     if isinstance(value, complex):
         return cmath.isfinite(value)
     if isinstance(value, float):
         return math.isfinite(value)
-    _check_number(value, "finite?")
     return True
 
 
@@ -265,43 +261,49 @@ def zero_q(value):
 
 
 def positive_q(value):
+    check_real(value, "positive?")
     return value > 0
 
 
 def negative_q(value):
+    check_real(value, "negative?")
     return value < 0
 
 
 def odd_q(value):
+    _check_integer(value, "odd?")
     return value % 2 == 1
 
 
 def even_q(value):
+    _check_integer(value, "even?")
     return value % 2 == 0
 
 
-def _contagion(result, values):
+def _extremum(who, operation, values):
+    inexact = False
+    nan = False
     for value in values:
-        if isinstance(value, float):
-            return float(result)
-    return result
+        check_real(value, who)
+        if type(value) is float:
+            inexact = True
+            nan |= math.isnan(value)
+    if nan:
+        return math.nan
+    result = operation(values)
+    return float(result) if inexact else result
 
 
 def max_(first, *rest):
-    values = (first, *rest)
-    result = max(values)
-    # A float result is inexact already. Only another kind of result can
-    # still owe its inexactness to one of the other arguments.
-    return result if result.__class__ is float else _contagion(result, values)
+    return _extremum("max", max, (first, *rest))
 
 
 def min_(first, *rest):
-    values = (first, *rest)
-    result = min(values)
-    return result if result.__class__ is float else _contagion(result, values)
+    return _extremum("min", min, (first, *rest))
 
 
 def abs_(value):
+    check_real(value, "abs")
     return abs(value)
 
 
@@ -313,7 +315,7 @@ def _inexact_like(result, *operands):
 
 def _check_integer(value, who):
     if not integer_q(value):
-        raise TypeError(f"{who}: not an integer: {value!r}")
+        raise TypeError(f"{who}: expected an integer, got {type(value).__name__}")
 
 
 def _division_inexact_like(result, n, m):
@@ -346,22 +348,28 @@ def floor_slash(n, m):
 
 
 def truncate_quotient(n, m):
-    _check_integer(n, "truncate-quotient")
-    _check_integer(m, "truncate-quotient")
-    n_int, m_int = int(n), int(m)
-    quotient = abs(n_int) // abs(m_int)
-    if (n_int < 0) != (m_int < 0):
-        quotient = -quotient
-    return _division_inexact_like(quotient, n, m)
+    a, b = _division_operands(n, m, "truncate-quotient")
+    q = abs(a) // abs(b)
+    return _division_inexact_like(-q if (a < 0) != (b < 0) else q, n, m)
 
 
 def truncate_remainder(n, m):
-    quotient = truncate_quotient(int(n), int(m))
-    return _division_inexact_like(int(n) - int(m) * quotient, n, m)
+    # Truncation gives the remainder the sign of the dividend. Validate
+    # before converting, even when only the remainder was requested.
+    if type(n) is int and type(m) is int and m:
+        return -(-n % abs(m)) if n < 0 else n % abs(m)
+    a, b = _division_operands(n, m, "truncate-remainder")
+    r = abs(a) % abs(b)
+    return _division_inexact_like(-r if a < 0 else r, n, m)
 
 
 def truncate_slash(n, m):
-    return control_runtime.values(truncate_quotient(n, m), truncate_remainder(n, m))
+    a, b = _division_operands(n, m, "truncate/")
+    q, r = divmod(abs(a), abs(b))
+    return control_runtime.values(
+        _division_inexact_like(-q if (a < 0) != (b < 0) else q, n, m),
+        _division_inexact_like(-r if a < 0 else r, n, m),
+    )
 
 
 def _division_operands(n, m, who):
@@ -460,13 +468,20 @@ def lcm(*args):
     return _inexact_like(abs(math.lcm(*(int(value) for value in args))), *args)
 
 
+def _check_rational(value, who):
+    if not rational_q(value):
+        raise TypeError(f"{who}: expected a rational number")
+
+
 def numerator(value):
+    _check_rational(value, "numerator")
     if isinstance(value, float):
         return float(Fraction(value).numerator)
     return Fraction(value).numerator
 
 
 def denominator(value):
+    _check_rational(value, "denominator")
     if isinstance(value, float):
         return float(Fraction(value).denominator)
     return Fraction(value).denominator
@@ -474,6 +489,7 @@ def denominator(value):
 
 def _rounder(function):
     def round_number(value):
+        check_real(value, function.__name__)
         if isinstance(value, float):
             if not math.isfinite(value):
                 return value
@@ -511,9 +527,8 @@ def _simplest_between(low, high):
 def rationalize(x, y):
     """The simplest rational number differing from `x` by no more than `y`."""
 
-    for value in (x, y):
-        if not real_q(value):
-            raise TypeError(f"rationalize expected real numbers, got {value!r}")
+    check_real(x, "rationalize")
+    check_real(y, "rationalize")
     inexact_result = isinstance(x, float) or isinstance(y, float)
     if inexact_result and (math.isnan(x) or math.isnan(y)):
         return math.nan
@@ -549,7 +564,8 @@ def _exact_sqrt(value):
 
 
 def sqrt(value):
-    if isinstance(value, _EXACT_TYPES) and value >= 0:
+    _check_number(value, "sqrt")
+    if isinstance(value, EXACT_REALS) and value >= 0:
         root = _exact_sqrt(value)
         if root is not None:
             return root
@@ -558,7 +574,7 @@ def sqrt(value):
         if isinstance(value, complex) and value.imag == 0 and value.real < 0:
             value = complex(value.real, 0.0)
         result = cmath.sqrt(value)
-        if isinstance(value, _EXACT_TYPES) and result.real == 0:
+        if isinstance(value, EXACT_REALS) and result.real == 0:
             root = _exact_sqrt(-value)
             if root is not None:
                 return complex(0, root)
@@ -566,14 +582,35 @@ def sqrt(value):
     return math.sqrt(value)
 
 
+def make_rectangular(x, y):
+    return rectangular(check_real(x, "make-rectangular"), check_real(y, "make-rectangular"))
+
+
+def make_polar(r, theta):
+    return cmath.rect(check_real(r, "make-polar"), check_real(theta, "make-polar"))
+
+
+def real_part(value):
+    return _check_number(value, "real-part").real
+
+
+def imag_part(value):
+    return _check_number(value, "imag-part").imag
+
+
+def angle(value):
+    return cmath.phase(_check_number(value, "angle"))
+
+
 def magnitude(value):
+    _check_number(value, "magnitude")
     if isinstance(value, ExactComplex):
         return sqrt(value.real**2 + value.imag**2)
     return abs(value)
 
 
 def exact_integer_sqrt(value):
-    if value.__class__ is not int or value < 0:
+    if type(value) is not int or value < 0:
         raise ValueError(
             f"exact-integer-sqrt: not a non-negative exact integer: {value!r}"
         )
@@ -582,7 +619,9 @@ def exact_integer_sqrt(value):
 
 
 def expt(base, exponent):
-    if exponent.__class__ is int and isinstance(base, _EXACT_TYPES):
+    _check_number(base, "expt")
+    _check_number(exponent, "expt")
+    if exponent.__class__ is int and isinstance(base, EXACT_REALS):
         if exponent < 0 and base == 0:
             raise ZeroDivisionError("expt: zero to a negative power")
         return _normalize(Fraction(base) ** exponent)
@@ -591,11 +630,13 @@ def expt(base, exponent):
 
 
 def exp(value):
+    _check_number(value, "exp")
     return cmath.exp(value) if isinstance(value, (complex, ExactComplex)) else math.exp(value)
 
 
 def _real_or_complex(real_function, complex_function):
     def function(value):
+        _check_number(value, real_function.__name__)
         if isinstance(value, (complex, ExactComplex)):
             return complex_function(value)
         try:
@@ -615,12 +656,14 @@ acos = _real_or_complex(math.acos, cmath.acos)
 
 
 def atan(y, x=None):
+    _check_number(y, "atan")
     if x is None:
         return cmath.atan(y) if isinstance(y, (complex, ExactComplex)) else math.atan(y)
-    return math.atan2(y, x)
+    return math.atan2(check_real(y, "atan"), check_real(x, "atan"))
 
 
 def log(value, base=None):
+    _check_number(value, "log")
     if base is None:
         if isinstance(value, (complex, ExactComplex)) or value < 0:
             return cmath.log(value)
@@ -646,6 +689,8 @@ def _int_to_string(value, radix):
 
 
 def number_to_string(value, radix=10):
+    if type(radix) is not int or not 2 <= radix <= 36:
+        raise ValueError("number->string: expected an integer radix from 2 to 36")
     return MutableString(_number_text(value, radix))
 
 
@@ -685,13 +730,11 @@ def make_list(count, fill=False):
 
 
 def list_tail(values, k):
-    for _ in range(k):
-        values = values.cdr
-    return values
+    return _list_position(values, k, "list-tail", allow_end=True)
 
 
 def list_set_bang(values, k, value):
-    list_tail(values, k).car = value
+    _list_position(values, k, "list-set!").car = value
 
 
 def list_copy(values):

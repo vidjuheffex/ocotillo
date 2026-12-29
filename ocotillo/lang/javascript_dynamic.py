@@ -160,6 +160,7 @@ CONTROL = r"""(() => {
     const controls={
         run, CALL_CC:capture, receive, SchemeError,
         CALL_WITH_VALUES:(k,producer,consumer)=>send(producer,receive(consumer,k)),
+        packet,
         VALUES:(k,...xs)=>send(k,packet(xs)),
         VALUES_LIST:(k,producer,min,rest)=>send(producer,result=>{
             const xs=result instanceof Values ? result.items : [result];

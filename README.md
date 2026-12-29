@@ -278,7 +278,7 @@ Python, and Ocotillo compiles each program to Python.
 | SRFIs | None documented | 84 bundled SRFI families (130 import names), with partial support; others from Akku |
 | Compiled user modules | In memory, by its JIT | Yes, as Python modules |
 | Python interoperability | Yes | Yes, and Python imports Scheme libraries |
-| Proper tail calls | Yes | Tail-call optimization with [known gaps](docs/compatibility.md#known-limitations) |
+| Proper tail calls | Yes | [Tail calls across Scheme procedures](docs/compatibility.md#known-limitations), including `apply`, `call/cc`, `call-with-values` and `eval` |
 | First-class continuations | Yes, re-entrant | Multi-shot within supported Scheme code |
 | Backtracking with `choose` and `fail` | Yes | No |
 | Jupyter kernel | Yes | No |

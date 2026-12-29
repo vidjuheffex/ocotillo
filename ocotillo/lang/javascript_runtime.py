@@ -3,20 +3,23 @@
 import re
 
 from ocotillo.lang.javascript_dynamic import CONTROL, LAZY, RECORDS
-from ocotillo.lang.javascript_numbers import NUMBERS, NUMERIC
+from ocotillo.lang.javascript_numbers import EQUAL, NUMBERS, NUMERIC
 
 # Fixed unary is the most common primitive signature. None means no upper bound.
 _ARITY = {
-    **dict.fromkeys(("+", "*", "list", "append", "vector", "vector-append",
+    **dict.fromkeys(("+", "*", "gcd", "lcm", "list", "append", "vector", "vector-append",
                      "string", "string-append"), (0, None)),
-    **dict.fromkeys(("-", "/"), (1, None)),
-    **dict.fromkeys(("apply", "for-each", "map", "string=?"), (2, None)),
+    **dict.fromkeys(("-", "/", "max", "min"), (1, None)),
+    **dict.fromkeys(("apply", "for-each", "map", "string=?", "=", "<", ">", "<=", ">="), (2, None)),
     **dict.fromkeys(("make-vector", "make-string", "make-list"), (1, 2)),
     **dict.fromkeys(("vector-copy", "vector->list", "string-copy", "string->list",
                      "string->vector", "vector->string"), (1, 3)),
-    **dict.fromkeys(("cons", "set-car!", "set-cdr!", "list-ref", "vector-ref",
-                     "string-ref", "make-rectangular"), (2, 2)),
-    **dict.fromkeys(("vector-set!", "string-set!", "substring"), (3, 3)),
+    **dict.fromkeys(("cons", "set-car!", "set-cdr!", "list-ref", "list-tail", "vector-ref",
+                     "string-ref", "make-rectangular", "eq?", "eqv?", "equal?",
+                     "floor-quotient", "floor-remainder", "truncate-quotient",
+                     "truncate-remainder", "quotient", "remainder", "modulo",
+                     "floor/", "truncate/", "expt"), (2, 2)),
+    **dict.fromkeys(("list-set!", "vector-set!", "string-set!", "substring"), (3, 3)),
 }
 
 
@@ -52,6 +55,7 @@ HELPERS = {
     return s.chars;
 }""",
     "numbers": NUMBERS,
+    "equal": EQUAL,
     "control": CONTROL,
     "lazy": LAZY,
     "records": RECORDS,
@@ -81,6 +85,11 @@ HELPERS = {
     }
     return items;
 }""",
+    "listtail": """(xs,i)=>{
+    if (typeof i!=='bigint' || i<0n) throw RangeError('expected a nonnegative exact list index');
+    while (i>0n) { xs=$requirepair(xs).cdr; --i; }
+    return xs;
+}""",
     "list": "(xs,tail=null) => xs.reduceRight((d,a)=>new $pair(a,d),tail)",
     "text": """class {
     constructor(chars) { this.chars=chars; }
@@ -107,9 +116,6 @@ PROCEDURES = {
     for(let i=0; i<n; i++) $call(f,...arrays.map(a=>a[i]));
 }""",
     "apply": "(f,...args)=>new $bounce(f,args.slice(0,-1).concat($array(args.at(-1))))",
-    "+": "(...xs)=>xs.reduce((a,b)=>a+b,0n)",
-    "*": "(...xs)=>xs.reduce((a,b)=>a*b,1n)",
-    "-": "(x,...xs)=>xs.length ? xs.reduce((a,b)=>a-b,x) : -x",
     "not": "x=>x===false",
     "cons": "(a,d)=>new $pair(a,d)",
     "car": "p=>$requirepair(p).car",
@@ -124,7 +130,9 @@ PROCEDURES = {
     "length": "xs=>BigInt($array(xs).length)",
     "reverse": "xs=>$list($array(xs).reverse())",
     "append": "(...xs)=>xs.length ? $list(xs.slice(0,-1).flatMap($array),xs.at(-1)) : null",
-    "list-ref": "(xs,i)=>{const a=$array(xs);return a[$index(a,i)];}",
+    "list-tail": "$listtail",
+    "list-ref": "(xs,i)=>$requirepair($listtail(xs,i)).car",
+    "list-set!": "(xs,i,x)=>{$requirepair($listtail(xs,i)).car=x;}",
     "map": """(f,...lists)=>{
     const arrays = lists.map($array);
     const length = Math.min(...arrays.map(a=>a.length));

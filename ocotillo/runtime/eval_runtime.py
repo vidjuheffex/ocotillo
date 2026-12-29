@@ -12,6 +12,7 @@ from ocotillo.lang.module import (
     InteractionEnvironment,
     install_import,
 )
+from ocotillo.runtime.control_runtime import trampolined
 
 _serial = itertools.count(1)
 
@@ -73,9 +74,10 @@ def null_environment(version, *, registry=None):
     return specifier
 
 
+@trampolined
 def eval(expression, environment):
     """Evaluate the expression or definition `expression` in `environment`."""
     if not isinstance(environment, InteractionEnvironment):
         raise TypeError("eval expected an environment specifier")
     env = environment.bindings
-    return Compiler(env, filename=env.get("__file__")).evaluate(expression)
+    return Compiler(env, filename=env.get("__file__")).evaluate(expression, tail=True)

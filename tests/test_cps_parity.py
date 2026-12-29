@@ -12,6 +12,106 @@ from ocotillo.lang.python_cps import compile_module, evaluate_program
 
 # The expression cases can also run inside a selected Python procedure.
 EXPRESSIONS = {
+    "circular list indexing": (42, """
+        (let ((xs (list 1 2)))
+          (set-cdr! (cdr xs) xs)
+          (list-set! xs 5 42)
+          (if (and (eq? xs (list-tail xs 4)) (null? (list-tail '(1 2) 2))
+                   (= (list-ref xs 1) 42))
+              (apply list-ref (list xs 7)) 0))"""),
+    "invalid list mutation": (42, """
+        (let ((xs (list 42)))
+          (guard (e ((error-object? e) (car xs)))
+            (list-set! xs -1 0) 0))"""),
+    "large mixed comparison": (42, """
+        (let ((big (expt 2 1000)))
+          (if (and (= big (inexact big)) (< (- big 1) (inexact big))
+                   (> (+ big 1) (inexact big)) (= (expt 2 -3) 1/8)) 42 0))"""),
+    "exact root": (42, """
+        (call-with-values (lambda () (exact-integer-sqrt 1765))
+          (lambda (s r) (if (= r 1) s 0)))"""),
+    "subnormal round trip": (42, """
+        (if (and (= (inexact (exact 5e-324)) 5e-324)
+                 (< (/ (expt 10 400) 3) +inf.0)) 42 0)"""),
+    "mixed in narrow program": (42, "(if (and (= 1 1.0) (= (+ 1 1.0) 2)) 42 0)"),
+    "mixed in wide program": (42, "(begin 1/2 (if (and (= 1 1.0) (= (+ 1 1.0) 2)) 42 0))"),
+    "first class arithmetic": (42, """
+        (if (and (apply = '(1 1.0 1)) (apply < '(1 1.5 2))
+                 (eqv? (apply + '(1 0.5 1/2)) 2.0) (= (*) 1) (= (+) 0)) 42 0)"""),
+    "eager chain": (42, """
+        (let ((n 0)) (< 2 1 (begin (set! n (+ n 42)) 3)) n)"""),
+    "numeric precision": (42, """
+        (if (and (not (= 1/10 0.1)) (= (exact 0.5) 1/2)
+                 (> 9007199254740993 9007199254740992.0)
+                 (not (= 9007199254740993 9007199254740992.0))) 42 0)"""),
+    "equality domains": (42, """
+        (if (and (not (eq? #t 1)) (not (eqv? #f 0)) (not (equal? #t 1))
+                 (= 1 1.0) (not (eqv? 1 1.0)) (not (equal? '(1) '(1.0)))
+                 (eqv? (/ 3 6) 1/2) (not (eqv? 1/2 0.5))) 42 0)"""),
+    "signed zeros": (42, """
+        (if (and (= 0.0 -0.0) (not (eqv? 0.0 -0.0)) (not (equal? 0.0 -0.0))
+                 (eqv? (- 0.0) -0.0) (eqv? (+ -0.0) -0.0) (= (/ 1 -0.0) -inf.0)) 42 0)"""),
+    "complex equivalence": (42, """
+        (if (and (= 1+2i 1.0+2.0i) (not (eqv? 1+2i 1.0+2.0i))
+                 (eqv? (* 1+2i 3+4i) -5+10i)
+                 (= 1.0+0.0i 1.0) (not (real? 1.0+0.0i))
+                 (not (eqv? 1.0+0.0i 1.0))) 42 0)"""),
+    "NaN and infinity": (42, """
+        (if (and (not (= +nan.0 +nan.0)) (not (<= +nan.0 2))
+                 (not (= (max 2 +nan.0) 2)) (not (= (min 2 +nan.0) 2))
+                 (not (integer? +inf.0)) (not (rational? +nan.0))
+                 (eqv? (max 2 1.0) 2.0) (= +inf.0 +inf.0)) 42 0)"""),
+    "cyclic equal": (42, """
+        (let ((a (list 1)) (b (list 1 1)) (x (vector 0)) (y (vector 0)))
+          (set-cdr! a a) (set-cdr! (cdr b) b)
+          (vector-set! x 0 x) (vector-set! y 0 y)
+          (if (and (equal? a b) (equal? x y)
+                   (equal? (vector (string-copy "hi") 1/2) (vector "hi" 1/2)))
+              (begin (set-car! b 1.0) (if (equal? a b) 0 42)) 0))"""),
+    "integer operations": (42, """
+        (if (and (eqv? (quotient 7.0 2) 3.0) (= (floor-remainder -5 2) 1)
+                 (= (remainder -5 2) -1) (= (modulo 5 -2) -1)
+                 (= (round 5/2) 2) (= (round -3.5) -4) (= (truncate -5/2) -2)
+                 (= (gcd -12 18) 6) (eqv? (lcm 4 6.0) 12.0)) 42 0)"""),
+    "integer division results": (42, """
+        (call-with-values (lambda () (floor/ -5.0 2))
+          (lambda (q r) (if (and (eqv? q -3.0) (eqv? r 1.0)) 42 0)))"""),
+    "resumption validates pending addition": (42, """
+        (let ((saved #f))
+          (guard (e ((error-object? e) 42))
+            (let ((x (+ 1 (call/cc (lambda (k) (set! saved k) 0)))))
+              (if (= x 1) (saved #t) 0))))"""),
+    **{f"reject {i}": (42, f"(guard (e ((error-object? e) 42)) {expr} 0)")
+       for i, expr in enumerate((
+           '(= #t 1)', '(= "abc" "abc")', '(+ "a" "b")', '(* "a" 3)', '(+ #t 1)',
+           '(< "a" "b")', '(apply + (list #t 1))', '(apply = (list #f 0))',
+           '(< 3 2 #t)', '(= 1 2 "x")', '(> 1+2i 2)', '(odd? #t)', '(abs #t)',
+           '(exact #t)', '(inexact #f)', '(exact? #t)', '(zero? #f)', '(floor #t)',
+           '(truncate-remainder 3/2 2)', '(floor-quotient 3.0+0.0i 2)',
+           '(floor-quotient +inf.0 1)', '(remainder 1 #t)', '(/ 1.0 0)', '(/ #t 1)',
+           '(list-ref (list 1 2) #t)', '(list-tail (list 1) 0.0)',
+           '(list-ref (list 1) 1)', '(list-set! (list 1) 1 0)',
+       ))},
+    "case key and recipient evaluated once": (42, """
+        (let ((count 0))
+          (case (begin (set! count (+ count 1)) 1)
+            ((#t 1.0) 0)
+            ((1) => (begin (set! count (+ 1 count))
+                           (lambda (v) (+ (* count 20) (+ 1 v)))))
+            (else 0)))"""),
+    "case tail recipient": (42, """
+        (let loop ((i 4096))
+          (case i ((0) 42) (else => (lambda (key) (loop (- key 1))))))"""),
+    "case rationals": (42, "(case 3/4 ((0.75) 0) ((1/2 3/4) 42) (else 1))"),
+    "case complex": (42, "(case 1+2i ((1.0+2.0i) 0) ((1+2i) 42) (else 1))"),
+    "case signed zero": (42, "(case -0.0 ((0.0) 0) (else 42))"),
+    "case symbols": (42, "(case 'ok ((oops) 0) ((ok) 42))"),
+    "resume in case key": (42, """
+        (let ((saved #f))
+          (case (call/cc (lambda (k) (set! saved k) 1))
+            ((1) (saved 2))
+            ((2) 42)
+            (else 0)))"""),
     "nested winds reenter a handler with two values": (12341234, """
         (let ((saved #f) (trace 0) (p (make-parameter 9)))
           (define (mark n) (set! trace (+ (* 10 trace) n)))
@@ -255,6 +355,10 @@ EXPRESSIONS = {
 
 PROGRAMS = {
     **EXPRESSIONS,
+    "inexact predicates": (42, """
+        (import (scheme base) (scheme inexact))
+        (if (and (nan? (min 2 +nan.0)) (nan? (max +nan.0 2))
+                 (infinite? -inf.0) (finite? (expt 10 400)) (finite? 1+2i)) 42 0)"""),
     "define-values with rest resumes consumers": (42, """
         (define saved #f)
         (define-values (x y . more)
