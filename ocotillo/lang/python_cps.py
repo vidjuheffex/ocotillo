@@ -40,18 +40,19 @@ def _drive(step):
                 value, = args
                 while type(fn) is tuple:
                     op, left, fn = fn
-                    value = op(left, value)
+                    value = left + value if op is operator.add else op(left, value)
                 if fn is _DONE:
                     return value
-                step = fn(value)
+                step = (fn, (value,)) if type(fn) is dynamic.Leave else fn(value)
             elif fn is _CAPTURE:
                 receiver, k = args
-                step = _invoke, (receiver, k, _Saved(k, machine.path if machine else ()))
+                step = _invoke, (receiver, k, _Saved(k, machine.path if machine else None))
             elif fn is dynamic.EFFECT:
                 if machine is None:
                     machine = dynamic.Machine(_invoke)
-                action, *operands = args
-                step = action(machine, *operands)
+                step = args[0](machine, *args[1:])
+            elif type(fn) is dynamic.Leave:
+                step = machine.leave(fn.target, args)
             else:
                 step = fn(*args)
         except BaseException as exc:
@@ -60,7 +61,7 @@ def _drive(step):
             if isinstance(exc, Exception) and not getattr(exc, control_runtime._DELIVERED, False):
                 step = dynamic.signal(control_runtime._payload(exc))
             else:
-                step = dynamic.jump((), (dynamic.FAIL, (exc,)))
+                step = dynamic.jump(None, (dynamic.FAIL, (exc,)))
 
 
 @dataclass(slots=True)
@@ -76,18 +77,25 @@ class Entry:
                 # The proof excludes effects, mutable reads and callbacks.
                 # Restart only this pure region under the stackless driver.
                 pass
-        return _drive(self.start(_DONE, *args))
+        return _drive(self.start(0, _DONE, *args))
 
 
 @dataclass(frozen=True, slots=True)
 class _Saved:
     target: object
-    path: tuple
+    path: cps.Extent | None
 
     def __call__(self, *values):
         value = values[0] if len(values) == 1 else control_runtime.values(*values)
         step = self.target, (value,)
         return _drive(dynamic.jump(self.path, step) if self.path else step)
+
+
+def _receive(consumer, k):
+    def receive(result):
+        items = result.items if isinstance(result, control_runtime.Values) else (result,)
+        return _invoke, (consumer, k, *items)
+    return receive
 
 
 def _invoke(fn, k, *args):
@@ -97,17 +105,14 @@ def _invoke(fn, k, *args):
     if isinstance(fn, _Saved):
         return dynamic.jump(fn.path, (fn.target, (control_runtime.values(*args),)))
     if isinstance(fn, Entry):
-        return fn.start, (k, *args)
+        return fn.start, (0, k, *args)
+    if isinstance(fn, control_runtime.Parameter):
+        return k, (fn(*args),)
     if fn is control_runtime.values:
         return k, (control_runtime.values(*args),)
     if fn is control_runtime.call_with_values:
         producer, consumer = args
-
-        def receive(result):
-            items = result.items if isinstance(result, control_runtime.Values) else (result,)
-            return _invoke, (consumer, k, *items)
-
-        return _invoke, (producer, receive)
+        return _invoke, (producer, _receive(consumer, k))
     if fn is control_runtime.dynamic_wind:
         before, thunk, after = args
         return dynamic.scope(dynamic.Wind(before, after), thunk, k)
@@ -118,7 +123,7 @@ def _invoke(fn, k, *args):
         return dynamic.scope(dynamic.Handler(handler), thunk, k)
     if fn is control_runtime.guard_:
         handler, thunk = args
-        return dynamic.scope(dynamic.Guard(handler, (), k), thunk, k)
+        return dynamic.scope(dynamic.Guard(handler, None, k), thunk, k)
     if fn is control_runtime.raise_continuable or fn is control_runtime.raise_:
         obj, = args
         return dynamic.signal(obj, k if fn is control_runtime.raise_continuable else None)
@@ -127,14 +132,27 @@ def _invoke(fn, k, *args):
         return dynamic.signal(control_runtime.SchemeError(message, pairs.py_to_list(irritants)))
     if fn is control_runtime.apply:
         return _invoke, (args[0], k, *args[1:-1], *pairs.list_to_py(args[-1]))
-    if isinstance(fn, control_runtime.Parameter) or any(fn is item for item in _LEAVES):
+    if any(fn is item for item in _LEAVES):
         return k, (fn(*args),)
     raise NotImplementedError("opaque call across a persistent continuation")
 
 
 _LEAVES = (control_runtime.binding, control_runtime.make_parameter,
            arithmetic.add, pairs.scheme_list, pairs.car, pairs.cdr)
-_INTERNAL = {"binding", "parameterize_", "call_with_values", "guard_", "GUARD_NO_MATCH"}
+_CONTROL = {
+    cps.Control.CALL_CC: control_runtime.call_cc,
+    cps.Control.CALL_WITH_VALUES: control_runtime.call_with_values,
+    cps.Control.VALUES: control_runtime.values,
+    cps.Control.DYNAMIC_WIND: control_runtime.dynamic_wind,
+    cps.Control.WITH_HANDLER: control_runtime.with_exception_handler,
+    cps.Control.RAISE: control_runtime.raise_,
+    cps.Control.RAISE_CONTINUABLE: control_runtime.raise_continuable,
+    cps.Control.GUARD: control_runtime.guard_,
+    cps.Control.GUARD_NO_MATCH: control_runtime.GUARD_NO_MATCH,
+    cps.Control.BINDING: control_runtime.binding,
+    cps.Control.PARAMETERIZE: control_runtime.parameterize_,
+}
+_BY_ID = {id(value): op for op, value in _CONTROL.items()}
 
 
 def _compile(plan, globals_, fixed, compact):
@@ -150,7 +168,7 @@ def _compile(plan, globals_, fixed, compact):
     lines = []
     namespace = {"pool": pool, "module": globals_, "entry": Entry, "invoke": _invoke}
 
-    namespace.update(binary=_BINARY, to_list=pairs.py_to_list, control=control_runtime)
+    namespace.update(to_list=pairs.py_to_list, capture=_CAPTURE, receive=_receive)
 
     def name(v):
         return names.setdefault(v, f"v{len(names)}")
@@ -164,6 +182,8 @@ def _compile(plan, globals_, fixed, compact):
         match node:
             case cps.Temp():
                 return aliases.get(node, name(node))
+            case ir.Const(value=int() as value) if type(value) is int and value.bit_length() <= 63:
+                return str(value)
             case ir.Const(value=value):
                 pool.append(value)
                 return f"pool[{len(pool)-1}]"
@@ -171,19 +191,20 @@ def _compile(plan, globals_, fixed, compact):
                 return location(v)
             case ir.GlobalRef(module=None, name=v):
                 return location(v)
-            case ir.PyRef(module="ocotillo.runtime.control_runtime", attributes=(attr,)) if attr in _INTERNAL:
-                return f"control.{attr}"
+            case cps.Control():
+                namespace[node.name] = _CONTROL[node]
+                return node.name
+            case cps.Receive(consumer=consumer, continuation=k):
+                return f"receive({atom(consumer, indent)}, {atom(k, indent)})"
             case cps.Function(parameters=(k, *params), body=body, tag=tag, rest=rest):
                 if tag is not None and not tag.assigned:
                     tags.add(tag)
                 fn = name(tag) if tag is not None else f"f{len(lines)}"
                 args = ", ".join(map(name, (k, *params)))
                 lines.append(f"{indent}@entry")
-                extra = ", *, depth=0" if compact else ""
                 if rest is not None:
                     args += f", *{name(rest)}"
-                    extra = ", depth=0" if compact else ""
-                lines.append(f"{indent}def {fn}({args}{extra}):")
+                lines.append(f"{indent}def {fn}(depth, {args}):")
                 if rest is not None:
                     lines.append(f"{indent}    {name(rest)} = to_list({name(rest)})")
                     params.append(rest)
@@ -199,7 +220,9 @@ def _compile(plan, globals_, fixed, compact):
                    and isinstance(left, cps.Temp) and k != v):
                 # The left operand has already been evaluated. Save its value,
                 # not its location, exactly as the general join would do.
-                return f"(binary[{op!r}], {atom(left, indent)}, {atom(k, indent)})"
+                operation = "op_" + _BINARY[op].__name__
+                namespace[operation] = _BINARY[op]
+                return f"({operation}, {atom(left, indent)}, {atom(k, indent)})"
             case cps.Join(parameter=v, body=body):
                 fn = f"join{len(lines)}"
                 lines.append(f"{indent}def {fn}({name(v)}):")
@@ -238,6 +261,8 @@ def _compile(plan, globals_, fixed, compact):
             case cps.Store(location=v, value=value, continuation=k):
                 lines.append(f"{indent}{location(v)} = {get(value)}")
                 block(cps.Resume(k, ir.Const(None)), indent)
+            case cps.Capture(receiver=receiver, continuation=k):
+                lines.append(f"{indent}return capture, ({get(receiver)}, {get(k)})")
             case cps.Transfer(operator=op, continuation=k, operands=operands):
                 if isinstance(op, cps.Function) or (isinstance(op, cps.Temp) and op in known):
                     target = get(op)
@@ -246,8 +271,8 @@ def _compile(plan, globals_, fixed, compact):
                     # dispatch for bounded runs, leaving tail calls stackless.
                     if compact and isinstance(k, cps.Join):
                         lines.append(f"{indent}if depth < {_SEGMENT_DEPTH}:")
-                        lines.append(f"{indent}    return {target}.start({args}, depth=depth+1)")
-                    lines.append(f"{indent}return {target}.start, ({args},)")
+                        lines.append(f"{indent}    return {target}.start(depth + 1, {args})")
+                    lines.append(f"{indent}return {target}.start, (0, {args},)")
                 else:
                     args = ", ".join(map(get, (op, k, *operands)))
                     lines.append(f"{indent}return invoke({args})")
@@ -316,7 +341,17 @@ def compile_module(source, *, regions=True, compact=True):
     if selected:
         fixed = selected - {n.name for value in definitions.values()
                             for n in cps.children(value) if isinstance(n, ir.SetGlobal)}
+
+    def resolve(ref):
+        match ref:
+            case ir.GlobalRef(module=None, name=key) if key not in definitions:
+                return _BY_ID.get(id(env.get(key)))
+            case ir.PyRef(module="ocotillo.runtime.control_runtime", attributes=(attr,), constant=True):
+                return _BY_ID.get(id(getattr(control_runtime, attr, None)))
+        return None
+
     for name in selected:
-        env[name] = _compile(cps.lower(definitions[name]), env, fixed, compact)
+        plan = cps.lower(definitions[name], resolve)
+        env[name] = _compile(plan, env, fixed, compact)
         env[name].direct = direct.get(name)
     return env, selected

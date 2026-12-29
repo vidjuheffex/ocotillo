@@ -33,11 +33,17 @@ class Handler:
 @dataclass(frozen=True, eq=False, slots=True)
 class Guard:
     procedure: object
-    parent: tuple
+    parent: cps.Extent | None
     target: object
 
 
-_MASK = object()
+@dataclass(frozen=True, slots=True)
+class Leave:
+    """Normal completion of a thunk pops exactly its own extent."""
+    target: object
+
+
+_MASK = Handler(object())
 
 
 def jump(path, step):
@@ -66,11 +72,12 @@ def parameterize(thunk, bindings, k):
 class Machine:
     def __init__(self, invoke):
         self.invoke = invoke
-        self.path = ()
+        self.path = None
         self.undo = []
         self.outer = control.current_handlers()
 
-    def push(self, frame):
+    def push(self, extent):
+        frame = extent.frame
         previous = None
         if isinstance(frame, Bindings):
             previous = getattr(control._state, "bindings", None)
@@ -79,16 +86,16 @@ class Machine:
                 parameter._stack().append(cell)
         elif isinstance(frame, Handler):
             previous = control.current_handlers()
-            if frame.procedure is _MASK:
+            if frame is _MASK:
                 control.install_handlers(previous[:-1])
             else:
                 control.install_handlers((*previous, frame.procedure))
-        self.path += (frame,)
+        self.path = extent
         self.undo.append(previous)
 
     def pop(self):
-        frame = self.path[-1]
-        self.path = self.path[:-1]
+        frame = self.path.frame
+        self.path = self.path.parent
         previous = self.undo.pop()
         if isinstance(frame, Bindings):
             for parameter, _ in reversed(frame.cells):
@@ -98,33 +105,56 @@ class Machine:
             control.install_handlers(previous)
         return frame
 
+    def leave(self, target, args):
+        frame = self.pop()
+        if isinstance(frame, Wind):
+            return self.invoke(frame.after, lambda _: (target, args))
+        return target, args
+
     def transfer(self, destination, step):
-        # Hooks execute outside their own extent. Each completion asks the
-        # current driver to continue, even when the hook was itself captured.
-        common = cps.shared_prefix(self.path, destination)
-        while len(self.path) > common:
+        if self.path is destination:
+            return step
+        ancestor, entries = cps.transition(self.path, destination)
+        return self.advance(ancestor, entries, len(entries), step)
+
+    def advance(self, ancestor, entries, count, step):
+        # Never close over this machine. A hook can save its return point
+        # and finish the transfer in a different driver, multiple times.
+        while self.path is not ancestor:
             frame = self.pop()
             if isinstance(frame, Wind):
-                return self.invoke, (frame.after, lambda _: jump(destination, step))
-        for frame in destination[common:]:
-            if isinstance(frame, Wind):
-                def entered(_, frame=frame):
-                    return EFFECT, (Machine.finish_entry, frame, destination, step)
-                return self.invoke, (frame.before, entered)
-            self.push(frame)
+                def exited(_):
+                    return EFFECT, (Machine.advance, ancestor, entries, count, step)
+                return self.invoke(frame.after, exited)
+        while count:
+            count -= 1
+            extent = entries[count]
+            if isinstance(extent.frame, Wind):
+                def entered(_):
+                    return EFFECT, (Machine.finish_entry, entries, count, step)
+                return self.invoke(extent.frame.before, entered)
+            self.push(extent)
         return step
 
-    def finish_entry(self, frame, destination, step):
-        self.push(frame)
-        return self.transfer(destination, step)
+    def finish_entry(self, entries, count, step):
+        self.push(entries[count])
+        if not count:
+            return step
+        return self.advance(self.path, entries, count, step)
 
     def enter(self, frame, thunk, k):
-        parent = self.path
         if isinstance(frame, Guard):
-            frame = Handler(Guard(frame.procedure, parent, k))
-        def leave(value):
-            return jump(parent, (k, (value,)))
-        return self.transfer((*parent, frame), (self.invoke, (thunk, leave)))
+            frame = Handler(Guard(frame.procedure, self.path, k))
+        extent = cps.Extent.extend(self.path, frame)
+        leave = Leave(k)
+        if isinstance(frame, Wind):
+            step = self.invoke, (thunk, leave)
+
+            def entered(_):
+                return EFFECT, (Machine.finish_entry, (extent,), 0, step)
+            return self.invoke(frame.before, entered)
+        self.push(extent)
+        return self.invoke(thunk, leave)
 
     def deliver(self, obj, k=None):
         handlers = control.current_handlers()
@@ -132,24 +162,24 @@ class Machine:
             if handlers:
                 result = control.raise_continuable(obj) if k is not None else control.raise_(obj)
                 return k, (result,)
-            return self.transfer((), (FAIL, (control._uncaught(obj),)))
+            return self.transfer(None, (FAIL, (control._uncaught(obj),)))
         handler = handlers[-1]
         original = self.path
         if isinstance(handler, Guard):
             def checked(value):
                 if value is control.GUARD_NO_MATCH:
                     def restore(result):
-                        return jump(original, (k, (result,)))
-                    return jump((*original, Handler(_MASK)),
+                        return Leave(k), (result,)
+                    return jump(cps.Extent.extend(original, _MASK),
                                 signal(obj, restore if k is not None else None))
                 return handler.target, (value,)
             return self.transfer(handler.parent, (self.invoke, (handler.procedure, checked, obj)))
 
-        self.push(Handler(_MASK))
+        self.push(cps.Extent.extend(original, _MASK))
         def returned(value):
             if k is None:
                 return signal(control.SchemeError(
                     "exception handler returned from non-continuable raise",
                     control._scheme_list((obj,))))
-            return jump(original, (k, (value,)))
+            return Leave(k), (value,)
         return self.invoke, (handler, returned, obj)

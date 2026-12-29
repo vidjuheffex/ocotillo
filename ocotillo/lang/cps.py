@@ -5,6 +5,7 @@ parameters, tail transfers and lexical cells, with no target language syntax.
 """
 
 from dataclasses import dataclass
+from enum import Enum, auto
 
 from ocotillo.lang import ir
 
@@ -33,13 +34,18 @@ def _escape_only(call, iterators):
     def safe(node, operator=False):
         if isinstance(node, ir.LocalRef):
             return node.variable is not target or operator
-        if isinstance(node, ir.Lambda):
+        if isinstance(node, ir.Lambda) or (isinstance(node, ir.NamedLet) and not node.loop):
+            # An escaping named-let tag carries its body just like a lambda.
+            # Its initializers still run in the enclosing environment.
+            if isinstance(node, ir.NamedLet) and not safe(node.values):
+                return False
             return not any(isinstance(x, ir.LocalRef) and x.variable is target
-                           for x in children(node))
+                           for x in children(node.body))
         if isinstance(node, ir.Call):
             if not safe(node.function, True) or node.keywords:
                 return False
-            immediate = isinstance(node.function, ir.GlobalRef) and node.function.name in iterators
+            immediate = (isinstance(node.function, ir.GlobalRef)
+                         and node.function.module is None and node.function.name in iterators)
             for i, arg in enumerate(node.arguments):
                 if immediate and i == 0 and isinstance(arg, ir.Lambda):
                     arg = arg.body
@@ -108,6 +114,35 @@ class Function:
     rest: object = None
 
 
+class Control(Enum):
+    """Resolved operations. Front ends supply binding identity, never spelling."""
+    CALL_CC = auto()
+    CALL_WITH_VALUES = auto()
+    VALUES = auto()
+    DYNAMIC_WIND = auto()
+    WITH_HANDLER = auto()
+    RAISE = auto()
+    RAISE_CONTINUABLE = auto()
+    GUARD = auto()
+    GUARD_NO_MATCH = auto()
+    BINDING = auto()
+    PARAMETERIZE = auto()
+
+
+@dataclass(frozen=True, slots=True)
+class Capture:
+    """Give receiver a reusable copy of this return point and dynamic path."""
+    receiver: object
+    continuation: object
+
+
+@dataclass(frozen=True, slots=True)
+class Receive:
+    """Pass the producer's entire result packet to consumer in tail position."""
+    consumer: object
+    continuation: object
+
+
 @dataclass(frozen=True, slots=True)
 class Transfer:
     """Invoke operator with an explicit return continuation and atomic operands."""
@@ -153,15 +188,35 @@ class Join:
     body: object
 
 
-def shared_prefix(active, target):
-    """Compare dynamic extents by invocation identity, never by contents."""
-    for index, (a, b) in enumerate(zip(active, target)):
-        if a is not b:
-            return index
-    return min(len(active), len(target))
+@dataclass(frozen=True, eq=False, slots=True)
+class Extent:
+    """One dynamic invocation. Identity distinguishes equal-looking siblings."""
+    parent: "Extent | None"
+    frame: object
+    depth: int
+
+    @classmethod
+    def extend(cls, parent, frame):
+        return cls(parent, frame, parent.depth + 1 if parent else 1)
 
 
-def lower(procedure):
+def transition(active, target):
+    """Find the shared ancestor and pending entries, innermost first.
+
+    Exit up to (excluding) the ancestor, then enter in reverse sequence.
+    A hook can capture the pending work, so the sequence must be reusable.
+    """
+    entering = []
+    while active is not target:
+        if active is None or (target is not None and active.depth < target.depth):
+            entering.append(target)
+            target = target.parent
+        else:
+            active = active.parent
+    return active, tuple(entering)
+
+
+def lower(procedure, resolve):
     """Lower expanded Scheme. A tail call receives its caller's continuation."""
     from itertools import count
     ids = count()
@@ -182,12 +237,24 @@ def lower(procedure):
 
     def visit(node, k):
         match node:
-            case ir.Const() | ir.LocalRef() | ir.GlobalRef() | ir.PyRef():
+            case ir.Const() | ir.LocalRef():
                 return Resume(k, node)
+            case ir.GlobalRef() | ir.PyRef():
+                control = resolve(node)
+                if control is None and isinstance(node, ir.PyRef):
+                    raise NotImplementedError("host reference in shared CPS")
+                return Resume(k, control if control is not None else node)
             case ir.Lambda(keywords=None):
                 return Resume(k, function(node.parameters, node.body, rest=node.rest))
-            case ir.Call() if not node.keywords:
-                return bind([node.function, *node.arguments], lambda vs: Transfer(vs[0], k, vs[1:]))
+            case ir.Call(function=fn, arguments=args) if not node.keywords:
+                # Only resolved, immutable bindings can skip operator evaluation.
+                if isinstance(fn, (ir.GlobalRef, ir.PyRef)) and (op := resolve(fn)) is not None:
+                    if op is Control.CALL_CC and len(args) == 1:
+                        return bind(args, lambda vs: Capture(vs[0], k))
+                    if op is Control.CALL_WITH_VALUES and len(args) == 2:
+                        return bind(args, lambda vs: Transfer(vs[0], Receive(vs[1], k), ()))
+                    return bind(args, lambda vs: Transfer(op, k, vs))
+                return bind([fn, *args], lambda vs: Transfer(vs[0], k, vs[1:]))
             case ir.Primitive():
                 return bind(node.arguments, lambda vs: Resume(k, Primitive(node.operator, vs)))
             case ir.Seq(items=items) if items:
@@ -202,7 +269,7 @@ def lower(procedure):
             case ir.Let():
                 fn = function(node.variables, node.body)
                 return bind(node.values, lambda vs: Transfer(fn, k, vs))
-            case ir.NamedLet():
+            case ir.NamedLet() if not node.tag.assigned:
                 fn = function(node.parameters, node.body, node.tag)
                 return bind(node.values, lambda vs: Transfer(fn, k, vs))
             case ir.SetLocal(variable=v) | ir.SetGlobal(name=v, module=None):

@@ -8,6 +8,147 @@ from ocotillo.runtime.control_runtime import ContinuationError
 
 
 class SharedControl(unittest.TestCase):
+    def test_escaping_named_let_carries_receiver(self):
+        env, routes = compile_module("""
+          (define (run)
+            (call/cc (lambda (k)
+              (let loop ((v #f)) (if v (k v) loop)))))""")
+        self.assertEqual(routes, {"run"})
+        loop = env["run"]()
+        self.assertEqual(loop(5), 5)
+        self.assertEqual(loop(7), 7)
+
+    def test_direct_workloads_keep_stock_bodies(self):
+        from types import FunctionType
+
+        from benchmarks.shared_cps.compare import CAPTURE, WORK, direct
+
+        for workload in ("fib", "selftail", "sieve", "closures", "callbacks", "mapfold", "callcc"):
+            source = (WORK / f"{workload}.scm").read_text()
+            for extra in ("", CAPTURE):
+                with self.subTest(workload=workload, mixed=bool(extra)):
+                    stock, _ = direct(source + extra)
+                    env, routes = compile_module(source + extra)
+                    self.assertEqual(routes, {"capture"} if extra else set())
+                    checked = set()
+                    for name, fn in stock.items():
+                        if name in routes or not isinstance(fn, FunctionType):
+                            continue
+                        body = getattr(fn, "_scheme_raw", fn)
+                        if body.__globals__ is stock:
+                            self.assertEqual(fn.__code__, env[name].__code__, name)
+                            self.assertEqual(body.__code__,
+                                             getattr(env[name], "_scheme_raw", env[name]).__code__, name)
+                            checked.add(name)
+                    self.assertIn("run", checked)
+
+    def test_shared_control_uses_binding_identity(self):
+        from ocotillo.lang import cps, ir
+
+        cc = ir.GlobalRef("renamed")
+        producer = ir.Lambda([], None, ir.Call(cc, [ir.GlobalRef("callback")]))
+        consumer = ir.GlobalRef("call/cc")  # shadowed, ordinary variable
+        values = ir.PyRef("host", ["produce"], constant=True)
+        procedure = ir.Lambda([], None, ir.Call(values, [producer, consumer]))
+        resolve = {cc: cps.Control.CALL_CC, values: cps.Control.CALL_WITH_VALUES}.get
+        graph = cps.lower(procedure, resolve)
+        first = graph.body
+        self.assertIsInstance(first.value.body.continuation.body, cps.Capture)
+        second = first.continuation.body
+        self.assertIs(second.value, consumer)
+        call = second.continuation.body
+        self.assertEqual(call, cps.Transfer(first.continuation.parameter,
+                                           cps.Receive(second.continuation.parameter,
+                                                       graph.parameters[0]), ()))
+        with self.assertRaisesRegex(NotImplementedError, "host reference"):
+            cps.lower(procedure, lambda _: None)
+
+    def test_distinct_invocations_of_same_dynamic_frame(self):
+        from ocotillo.lang.cps import Extent, transition
+
+        root = Extent.extend(None, object())
+        frame = object()
+        a = Extent.extend(root, frame)
+        b = Extent.extend(root, frame)
+        child = Extent.extend(b, frame)
+        self.assertEqual(transition(a, child), (root, (child, b)))
+        self.assertEqual(transition(child, a), (root, (a,)))
+        self.assertEqual(transition(child, child), (child, ()))
+        self.assertEqual(transition(child, None), (None, ()))
+        self.assertEqual(transition(None, child), (None, (child, b, root)))
+
+    def test_resuming_hooks_mid_transfer(self):
+        env, _ = compile_module("""
+          (define before #f)
+          (define after #f)
+          (define resume #f)
+          (define log 0)
+          (define (mark n) (set! log (+ (* 10 log) n)))
+          (define (run)
+            (call/cc (lambda (exit)
+              (dynamic-wind
+                (lambda ()
+                  (call/cc (lambda (k) (set! before k) 0))
+                  (mark 1))
+                (lambda ()
+                  (dynamic-wind
+                    (lambda () (mark 2))
+                    (lambda () (exit (call/cc (lambda (k) (set! resume k) 7))))
+                    (lambda ()
+                      (call/cc (lambda (k) (set! after k) 0))
+                      (mark 3))))
+                (lambda () (mark 4))))))""")
+        result = Compiler(env).evaluate_source("""
+          (import (srfi 64))
+          (test-begin "captured hooks")
+          (define runner (test-runner-current))
+          (test-equal 7 (run))
+          (test-equal 8 (resume 8))
+          (test-equal 12341234 log)
+          (test-equal 8 (before 0))
+          (test-equal 8 (before 0))
+          (test-equal 1234123412341234 log)
+          (test-equal 8 (after 0))
+          (test-equal 8 (after 0))
+          ;; Re-entering the inner after first runs the outer before.
+          (test-equal 1234123412341234134134 log)
+          (test-end "captured hooks")
+          (test-runner-fail-count runner)""", "<hooks>")
+        self.assertEqual(result, 0)
+
+    def test_compact_return_to_dynamic_scope(self):
+        for compact in (False, True):
+            env, _ = compile_module("""
+              (define saved #f)
+              (define p (make-parameter 99))
+              (define (run)
+                (parameterize ((p 10))
+                  (+ (p) (call/cc (lambda (k) (set! saved k) 1)))))""", compact=compact)
+            self.assertEqual(env["run"](), 11)
+            self.assertEqual(env["saved"](5), 15)
+            self.assertEqual(env["p"](), 99)
+
+    def test_indirect_control_and_rest_arguments(self):
+        env, _ = compile_module("""
+          (define saved #f)
+          (define (consume first . more) (+ first (car more)))
+          (define (invoke capture collect)
+            (collect (lambda () (capture (lambda (k) (set! saved k) (values 2 3))))
+                     consume))
+          (define (run) (invoke call/cc call-with-values))""")
+        self.assertEqual(env["run"](), 5)
+        self.assertEqual(env["saved"](3, 4, 5), 7)
+
+    def test_deep_wind_reuses_saved_path(self):
+        from benchmarks.shared_cps.profile_cps import NESTED
+
+        env, _ = compile_module(NESTED)
+        depth = 1500
+        self.assertEqual(env["walk"](depth), 1)
+        for i in (2, 3):
+            self.assertEqual(env["saved"](i), i)
+            self.assertEqual(env["hits"], 2 * depth * i)
+
     def test_arity_error_unwinds_and_preserves_saved_path(self):
         env, _ = compile_module("""
           (define saved #f)

@@ -138,18 +138,7 @@ def main():
     print("resume_ns", statistics.median(times))
     print("phase depth ordinary_cps_ns compact_cps_ns paired_ratio")
     compare_frames()
-    env, _ = compile_module("""
-      (define saved #f)
-      (define p (make-parameter 0))
-      (define (run)
-        (parameterize ((p 4))
-          (dynamic-wind (lambda () (p))
-            (lambda ()
-              (with-exception-handler (lambda (x) (+ x (p)))
-                (lambda ()
-                  (call/cc (lambda (k) (set! saved k) 0))
-                  (raise-continuable 3))))
-            (lambda () (p)))))""")
+    env, _ = compile_module(Path(__file__).with_name("dynamic.scm").read_text())
     if env["run"]() != 7:
         raise AssertionError("dynamic capture")
     resume = env["saved"]
