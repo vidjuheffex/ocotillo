@@ -43,7 +43,7 @@ from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from functools import lru_cache, partial
 from hashlib import sha256
-from importlib.machinery import SourceFileLoader
+from importlib.machinery import SourceFileLoader, SourcelessFileLoader
 from collections import namedtuple
 from pathlib import Path
 
@@ -405,7 +405,7 @@ def find(spec, *, configuration=None, watch=None, portable=False):
         if chosen.prebuilt is not None:
             module = _prebuilt_names(chosen.prebuilt).get(_logical_name(spec))
             if module is not None:
-                if not (chosen.prebuilt / f"{module}.py").is_file():
+                if _prebuilt_file(chosen.prebuilt, module) is None:
                     raise Error(f"missing prebuilt library {module} in {chosen.prebuilt}")
                 library = Library(module, None, tuple(spec))
                 if configuration is None:
@@ -530,9 +530,19 @@ class Registry:
         return module
 
 
+def _prebuilt_file(directory, name):
+    """Prefer generated source. Only explicit prebuilt directories allow bare bytecode."""
+    if directory is None:
+        return None
+    source = directory / f"{name}.py"
+    if source.is_file():
+        return source
+    bytecode = directory / f"{name}.pyc"
+    return bytecode if bytecode.is_file() else None
+
+
 def _prebuilt(library, registry):
-    directory = registry.configuration.prebuilt
-    return directory is not None and (directory / f"{library.name}.py").is_file()
+    return _prebuilt_file(registry.configuration.prebuilt, library.name) is not None
 
 
 selective_imports = ContextVar("selective_imports", default=True)
@@ -688,7 +698,7 @@ class _ProjectFinder:
             source = directory / f"{fullname}.sld"
             if source.is_file():
                 return _module_spec(Library(fullname, source.resolve(), None))
-        if chosen.prebuilt is not None and (chosen.prebuilt / f"{fullname}.py").is_file():
+        if _prebuilt_file(chosen.prebuilt, fullname) is not None:
             return _module_spec(Library(fullname, None, None))
         return None
 
@@ -741,9 +751,8 @@ def _module_spec(library, configuration=None):
         return importlib.util.spec_from_file_location(
             library.name, library.path, loader=_Loader(library),
         )
-    prebuilt = chosen.prebuilt
-    file = None if prebuilt is None else prebuilt / f"{library.name}.py"
-    if file is None or not file.is_file():
+    file = _prebuilt_file(chosen.prebuilt, library.name)
+    if file is None:
         file = build_dir(chosen) / f"{library.name}.py"
     return importlib.util.spec_from_file_location(library.name, file, loader=_Loader(library))
 
@@ -877,7 +886,8 @@ def _embedded_code(filename, output):
 
 def _run(module, file, output=None, *, record=None):
     if output is None:
-        code = SourceFileLoader(module.__name__, str(file)).get_code(module.__name__)
+        loader = SourcelessFileLoader if file.suffix == ".pyc" else SourceFileLoader
+        code = loader(module.__name__, str(file)).get_code(module.__name__)
     else:
         # Another session with different dependencies may replace this
         # cache file. Execute exactly the bytes that passed validation.

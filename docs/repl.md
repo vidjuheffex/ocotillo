@@ -118,6 +118,14 @@ program. Rebuild after changing them because the loader skips their sources.
 OCOTILLO_PREBUILT=dist ocotillo src/main.scm
 ```
 
+A prebuilt library can be a generated `name.py` or a standalone `name.pyc`
+beside it. Source takes precedence. For bytecode-only distribution, use the
+target Python runtime to compile the generated libraries directly to these
+flat paths before removing their generated sources. Keep the build manifest
+and program entry point. Python bytecode must match the target interpreter.
+A file under `__pycache__` alone does not qualify. Ordinary build caches
+continue to use generated source.
+
 ### Akku packages
 
 Akku handles package selection, version locking, and installation for a project.

@@ -2,6 +2,7 @@
 
 import json
 import os
+import py_compile
 import shutil
 import subprocess
 import sys
@@ -204,6 +205,12 @@ class CommandTests(unittest.TestCase):
         check(OCOTILLO_PREBUILT=str(output))
         self.assertEqual(self.compiled(cache), {})
 
+        for source in output.glob("*.py"):
+            if source.name != "__main__.py":
+                py_compile.compile(str(source), cfile=str(source.with_suffix(".pyc")), doraise=True)
+                source.unlink()
+        check(OCOTILLO_PREBUILT=str(output))
+        self.assertEqual(self.compiled(cache), {})
         shutil.rmtree(self.project)
         result = self.launch(output)
         self.assertEqual((result.returncode, result.stdout), (0, "(42 1)"), result.stderr)
@@ -213,6 +220,30 @@ class CommandTests(unittest.TestCase):
             [sys.executable, str(output), *args], cwd=self.root, env=self.env,
             text=True, capture_output=True, timeout=30,
         )
+
+    def test_flat_prebuilt_bytecode_and_source_precedence(self):
+        output = self.root / "flat"
+        output.mkdir()
+        source = output / "example_prebuilt.py"
+        bytecode = source.with_suffix(".pyc")
+        source.write_text("answer = 42")
+        py_compile.compile(str(source), cfile=str(bytecode), doraise=True)
+        source.write_text("answer = 99")
+
+        def load():
+            return subprocess.run(
+                [sys.executable, "-c", "import ocotillo, example_prebuilt as m; print(m.answer)"],
+                cwd=self.root, env={**self.env, "OCOTILLO_PREBUILT": str(output)},
+                text=True, capture_output=True, timeout=30,
+            )
+
+        self.assertEqual(load().stdout.strip(), "99")
+        source.unlink()
+        self.assertEqual(load().stdout.strip(), "42")
+        bytecode.write_bytes(b"bad!" + bytecode.read_bytes()[4:])
+        result = load()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("bad magic number", result.stderr)
 
     def test_libraries_compiled_ahead_are_loaded_as_they_are(self):
         output = self.root / "out"

@@ -23,6 +23,8 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- Load standalone Python bytecode from prebuilt library directories when
+  the corresponding generated Python source is absent.
 - Compile programs and their transitive Scheme imports, including Akku
   libraries, with `ocotillo build main.scm -o dist`. Run `python dist` with
   Ocotillo installed, even after moving the directory away from the sources.
