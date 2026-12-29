@@ -13,7 +13,8 @@ _GLOBALS = "__import__('builtins').globals()"
 
 
 class Output:
-    def __init__(self, compiler):
+    def __init__(self, compiler, *, run=True):
+        self.run = run
         self.compiler = compiler
         self.emitter = None
         self.parts = []

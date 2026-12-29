@@ -41,10 +41,10 @@ def emit_source(compiler, source):
     return emit_forms(compiler, reader, list(reader))
 
 
-def emit_forms(compiler, reader, forms, *, bundled=False):
+def emit_forms(compiler, reader, forms, *, bundled=False, run=True):
     from ocotillo.lang.cps_output import Output
 
-    output = Output(compiler)
+    output = Output(compiler, run=run)
     evaluate_forms(compiler, reader, forms, compiler.filename, bundled=bundled, output=output)
     return output.python()
 
@@ -145,7 +145,11 @@ def _execute(compiler, pending, output):
     """Select once, then run initializers in source order, exactly once per visit."""
     from ocotillo.lang.python_cps import _compile, _DONE, _drive, _guard_public, _resolver, _select
 
-    compiler.module.pending.clear()
+    # A program build installs imports and transformers, but never evaluates
+    # its ordinary forms. No definition is known to have run in a later batch.
+    run = output is None or output.run
+    if run:
+        compiler.module.pending.clear()
     env = compiler.env
     keys = []
     definitions = {}
@@ -181,6 +185,10 @@ def _execute(compiler, pending, output):
                 if unit is None:
                     body = [node, ir.Const(None)] if isinstance(node, ir.Define) else [node]
                     plan = cps.lower_program(body, resolve)
+                    if not run:
+                        _compile(plan, env, frozenset(), True, factory=partial(output.selected, node))
+                        index += 1
+                        continue
                     if output is None:
                         unit = _compile(plan, env, frozenset(), True)
                     else:
@@ -201,6 +209,9 @@ def _execute(compiler, pending, output):
                 unit = units[index] = direct.code
                 if output is not None:
                     output.direct(node, direct.python, resolve, references[keys[index]])
+            if not run:
+                index += 1
+                continue
             exec(unit, env)
             _remember(node, env)
             if isinstance(node, ir.Define) and isinstance(definitions[node.name], ir.Lambda):
@@ -214,7 +225,7 @@ def _execute(compiler, pending, output):
         output.flush()
     # Install specializations only after a group of plain definitions
     # has finished binding. No initializer runs to construct a fast path.
-    if selected and all(isinstance(n, ir.Define) and isinstance(n.value, (ir.Lambda, ir.Const))
+    if run and selected and all(isinstance(n, ir.Define) and isinstance(n.value, (ir.Lambda, ir.Const))
                         for n, *_ in pending):
         _guard_public(compiler, definitions, selected)
     return result

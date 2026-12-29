@@ -11,6 +11,11 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- Compile programs and their transitive Scheme imports, including Akku
+  libraries, with `ocotillo build main.scm -o dist`. Run `python dist` with
+  Ocotillo installed, even after moving the directory away from the sources.
+  The `ocotillo.json` manifest records the launchers and library names.
+
 - Enable multi-shot Scheme continuations by default in Python scripts, the
   REPL and embedded source evaluation. A saved continuation can resume
   repeatedly in the same task, including across supported cooperative waits.

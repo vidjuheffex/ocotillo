@@ -350,7 +350,41 @@ def module_name(spec):
     return "_".join(parts)
 
 
-def find(spec, *, configuration=None, watch=None):
+_MANIFEST = "ocotillo.json"
+
+
+def _logical_name(spec):
+    return tuple(part if type(part) is int else names.demunge(part) for part in spec)
+
+
+def _prebuilt_names(directory):
+    manifest = directory / _MANIFEST
+    try:
+        stamp = manifest.stat()
+    except FileNotFoundError:
+        return {}  # Legacy flat prebuilt directory.
+    return _read_manifest(manifest, stamp.st_mtime_ns, stamp.st_size)
+
+
+@lru_cache(maxsize=16)
+def _read_manifest(path, mtime, size):
+    try:
+        data = json.loads(path.read_bytes())
+        if data["version"] != 1:
+            raise ValueError("unsupported format")
+        result = {}
+        for item in data["libraries"]:
+            name = tuple(item["name"])
+            module = item["module"]
+            if not name or not module.isidentifier() or name in result:
+                raise ValueError("invalid library mapping")
+            result[name] = module
+        return result
+    except (KeyError, ValueError, TypeError, AttributeError) as error:
+        raise Error(f"invalid build manifest {path}: {error}") from error
+
+
+def find(spec, *, configuration=None, watch=None, portable=False):
     """The module and source file of the library that `spec` names.
 
     In a directory, `(world template-cache)` is `world/template-cache.sld`.
@@ -368,6 +402,15 @@ def find(spec, *, configuration=None, watch=None):
         for part in parts
     ):
         chosen = settings() if configuration is None else configuration
+        if chosen.prebuilt is not None:
+            module = _prebuilt_names(chosen.prebuilt).get(_logical_name(spec))
+            if module is not None:
+                if not (chosen.prebuilt / f"{module}.py").is_file():
+                    raise Error(f"missing prebuilt library {module} in {chosen.prebuilt}")
+                library = Library(module, None, tuple(spec))
+                if configuration is None:
+                    _located[module] = library
+                return library
         for private, directories in ((False, chosen.library_path), (True, chosen.package_path)):
             for directory in directories:
                 path = directory.joinpath(*parts[:-1], parts[-1] + ".sld")
@@ -388,7 +431,10 @@ def find(spec, *, configuration=None, watch=None):
                 # A library can be named for one of Python's modules, as
                 # `(random)` is, and mustn't be imported in its place.
                 if private or not flat.isidentifier() or flat in sys.stdlib_module_names:
-                    key = sha256(repr((parts, str(path))).encode()).hexdigest()
+                    # Normal caches isolate installations. In a distribution
+                    # the manifest pins one provider per logical Scheme name.
+                    identity = _logical_name(spec) if portable else (parts, str(path))
+                    key = sha256(repr(identity).encode()).hexdigest()
                     name = SOURCE_LIBRARY_PREFIX + key
                 library = Library(name, path, declaration)
                 if configuration is None:
@@ -416,7 +462,8 @@ class LibraryProcedure(partial):
 class Registry:
     """One embedded program's library instances, independent of sys.modules."""
 
-    def __init__(self):
+    def __init__(self, *, outputs=None):
+        self.outputs = outputs
         self.configuration = None
         self.modules = {}
         self.procedures = {}
@@ -452,7 +499,9 @@ class Registry:
 
     def find(self, spec):
         """Keep the first loaded instance when later files add search paths."""
-        return self.resolved.get(tuple(spec)) or find(spec, configuration=self.configuration)
+        return self.resolved.get(tuple(spec)) or find(
+            spec, configuration=self.configuration, portable=self.outputs is not None,
+        )
 
     def import_python(self, name):
         """Resolve a Python import without consulting process-wide Scheme paths."""
@@ -814,6 +863,8 @@ def _load(module, library):
         keys[name] = key
         if registry is not None:
             registry.records[name] = record
+            if registry.outputs is not None:
+                registry.outputs[name] = output
     finally:
         loading.discard(name)
 
@@ -909,6 +960,8 @@ def _compile(module, library, file, *, write_cache=True):
     registry = vars(module).get(REGISTRY)
     if registry is not None:
         registry.records[module.__name__] = record
+        if registry.outputs is not None:
+            registry.outputs[module.__name__] = python.encode("utf8")
     return _module_key(python, record)
 
 
@@ -1107,56 +1160,99 @@ def _compiler_as_written():
 
 
 def build(entries, output):
-    """Compile into `output` every library that the entries need.
+    """Compile the transitive Scheme dependencies and the program entries.
 
-    An entry is a program, whose imports are followed without running it, or
-    a library's source file. A run that has `output` as its prebuilt
-    directory loads the libraries from it without their sources. Returns the
-    files written.
-
-    A library from an installed package isn't written. Its module is named
-    for where its source is, so it's compiled where the program runs.
+    Expansion executes imported libraries and compile-time syntax, never the
+    program body. Each build gets its own module instances so earlier source
+    imports cannot leak path-specific names into the generated Python.
     """
+    with compilation_mode(True):
+        return _build(entries, Path(output).resolve())
+
+
+def _build(entries, output):
     from ocotillo.lang.module import entry_libraries
 
+    # Keep exactly the bytes compiled or validated for this build. Another
+    # project sharing the cache can replace a module before we finish.
+    registry = Registry(outputs={})
+    registry.configuration = settings()._replace(prebuilt=None, source_libraries=False)
+    programs = []
     pending = []
     for entry in entries:
         entry = Path(entry).resolve(strict=True)
+        program = True
         for spec, declared in entry_libraries(entry):
-            if declared and find(spec).path != entry:
-                raise Error(
-                    f"{entry} isn't where an import of the library it defines would find it"
-                )
+            if declared:
+                program = False
+                if registry.find(spec).path != entry:
+                    raise Error(
+                        f"{entry} isn't where an import of the library it defines would find it"
+                    )
             pending.append(spec)
+        if program:
+            programs.append(entry)
 
-    with compilation_mode(True):
-        return _build_libraries(pending, output)
+    files = {}
+    launchers = []
+    for index, entry in enumerate(programs):
+        filename = "__main__.py" if index == 0 else f"_ocotillo_entry_{index}.py"
+        with recording() as record:
+            files[filename] = _program(entry, registry)
+        pending.extend(spec for spec, key in record.imports.values())
+        launchers.append({"source": entry.name, "file": filename})
 
-
-def _build_libraries(pending, output):
-    cache = build_dir()
-    output = Path(output).resolve()
-    seen = set()
-    written = []
+    modules = {}
     while pending:
         spec = tuple(pending.pop())
-        library = find(spec)
-        # A module that Python finds has no source to compile.
-        if library.path is None or library.name in seen:
+        library = registry.find(spec)
+        if library.path is None:
             continue
-        seen.add(library.name)
-        load(spec)
-        file = cache / f"{library.name}.py"
-        try:
-            entry = json.loads(_manifest(file).read_bytes())
-            data = file.read_bytes()
-        except OSError:
-            raise Error(f"{library.path} couldn't be compiled into {cache}") from None
-        pending.extend(spec for spec, key in entry["imports"].values())
-        if not library.name.startswith(SOURCE_LIBRARY_PREFIX):
-            written.append(output / file.name)
-            _replace(written[-1], data)
-    return sorted(written)
+        name = _logical_name(spec)
+        if library.name in modules:
+            if modules[library.name] != name:
+                raise Error(f"module name collision for {name} and {modules[library.name]}")
+            continue
+        modules[library.name] = name
+        load(spec, registry)
+        filename = f"{library.name}.py"
+        if filename in files:
+            raise Error(f"library conflicts with program launcher {filename}")
+        files[filename] = registry.outputs[library.name]
+        pending.extend(spec for spec, key in registry.records[library.name].imports.values())
+
+    manifest = {"version": 1, "programs": launchers, "libraries": [
+        {"name": name, "module": module} for module, name in sorted(modules.items())
+    ]}
+    files[_MANIFEST] = (json.dumps(manifest, indent=2) + "\n").encode()
+    for filename, data in files.items():
+        _replace(output / filename, data)
+    return sorted(output / filename for filename in files)
+
+
+def _program(entry, registry):
+    from textwrap import indent
+
+    from ocotillo.lang.cps_modules import emit_forms
+    from ocotillo.lang.module import Compiler
+    from ocotillo.lang.read import SourceReader
+
+    env = {"__name__": "__main__", "__file__": str(entry), REGISTRY: registry}
+    compiler = Compiler(env, filename=str(entry))
+    reader = SourceReader(entry.read_text(encoding="utf8"), str(entry))
+    sys.path.insert(0, str(entry.parent))
+    try:
+        body = emit_forms(compiler, reader, list(reader), run=False)
+    finally:
+        sys.path.pop(0)
+    launcher = (
+        "if __name__ == '__main__':\n"
+        "    from ocotillo.cli import running_prebuilt as _Z_running_prebuilt\n"
+        f"    with _Z_running_prebuilt(__file__, {entry.name!r}):\n"
+        + indent(body or "pass\n", "        ")
+    )
+    compile(launcher, entry.name, "exec")
+    return launcher.encode()
 
 
 def bundled_in_dependency_order():

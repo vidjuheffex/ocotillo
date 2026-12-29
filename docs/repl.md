@@ -5,7 +5,7 @@
 ```sh
 ocotillo                           # start the REPL
 ocotillo main.scm --level forest   # run a program
-ocotillo build main.scm -o build   # compile its libraries ahead
+ocotillo build main.scm -o build   # compile a program and its libraries
 ocotillo lsp                       # language server
 ocotillo dap                       # debug adapter (requires debugpy)
 ```
@@ -88,25 +88,35 @@ and `OCOTILLO_BUILD_DIR`, so the processes it starts find the same libraries.
 
 ### Compiling ahead
 
-`ocotillo build ENTRY ... -o DIR` compiles every library that the entries
-import and writes the Python to `DIR`. An entry is a program, which is read
-and not run, or a library's source file. Compiling a library evaluates it,
-as importing it does.
+Build a program after installing its Akku dependencies, then copy the entire
+output directory to a machine with a compatible Python and Ocotillo installed.
 
 ```sh
-ocotillo build src/main.scm -o build
-OCOTILLO_PREBUILT=build ocotillo src/main.scm
+ocotillo build src/main.scm -o dist
+python dist --level forest
 ```
 
-With `OCOTILLO_PREBUILT` set, a library that is in the directory is loaded
-from it as it is. Its source isn't read and needn't be there, so build again
-after changing one. This is for a run that can't compile at start, such as
-one in the browser.
+The build compiles the program and follows its declared imports recursively,
+including project, bundled and Akku libraries. It evaluates imported libraries
+and expands syntax during compilation. The program body runs at launch.
+The target needs no Akku installation, Scheme sources for these imports or
+build cache. Supply any Python dependencies, data files and files opened
+with `load` separately.
 
-The build follows the imports that a file declares. Name a library as an
-entry when the program imports it only as it runs, with `eval` or
-`environment`. Libraries from Akku packages aren't written to the directory
-and are compiled from their sources as usual.
+The first program becomes `__main__.py`. The `ocotillo.json` manifest lists
+each program's launcher and maps Scheme library names to Python modules.
+Package modules have private names independent of the installation path, so
+a Scheme library named `(random)` can coexist with Python's `random`.
+Use a fresh output directory when rebuilding to avoid stale files.
+
+Pass additional library source files as entries for imports discovered only
+at runtime through `eval` or `environment`. A build with only library entries
+produces no launcher. You can also use the compiled libraries with a source
+program. Rebuild after changing them because the loader skips their sources.
+
+```sh
+OCOTILLO_PREBUILT=dist ocotillo src/main.scm
+```
 
 ### Akku packages
 

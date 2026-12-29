@@ -1,6 +1,8 @@
 """The `ocotillo` command: running a program, and compiling its libraries ahead."""
 
+import json
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -202,6 +204,16 @@ class CommandTests(unittest.TestCase):
         check(OCOTILLO_PREBUILT=str(output))
         self.assertEqual(self.compiled(cache), {})
 
+        shutil.rmtree(self.project)
+        result = self.launch(output)
+        self.assertEqual((result.returncode, result.stdout), (0, "(42 1)"), result.stderr)
+
+    def launch(self, output, *args):
+        return subprocess.run(
+            [sys.executable, str(output), *args], cwd=self.root, env=self.env,
+            text=True, capture_output=True, timeout=30,
+        )
+
     def test_libraries_compiled_ahead_are_loaded_as_they_are(self):
         output = self.root / "out"
         extra = self.write(
@@ -214,7 +226,7 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(
             sorted(file.name for file in output.iterdir()),
             # With `(scheme cxr)`, which `(srfi 1)` imports.
-            ["extra.py", "greeting.py", "scheme_base.py", "scheme_cxr.py",
+            ["__main__.py", "extra.py", "greeting.py", "ocotillo.json", "scheme_base.py", "scheme_cxr.py",
              "scheme_process_context.py", "scheme_write.py", "srfi1.py", "words.py"],
         )
 
@@ -241,33 +253,56 @@ class CommandTests(unittest.TestCase):
         )
         self.assertEqual(result.stdout, f"(0 1 2) {output / 'extra.py'}\n", result.stderr)
 
-    def test_a_package_library_is_compiled_where_the_program_runs(self):
+    def test_relocated_program_includes_transitive_akku_imports(self):
+        self.write(
+            "packed/vendor/random.sld",
+            "(define-library (random) (export answer) (import (scheme base))"
+            ' (include "value.scm"))',
+        )
+        self.write("packed/vendor/value.scm", "(define answer 42)")
         self.write(
             "packed/.akku/lib/packed/thing.sld",
-            "(define-library (packed thing) (export thing) (import (scheme base) (scheme char))"
-            " (begin (define thing (char-upcase #\\a))))",
+            "(define-library (packed thing) (export thing) (import (scheme base) (random))"
+            " (begin (define-syntax thing (syntax-rules () ((_) answer)))))",
         )
+        (self.root / "packed/.akku/lib/random.sld").symlink_to("../../vendor/random.sld")
         program = self.write(
             "packed/main.scm",
-            "(import (scheme base) (scheme write) (packed thing))\n(write thing)\n",
+            "(import (scheme base) (scheme write) (scheme process-context) (packed thing))"
+            "(write (cons (thing) (cdr (command-line)))) (exit 7)",
         )
         output = self.root / "out"
         result = self.ocotillo("build", program, "-o", output)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        # What the package's library imports is there, and it isn't.
-        self.assertEqual(
-            sorted(file.name for file in output.iterdir()),
-            ["scheme_base.py", "scheme_char.py", "scheme_write.py"],
-        )
-        cache = self.root / "packed/.scheme-build"
-        for file in cache.rglob("*"):
-            if file.is_file():
-                file.unlink()
-        result = self.ocotillo(program, OCOTILLO_PREBUILT=str(output))
-        self.assertEqual(result.stdout, "#\\A", result.stderr)
-        compiled = [name for name in self.compiled(cache) if name.endswith(".py")]
-        self.assertEqual(len(compiled), 1, compiled)
-        self.assertTrue(compiled[0].startswith("_ocotillo_library_"))
+        self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
+        manifest = json.loads((output / "ocotillo.json").read_text())
+        modules = {tuple(row["name"]): row["module"] for row in manifest["libraries"]}
+        for name in [("random",), ("packed", "thing")]:
+            self.assertTrue(modules[name].startswith("_ocotillo_library_"))
+            self.assertTrue((output / (modules[name] + ".py")).is_file())
+        self.assertFalse((output / "random.py").exists())
+        for file in output.iterdir():
+            self.assertNotIn(str(self.root), file.read_text(), file.name)
+
+        # Warm cache and a fresh build at a different source location must
+        # both map imports to the same private modules.
+        other = self.root / "second"
+        for source in (program, self.root / "copy/main.scm"):
+            if source != program:
+                shutil.copytree(
+                    program.parent, source.parent, symlinks=True,
+                    ignore=shutil.ignore_patterns(".scheme-build"),
+                )
+            rebuilt = self.ocotillo("build", source, "-o", other)
+            self.assertEqual(rebuilt.returncode, 0, rebuilt.stderr)
+            self.assertEqual(json.loads((other / "ocotillo.json").read_text()), manifest)
+            shutil.rmtree(other)
+        shutil.rmtree(self.root / "copy")
+        shutil.rmtree(self.root / "packed")
+        shutil.rmtree(self.root / "home", ignore_errors=True)
+        deployed = output.rename(self.root / "deployed")
+        result = self.launch(deployed, "argument")
+        self.assertEqual((result.returncode, result.stdout), (7, '(42 "argument")'), result.stderr)
+        self.assertFalse((self.root / "home").exists())
 
     def test_the_repl_finds_libraries_in_the_working_directory(self):
         self.write("here/place.sld", WORDS.replace("(words)", "(place)"))
