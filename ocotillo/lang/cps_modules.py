@@ -3,14 +3,15 @@
 Generated modules rebuild entries against their own globals on each import.
 """
 
+import sys
 from functools import partial
 from types import FunctionType
 
 from ocotillo import libraries
-from ocotillo.lang import cps, ir
+from ocotillo.lang import cps_selection as cps, ir
 from ocotillo.lang.module import InteractionProcedure, _ECHO
 from ocotillo.lang.read import SourceReader
-from ocotillo.runtime import control_runtime
+from ocotillo.runtime import base_runtime, control_runtime, cooperative, promises
 
 
 class Registry(libraries.Registry):
@@ -62,7 +63,6 @@ def evaluate_forms(compiler, reader, forms, filename, *, bundled=False, output=N
 def _evaluate_forms(compiler, reader, forms, filename, bundled, output):
     compiler.filename = filename
     env = compiler.env
-    from ocotillo.lang.python_cps import _resolver
     from ocotillo.runtime.load_runtime import load
 
     def load_names():
@@ -75,6 +75,7 @@ def _evaluate_forms(compiler, reader, forms, filename, bundled, output):
     for item in compiler._compile(forms, reader, "persistent"):
         node, path, line, locate = item
         if bundled:
+            from ocotillo.lang.python_cps import _resolver
             # Preserve ordinary expansion and execution order for runtime
             # libraries, retaining a callable companion for direct procedures.
             direct, _ = compiler._unit(node, path, line, "exec")
@@ -141,9 +142,46 @@ def _refine_calls(nodes, earlier, env):
                 call.tail = False
 
 
+def _select(env, definitions, *, companions=False, index=None):
+    # Only names actually referenced by this batch can seed selection.
+    if index is not None:
+        names = {ref.name for nodes in index.values() for ref in nodes
+                 if isinstance(ref, (ir.GlobalRef, ir.SetGlobal)) and ref.module is None}
+        bindings = {name: env.get(name) for name in names}
+    else:
+        bindings = env
+
+    def aliases(fn):
+        return {key for key, value in bindings.items() if value is fn} - definitions.keys()
+
+    def persistent(value):
+        return isinstance(value, cooperative.Resumable) or (
+            isinstance(value, promises.Promise) and isinstance(value.root().payload, cooperative.Resumable))
+
+    def qualified(ref, *, capture=False):
+        registry = env.get(libraries.REGISTRY)
+        home = (registry.modules if registry else sys.modules).get(ref.module)
+        value = getattr(home, ref.name, None)
+        return value is control_runtime.call_cc or (not capture and persistent(value))
+
+    imported = {key for key, value in bindings.items() if persistent(value)}
+    # An unmatched guard must resume with the dynamic state at the raise.
+    reraises = aliases(control_runtime.raise_continuable)
+    if reraises:
+        for key, body in definitions.items():
+            for call in index[key] if index is not None else cps.children(body):
+                if (isinstance(call, ir.Call) and cps.internal_control(call.function) is cps.Control.GUARD
+                        and any(isinstance(n, ir.GlobalRef) and n.name in reraises
+                                for n in cps.children(call.arguments[-1]))):
+                    imported.add(key)
+                    break
+    return cps.select(definitions, aliases(control_runtime.call_cc),
+                      aliases(base_runtime.for_each), imported, qualified=qualified,
+                      companions=companions, index=index)
+
+
 def _execute(compiler, pending, output):
     """Select once, then run initializers in source order, exactly once per visit."""
-    from ocotillo.lang.python_cps import _compile, _DONE, _drive, _guard_public, _resolver, _select
 
     # A program build installs imports and transformers, but never evaluates
     # its ordinary forms. No definition is known to have run in a later batch.
@@ -172,7 +210,14 @@ def _execute(compiler, pending, output):
                 definitions[ref.name] = ir.Const(None)
                 references[ref.name] = ()
     selected = _select(env, definitions, companions=True, index=references)
-    resolve = _resolver(env, local)
+    # Direct-only sessions with warm libraries need neither the lowering
+    # graph nor the continuation driver. Emission still prepares companions.
+    if selected or output is not None:
+        from ocotillo.lang.python_cps import _resolver
+        resolve = _resolver(env, local)
+    if selected:
+        from ocotillo.lang.cps import lower_program
+        from ocotillo.lang.python_cps import _compile, _DONE, _drive, _guard_public
     units = [None] * len(pending)
     earlier = set()
 
@@ -184,7 +229,7 @@ def _execute(compiler, pending, output):
             if keys[index] in selected:
                 if unit is None:
                     body = [node, ir.Const(None)] if isinstance(node, ir.Define) else [node]
-                    plan = cps.lower_program(body, resolve)
+                    plan = lower_program(body, resolve)
                     if not run:
                         _compile(plan, env, frozenset(), True, factory=partial(output.selected, node))
                         index += 1
@@ -214,13 +259,16 @@ def _execute(compiler, pending, output):
                 continue
             exec(unit, env)
             _remember(node, env)
-            if isinstance(node, ir.Define) and isinstance(definitions[node.name], ir.Lambda):
+            # Match ordinary expansion for already bound procedures, including
+            # record constructors, accessors and mutators produced by calls.
+            if (isinstance(node, ir.Define) and definitions[node.name] is node.value
+                    and callable(env.get(node.name))):
                 earlier.add(node.name)
             result = env.pop(_ECHO, None)
             index += 1
-        return _DONE, (result,)
+        return (_DONE, (result,)) if selected else result
 
-    result = _drive(advance(0))
+    result = _drive(advance(0)) if selected else advance(0)
     if output is not None:
         output.flush()
     # Install specializations only after a group of plain definitions

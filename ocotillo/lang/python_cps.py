@@ -12,6 +12,7 @@ from types import FunctionType
 
 from ocotillo import libraries
 from ocotillo.lang import cps, python_cps_dynamic as dynamic, ir
+from ocotillo.lang.cps_modules import _select
 from ocotillo.lang.emit import Emitter
 from ocotillo.lang.module import EXPORT_TABLE, Compiler, publish
 from ocotillo.lang.read import SourceReader
@@ -386,12 +387,17 @@ def _invoke(fn, k, *args):
         return k, (fn(*args),)
     if getattr(fn, "_scheme_wait", None) is not None:
         return dynamic.EFFECT, (_WAIT, fn, k, args)
-    if (isinstance(fn, FunctionType) and (hasattr(fn, "_scheme_cps_body") or hasattr(fn, "_scheme_cps_entry"))
+    if (isinstance(fn, FunctionType)
+            and (hasattr(fn, "_scheme_cps_body") or hasattr(fn, "_scheme_cps_entry")
+                 or hasattr(fn, "_scheme_cps_factory"))
             and (any(isinstance(arg, (Entry, _Saved)) for arg in args)
                  or (not args and control_runtime.current_handlers()))):
         # A direct Scheme library can receive a capturing callback long
         # after it was compiled. Lower just the called procedure, in place.
-        if not hasattr(fn, "_scheme_cps_entry"):
+        if hasattr(fn, "_scheme_cps_factory") and not hasattr(fn, "_scheme_cps_entry"):
+            factory, pool = fn._scheme_cps_factory
+            fn._scheme_cps_entry = bind_entry(factory, factory.__globals__, pool)
+        elif not hasattr(fn, "_scheme_cps_entry"):
             env = getattr(fn, "_scheme_raw", fn).__globals__
             plan = cps.lower(fn._scheme_cps_body, _resolver(env, ()))
             fn._scheme_cps_entry = _compile(plan, env, frozenset(), True)
@@ -739,44 +745,6 @@ def _guard_public(compiler, definitions, selected):
     for name, fn in direct.items():
         bindings[name].direct = fn
         bindings[name].valid = valid
-
-
-def _select(env, definitions, *, companions=False, index=None):
-    # Only names actually referenced by this batch can seed selection.
-    if index is not None:
-        names = {ref.name for nodes in index.values() for ref in nodes
-                 if isinstance(ref, (ir.GlobalRef, ir.SetGlobal)) and ref.module is None}
-        bindings = {name: env.get(name) for name in names}
-    else:
-        bindings = env
-
-    def aliases(fn):
-        return {key for key, value in bindings.items() if value is fn} - definitions.keys()
-
-    def persistent(value):
-        return isinstance(value, (Entry, _Saved)) or (
-            isinstance(value, promises.Promise) and isinstance(value.root().payload, Entry))
-
-    def qualified(ref, *, capture=False):
-        registry = env.get(libraries.REGISTRY)
-        home = (registry.modules if registry else sys.modules).get(ref.module)
-        value = getattr(home, ref.name, None)
-        return value is control_runtime.call_cc or (not capture and persistent(value))
-
-    imported = {key for key, value in bindings.items() if persistent(value)}
-    # An unmatched guard must resume with the dynamic state at the raise.
-    reraises = aliases(control_runtime.raise_continuable)
-    if reraises:
-        for key, body in definitions.items():
-            for call in index[key] if index is not None else cps.children(body):
-                if (isinstance(call, ir.Call) and cps.internal_control(call.function) is cps.Control.GUARD
-                        and any(isinstance(n, ir.GlobalRef) and n.name in reraises
-                                for n in cps.children(call.arguments[-1]))):
-                    imported.add(key)
-                    break
-    return cps.select(definitions, aliases(control_runtime.call_cc),
-                      aliases(base_runtime.for_each), imported, qualified=qualified,
-                      companions=companions, index=index)
 
 
 def _resolver(env, definitions):

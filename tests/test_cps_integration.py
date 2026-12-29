@@ -97,6 +97,34 @@ class LibraryTests(unittest.TestCase):
             self.assertEqual(session.eval("(again 42)"), 142)
             self.assertEqual(session.eval("(again 3)"), 103)
 
+    def test_direct_record_access_and_deferred_callback(self):
+        compiler = Compiler()
+        generated = compiler.run("""
+          (import (scheme base))
+          (define-record-type cell (new value) cell? (value get put))
+          (define (read-cell obj) (get obj))
+          (define (write-cell obj x) (put obj x))
+          (define (apply-two f) (+ 2 (f)))""")
+        fresh = {"__name__": "fresh"}
+        with patch("ocotillo.lang.python_cps.bind_entry",
+                   side_effect=AssertionError("ordinary import bound a callback")):
+            exec(generated, fresh)
+            for env in (compiler.env, fresh):
+                read = env[names.munge("read-cell")]
+                write = env[names.munge("write-cell")]
+                self.assertFalse(control.is_trampoline(read))
+                self.assertFalse(control.is_trampoline(write))
+                cell = env["new"](1)
+                write(cell, 42)
+                self.assertEqual(read(cell), 42)
+                self.assertEqual(env[names.munge("apply-two")](lambda: 40), 42)
+        # A later capturing caller must still get a resumable companion.
+        resumed = Compiler(fresh)
+        self.assertEqual(resumed.evaluate_source("""
+          (define saved #f)
+          (apply-two (lambda () (call/cc (lambda (k) (set! saved k) 0))))""", "later"), 2)
+        self.assertEqual(resumed.evaluate_source("(saved 40)", "later"), 42)
+
     def test_callback_on_repeated_library_load(self):
         (self.directory / "callback.sld").write_text("""
           (define-library (example callback)
@@ -118,6 +146,25 @@ class LibraryTests(unittest.TestCase):
         with patch("ocotillo.lang.module.compile_library",
                    side_effect=AssertionError("warm import recompiled")):
             check()
+
+    def test_generated_generator_borrows_resumers_handler(self):
+        source = """
+          (import (scheme base) (srfi 158))
+          (define (run)
+            (define saved #f)
+            (define g
+              (make-coroutine-generator
+                (lambda (yield)
+                  (yield 0)
+                  (call/cc (lambda (k) (set! saved k) (yield (raise-continuable 'question)))))))
+            (g)
+            (with-exception-handler (lambda (x) 42) (lambda () (g))))"""
+        compiler = Compiler()
+        generated = compiler.run(source)
+        self.assertEqual(compiler.env["run"](), 42)
+        fresh = {"__name__": "fresh"}
+        exec(generated, fresh)
+        self.assertEqual(fresh["run"](), 42)
 
     def test_generated_generator_escapes_to_waiting_caller(self):
         source = """

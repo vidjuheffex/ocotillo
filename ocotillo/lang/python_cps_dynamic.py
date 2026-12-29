@@ -233,6 +233,12 @@ class Machine:
             if handlers:
                 result = control.raise_continuable(obj) if k is not None else control.raise_(obj)
                 return k, (result,)
+            # An SRFI 158 generator borrows its current resumer's handlers.
+            # Answer on the suspended stack before it unwinds. A CPS guard
+            # must instead transfer control on its owner's driver.
+            if k is not None and getattr(control._state, "outer", None) is not None:
+                if not isinstance(control.current_exception_handler(), Guard):
+                    return k, (control.raise_continuable(obj),)
             return self.transfer(None, (FAIL, (control._uncaught(obj),)))
         handler = handlers[-1]
         original = self.path

@@ -9,6 +9,13 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve the resumer's handler for continuable exceptions in SRFI 158
+  generators compiled with persistent continuations.
+- Avoid extra tail calls through record accessors and delay loading the
+  continuation compiler and binding callback helpers on warm imports.
+
 ### Added
 
 - Compile programs and their transitive Scheme imports, including Akku

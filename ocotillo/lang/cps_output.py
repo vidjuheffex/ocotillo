@@ -1,6 +1,7 @@
 """Write Python factories for persistent entries, without serializing live state."""
 
 import ast
+from functools import partial
 from textwrap import indent
 
 from ocotillo.lang import cps, ir
@@ -20,7 +21,7 @@ class Output:
         self.parts = []
         self.steps = []
 
-    def factory(self, lines, result, namespace):
+    def factory(self, lines, result, namespace, *, deferred=False):
         # Constants use the direct emitter's literal constructors. In particular,
         # symbols must be interned by the process importing the generated file.
         # The surrounding factory adds a level to Python's 99 indents.
@@ -43,6 +44,10 @@ class Output:
         args = ", ".join(namespace)
         body = indent("\n".join(lines), "    ")
         self.parts.append(f"def {name}({args}, **unused):\n{body}\n    return {result}")
+        if deferred:
+            # The factory carries the importing module's globals. Bind the
+            # entry only if a later call actually supplies a CPS callback.
+            return f"({name}, [{', '.join(values)}])"
         return f"{_RUNTIME}.bind_entry({name}, {_GLOBALS}, [{', '.join(values)}])"
 
     def selected(self, node, lines, result, namespace):
@@ -64,13 +69,13 @@ class Output:
                 try:
                     plan = cps.lower(body, resolve)
                     entry = _compile(plan, self.compiler.env, frozenset(), True,
-                                     factory=self.factory)
+                                     factory=partial(self.factory, deferred=True))
                 except (NotImplementedError, RecursionError):
                     # An optional companion may exceed the host compiler's
                     # nesting limit or use an unsupported host expression.
                     # Only the direct procedure is available in that case.
                     continue
-                pieces.append(f"{name}._scheme_cps_entry = {entry}")
+                pieces.append(f"{name}._scheme_cps_factory = {entry}")
         if self.steps:
             # Compile the suffix with the module itself. A later invocation
             # must update the same global locations, including emitter helpers.
