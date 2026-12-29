@@ -141,6 +141,19 @@ class Cooperative(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.result(future), 42)
         self.assertEqual(self.seen, [1, 2, 3])
 
+    async def test_tail_receivers_share_one_escape_across_wait(self):
+        self.compiler.run("""
+          (define (loop n)
+            (call/cc (lambda (k)
+              (if (= n 0) (k (await job)) (loop (- n 1))))))
+        """, persistent=False)
+        machine = host.Machine(self.env["loop"], 4096)
+        parked = machine.advance()
+        self.assertIsInstance(parked, host.Parked)
+        self.assertLess(machine.max_depth, 10)
+        self.state.publish(lambda: 42)
+        self.assertEqual(parked.resume().value, 42)
+
     async def test_tail_and_escape_across_wait(self):
         self.compiler.run("""
           (define (a n) (if (= n 0) (await job) (b (- n 1))))

@@ -9,7 +9,31 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Changed
+
+- Scheme arithmetic and numeric comparisons now reject booleans, strings
+  and foreign operands, including Python numeric subclasses. Use
+  `string-append` for strings and explicit Python operators for host values.
+  Opaque Python objects compare by identity under `equal?`.
+- Speed up local numeric closures, composed arithmetic callbacks and
+  single-use `map` results consumed by `for-each` in compiled Python.
+
 ### Fixed
+
+- Check integer division before conversion, reject exact zero divisors
+  even with inexact dividends, propagate NaN in `min` and `max`, and preserve
+  negative zero in unary `+`.
+- Align mixed-number arithmetic and comparisons in the JavaScript experiment
+  with Python, including first-class calls, exact rationals, integer division
+  and cycle-safe `equal?`.
+
+- Read mutable control aliases at the point of use, including after a later
+  REPL assignment or continuation resumption.
+- Compile `case` and `case =>` through shared CPS and in JavaScript. Keep
+  signed zeros distinct in `eqv?`, `equal?`, case labels and equivalence tables.
+- Keep tail calls stack-bounded through `call/cc` receivers, Scheme `eval`,
+  changed procedure bindings and keyword application. Support captures
+  in selected Python keyword procedures.
 
 - Preserve multi-shot callback returns through local aliases and assignments
   in generated libraries, including nested dynamic bindings and handlers.

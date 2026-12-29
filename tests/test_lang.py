@@ -658,17 +658,15 @@ class ModuleTests(unittest.TestCase):
             (define (sum n) (let loop ((i 0) (acc 0)) (if (< i n) (loop (+ i 1) (+ acc i)) acc)))
             """
         )
-        self.assertIn(
-            "def fib(n):\n"
-            "    if n < 2:\n"
-            "        return n\n"
-            "    return fib(n - 1) + fib(n - 2)\n",
-            python,
-        )
+        self.assertIn("def fib(n, *, _Z_self_ref=None):", python)
+        self.assertIn("and fib is _Z_self_ref()", python)
+        self.assertIn("if n < 2:", python)
+        self.assertIn("return _Z_recur(_Z_recur, n - 1) + _Z_recur(_Z_recur, n - 2)", python)
         self.assertIn(
             "def sum(n):\n"
             "    i = 0\n"
             "    acc = 0\n"
+            "    _Z_arithmetic_check_real(n, '<')\n"
             "    while True:\n"
             "        if i < n:\n"
             "            i, acc = (i + 1, acc + i)\n"
@@ -678,6 +676,18 @@ class ModuleTests(unittest.TestCase):
         )
         self.assertEqual(compiler.env["fib"](15), 610)
         self.assertEqual(compiler.env["sum"](1000), 499500)
+        self.assertEqual(compiler.env["sum"](3.5), 6)
+        with self.assertRaises(TypeError):
+            compiler.env["sum"](True)
+        saved = compiler.env["fib"]
+        self.assertEqual(saved(5.0), 5.0)
+        with self.assertRaises(TypeError):
+            saved(False)
+        compiler.run("(set! fib (lambda (n) 21))")
+        self.assertEqual(saved(10), 42)
+        compiler.run('(set! fib (lambda (n) "bad"))')
+        with self.assertRaises(TypeError):
+            saved(10)
 
     def test_compiled_code_has_the_lines_of_its_source(self):
         compiler = Compiler({"__name__": "test_lang_module"}, filename="lines.scm")

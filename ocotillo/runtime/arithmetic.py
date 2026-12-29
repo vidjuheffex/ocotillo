@@ -8,58 +8,86 @@ result is the same (see `Primitive` in `ocotillo.lang.ir`).
 from __future__ import annotations
 
 import math
+import operator
 from fractions import Fraction
 
-from ocotillo.runtime.numeric_syntax import ExactComplex, _normalize
-
-_EXACT_TYPES = (int, Fraction)
+from ocotillo.runtime.numeric_syntax import (
+    EXACT_REALS, NUMBERS, REALS, ExactComplex, _normalize,
+)
 
 _NO_ARGUMENT = object()
 
 
-def add(first=0, second=0, *rest):
+def check_number(value, who):
+    if type(value) not in NUMBERS:
+        raise TypeError(f"{who}: expected a number, got {type(value).__name__}")
+    return value
+
+
+def check_real(value, who):
+    if type(value) not in REALS:
+        raise TypeError(f"{who}: expected a real number, got {type(value).__name__}")
+    return value
+
+
+def add(first=0, second=_NO_ARGUMENT, *rest):
+    if type(first) is int and type(second) is int and not rest:
+        return first + second
+    if type(first) is not int and type(first) is not float:
+        check_number(first, "+")
+    if second is _NO_ARGUMENT:
+        return first
+    if type(second) is not int and type(second) is not float:
+        check_number(second, "+")
     result = first + second
     for value in rest:
-        result = result + value
+        result = result + check_number(value, "+")
     return _normalize(result) if result.__class__ is Fraction else result
 
 
 def sub(first, second=_NO_ARGUMENT, *rest):
+    if type(first) is int and type(second) is int and not rest:
+        return first - second
+    if type(first) is not int and type(first) is not float:
+        check_number(first, "-")
     if second is _NO_ARGUMENT:
         result = -first
     else:
+        if type(second) is not int:
+            check_number(second, "-")
         result = first - second
         for value in rest:
-            result = result - value
+            result = result - check_number(value, "-")
     return _normalize(result) if result.__class__ is Fraction else result
 
 
-def mul(first=1, second=1, *rest):
+def mul(first=1, second=_NO_ARGUMENT, *rest):
+    if type(first) is int and type(second) is int and not rest:
+        return first * second
+    if type(first) is not int and type(first) is not float:
+        check_number(first, "*")
+    if second is _NO_ARGUMENT:
+        return first
+    if type(second) is not int and type(second) is not float:
+        check_number(second, "*")
     result = first * second
     for value in rest:
-        result = result * value
+        result = result * check_number(value, "*")
     return _normalize(result) if result.__class__ is Fraction else result
 
 
 def _divide(first, second):
-    if first.__class__ is int and second.__class__ is int:
+    if type(first) is int and type(second) is int:
         if second == 0:
             raise ZeroDivisionError("/: division by exact zero")
         if first % second == 0:
             return first // second
         return _normalize(Fraction(first, second))
-    # Built-in inexact operands cannot both be exact. Skip the generic
-    # exactness dispatch for these native pairs, but still handle division
-    # by zero in the common checked path below. Foreign numeric types retain
-    # the original isinstance checks and operator dispatch.
-    first_type, second_type = type(first), type(second)
-    native_inexact = (
-        first_type is float and (second_type is float or second_type is int)
-        or first_type is int and second_type is float
-    )
-    if not native_inexact and isinstance(first, _EXACT_TYPES) and isinstance(second, _EXACT_TYPES):
-        if second == 0:
-            raise ZeroDivisionError("/: division by exact zero")
+    check_number(first, "/")
+    check_number(second, "/")
+    if type(second) in EXACT_REALS and second == 0:
+        raise ZeroDivisionError("/: division by exact zero")
+    if type(first) in EXACT_REALS and type(second) in EXACT_REALS:
         return _normalize(Fraction(first) / Fraction(second))
     try:
         return first / second
@@ -83,42 +111,67 @@ def div(first, *rest):
     return result
 
 
-def _chain(compare, first, second, rest):
-    if not compare(first, second):
-        return False
-    previous = second
+def _chain(compare, check, who, first, second, rest):
+    # Validate even the operands beyond a failed comparison.
+    result = compare(first, second)
     for value in rest:
-        if not compare(previous, value):
-            return False
-        previous = value
-    return True
+        check(value, who)
+        result = result and compare(second, value)
+        second = value
+    return result
 
 
 def num_eq(first, second, *rest):
+    if type(first) is not int and type(first) is not float:
+        check_number(first, "=")
+    if type(second) is not int and type(second) is not float:
+        check_number(second, "=")
     if not rest:
         return first == second
-    return _chain(lambda a, b: a == b, first, second, rest)
+    return _chain(operator.eq, check_number, "=", first, second, rest)
 
 
 def num_lt(first, second, *rest):
+    if type(first) is not int and type(first) is not float:
+        check_real(first, "<")
+    if type(second) is not int and type(second) is not float:
+        check_real(second, "<")
     if not rest:
         return first < second
-    return _chain(lambda a, b: a < b, first, second, rest)
+    return _chain(operator.lt, check_real, "<", first, second, rest)
 
 
 def num_gt(first, second, *rest):
+    if type(first) is not int and type(first) is not float:
+        check_real(first, ">")
+    if type(second) is not int and type(second) is not float:
+        check_real(second, ">")
     if not rest:
         return first > second
-    return _chain(lambda a, b: a > b, first, second, rest)
+    return _chain(operator.gt, check_real, ">", first, second, rest)
 
 
 def num_le(first, second, *rest):
+    if type(first) is not int and type(first) is not float:
+        check_real(first, "<=")
+    if type(second) is not int and type(second) is not float:
+        check_real(second, "<=")
     if not rest:
         return first <= second
-    return _chain(lambda a, b: a <= b, first, second, rest)
+    return _chain(operator.le, check_real, "<=", first, second, rest)
 
 
 def num_ge(first, second, *rest):
+    if type(first) is not int and type(first) is not float:
+        check_real(first, ">=")
+    if type(second) is not int and type(second) is not float:
+        check_real(second, ">=")
     if not rest:
         return first >= second
-    return _chain(lambda a, b: a >= b, first, second, rest)
+    return _chain(operator.ge, check_real, ">=", first, second, rest)
+
+
+PRIMITIVES = {
+    "+": add, "-": sub, "*": mul, "==": num_eq,
+    "<": num_lt, ">": num_gt, "<=": num_le, ">=": num_ge,
+}

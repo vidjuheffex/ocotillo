@@ -635,11 +635,12 @@ class Compiler:
                 result = self.env.pop(_ECHO, None)
         return result
 
-    def evaluate(self, datum):
+    def evaluate(self, datum, *, tail=False):
         """Evaluate a datum as a top-level form and return its value.
 
         The datum is what the reader makes of source text, so this is `eval`.
-        A definition has no value.
+        A definition has no value. Only Scheme eval supplies a tail driver,
+        which can accept a pending call from the final expanded expression.
         """
         emitter = self._emitter
         emitter.locate = None
@@ -650,12 +651,12 @@ class Compiler:
 
         expander = Expander(self.module, filename=self.filename, evaluate=value)
         result = None
-        for node in expander.toplevel(datum):
+        for node in expander.toplevel(datum, tail=tail):
             if node.__class__ in _DECLARATIONS:
                 self._run(emitter.statements(node), filename, emitter)
                 result = None
             else:
-                result = value(node)
+                result = self._value(node, filename, tail=tail)
         return result
 
     def _run(self, statements, filename, emitter):
@@ -666,9 +667,9 @@ class Compiler:
             raise
         exec(code, self.env)
 
-    def _value(self, node, filename):
+    def _value(self, node, filename, *, tail=False):
         """Evaluate a node while compiling, as a macro's procedure is."""
-        statements, expression = self._evaluation_emitter.expression(node)
+        statements, expression = self._evaluation_emitter.expression(node, tail=tail)
         # The definitions the expression needs: its constants and procedures.
         self._run(statements, filename, self._evaluation_emitter)
         return eval(_code(ast.Expression(expression), filename, "eval", 1), self.env)

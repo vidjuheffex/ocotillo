@@ -10,6 +10,7 @@ keyword procedure translates them.
 from __future__ import annotations
 
 from ocotillo import names
+from ocotillo.runtime.control_runtime import keyword_tail, trampolined
 from ocotillo.runtime.pairs import Pair, list_to_py
 from ocotillo.runtime.symbols import Symbol
 
@@ -38,6 +39,7 @@ def keyword_target(function, spellings):
     return call
 
 
+@trampolined
 def apply_kw(function, *arguments):
     """Call with positional arguments and a final alist or Python mapping.
 
@@ -45,6 +47,12 @@ def apply_kw(function, *arguments):
     they pass unchanged to Python functions, or name Scheme keywords by their
     source spelling when calling a Scheme keyword procedure.
     """
+    positional, keywords = keyword_arguments(function, *arguments)
+    return keyword_tail(function, *positional, **keywords)
+
+
+def keyword_arguments(function, *arguments):
+    """Share dynamic argument decoding between direct and resumable calls."""
     if not arguments:
         raise TypeError("apply/kw requires a final keyword association list or mapping")
     *positional, options = arguments
@@ -66,5 +74,5 @@ def apply_kw(function, *arguments):
             names.munge(str(key)): value for key, value in dict(**options).items()
         }
     else:
-        return function(*positional, **options)
-    return function(*positional, **keywords)
+        keywords = dict(**options)
+    return positional, keywords

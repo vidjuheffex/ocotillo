@@ -70,9 +70,9 @@
 (test-equal "tuple-length" 3 (tuple-length tuple-value))
 (test-equal "tuple-ref" 2 (tuple-ref tuple-value 1))
 (test-equal "tuple->list" (list 1 2 3) (tuple->list tuple-value))
-(test-equal "list->tuple" tuple-value (list->tuple (list 1 2 3)))
+(test-assert "list->tuple" (operator..eq tuple-value (list->tuple (list 1 2 3))))
 (test-equal "tuple->vector" (vector 1 2 3) (tuple->vector tuple-value))
-(test-equal "vector->tuple" tuple-value (vector->tuple (vector 1 2 3)))
+(test-assert "vector->tuple" (operator..eq tuple-value (vector->tuple (vector 1 2 3))))
 
 (define python-list (list->python-list (list "a" "b")))
 (test-equal "python-list->list"
@@ -184,9 +184,9 @@
   (test-equal "Scheme alist translates keyword names for Python"
               (call/kw dumps payload (indent 2 sort-keys #t))
               (apply/kw dumps payload '((indent . 2) (sort-keys . #t))))
-  (test-equal "Python mapping keys are not translated"
-              (make-dict "sort-keys" 1 "sort_keys" 2)
-              (apply/kw dict (make-dict "sort-keys" 1 "sort_keys" 2)))
+  (test-assert "Python mapping keys are not translated"
+               (operator..eq (make-dict "sort-keys" 1 "sort_keys" 2)
+                             (apply/kw dict (make-dict "sort-keys" 1 "sort_keys" 2))))
   (test-equal "Python mapping keys name Scheme keywords literally" '(1 2 3)
               (apply/kw (lambda/kw ((wave-height wave_height **))
                           (list wave-height wave_height **))
