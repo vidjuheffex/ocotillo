@@ -45,7 +45,7 @@ class Output:
         if deferred:
             # Keep lowered Python in the artifact. Ordinary imports only
             # load a bytes constant, even for a large continuation graph.
-            payload = base64.b64encode(zlib.compress("\n".join(lines).encode(), 1))
+            payload = base64.b64encode(zlib.compress("\n".join(lines).encode(), 6))
             return f"({payload!r}, {result!r}, {_GLOBALS}, [{', '.join(values)}])"
         name = f"_Z_cps_factory_{len(self.parts)}"
         args = ", ".join(namespace)
@@ -116,7 +116,9 @@ _DATA_OPERATIONS = (
     arithmetic.add, arithmetic.sub, arithmetic.mul, arithmetic.div,
     arithmetic.num_eq, arithmetic.num_lt, arithmetic.num_gt, arithmetic.num_le,
     arithmetic.num_ge, pairs.cons, pairs.car, pairs.cdr, pairs.scheme_list,
-    pairs.null_q, pairs.pair_q, pairs.reverse,
+    pairs.null_q, pairs.pair_q, pairs.reverse, pairs.scheme_length, pairs.list_ref,
+    pairs.vector_q, pairs.vector_length, pairs.vector_ref, pairs.vector_set_bang,
+    pairs.make_vector, pairs.scheme_vector, pairs.vector_to_list, pairs.list_to_vector,
 )
 
 
@@ -143,6 +145,19 @@ def passive_targets(env, definitions, references):
     return passive | candidates
 
 
+def _sources(value):
+    """Local variables that may supply the result of an expression."""
+    if isinstance(value, ir.LocalRef):
+        yield value.variable
+    elif isinstance(value, ir.If):
+        yield from _sources(value.consequent)
+        yield from _sources(value.alternate)
+    elif isinstance(value, ir.Seq) and value.items:
+        yield from _sources(value.items[-1])
+    elif isinstance(value, ir.Let):
+        yield from _sources(value.body)
+
+
 def _callback(proc, references, passive, env):
     # A zero-argument wrapper can observe the handler installed by its caller.
     if not proc.parameters:
@@ -150,10 +165,29 @@ def _callback(proc, references, passive, env):
                    and env.get(ref.name) is control_runtime.current_exception_handler
                    for ref in references)
 
-    # A procedure can call its parameter or forward it to another procedure
-    # whose callback would have to return through this one.
-    return any(isinstance(ref, ir.LocalRef) and ref.variable in proc.parameters
-               for call in references if isinstance(call, ir.Call)
-               if not (isinstance(call.function, ir.GlobalRef)
-                       and call.function.module is None and call.function.name in passive)
-               for ref in (call.function, *call.arguments))
+    # Trace possible callees back through lexical aliases. Assignments can
+    # run out of source order and form cycles, so visit each variable once.
+    aliases = {}
+    pending = []
+    for ref in references:
+        if isinstance(ref, ir.Let):
+            for var, value in zip(ref.variables, ref.values):
+                aliases.setdefault(var, []).extend(_sources(value))
+        elif isinstance(ref, ir.SetLocal):
+            aliases.setdefault(ref.variable, []).extend(_sources(ref.value))
+        elif isinstance(ref, ir.Call):
+            target = ref.function
+            if isinstance(target, ir.GlobalRef) and target.module is None and target.name in passive:
+                continue
+            pending.extend(_sources(target))
+            for arg in ref.arguments:
+                pending.extend(_sources(arg))
+    seen = set()
+    while pending:
+        var = pending.pop()
+        if var in proc.parameters:
+            return True
+        if var not in seen:
+            seen.add(var)
+            pending.extend(aliases.get(var, ()))
+    return False

@@ -11,6 +11,8 @@ minor number and anything else raises the patch number.
 
 ### Fixed
 
+- Preserve multi-shot callback returns through local aliases and assignments
+  in generated libraries, including nested dynamic bindings and handlers.
 - Reduce generated Python size for persistent libraries. Optional callback
   helpers compile on their first resumable call and are reused thereafter.
 

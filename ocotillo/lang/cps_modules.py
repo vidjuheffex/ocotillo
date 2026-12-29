@@ -201,8 +201,10 @@ def _execute(compiler, pending, output):
     local = set(definitions)
     # Index once. Selection, direct tail-call refinement and callback
     # emission all inspect the same expanded forms.
-    references = {key: tuple(n for n in cps.children(value)
-                             if isinstance(n, (ir.Call, ir.GlobalRef, ir.SetGlobal)))
+    indexed = (ir.Call, ir.GlobalRef, ir.SetGlobal)
+    if output is not None:
+        indexed += (ir.Let, ir.SetLocal)
+    references = {key: tuple(n for n in cps.children(value) if isinstance(n, indexed))
                   for key, value in definitions.items()}
     for key in local:
         for ref in references[key]:

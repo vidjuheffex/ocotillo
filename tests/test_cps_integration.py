@@ -113,6 +113,25 @@ class LibraryTests(unittest.TestCase):
             self.assertIsInstance(proc._scheme_cps_factory[0], bytes)
             self.assertFalse(hasattr(proc, "_scheme_cps_entry"))
 
+    def test_generated_callback_aliases(self):
+        for body in ("(let* ((g f) (h g)) (+ 1 (h)))",
+                     "(let ((g #f)) (set! g f) (+ 1 (g)))",
+                     "(let ((g (if flag f #f))) (+ 1 (g)))"):
+            with self.subTest(body=body):
+                source = Compiler().run(f"""
+                  (import (scheme base))
+                  (define (relay f flag) {body})
+                  (define (forward f) (relay f #t))""")
+                fresh = {"__name__": "fresh"}
+                exec(source, fresh)
+                resumed = Compiler(fresh)
+                self.assertEqual(resumed.evaluate_source("""
+                  (define saved #f)
+                  (+ 10 (forward (lambda () (call/cc (lambda (k) (set! saved k) 2)))))""",
+                  "later"), 13)
+                for value in (3, 31):
+                    self.assertEqual(resumed.evaluate_source(f"(saved {value})", "later"), 11 + value)
+
     def test_reassigned_callback_target(self):
         source = Compiler().run("""
           (import (scheme base))
@@ -158,6 +177,40 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(resumed.evaluate_source("(saved 40)", "later"), 42)
         self.assertEqual(resumed.evaluate_source("(apply-two (lambda () (call/cc (lambda (k) 6))))", "later"), 8)
         self.assertIs(proc._scheme_cps_entry, entry)
+
+    def test_cached_alias_restores_nested_dynamic_context(self):
+        (self.directory / "wrapped.sld").write_text("""
+          (define-library (example wrapped)
+            (export wrapped)
+            (import (scheme base))
+            (begin (define (wrapped f) (let ((alias f)) (+ 1 (alias))))))""")
+        for _ in range(2):
+            session = Session(library_path=[self.path])
+            self.assertEqual(session.eval("""
+              (import (example wrapped))
+              (define saved #f)
+              (define p (make-parameter 0))
+              (define trace 0)
+              (define (mark n) (set! trace (+ n (* 10 trace))))
+              (dynamic-wind (lambda () (mark 1))
+                (lambda ()
+                  (parameterize ((p 40))
+                    (with-exception-handler (lambda (x) (+ x (p)))
+                      (lambda ()
+                        (wrapped (lambda ()
+                          (dynamic-wind (lambda () (mark 2))
+                            (lambda ()
+                              (raise-continuable
+                                (call/cc (lambda (k) (set! saved k) 1))))
+                            (lambda () (mark 3)))))))))
+                (lambda () (mark 4)))"""), 42)
+            for value in (3, 7):
+                self.assertEqual(session.eval("trace"), 1234)
+                self.assertEqual(session.eval("(p)"), 0)
+                session.eval("(set! trace 0)")
+                self.assertEqual(session.eval(f"(saved {value})"), 41 + value)
+            self.assertEqual(session.eval("trace"), 1234)
+            self.assertEqual(session.eval("(p)"), 0)
 
     def test_callback_on_repeated_library_load(self):
         (self.directory / "callback.sld").write_text("""

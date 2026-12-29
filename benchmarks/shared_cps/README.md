@@ -554,3 +554,24 @@ compares the two means of medians. With only two pairs these are diagnostic.
 | Frozen sea | 707.81 | 686.89 | 696.12 | 698.16 | −1.34% |
 | Volcanic sill | 1.90 | 2.20 | 1.48 | 1.76 | +17.24% |
 | Volcanic fall | 3.30 | 3.87 | 3.21 | 4.43 | +27.39% |
+
+### Callback alias and size follow-up
+
+Callback selection follows lexical bindings, assignment and branch results
+back to parameters. This matters even when a second definition forwards
+the callback. List and vector data accessors are identified by their bound
+procedures, so shadowing a name cannot classify an unknown call as safe.
+Optional entries use zlib level 6. On the same 97 world modules the count
+of optional entries fell from 1,767 to 1,569 and generated source fell to
+9,681,364 bytes. The browser build covers 98 world modules, 6,956,232 bytes
+on main and 9,765,671 here (1.404×). The 1.75× ceiling remains unchanged.
+
+To investigate the two volcanic outliers above, repeat the same two
+coordinates in isolation on main and 307037a. Keep the first build separate,
+use 101 warm builds per site and report the middle sample after sorting.
+In main/PR/PR/main order the sill medians were 1.597, 1.476, 1.532 and
+1.481 ms. Fall medians were 3.096, 3.308, 3.134 and 3.815 ms.
+Neither earlier slowdown repeated consistently. Profiling just the warm
+calls with cProfile showed 202 Zstandard decompressions and 202 pickle
+loads on each side, with no calls into python_cps. This measures cached
+mesh retrieval. It cannot establish the cost of generating a new mesh.
