@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-29
+
 ### Fixed
 
 - Check indices before reading or mutating Scheme lists. The experimental
@@ -1128,7 +1130,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.1...HEAD
+[0.16.1]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.14...v0.16.0
 [0.15.14]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.13...v0.15.14
 [0.15.13]: https://github.com/vidjuheffex/ocotillo/compare/v0.15.12...v0.15.13
