@@ -1107,6 +1107,13 @@ class Emitter:
                     )
                 )
             return ast.Call(function, arguments, keywords)
+        if isinstance(function, ast.Name) and function.id == "globals" and not arguments:
+            # Python inspects the caller's frame. Keep the builtin here across
+            # both trampolines, preserving ordinary calls for shadowed names.
+            builtin = self._runtime("builtins", "globals")
+            fallback = (self._tail_call(function, arguments)
+                        if node.tail and self.tail_ok else _call(function))
+            return ast.IfExp(ast.Compare(function, [ast.Is()], [builtin]), _call(builtin), fallback)
         if node.tail and self.tail_ok:
             return self._tail_call(function, arguments)
         call = ast.Call(function, arguments, [])

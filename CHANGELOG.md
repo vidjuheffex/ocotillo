@@ -9,6 +9,11 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Fixed
+
+- Cooperative calls to Python’s `(globals)` now return the calling Scheme
+  module’s namespace, matching direct execution.
+
 ## [0.15.13] - 2026-12-28
 
 - Added `make-worker-local` to `(ocotillo executors)`. Its callable getter
