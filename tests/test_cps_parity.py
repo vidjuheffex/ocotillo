@@ -12,6 +12,17 @@ from ocotillo.lang.python_cps import compile_module, evaluate_program
 
 # The expression cases can also run inside a selected Python procedure.
 EXPRESSIONS = {
+    "circular list indexing": (42, """
+        (let ((xs (list 1 2)))
+          (set-cdr! (cdr xs) xs)
+          (list-set! xs 5 42)
+          (if (and (eq? xs (list-tail xs 4)) (null? (list-tail '(1 2) 2))
+                   (= (list-ref xs 1) 42))
+              (apply list-ref (list xs 7)) 0))"""),
+    "invalid list mutation": (42, """
+        (let ((xs (list 42)))
+          (guard (e ((error-object? e) (car xs)))
+            (list-set! xs -1 0) 0))"""),
     "large mixed comparison": (42, """
         (let ((big (expt 2 1000)))
           (if (and (= big (inexact big)) (< (- big 1) (inexact big))
@@ -78,6 +89,8 @@ EXPRESSIONS = {
            '(exact #t)', '(inexact #f)', '(exact? #t)', '(zero? #f)', '(floor #t)',
            '(truncate-remainder 3/2 2)', '(floor-quotient 3.0+0.0i 2)',
            '(floor-quotient +inf.0 1)', '(remainder 1 #t)', '(/ 1.0 0)', '(/ #t 1)',
+           '(list-ref (list 1 2) #t)', '(list-tail (list 1) 0.0)',
+           '(list-ref (list 1) 1)', '(list-set! (list 1) 1 0)',
        ))},
     "case key and recipient evaluated once": (42, """
         (let ((count 0))

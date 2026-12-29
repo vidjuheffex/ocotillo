@@ -14,12 +14,12 @@ _ARITY = {
     **dict.fromkeys(("make-vector", "make-string", "make-list"), (1, 2)),
     **dict.fromkeys(("vector-copy", "vector->list", "string-copy", "string->list",
                      "string->vector", "vector->string"), (1, 3)),
-    **dict.fromkeys(("cons", "set-car!", "set-cdr!", "list-ref", "vector-ref",
+    **dict.fromkeys(("cons", "set-car!", "set-cdr!", "list-ref", "list-tail", "vector-ref",
                      "string-ref", "make-rectangular", "eq?", "eqv?", "equal?",
                      "floor-quotient", "floor-remainder", "truncate-quotient",
                      "truncate-remainder", "quotient", "remainder", "modulo",
                      "floor/", "truncate/", "expt"), (2, 2)),
-    **dict.fromkeys(("vector-set!", "string-set!", "substring"), (3, 3)),
+    **dict.fromkeys(("list-set!", "vector-set!", "string-set!", "substring"), (3, 3)),
 }
 
 
@@ -85,6 +85,11 @@ HELPERS = {
     }
     return items;
 }""",
+    "listtail": """(xs,i)=>{
+    if (typeof i!=='bigint' || i<0n) throw RangeError('expected a nonnegative exact list index');
+    while (i>0n) { xs=$requirepair(xs).cdr; --i; }
+    return xs;
+}""",
     "list": "(xs,tail=null) => xs.reduceRight((d,a)=>new $pair(a,d),tail)",
     "text": """class {
     constructor(chars) { this.chars=chars; }
@@ -125,7 +130,9 @@ PROCEDURES = {
     "length": "xs=>BigInt($array(xs).length)",
     "reverse": "xs=>$list($array(xs).reverse())",
     "append": "(...xs)=>xs.length ? $list(xs.slice(0,-1).flatMap($array),xs.at(-1)) : null",
-    "list-ref": "(xs,i)=>{const a=$array(xs);return a[$index(a,i)];}",
+    "list-tail": "$listtail",
+    "list-ref": "(xs,i)=>$requirepair($listtail(xs,i)).car",
+    "list-set!": "(xs,i,x)=>{$requirepair($listtail(xs,i)).car=x;}",
     "map": """(f,...lists)=>{
     const arrays = lists.map($array);
     const length = Math.min(...arrays.map(a=>a.length));

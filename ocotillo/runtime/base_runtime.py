@@ -14,7 +14,7 @@ import cmath
 import math
 from fractions import Fraction
 
-from ocotillo.runtime.pairs import Pair, py_to_list
+from ocotillo.runtime.pairs import Pair, _list_position, py_to_list
 from ocotillo.runtime.immutable_pairs import IPair
 from ocotillo.runtime.random_access_lists import RPair
 
@@ -730,13 +730,11 @@ def make_list(count, fill=False):
 
 
 def list_tail(values, k):
-    for _ in range(k):
-        values = values.cdr
-    return values
+    return _list_position(values, k, "list-tail", allow_end=True)
 
 
 def list_set_bang(values, k, value):
-    list_tail(values, k).car = value
+    _list_position(values, k, "list-set!").car = value
 
 
 def list_copy(values):
