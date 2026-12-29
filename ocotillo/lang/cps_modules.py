@@ -61,7 +61,8 @@ class _LibraryCompiler(Compiler):
     """Retain ordinary units only when the entire library can be cached."""
 
     def __init__(self, module, path, source_locations):
-        super().__init__(vars(module), filename=str(path), source_locations=source_locations)
+        super().__init__(vars(module), filename=str(path), qualname=module.__name__,
+                         source_locations=source_locations)
         self.output = []
 
     def _unit(self, node, filename, line, mode):
@@ -190,7 +191,14 @@ def _execute(compiler, pending):
                 continue
             definitions.setdefault(node.name, ir.Const(None))
     selected = _select(env, definitions, companions=True)
-    if selected and isinstance(compiler, _LibraryCompiler):
+    # A direct higher-order function can need its IR later when a caller
+    # supplies a capturing callback. Plain cached Python loses that body.
+    if isinstance(compiler, _LibraryCompiler) and (selected or any(
+        isinstance(call, ir.Call) and isinstance(call.function, ir.LocalRef)
+        and call.function.variable in proc.parameters
+        for proc in definitions.values() if isinstance(proc, ir.Lambda)
+        for call in cps.children(proc.body)
+    )):
         compiler.output = None
     resolve = _resolver(env, local)
     units = [None] * len(pending)

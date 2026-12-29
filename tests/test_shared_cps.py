@@ -1,4 +1,9 @@
-"""Semantic and routing checks for the private shared control pass."""
+"""Semantic and routing checks for the private shared control pass.
+
+Use persistent=False for the SRFI 64 harness around already compiled entries.
+Each assertion starts a separate call. Capturing the harness itself would
+repeat the subsequent assertions each time they invoke a saved continuation.
+"""
 
 import unittest
 

@@ -450,8 +450,10 @@ taskset -c 4 python3.14 -m benchmarks.shared_cps.profile_cps
 
 Generated Python, prebuilt libraries, Scheme `eval` and `--show-python`
 retain direct execution. A cached Python library has no retained IR for
-synthesizing a new callback entry. Selected application libraries are
-compiled from source on each fresh load and never cache live continuations.
+synthesizing a new callback entry. Application libraries with
+selected bodies or top-level procedures that call a parameter directly
+retain their IR by compiling from source on each fresh load. The disk
+cache never stores live continuations.
 The Python expander supports procedural transformers through its ordinary
 compile-time path. A runtime `load`, new imports and declarations requiring
 evaluation can end a selection batch. Captures do not replay expansion or

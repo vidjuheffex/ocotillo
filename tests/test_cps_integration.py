@@ -81,8 +81,13 @@ class LibraryTests(unittest.TestCase):
           (import (scheme base) (scheme write) (example outer))
           (let ((n (+ 100 (start))))
             (if (= n 100) (again 42) (write n)))""")
+        command = [sys.executable, "-m", "ocotillo", "--build-dir", str(self.path / "cache")]
+        direct = subprocess.run([*command, "--escape-only", str(program)],
+                                capture_output=True, text=True, timeout=30)
+        self.assertNotEqual(direct.returncode, 0)
+        self.assertIn("ContinuationError", direct.stderr)
         for _ in range(2):
-            result = subprocess.run([sys.executable, "-m", "ocotillo", str(program)],
+            result = subprocess.run([*command, str(program)],
                                     capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout, "142")
@@ -90,6 +95,22 @@ class LibraryTests(unittest.TestCase):
             self.assertEqual(session.eval("(import (example outer)) (+ 100 (start))"), 100)
             self.assertEqual(session.eval("(again 42)"), 142)
             self.assertEqual(session.eval("(again 3)"), 103)
+
+    def test_callback_on_repeated_library_load(self):
+        (self.directory / "callback.sld").write_text("""
+          (define-library (example callback)
+            (export add-two)
+            (import (scheme base))
+            (begin (define (add-two f) (+ 2 (f)))))""")
+        for _ in range(2):
+            session = Session(library_path=[self.path])
+            self.assertEqual(session.eval("""
+              (import (example callback))
+              (define saved #f)
+              (+ 10 (add-two (lambda ()
+                (call/cc (lambda (k) (set! saved k) 0)))))"""), 12)
+            self.assertEqual(session.eval("(saved 30)"), 42)
+            self.assertEqual(session.eval("(saved 8)"), 20)
 
     def test_selection_through_reexport(self):
         env, selected = compile_module("""
