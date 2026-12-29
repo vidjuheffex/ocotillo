@@ -203,3 +203,36 @@ class SharedControl(unittest.TestCase):
                 if captured:
                     for value in (14, -3):
                         self.assertEqual(guarded["saved"](value), forced["saved"](value))
+
+    def test_deep_persistent_chain_reentry(self):
+        from benchmarks.shared_cps.compare import RECURSIVE_CAPTURE
+
+        for compact in (False, True):
+            env, _ = compile_module(RECURSIVE_CAPTURE, compact=compact)
+            for depth in (0, 1, 23, 24, 25, 50, 5000):
+                expected = depth * (depth + 1) // 2
+                before = env["visits"]
+                self.assertEqual(env["walk"](depth), expected + 1)
+                resume = env["saved"]
+                self.assertEqual(resume(5), expected + 5)
+                self.assertEqual(resume(-3), expected - 3)
+                self.assertEqual(env["visits"] - before, depth + 1)
+
+    def test_compact_frames_preserve_order_and_join(self):
+        for op, first, second in (("-", 7, 5), ("*", 30, 50), ("<", False, False),
+                                   (">=", True, True), ("=", False, False)):
+            env, _ = compile_module(f"""
+              (define saved #f)
+              (define (capture) (call/cc (lambda (k) (set! saved k) 3)))
+              (define (run)
+                (let ((result ({op} 10 (capture))))
+                  (if result result #f)))""")
+            self.assertEqual(env["run"](), first)
+            self.assertEqual(env["saved"](5), second)
+            self.assertEqual(env["saved"](3), first)
+
+    def test_compact_entry_preserves_arity(self):
+        env, _ = compile_module("""
+          (define (run x) (call/cc (lambda (k) (if x k #f))))""")
+        with self.assertRaises(TypeError):
+            env["run"](False, 1)

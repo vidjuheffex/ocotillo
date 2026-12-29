@@ -13,8 +13,8 @@ order, branches, stores and tail transfers independently of a host language.
 
 The Python prototype uses the stock compiler to load definitions once, then
 replaces selected procedure entries with generated Python blocks. Administrative
-joins become assignments. Real return points become closures that share the
-original mutable cells. Calling from Python starts a fresh trampoline.
+joins become assignments. Return points use reusable closures or immutable
+frames that retain evaluated operands. Calling from Python starts a fresh trampoline.
 A saved continuation can be invoked again after the original entry returned.
 
 ## Guarded direct calls
@@ -40,6 +40,21 @@ for known fixed entries. Mutable reads still occur in operand order. Set
 `regions=False` on `compile_module` to disable the guard and test the same
 control graph on the persistent path.
 
+## Persistent return frames
+
+For a join that immediately applies a binary primitive to an evaluated left
+operand and a returned right operand, the Python emitter stores the operator,
+left value and parent in an immutable tuple. The driver walks this chain using
+a local cursor. Each invocation starts at the saved head. Other joins still
+use generated closures. Saved continuations accept one value and transfer
+directly to the captured return point.
+
+Known non-tail calls can enter the next block directly up to 24 levels.
+Their continuations are already explicit, so no stack reconstruction or
+replay is needed. The trampoline handles deeper calls and all tail calls.
+Use `compact=False` to compare against closure-based joins and ordinary
+dispatch on the same runtime.
+
 ## Measured cost
 
 Linux x86-64, CPython 3.14.11, CPU 4, three processes. Each process alternated
@@ -52,26 +67,38 @@ compilation and initializers. Small timing differences can reflect host noise.
 
 | Workload | Alone | Mixed |
 | --- | ---: | ---: |
-| Fibonacci | 1.004 | 0.986 |
-| Self tail calls | 0.992 | 1.002 |
-| Sieve | 1.014 | 0.997 |
-| Closures | 0.991 | 1.001 |
-| Callbacks | 1.005 | 0.986 |
-| Map and fold | 0.990 | 1.015 |
-| Escape-only search | 0.998 | 1.005 |
+| Fibonacci | 0.993 | 1.003 |
+| Self tail calls | 1.005 | 1.008 |
+| Sieve | 0.997 | 0.990 |
+| Closures | 0.982 | 1.010 |
+| Callbacks | 0.995 | 0.985 |
+| Map and fold | 0.990 | 1.010 |
+| Escape-only search | 1.003 | 1.002 |
 
-The three-process medians meet the experimental 2% standalone, 5% mixed
-and 10% escape-only budgets. Some individual runs exceed 2%. These are
-warmed execution measurements. Loading a mixed module incurs extra work
-to build the persistent blocks. Scheduling needs separate measurement.
+The standalone budget is 2%, mixed is 5%, and escape-only is 10%.
+Individual timings vary. These are warmed execution measurements and exclude
+the cost of building persistent blocks. Scheduling needs separate measurement.
 
-The cold probe places a capture behind an untaken branch in mutual recursion.
-The prior revision measured 15.23 times stock time. The guarded entry now
-measures 0.998 times stock (0.995 to 1.037 across processes). Forcing the
-same recursion through CPS still costs 9.71 times stock. The guard removes
-this cost only for proven inputs. Each process also resumed the same
-continuation 45,000 times across nine batches. The median of process medians
-was 0.98 microseconds per resume.
+The cold probe never takes the capture branch. With guards it measures
+0.983 times stock. Forcing CPS costs 5.84 times stock, compared
+with 9.71 times stock in the previous revision. The shallow saved-location
+probe took 0.89 microseconds per resume.
+
+### Actual recursive capture
+
+The walk increments a counter on every visit, saves a continuation at zero,
+then completes all pending additions. The resume probe invokes that saved
+continuation repeatedly. It checks that the counter does not advance.
+Stock Python cannot perform this re-entry. Both columns use persistent CPS.
+Each process alternates 24 timed pairs of 200 calls after two warmup pairs.
+Times are microseconds per operation, with ratios from paired samples.
+
+| Operation | Depth | Closure CPS | Compact CPS | Ratio |
+| --- | ---: | ---: | ---: | ---: |
+| Walk and capture | 12 | 9.57 | 6.03 | 0.633 |
+| Resume | 12 | 1.76 | 0.97 | 0.552 |
+| Walk and capture | 100 | 66.57 | 36.75 | 0.552 |
+| Resume | 100 | 14.60 | 7.34 | 0.507 |
 
 ## Boundaries
 

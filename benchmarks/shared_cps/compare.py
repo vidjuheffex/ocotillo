@@ -32,6 +32,46 @@ COLD = """(define saved #f)
         (loop (+ i 1) (+ sum (left 12))))))"""
 
 
+RECURSIVE_CAPTURE = """
+(define saved #f)
+(define visits 0)
+(define (walk n)
+  (set! visits (+ visits 1))
+  (if (= n 0)
+      (call/cc (lambda (k) (set! saved k) 1))
+      (+ n (walk (- n 1)))))
+"""
+
+
+def compare_frames():
+    """Alternate persistent implementations. Stock cannot resume after return."""
+    for depth in (12, 100):
+        envs = [compile_module(RECURSIVE_CAPTURE, compact=flag)[0] for flag in (False, True)]
+        total = depth * (depth + 1) // 2
+        for env in envs:
+            if env["walk"](depth) != total + 1:
+                raise AssertionError("bad capture")
+        for key, argument in (("walk", depth), ("saved", 7)):
+            calls = 200
+            samples = [[], []]
+            for i in range(26):
+                for j in (i % 2, 1 - i % 2):
+                    env = envs[j]
+                    fn, visits = env[key], env["visits"]
+                    start = perf_counter_ns()
+                    for _ in range(calls):
+                        value = fn(argument)
+                    elapsed = perf_counter_ns() - start
+                    if value != total + (1 if key == "walk" else argument):
+                        raise AssertionError("bad result")
+                    if env["visits"] - visits != (calls * (depth + 1) if key == "walk" else 0):
+                        raise AssertionError("unexpected replay")
+                    if i >= 2:
+                        samples[j].append(elapsed / calls)
+            ratio = statistics.median(b / a for a, b in zip(*samples, strict=True))
+            print(key, depth, *(round(statistics.median(xs), 1) for xs in samples), round(ratio, 4))
+
+
 def direct(source):
     c = Compiler()
     c.bootstrap()
@@ -96,6 +136,8 @@ def main():
         if value != 1 + (i + 1) * 5000:
             raise AssertionError(value)
     print("resume_ns", statistics.median(times))
+    print("phase depth ordinary_cps_ns compact_cps_ns paired_ratio")
+    compare_frames()
 
 
 if __name__ == "__main__":
