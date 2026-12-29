@@ -31,9 +31,75 @@ class JavascriptTests(unittest.TestCase):
                 self.assertEqual(result.strip(), str(expected))
 
     def test_unsupported(self):
-        for source in ("(car 1)", "1.5", "(lambda args args)"):
+        for source in ("(import (scheme file)) 1", "1.5", "(lambda args args)"):
             with self.assertRaises(NotImplementedError):
                 compile_expression(source)
 
     def test_no_evaluation(self):
         compile_expression("(define (loop) (loop)) (define x (loop)) x")
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_tail_and_collections(self):
+        cases = [
+            ("""(define (step n) (if (= n 0) 9 (apply step (list (- n 1)))))
+                (step 100000)""", "9"),
+            ("(car (map + '(2 3) '(4 5)))", "6"),
+            ("(let loop ((n 150000)) (if (= n 0) 42 (loop (- n 1))))", "42"),
+            ("""(define (a n) (if (= n 0) 5 (b (- n 1))))
+                (define (b n) (a (- n 1))) (a 100000)""", "5"),
+            ("""(define (run f n) (if (= n 0) 7 (f f (- n 1))))
+                (run run 100000)""", "7"),
+            ("(car (reverse (append '(1 2) (list 3 4))))", "4"),
+            ("(let ((p (cons 1 2))) (set-car! p 9) (car p))", "9"),
+            ("(length (map (lambda (x) (+ x 1)) '(1 2 3)))", "3"),
+            ("(vector-ref (list->vector (vector->list #(2 4 6))) 1)", "4"),
+            ("(let ((v (make-vector 2 0))) (vector-set! v 1 8) (vector-ref v 1))", "8"),
+            ('(string-length "a🌵b")', "3"),
+            (r'(let ((s (string-copy "a🌵b"))) (string-set! s 1 #\z) s)', "azb"),
+            ('(string-append (substring "a🌵b" 1 2) "c")', "🌵c"),
+            ("""(import (only (scheme base) list)
+                        (rename (only (scheme base) car) (car first)))
+                (first (list 13))""", "13"),
+            ('''(import (scheme base) (prefix (scheme char) c:))
+                (c:string-upcase "hello")''', "HELLO"),
+        ]
+        for source, expected in cases:
+            with self.subTest(source=source):
+                js = compile_expression(source)
+                result = subprocess.check_output(
+                    ["node", "-e", f"console.log(String({js}))"], text=True, timeout=5
+                )
+                self.assertEqual(result.strip(), expected)
+
+    def test_excluded_binding(self):
+        with self.assertRaises((NotImplementedError, SyntaxError)):
+            compile_expression("(import (except (scheme base) car)) (car '(1))")
+
+    def test_small_output(self):
+        self.assertNotIn("$pair", compile_expression("(+ 1 2)"))
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_link_library(self):
+        libraries = {
+            ("app", "my-data"): """(define-library (app my-data)
+                (export (rename items values-list))
+                (import (scheme base))
+                (begin (define items (list 1 2))))""",
+            ("app", "logic"): """(define-library (app logic)
+                (export change)
+                (import (scheme base) (app my-data))
+                (begin (define (change x) (set-car! values-list x))))""",
+        }
+        js = compile_expression("""
+            (import (scheme base) (prefix (app logic) app:) (app my-data))
+            (app:change 42)
+            (car values-list)""", libraries=libraries)
+        result = subprocess.check_output(
+            ["node", "-e", f"console.log(String({js}))"], text=True, timeout=5
+        )
+        self.assertEqual(result.strip(), "42")
+
+    def test_cycle(self):
+        source = "(define-library (app cycle) (import (app cycle)))"
+        with self.assertRaises(ImportError):
+            compile_expression("(import (app cycle)) 0", libraries={("app", "cycle"): source})
