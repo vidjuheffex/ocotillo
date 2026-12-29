@@ -1,4 +1,4 @@
-(import (scheme base) (ocotillo javascript) (srfi 290))
+(import (scheme base) (ocotillo javascript) (ocotillo futures) (ocotillo fetch))
 
 (define document (js-global "document"))
 (define button (.createElement document "button"))
@@ -9,11 +9,19 @@
 (define (clicked event)
   (set! button.textContent "pending")
   (set! job (async
-    (define response (await (promise->future
-      (js-call (js-global "fetch") "/future-data"))))
-    (await (promise->future (.text response)))))
+    (response-text (fetch (string-append document.location.origin "/future-data")))))
   (set! button.textContent (await job)))
 
 (.addEventListener button "click" clicked)
 (.appendChild document.body button)
 (define (wait-for-result) (await job))
+
+(define (manual-rejected?)
+  (guard (e ((fetch-error? e) #t))
+    (fetch (string-append document.location.origin "/future-redirect")
+           '((redirect . manual)))
+    #f))
+
+(define (load-json)
+  (let ((r (fetch (string-append document.location.origin "/future-json"))))
+    (if (response-ok? r) (cdr (car (response-json r))) 0)))

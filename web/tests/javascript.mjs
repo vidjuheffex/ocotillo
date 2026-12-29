@@ -18,7 +18,7 @@ try {
         ["control", ["loop", "save", "resume", "catch"]],
         ["ffi", []],
         ["ffi-dom", ["click-count", "disconnect"]],
-        ["future-dom", ["wait-for-result"]],
+        ["future-dom", ["wait-for-result", "manual-rejected?", "load-json"]],
     ]) {
         const file = join(output, name + ".mjs");
         execFileSync("uv", ["run", "--locked", "ocotillo", "build",
@@ -39,6 +39,10 @@ try {
             await route.fulfill({ contentType: "text/html", body: '<!doctype html><title>JavaScript target</title><link rel="icon" href="data:,">' });
         } else if (url.origin === "http://ocotillo.test" && url.pathname === "/future-data") {
             await route.fulfill({ contentType: "text/plain", body: "native fetch" });
+        } else if (url.origin === "http://ocotillo.test" && url.pathname === "/future-redirect") {
+            await route.fulfill({ status: 302, headers: { location: "/future-data" }, body: "" });
+        } else if (url.origin === "http://ocotillo.test" && url.pathname === "/future-json") {
+            await route.fulfill({ contentType: "application/json", body: '{"answer":42}' });
         } else if (url.origin === "http://ocotillo.test" && modules.has(url.pathname)) {
             await route.fulfill({ contentType: "text/javascript", body: modules.get(url.pathname) });
         } else {
@@ -71,11 +75,12 @@ try {
             cps.default, cps.loop(150000n), saved, boundary, cps.catch(), cps.loop(1n),
             ffi.default, button.textContent, dom["click-count"](),
             pending, fetched, futureButton.textContent,
+            await futures["manual-rejected?"](), await futures["load-json"](),
         ].map(String);
     });
     assert.deepEqual(result, ["42", "42", "42", "42", "42", "0",
         "continuation crossed JavaScript invocation", "42", "42", "42", "clicked", "2",
-        "pending", "native fetch", "native fetch"]);
+        "pending", "native fetch", "native fetch", "true", "42"]);
     assert.deepEqual(unexpected, []);
     console.log("Standalone JavaScript modules passed in Chromium");
 } finally {

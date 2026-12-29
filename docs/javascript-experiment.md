@@ -105,8 +105,9 @@ unsupported. Avoid conflicting imports and mutation of library bindings.
 The target-only `(ocotillo javascript)` library is an explicit boundary to
 the host. It shares the object operations and dot syntax of
 [`(ocotillo python)`](python.md), and uses ordinary Scheme procedures as
-callbacks. It does not change ordinary Scheme truthiness, procedure
-application or numeric operations. Its bindings support the standard
+callbacks. It does not change ordinary Scheme truthiness or
+numeric operations. Callable native values support ordinary Scheme procedure
+application with automatic boundary conversion. Its bindings support the standard
 import modifiers and re-exports.
 
 ### Native ES modules and globals
@@ -187,7 +188,6 @@ modules cannot exchange opaque wrappers without an explicit host interface.
 | `(item-ref object key)` | Read property by string, numeric or native symbol key |
 | `(item-set! object key value)` | Write property by key |
 | `(item-delete! object key)` | Delete property by key |
-| `(js-call function arg ...)` | Call opaque native function with undefined receiver |
 | `(js-callback procedure)` | Explicitly obtain an opaque native callback (normally unnecessary) |
 
 Attribute and method names are Scheme strings.
@@ -210,8 +210,17 @@ Without it, dotted identifiers are ordinary Scheme identifiers.
 A dotted method call preserves the receiver. `module..name` emits a static
 ES module import using the module's spelling; for arbitrary specifiers,
 including relative file paths, use the explicit namespace import form above.
-Use `js-call` for a native function held as an opaque value. Import
-`(except (ocotillo javascript) dot-syntax)` to use only the procedures.
+Callable native values retain their opaque identity but can be applied
+directly, passed to `apply` and `map`, and satisfy `procedure?`. Plain
+application uses an undefined native receiver; use a dotted call or
+`method-ref` when a method needs its receiver.
+
+```scheme
+(define sqrt (attribute-ref (js-global "Math") "sqrt"))
+(sqrt 49)
+```
+
+Import `(except (ocotillo javascript) dot-syntax)` to use only the procedures.
 
 Host operation failures include their operation and original message;
 in CPS mode they are delivered to Scheme exception handlers as errors.
@@ -259,18 +268,18 @@ event loop. Use ordinary Scheme `async`, `await`, `touch`, `await-all`,
 eager and lazy futures, polling and readiness notification.
 
 ```scheme
-(import (scheme base) (srfi 290) (ocotillo javascript))
+(import (scheme base) (ocotillo futures) (ocotillo fetch))
 
 (define (fetch-text url)
-  (let ((response (await (promise->future
-                    (js-call (js-global "fetch") url)))))
-    (await (promise->future (.text response)))))
+  (response-text (fetch url)))
 
-(define job (async (fetch-text "/data")))
+(define job (async (fetch-text "https://example.com/data")))
 (await job)
 ```
 
-`promise->future` converts an opaque native Promise or thenable to an eager
+Fetch suspends internally; applications do not need explicit Promise
+adapters for HTTP. For other native APIs, `promise->future` converts an
+opaque native Promise or thenable to an eager
 Scheme future. Fulfillment uses the normal FFI scalar conversion; rejection
 raises the converted original reason when touched. For example a rejected
 native Error remains an opaque JavaScript object whose `message` can be read
@@ -315,9 +324,21 @@ direct arithmetic-only modules remain unchanged; unused future imports
 add no runtime. Ordinary Scheme futures do not require the FFI.
 
 The standalone target does not yet implement desktop scheduler adapters,
-executors, SRFI 18 threads, or the Python-backed `(ocotillo fetch)` library.
-Use the host's native Fetch API via the Promise adapter as above. The
-browser REPL's Pyodide/JSPI implementation is a separate target.
+executors or SRFI 18 threads. The browser REPL's Pyodide/JSPI implementation
+is a separate target.
+
+## Portable Fetch
+
+The standalone target supports `(srfi 291)` and `(ocotillo fetch)` with
+identical bindings, using native Fetch in Node and browsers. HTTP requests
+and body consumers suspend Scheme internally on the event loop; HTTP
+failure statuses are ordinary responses, while transport failures and
+abort signals raise Scheme Fetch errors. No FFI or future imports are
+required. A referenced Fetch binding selects the suspensible CPS driver;
+unused imports add no runtime.
+
+See [Fetch, Futures & Executors](fetch-futures.md#standalone-javascript-target)
+for the native transport profile and its explicit differences from Python.
 
 ## Control and numbers
 

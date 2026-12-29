@@ -139,13 +139,27 @@ class JavaScriptFFITests(unittest.TestCase):
         self.assertEqual(self.run_module(IMPORTS + """
             (define counter (make-object host.Counter 38))
             (define add (method-ref counter "add"))
-            (js-call add 2)
+            (add 2)
             (item-set! counter "value" (+ (item-ref counter "value") 2))
             (item-set! counter "temp" #t)
             (item-delete! counter "temp")
             (if (attribute-exists? counter "temp") 0
                 (attribute-ref/default counter "value" 0))
         """), "42")
+
+    def test_native_functions_are_first_class_procedures(self):
+        for force in ("", "(call/cc (lambda (k) (k #t)))"):
+            with self.subTest(force=force):
+                self.assertEqual(self.run_module(IMPORTS + force + """
+                    (define sqrt (attribute-ref (js-global "Math") "sqrt"))
+                    (define fn (attribute-ref host "same"))
+                    (if (and (procedure? sqrt) (js-value? sqrt)
+                             (not (procedure? host.object))
+                             (js-eq? sqrt (attribute-ref (js-global "Math") "sqrt"))
+                             (fn sqrt sqrt))
+                        (+ (apply sqrt '(1600)) (car (map sqrt '(4))))
+                        0)
+                """), "42")
 
     def test_explicit_bigint_and_automatic_scalars(self):
         self.assertEqual(self.run_module(IMPORTS + """
@@ -170,7 +184,7 @@ class JavaScriptFFITests(unittest.TestCase):
 
     def test_host_errors_and_conversion_rejection(self):
         for expression, message in (
-            ('(js-call (attribute-ref host "fail"))', "JavaScript call: host failure"),
+            ('((attribute-ref host "fail"))', "JavaScript call: host failure"),
             ('(js->scheme (js-null))', "js->scheme requires"),
             ('(attribute-set! host.object "value" 9007199254740993)', "safe exact integer"),
             ('(attribute-set! host.object "value" (vector 1 2))', "convert explicitly"),
@@ -214,7 +228,7 @@ class JavaScriptFFITests(unittest.TestCase):
         """, libraries=libraries), "42")
 
     def test_removed_interop_aliases_are_not_exported(self):
-        for name in ("js-ref", "js-set!", "js-invoke", "js-new"):
+        for name in ("js-ref", "js-set!", "js-invoke", "js-new", "js-call"):
             with self.subTest(name=name):
                 with self.assertRaisesRegex(JavaScriptCompileError, name):
                     compile_javascript(f"(import (only (ocotillo javascript) {name})) 42")

@@ -18,7 +18,6 @@ FFI_PROCEDURES = {
     "item-set!": ("itemSet", 3, 3),
     "item-delete!": ("itemDelete", 2, 2),
     "js-global": ("global", 1, 1),
-    "js-call": ("call", 1, None),
     "js-callback": ("callback", 1, 1),
     "js-value?": ("isForeign", 1, 1),
     "js-null": ("nullValue", 0, 0),
@@ -42,11 +41,13 @@ FFI = r"""(driver => {
             throw TypeError("opaque JavaScript value; use js->scheme");
         }
     }
-    const isForeign = x => typeof x === "object" && x !== null && values.has(x);
+    const isForeign = x => (typeof x === "object" || typeof x === "function") && x !== null && values.has(x);
     function wrap(value) {
         const object = value !== null && (typeof value === "object" || typeof value === "function");
         if (object && objects.has(value)) return objects.get(value);
-        const foreign = Object.freeze(new Foreign());
+        const foreign = Object.freeze(typeof value === "function"
+            ? (...args) => callNative(value, args)
+            : new Foreign());
         values.set(foreign, value);
         if (object) objects.set(value, foreign);
         return foreign;
@@ -144,6 +145,9 @@ FFI = r"""(driver => {
             return undefined;
         });
     }
+    function callNative(raw, args) {
+        return host("call", () => Reflect.apply(raw, undefined, args.map(toHost)));
+    }
     function assertOperands(args) {
         if (args.some(isForeign)) throw TypeError("opaque JavaScript value; use js->scheme");
     }
@@ -179,10 +183,6 @@ FFI = r"""(driver => {
                 return Function.prototype.bind.call(fn, obj);
             });
         },
-        call: (fn, ...args) => {
-            const raw = unwrap(fn), items = args.map(toHost);
-            return host("call", () => Reflect.apply(raw, undefined, items));
-        },
         invoke: (value, name, ...args) => {
             const obj = target(value), k = key(name), items = args.map(toHost);
             return host("method call", () => Reflect.apply(Reflect.get(Object(obj), k, obj), obj, items));
@@ -191,7 +191,7 @@ FFI = r"""(driver => {
             const raw = unwrap(ctor), items = args.map(toHost);
             return host("construction", () => Reflect.construct(raw, items));
         },
-        callback: fn => wrap(callback(fn)),
+        callback: fn => isForeign(fn) && typeof fn==="function" ? fn : wrap(callback(fn)),
         nullValue: () => wrap(null),
         undefinedValue: () => wrap(undefined),
         isNull: x => isForeign(x) && unwrap(x) === null,
@@ -219,3 +219,14 @@ ASYNC_FFI = FFI.replace(
     "                return result instanceof Promise ? result.then(convert) : convert(result);",
 ).replace("wrap, unwrap, isForeign, assertOperands,",
           "wrap, unwrap, isForeign, assertOperands, fromHost, toHost,")
+
+# Callable native values participate in the same application protocol as
+# Scheme procedures. Their raw identity and argument conversion stay in FFI.
+def ffi_fragment(cps, asynchronous=False):
+    source = ASYNC_FFI if asynchronous else FFI
+    if cps:
+        source = source.replace(
+            "(...args) => callNative(value, args)",
+            "(k,...args) => new $bounce(k,[callNative(value,args)])",
+        )
+    return source + ("($control.invoke)" if cps else "($call)")

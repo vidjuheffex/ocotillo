@@ -23,6 +23,11 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- Implement native Fetch behind SRFI 291 and `(ocotillo fetch)` on the
+  JavaScript target, including transparent asynchronous suspension, buffered
+  body consumers, request/response cloning, abort signals and explicit
+  native transport boundaries. Apply callable JavaScript values directly as
+  Scheme procedures, removing the redundant `js-call` operation.
 - Implement cooperative SRFI 290 futures on the standalone JavaScript target,
   including native Promise adapters, lazy/eager scheduling, timed waits,
   readiness notification, and restoration of Scheme dynamic state across

@@ -13,7 +13,10 @@ from ocotillo.lang import cps as shared, ir
 from ocotillo.lang.expand import DOT_SYNTAX, Expander, define_syntax, import_spec
 from ocotillo.lang.javascript_control import PUBLIC, NeedsAsync, NeedsContinuations, render
 from ocotillo.lang.javascript_dynamic import ASYNC_CONTROL
-from ocotillo.lang.javascript_ffi import ASYNC_FFI, FFI_PROCEDURES
+from ocotillo.lang.javascript_fetch import (
+    FETCH_OPERATIONS, FETCH_PARAMETERS, JSON_OPERATIONS, JSON_PARAMETERS, JSON_UNSUPPORTED, SUSPENDING,
+)
+from ocotillo.lang.javascript_ffi import FFI_PROCEDURES, ffi_fragment as _ffi_fragment
 from ocotillo.lang.javascript_futures import FUTURE_OPERATIONS, FUTURE_PROCEDURES, PROMISE_BRIDGES
 from ocotillo.lang.javascript_numbers import NUMERIC
 from ocotillo.lang.javascript_runtime import HELPERS, PROCEDURES, checked, formals, prelude
@@ -32,11 +35,6 @@ class JavaScriptExpander(Expander):
         return MISSING
 
 
-def _ffi_fragment(cps, asynchronous=False):
-    ffi = ASYNC_FFI if asynchronous else HELPERS["ffi"]
-    return ffi + ("($control.invoke)" if cps else "($call)")
-
-
 def _lower_dot(nodes, native):
     """Use the shared dot IR, lowering only for this target before direct/CPS emission."""
     def call(proc, *args, tail=False):
@@ -53,8 +51,8 @@ def _lower_dot(nodes, native):
     def method_call(base, attr, args, *, tail=False):
         # Resolve the property before evaluating the arguments, as in native
         # method syntax. A getter or an argument may modify the receiver.
-        return call("js-call", call("method-ref", base, property_name(attr)),
-                    *map(visit, args), tail=tail)
+        return ir.Call(call("method-ref", base, property_name(attr)),
+                       list(map(visit, args)), tail=tail)
 
     def visit(node):
         match node:
@@ -87,6 +85,11 @@ def _lower_dot(nodes, native):
         return node
 
     return visit(nodes)
+
+
+FETCH_BINDINGS = {**FETCH_OPERATIONS, **JSON_OPERATIONS}
+FETCH_PARAMS = {**FETCH_PARAMETERS, **JSON_PARAMETERS}
+TARGET_PROCEDURES = set(FETCH_BINDINGS) | set(FETCH_PARAMS) | set(JSON_UNSUPPORTED)
 
 
 OPERATORS = ("+", "-", "*", "==", "<", ">", "<=", ">=")
@@ -236,6 +239,13 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
                 else:
                     compiler.module.macros[key] = item
             return
+        if root in (("srfi", 291), ("ocotillo", "fetch"), ("srfi", 180)):
+            names = ((*JSON_OPERATIONS, *JSON_PARAMETERS, *JSON_UNSUPPORTED)
+                     if root == ("srfi", 180) else (*FETCH_OPERATIONS, *FETCH_PARAMETERS))
+            properties = {identifiers.munge(proc): proc for proc in names}
+            local, _, _ = _import_plan(spec, properties=properties)
+            bindings.update(local)
+            return
         if root not in (("scheme", "base"), ("scheme", "char"), ("scheme", "complex"),
                         ("scheme", "lazy"), ("scheme", "case__lambda")):
             local, _, _ = _import_plan(spec, properties=link(root))
@@ -327,6 +337,8 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
             return f"new {helper('text')}([...{json.dumps(value)}])"
         if isinstance(value, Pair):
             return f"new {helper('pair')}({literal(value.car)}, {literal(value.cdr)})"
+        if isinstance(value, bytearray):
+            return "new Uint8Array([" + ",".join(map(str, value)) + "])"
         if isinstance(value, list):
             return "[" + ", ".join(map(literal, value)) + "]"
         if value == ():
@@ -352,6 +364,22 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
         return f"{helper('call')}({function}{', ' if args else ''}{args})"
 
     def procedure(proc):
+        if proc in JSON_UNSUPPORTED:
+            raise NotImplementedError(f"JavaScript SRFI 180 port/generator operation: {proc}")
+        if proc in TARGET_PROCEDURES:
+            if not asynchronous:
+                raise NeedsAsync
+            helper("control")
+            helper("numbers")
+            target = helper("fetch")
+            if proc in FETCH_PARAMS:
+                return f"{target}.{FETCH_PARAMS[proc]}"
+            key = f"http{list(FETCH_BINDINGS).index(proc)}"
+            operation, minimum, maximum = FETCH_BINDINGS[proc]
+            fn = f"{target}.{operation}"
+            expression = fn if operation in SUSPENDING else f"(k,...args)=>new $bounce(k,[{fn}(...args)])"
+            used[key] = f"$checked(({expression}),{minimum},{maximum},1)"
+            return "$" + key
         if proc in FUTURE_OPERATIONS:
             if not asynchronous:
                 raise NeedsAsync
@@ -431,12 +459,13 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
                 if v in slots:
                     return slots[v]
                 if (original.get(v) not in PROCEDURES and original.get(v) not in FFI_PROCEDURES
-                        and original.get(v) not in FUTURE_OPERATIONS):
+                        and original.get(v) not in FUTURE_OPERATIONS
+                        and original.get(v) not in TARGET_PROCEDURES):
                     raise NotImplementedError(f"JavaScript macro reference: {v}")
                 return procedure(original[v])
             case ir.GlobalRef(module=None, name=v) if v not in globals_ and (
                     bindings.get(v) in PROCEDURES or bindings.get(v) in FFI_PROCEDURES
-                    or bindings.get(v) in FUTURE_OPERATIONS):
+                    or bindings.get(v) in FUTURE_OPERATIONS or bindings.get(v) in TARGET_PROCEDURES):
                 return procedure(bindings[v])
             case ir.LocalRef(variable=v):
                 return name(v)
@@ -531,7 +560,8 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
                 exports[public] = compiler.module.macros[internal]
             elif internal in external:
                 exports[public] = external[internal]
-            elif bindings.get(internal) in FFI_PROCEDURES or bindings.get(internal) in FUTURE_OPERATIONS:
+            elif (bindings.get(internal) in FFI_PROCEDURES or bindings.get(internal) in FUTURE_OPERATIONS
+                  or bindings.get(internal) in TARGET_PROCEDURES):
                 exports[public] = procedure(bindings[internal])
             else:
                 raise NotImplementedError(f"unsupported library export: {public}")

@@ -85,6 +85,52 @@ as the comparison baseline.
   request blocks until the whole body has arrived. Live cancellation and
   nonzero timed signals are not supported by this browser adapter.
 
+### Standalone JavaScript target
+
+The same `(ocotillo fetch)` and `(srfi 291)` bindings work in compiled ES
+modules. Both `fetch` and body consumers suspend transparently using the
+shared asynchronous CPS driver; the host's native Fetch API performs the
+HTTP exchange. They can be used in ordinary procedures or in SRFI 290
+futures. Request URLs still require an absolute HTTP(S) URL.
+
+```scheme
+(import (scheme base) (ocotillo fetch) (ocotillo futures))
+
+(define (load-data url)
+  (response-json (fetch url)))
+
+(await (async (load-data "https://example.com/data")))
+```
+
+- Request, response, headers, abort controller/signal and form data/file
+  records remain Scheme-owned. String, bytevector and multipart uploads
+  are snapshotted; native multipart serialization is used. Buffered
+  consumers support text, bytevectors, JSON and form data, with one-shot
+  body ownership, cloning, abort and decoded response-size limits.
+- JSON uses SRFI 180's Scheme representation (symbol-keyed alists,
+  vectors, exact integers and the symbol `null`), including duplicate
+  object keys and error predicates and dynamic decoder limits. The
+  general SRFI 180 port/generator/writer interface is not implemented by
+  this target.
+- Binary input ports are not yet implemented by the JavaScript target.
+  Nonempty `request-body` and `response-body` port access and port uploads
+  raise explicit errors; a null body returns `#f`. Buffered consumers
+  do not block the browser while reading.
+- The host controls HTTP policy, redirects, framing, cookies and caching.
+  Browser CORS and response-header exposure restrictions still apply.
+  Fetched headers preserve only the values exposed by native Headers;
+  coalesced repeated fields cannot be recovered (Node's visible
+  Set-Cookie values are preserved when available). Explicit transport
+  headers which browsers cannot set are rejected.
+- Native follow mode uses the host redirect limit of 20; a different
+  limit in follow mode raises a Fetch error rather than being ignored.
+  Manual redirects work when the host exposes a response; an opaque
+  redirect response in a browser raises a Fetch error instead of
+  returning invented status or header values.
+- Abort timeout arguments are seconds; durations outside the native
+  timer range are rejected. Abort of an HTTP request is separate from
+  cancelling a Scheme future or a worker.
+
 ### Request options
 
 Both constructors take a proper association list with symbol keys.
