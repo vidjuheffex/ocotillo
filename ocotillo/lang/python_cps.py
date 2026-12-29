@@ -91,6 +91,22 @@ class _Saved:
         return _drive(dynamic.jump(self.path, step) if self.path else step)
 
 
+@dataclass(frozen=True, slots=True)
+class _Pending:
+    operator: object
+    operands: tuple
+    parent: object
+
+    def __call__(self, value):
+        if self.operator is operator.add:
+            for left in reversed(self.operands):
+                value = left + value
+        else:
+            for left in reversed(self.operands):
+                value = self.operator(left, value)
+        return self.parent, (value,)
+
+
 def _receive(consumer, k):
     def receive(result):
         items = result.items if isinstance(result, control_runtime.Values) else (result,)
@@ -158,7 +174,7 @@ _BY_ID = {id(value): op for op, value in _CONTROL.items()}
 def _compile(plan, globals_, fixed, compact):
     """Emit Python blocks. Inline administrative joins, retaining real return
     points as immutable frames or reusable Python closures. Only mutable locations need boxes.
-    All generated identifiers are internal. Constants stay in the pool.
+    All generated identifiers are internal. Nontrivial constants stay in the pool.
     """
     names = {}
     aliases = {}
@@ -213,11 +229,8 @@ def _compile(plan, globals_, fixed, compact):
                         lines.append(f"{indent}    {name(param)} = [{name(param)}]")
                 block(body, indent + "    ")
                 return fn
-            case cps.Join(parameter=v, body=cps.Resume(
-                continuation=cps.Temp() as k,
-                value=cps.Primitive(operator=op, operands=(left, right)),
-            )) if (compact and op in _BINARY and right == v and left != v
-                   and isinstance(left, cps.Temp) and k != v):
+            case cps.Join() if compact and (binary := cps.binary_return(node)):
+                op, left, k = binary
                 # The left operand has already been evaluated. Save its value,
                 # not its location, exactly as the general join would do.
                 operation = "op_" + _BINARY[op].__name__
@@ -239,16 +252,40 @@ def _compile(plan, globals_, fixed, compact):
             return atom(item, indent)
 
         match node:
+            case cps.FoldLoop(operator=op, parts=parts):
+                namespace.update(packed=_Pending, operation=_BINARY[op])
+                lines.append(f"{indent}pending = []")
+                lines.append(f"{indent}while True:")
+                for part in parts:
+                    aliases[part.parameters[0]] = name(plan.parameters[0])
+                    block(part.body, indent + "    ")
+            case cps.Push(left, parameters, args):
+                lines.append(f"{indent}pending.append({get(left)})")
+                if parameters:
+                    params = ", ".join(map(name, parameters))
+                    values = ", ".join(map(get, args))
+                    lines.append(f"{indent}{params} = {values}")
+            case cps.Finish(value):
+                lines.append(f"{indent}result = {get(value)}")
+                lines.append(f"{indent}for left in reversed(pending):")
+                lines.append(f"{indent}    result = left {plan.body.operator} result")
+                lines.append(f"{indent}return {name(plan.parameters[0])}, (result,)")
+            case cps.Spill(body):
+                k = name(plan.parameters[0])
+                lines.append(f"{indent}if pending:")
+                lines.append(f"{indent}    {k} = packed(operation, tuple(pending), {k})")
+                block(body, indent)
             case cps.Resume(continuation=cps.Join(parameter=v, body=body), value=value):
                 # Do not defer a mutable read across a later operand or a capture.
-                if isinstance(value, (cps.Temp, ir.Const)) or (
+                if isinstance(value, ir.GlobalRef) and value.name in fixed:
+                    known.add(v)
+                    aliases[v] = get(value)
+                elif isinstance(value, (cps.Temp, ir.Const)) or (
                     isinstance(value, ir.LocalRef) and not value.variable.assigned
                 ):
                     aliases[v] = get(value)
                 else:
                     lines.append(f"{indent}{name(v)} = {get(value)}")
-                if isinstance(value, ir.GlobalRef) and value.name in fixed:
-                    known.add(v)
                 if compact and isinstance(value, ir.LocalRef) and value.variable in tags:
                     known.add(v)
                 block(body, indent)
@@ -257,6 +294,10 @@ def _compile(plan, globals_, fixed, compact):
             case cps.Branch(test=test, yes=yes, no=no):
                 lines.append(f"{indent}if {get(test)} is not False:")
                 block(yes, indent + "    ")
+                if isinstance(plan.body, cps.FoldLoop):
+                    # A push falls through to the next part of the loop.
+                    lines.append(f"{indent}else:")
+                    indent += "    "
                 block(no, indent)
             case cps.Store(location=v, value=value, continuation=k):
                 lines.append(f"{indent}{location(v)} = {get(value)}")
@@ -309,7 +350,7 @@ class _RecordingEmitter(Emitter):
         return statements
 
 
-def compile_module(source, *, regions=True, compact=True):
+def compile_module(source, *, regions=True, compact=True, loops=True):
     """Closed definitions with direct-only initializers. Select after linking."""
     compiler = Compiler()
     compiler.bootstrap()
@@ -350,8 +391,10 @@ def compile_module(source, *, regions=True, compact=True):
                 return _BY_ID.get(id(getattr(control_runtime, attr, None)))
         return None
 
-    for name in selected:
-        plan = cps.lower(definitions[name], resolve)
+    plans = {name: cps.lower(definitions[name], resolve) for name in selected}
+    if compact and loops:
+        plans = cps.fold_loops(plans, fixed)
+    for name, plan in plans.items():
         env[name] = _compile(plan, env, fixed, compact)
         env[name].direct = direct.get(name)
     return env, selected

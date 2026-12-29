@@ -1,4 +1,4 @@
-"""Control for order, GC and baseline variance in the map/fold comparison."""
+"""Control for order, GC and baseline variance in direct workloads."""
 
 import gc
 import platform
@@ -6,24 +6,25 @@ import runpy
 from random import Random
 from statistics import median, quantiles
 from time import perf_counter_ns, process_time_ns
+from types import FunctionType
 
 from benchmarks.shared_cps.compare import CAPTURE, WORK, compile_module, direct
 
-SOURCE = (WORK / "mapfold.scm").read_text()
-EXPECTED = runpy.run_path(str(WORK / "mapfold.py"))["EXPECTED"]
 PAIRS = (("control", 0, 1), ("alone", 0, 2), ("mixed", 3, 4))
 
 
-def procedures():
+def procedures(source):
     envs = []
     for build, extra in ((direct, ""), (direct, ""), (compile_module, ""),
                          (direct, CAPTURE), (compile_module, CAPTURE)):
-        env, routes = build(SOURCE + extra)
+        env, routes = build(source + extra)
         if routes != ({"capture"} if extra and build is compile_module else set()):
             raise AssertionError(routes)
         envs.append(env)
     # A trampoline's own code equality says nothing about its wrapped body.
-    for key in ("count__up", "fold", "compose", "run"):
+    for key, fn in envs[0].items():
+        if not isinstance(fn, FunctionType) or getattr(fn, "_scheme_raw", fn).__globals__ is not envs[0]:
+            continue
         functions = [env[key] for env in envs]
         for raw in (False, True):
             codes = [getattr(f, "_scheme_raw", f).__code__ if raw else f.__code__
@@ -33,28 +34,31 @@ def procedures():
     return [env["run"] for env in envs]
 
 
-def measure(fn):
+def measure(fn, expected):
     wall = perf_counter_ns()
     cpu = process_time_ns()
     value = fn()
     cpu = process_time_ns() - cpu
     wall = perf_counter_ns() - wall
-    if value != EXPECTED:
+    if value != expected:
         raise AssertionError(value)
     return wall, cpu
 
 
-def compare(blocks=40):
+def compare(blocks=40, *, workload="mapfold", gc_modes=(True, False)):
+    print("workload", workload, "blocks", blocks)
+    source = (WORK / f"{workload}.scm").read_text()
+    expected = runpy.run_path(str(WORK / f"{workload}.py"))["EXPECTED"]
     rng = Random(184)
-    functions = procedures()
+    functions = procedures(source)
     order = list(range(len(functions)))
     for _ in range(4):
         for fn in functions:
-            measure(fn)
+            measure(fn, expected)
     # Mirror each permutation to balance drift within the block. Pair both
     # clocks on precisely the same work. GC-off is diagnostic only.
     initially_enabled = gc.isenabled()
-    for enabled in (True, False):
+    for enabled in gc_modes:
         gc.collect()
         if enabled:
             gc.enable()
@@ -68,7 +72,7 @@ def compare(blocks=40):
                 totals = [[0, 0] for _ in functions]
                 for i in order + order[::-1]:
                     before = sum(g["collections"] for g in gc.get_stats())
-                    wall, cpu = measure(functions[i])
+                    wall, cpu = measure(functions[i], expected)
                     collections[i] += sum(g["collections"] for g in gc.get_stats()) - before
                     totals[i][0] += wall
                     totals[i][1] += cpu

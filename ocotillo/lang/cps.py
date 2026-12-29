@@ -177,8 +177,9 @@ class Primitive:
     operands: tuple
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, eq=False, slots=True)
 class Temp:
+    """Identity is lexical. Separate procedures can reuse the same index."""
     index: int
 
 
@@ -279,6 +280,114 @@ def lower(procedure, resolve):
     if not isinstance(procedure, ir.Lambda) or procedure.keywords:
         raise NotImplementedError("CPS requires a positional procedure")
     return function(procedure.parameters, procedure.body, rest=procedure.rest)
+
+
+@dataclass(frozen=True, slots=True)
+class FoldLoop:
+    """One traversal pushes operands, then unwinds them in reverse order."""
+    operator: str
+    parts: tuple
+
+
+@dataclass(frozen=True, slots=True)
+class Push:
+    left: Temp
+    parameters: tuple
+    operands: tuple
+
+
+@dataclass(frozen=True, slots=True)
+class Finish:
+    value: object
+
+
+@dataclass(frozen=True, slots=True)
+class Spill:
+    body: object
+
+
+def binary_return(join):
+    """Recognize an evaluated left operand awaiting a call's result."""
+    match join:
+        case Join(parameter=v, body=Resume(
+            continuation=Temp() as k,
+            value=Primitive(operator=op, operands=(Temp() as left, right)),
+        )) if right is v and left is not v and k is not v:
+            return op, left, k
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class _FoldLink:
+    target: str
+    operator: str
+    part: Function
+
+
+def _fold_link(fn, plans, fixed):
+    # Never reuse a mutable parameter cell or run past closure creation.
+    if fn.rest or any(v.assigned for v in fn.parameters[1:]):
+        return None
+    returns = {fn.parameters[0]}
+    targets = {}
+    edges = []
+
+    def visit(node):
+        match node:
+            case Resume(continuation=Join(parameter=v, body=body), value=x) if isinstance(
+                x, (ir.Const, ir.LocalRef, ir.GlobalRef, Control, Temp, Primitive)
+            ):
+                if isinstance(x, Temp) and x in returns:
+                    returns.add(v)
+                if isinstance(x, ir.GlobalRef) and x.module is None and x.name in fixed:
+                    targets[v] = x.name
+                return Resume(Join(v, visit(body)), x)
+            case Store(location=loc, value=x, continuation=Join(parameter=v, body=body)):
+                return Store(loc, x, Join(v, visit(body)))
+            case Branch(test, yes, no):
+                return Branch(test, visit(yes), visit(no))
+            case Transfer(Temp() as callee, k, args) if callee in targets:
+                result = binary_return(k)
+                target = targets[callee]
+                params = plans[target].parameters[1:]
+                if result is not None and len(args) == len(params):
+                    op, left, parent = result
+                    if parent in returns:
+                        edges.append((target, op))
+                        return Push(left, params, args)
+            case Resume(Temp() as k, value) if k in returns:
+                return Finish(value)
+        # A capture, unknown call or more complex join leaves this loop.
+        # The ordinary CPS graph already describes everything left to do.
+        return Spill(node)
+
+    body = visit(fn.body)
+    if len(edges) != 1:
+        return None
+    target, op = edges[0]
+    return _FoldLink(target, op, Function(fn.parameters, body))
+
+
+def fold_loops(plans, fixed):
+    """Fuse self recursion and two-member cycles with one uniform return op.
+
+    Each part has exactly one edge that falls through to the next part.
+    Other paths end the loop. Limit duplication to one sibling per entry.
+    """
+    links = {name: _fold_link(plans[name], plans, fixed) for name in fixed}
+    result = plans.copy()
+    for name, link in links.items():
+        if link is None:
+            continue
+        sibling = links[link.target]
+        if link.target == name:
+            parts = (link.part,)
+        elif sibling and sibling.target == name and sibling.operator == link.operator:
+            parts = (link.part, sibling.part)
+        else:
+            continue
+        result[name] = Function(link.part.parameters, FoldLoop(link.operator, parts))
+    return result
 
 
 class _Unproven(Exception):

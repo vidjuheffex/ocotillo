@@ -8,6 +8,130 @@ from ocotillo.runtime.control_runtime import ContinuationError
 
 
 class SharedControl(unittest.TestCase):
+    def test_repeated_capture_after_loop_exit(self):
+        env, _ = compile_module("""
+          (define a #f)
+          (define b #f)
+          (define (walk n)
+            (if (= n 0)
+                (+ (call/cc (lambda (k) (set! a k) 2))
+                   (call/cc (lambda (k) (set! b k) 3)))
+                (- n (walk (- n 1)))))""")
+        self.assertEqual(env["walk"](3), -3)
+        first, second = env["a"], env["b"]
+        # Each visit through the first point replaces b. The earlier b retains
+        # its own left addend and the same pending subtraction chain.
+        self.assertEqual(first(20), -21)
+        self.assertEqual(second(30), -30)
+        self.assertEqual(env["b"](30), -48)
+        self.assertEqual(first(200), -201)
+        self.assertEqual(second(30), -30)
+        self.assertEqual(env["b"](300), -498)
+
+    def test_loop_eligibility(self):
+        from unittest.mock import patch
+
+        from benchmarks.shared_cps.compare import COLD, RECURSIVE_CAPTURE
+        from ocotillo.lang import cps, python_cps
+
+        def optimized(source, **options):
+            with patch.object(python_cps, "_compile", wraps=python_cps._compile) as emit:
+                compile_module(source, regions=False, **options)
+            return sum(isinstance(call.args[0].body, cps.FoldLoop) for call in emit.call_args_list)
+
+        self.assertEqual(optimized(COLD), 2)
+        self.assertEqual(optimized(RECURSIVE_CAPTURE), 1)
+        self.assertEqual(optimized(COLD, loops=False), 0)
+        self.assertEqual(optimized(COLD, compact=False), 0)
+        self.assertEqual(optimized(COLD.replace("(+ n (right", "(- n (right")), 0)
+        self.assertEqual(optimized(COLD + "(define (replace x) (set! left x))"), 0)
+        self.assertEqual(optimized(RECURSIVE_CAPTURE.replace(
+            "(set! visits", "(set! n n) (set! visits")), 0)
+        self.assertEqual(optimized(RECURSIVE_CAPTURE.replace(
+            "(walk (- n 1))", "(walk (- n 1) n)")), 0)
+
+    def test_mutual_loop_spills_into_dynamic_extent(self):
+        env, _ = compile_module("""
+          (define saved #f)
+          (define visits 0)
+          (define p (make-parameter 0))
+          (define (left n acc)
+            (set! visits (+ visits 1))
+            (if (= n 0)
+                (parameterize ((p 17))
+                  (+ (p) (call/cc (lambda (k) (set! saved k) 8))))
+                (- acc (right (- n 1) acc n))))
+          (define (right n x y)
+            (set! visits (+ visits 1))
+            (if (= n 0)
+                (call/cc (lambda (k) (set! saved k) 1))
+                (- y (left (- n 1) (+ x 2)))))""", regions=False)
+        result = Compiler(env).evaluate_source("""
+          (import (srfi 64))
+          (test-begin "pending return operands")
+          (define runner (test-runner-current))
+          (test-equal 44 (left 2 21))
+          (define even-return saved)
+          (test-equal 40 (left 3 21))
+          (test-equal 34 (saved 7))
+          (test-equal 43 (even-return 7))
+          (test-equal 26 (even-return -10))
+          (test-equal 7 visits)
+          (test-equal 0 (p))
+          (test-end "pending return operands")
+          (test-runner-fail-count runner)""", "<fold-loops>")
+        self.assertEqual(result, 0)
+
+    def test_loop_freezes_reads_and_preserves_association(self):
+        for loops in (False, True):
+            env, _ = compile_module("""
+              (define saved #f)
+              (define state 10)
+              (define (walk n)
+                (if (= n 0) (call/cc (lambda (k) (set! saved k) 2))
+                    (- state (walk (begin (set! state (+ state 1)) (- n 1))))))""",
+                                    regions=False, loops=loops)
+            # 10 - (11 - (12 - 2)). Each read precedes its corresponding store.
+            self.assertEqual(env["walk"](3), 9)
+            self.assertEqual(env["saved"](5), 6)
+            self.assertEqual(env["saved"](10), 1)
+            self.assertEqual(env["state"], 13)
+
+    def test_loop_stops_at_closure_creation(self):
+        env, _ = compile_module("""
+          (define saved #f)
+          (define first #f)
+          (define (walk n)
+            (set! first (if first first (lambda () n)))
+            (if (= n 0) (call/cc (lambda (k) (set! saved k) 1))
+                (+ n (walk (- n 1)))))""")
+        self.assertEqual(env["walk"](3), 7)
+        self.assertEqual(env["first"](), 3)
+        self.assertEqual(env["saved"](10), 16)
+
+    def test_loop_matches_compact_cps(self):
+        from benchmarks.shared_cps.compare import COLD
+
+        for op in ("+", "-", "*", "=", "<", ">", "<=", ">="):
+            source = COLD.split("(define (run)")[0].replace("(+ n", f"({op} n")
+            # Step by two to exercise both normal completion and a capture
+            # after a variable number of iterations.
+            source = source.replace("(- n 1)", "(- n 2)").replace(
+                "(= n 0)", "(< n 1)")
+            plain, fused = [compile_module(source, regions=False, loops=enabled)[0]
+                            for enabled in (False, True)]
+            # Comparisons produce booleans, so only feed numeric results
+            # into a single comparison. Arithmetic can nest arbitrarily.
+            stop = 67 if op in ("+", "-", "*") else 3
+            for start in ("left", "right"):
+                for n in range(-2, stop):
+                    prior = plain["saved"], fused["saved"]
+                    self.assertEqual(plain[start](n), fused[start](n))
+                    self.assertEqual(plain["saved"] is prior[0], fused["saved"] is prior[1])
+                    if plain["saved"] is not prior[0]:
+                        for value in (-1, 0, 7):
+                            self.assertEqual(plain["saved"](value), fused["saved"](value))
+
     def test_escaping_named_let_carries_receiver(self):
         env, routes = compile_module("""
           (define (run)

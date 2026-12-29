@@ -50,6 +50,29 @@ left value and parent in an immutable tuple. The driver walks this chain using
 a local cursor. Each invocation starts at the saved head. Other joins still
 use generated closures. Saved continuations deliver zero or more values to their original consumer.
 
+### Recursive calls with a pending binary operation
+
+After lowering, `cps.fold_loops` recognizes a self call or two mutually
+recursive procedures where each recursive return applies the same binary
+operation to an already evaluated left operand. Each part of the loop has
+one eligible edge. The shared graph says when to push an operand, finish
+normally, or preserve the pending operands and leave the loop for ordinary
+CPS. For example, subtracting on return computes `a - (b - (c - x))` in its
+original order. The pass never assumes associativity.
+
+Python emits a loop with a private list. On ordinary completion it consumes
+the list in reverse order. Before control can escape it freezes the operands
+in a tuple linked to the original return point. Resuming uses a fresh cursor.
+The optimization preserves one operand per outstanding call, so space is
+still linear in the number of pending operations.
+
+The pass requires fixed bindings and checks arity. It excludes rest
+parameters, assigned parameters and mixed operators within a cycle. A
+closure, unknown call or complex join ends the loop before that expression
+runs. Inlining at most one sibling bounds code duplication. Use `loops=False`
+to isolate the effect with compact frames still enabled. `regions=False`
+continues to disable the direct-region guard independently.
+
 ### Dynamic extents
 
 The driver creates dynamic state on demand. Captures retain a path of wind,
@@ -100,114 +123,105 @@ branch's return point once. There are three integration requirements.
 
 ## Measured cost
 
-Linux x86-64, CPython 3.14.11, CPU 4. Each figure is the median of three
-process medians. See [timings, controls and profiles](optimized.txt).
-The earlier [wall](results.txt) and [CPU](cpu.txt) runs used b6f298a.
+Linux x86-64, CPython 3.14.11, CPU 4. Ratios are medians of three process
+medians of paired samples. [Current results and profiles](loops.txt)
+include both the standard comparison and the additional controls. For
+history see [5fe6b12](optimized.txt) and the [wall](results.txt) and
+[CPU](cpu.txt) measurements at b6f298a.
 
-The standard comparison alternates stock and experimental execution,
-checks four warmups and measures 24 paired calls per process. Ratios
-are selected time divided by stock time, excluding module load. Mixed
-appends an unrelated capturing procedure to both variants. The budgets
-remain **+2% standalone, +5% mixed and +10% escape-only**.
+### Standard comparison
+
+Stock and experimental execution alternate, with four warmups and 24
+measured pairs per process. Ratios divide selected time by stock time
+and exclude module load. Mixed appends an unrelated capturing procedure
+to both variants. Budgets remain **+2% standalone, +5% mixed and +10%
+escape-only**. Bold entries exceed their budget.
 
 | Workload | Alone | Mixed |
 | --- | ---: | ---: |
-| Fibonacci | 1.0045 | 1.0064 |
-| Self tail calls | 0.9678 | 0.9180 |
-| Sieve | 0.9947 | 1.0160 |
-| Closures | **1.0209** | 1.0461 |
-| Callbacks | 0.8489 | 0.8559 |
-| Map and fold | 1.0121 | 1.0449 |
-| Escape-only search | 1.0016 | 1.0111 |
+| Fibonacci | 0.9862 | 0.9843 |
+| Self tail calls | 0.9476 | **1.0659** |
+| Sieve | 0.9736 | **1.0728** |
+| Closures | 0.9875 | 0.9996 |
+| Callbacks | **1.0774** | **1.0911** |
+| Map and fold | 0.9817 | 0.9886 |
+| Escape-only search | 0.9833 | 0.9422 |
 
-Standalone closures missed by 0.09 percentage points. All mixed and
-escape-only medians passed. The focused tests verify equal stock code
-objects for direct Scheme bodies, including wrapped procedures, in all
-14 cases. Equal code does not establish a timing guarantee.
+The guarded recursive workload measured 1.0048× stock. Forcing CPS on
+the same workload measured 2.8022× stock, previously 5.9181×. This
+workload does 500 depth-12 walks and never takes its capture branch.
+A shallow resume measured 1.01 µs. Re-entry through a parameter, wind
+hooks and a continuable raise took 14.55 µs, including the Scheme work.
 
-### Map/fold investigation
+### Isolating loop formation
 
-On b6f298a the earlier standalone ratios were 1.061 wall and 1.067 CPU.
-The additional diagnostic compiles two stock copies, an experimental copy,
-and the mixed pair. Each of 40 blocks shuffles the five procedures, then
-runs them again in reverse order. Both clocks measure the same calls.
-The table shows wall ratios. GC-off is diagnostic only.
+The paired experiment disables direct regions in both variants. The only
+difference is `loops=False` versus `loops=True`. It checks the value and
+visit counter after each batch. Walk captures at depth zero. Resume
+invokes the same saved continuation repeatedly without replaying the walk.
+Columns show median microseconds. The last column uses individual paired
+ratios, which can differ from dividing the two time columns.
 
-| Version | GC | Stock / stock | Alone | Mixed |
-| --- | --- | ---: | ---: | ---: |
-| b6f298a | on | 1.0736 | 0.9723 | 0.9377 |
-| b6f298a | off | 1.0147 | 1.0148 | 0.9818 |
-| Updated | on | 0.9741 | 0.9740 | 0.9672 |
-| Updated | off | 0.9997 | 0.9865 | 1.0078 |
+| Workload | Compact CPS | With loops | Paired ratio |
+| --- | ---: | ---: | ---: |
+| Forced recursion | 1,404.59 | 833.04 | 0.5882 |
+| Walk and capture, depth 12 | 4.02 | 4.80 | 0.9983 |
+| Resume, depth 12 | 0.64 | 0.52 | 0.7768 |
+| Walk and capture, depth 100 | 26.08 | 19.04 | 0.6598 |
+| Resume, depth 100 | 6.14 | 1.99 | 0.4079 |
 
-Even the two stock copies differed by more than the budget. Collections
-were closely balanced (1,520–1,522 per variant for 80 timed calls).
-Disabling GC reduced the spread in several runs. The earlier penalty
-did not reproduce consistently, including on the original code. No
-map/fold runtime change is justified by these data. Repeat on a quiet,
-dedicated host before claiming a 2% margin. Keep the standard comparison
-as the gate.
+The shallow walk was inconclusive. Process-level ratios ranged from
+0.8671 to 1.1056. The forced workload and depth-100 resumes improved in
+all three processes. In the separate cProfile run, generated `f0` calls
+fell from 6,501 to 501 per forced workload. The 6,000 replaced calls
+became list appends. The driver still dispatches the outer loop and
+its joins.
 
-### Forced CPS and dynamic restoration
+At depth 10,000, median traced allocations still live after capture fell
+from 1,022,936 to 391,320 bytes. Peak traced memory fell from 1,023,256
+to 476,576 bytes. Tracing starts after compilation and stops before
+checking re-entry. These figures include operands and the returned value,
+and exclude allocations made before tracing.
 
-The guarded cold recursion probe measured 1.0134× stock. Forcing the
-persistent path measured 5.9181× versus the earlier 6.73×. The workload
-does 500 depth-12 walks without taking the capture branch. Each addition
-used to call operator.add through a saved frame. The driver now performs
-that addition inline, with other operators still dispatched normally.
-Generated calls pass segment depth positionally, and use constants for
-small exact integers and prebound frame operators.
+### Direct-path controls
 
-Separate profiling runs alternate checkouts and time **without** cProfile.
-The instrumented phase counts calls and ranks self time separately. Raw
-entries are summed before grouping because generated functions can have
-the same name and line number. Each forced invocation dropped from 13,505
-to 7,505 profiled calls. The 6,501 generated procedure entries and driver
-still dominate. A dynamic resume dropped from 159 to 120 calls, including
-one path plan instead of seven prefix scans.
+The focused suite checks code equality for direct procedure bodies and
+their trampoline wrappers in all 14 configurations. The four misses
+above did not reproduce in a separate controlled run. This leaves the
+standard budget checks open. Repeat on a quiet host before claiming
+a 2% margin.
 
-| Uninstrumented probe (µs) | b6f298a | Updated |
-| --- | ---: | ---: |
-| Stock cold recursion | 360.54 | 360.83 |
-| Forced cold recursion | 1,913.12 | 1,465.14 |
-| Parameter, wind and continuable raise | 22.84 | 15.25 |
-| Resume through 8 winds | 53.07 | 19.87 |
-| Resume through 64 winds | 690.55 | 184.73 |
-| Resume through 256 winds | 7,654.02 | 595.84 |
+For each affected workload, the diagnostic measures two stock copies,
+one experimental copy and the mixed pair. Each of 40 blocks shuffles
+the five variants and then mirrors that order. Both clocks measure the
+same calls with GC enabled. The table shows wall ratios.
 
-The dynamic probe includes Scheme work and checks the caller's parameter
-after resuming. The wind probes count both hooks on every visit. Absolute
-timings vary across processes. The standard comparison separately measured
-1.15 µs for a shallow saved location and 15.78 µs for dynamic re-entry.
+| Workload | Stock / stock | Alone | Mixed |
+| --- | ---: | ---: | ---: |
+| Callbacks | 0.9993 | 0.9951 | 0.9851 |
+| Sieve | 0.9927 | 1.0016 | 0.9993 |
+| Self tail calls | 1.0155 | 1.0098 | 1.0059 |
 
-### Actual recursive capture
-
-The walk saves a continuation at zero and completes pending additions.
-Each resume checks that the visit counter stays fixed. Both implementations
-use persistent CPS. Each process alternates 24 timed pairs of 200 calls
-after two warmup pairs. Times are microseconds per operation.
-
-| Operation | Depth | Closure CPS | Compact CPS | Paired ratio |
-| --- | ---: | ---: | ---: | ---: |
-| Walk and capture | 12 | 11.98 | 5.37 | 0.469 |
-| Resume | 12 | 2.73 | 0.72 | 0.370 |
-| Walk and capture | 100 | 85.19 | 34.82 | 0.395 |
-| Resume | 100 | 23.20 | 8.23 | 0.352 |
+Earlier map/fold misses also varied across runs, including between two
+stock copies. The default map/fold diagnostic additionally runs with GC
+disabled to help identify collection effects.
 
 ### Reproduction
 
-Run from the updated checkout. Set BASE to a checkout of b6f298a.
-Use an available CPU in place of 4 if necessary. Each diagnostic script
-loads the compiler and standard workloads from the chosen checkout.
+Run from the updated checkout, substituting an available CPU for 4.
+Profiling and allocation tracing are separate from the timed samples.
 
 ```sh
 for i in 1 2 3; do
+    taskset -c 4 python3.14 -m benchmarks.shared_cps.fold_loops
     taskset -c 4 python3.14 -m benchmarks.shared_cps.compare
-    for root in "$BASE" "$PWD"; do
-        PYTHONPATH="$root" taskset -c 4 python3.14 benchmarks/shared_cps/mapfold.py
-        PYTHONPATH="$root" taskset -c 4 python3.14 benchmarks/shared_cps/profile_cps.py
-    done
+    taskset -c 4 python3.14 - <<'PYTHON'
+from benchmarks.shared_cps.mapfold import compare
+for name in ("callbacks", "sieve", "selftail"):
+    compare(workload=name, gc_modes=(True,))
+PYTHON
 done
+taskset -c 4 python3.14 -m benchmarks.shared_cps.profile_cps
 ```
 
 ## Boundaries
