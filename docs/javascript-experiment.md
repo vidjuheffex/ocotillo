@@ -243,12 +243,81 @@ trampoline. A CPS callback is a new JavaScript invocation with its own dynamic
 control scope, so it cannot restore an earlier callback's or caller's
 continuation, parameter bindings, or exception handlers. A continuation
 captured and invoked inside one callback retains ordinary supported Scheme
-behavior. Promise/await integration and dynamic module loading remain unsupported.
+behavior. Dynamic module loading remains unsupported. A callback that suspends
+returns a native Promise; a synchronous callback still returns immediately.
 
 The FFI is emitted only when used. Foreign operations that return Numbers
 select the wider numeric runtime. The virtual target-only libraries are
 not installed as Python libraries, and are not yet discoverable by the
 Python language server or cond-expand library tests.
+
+## Futures and native Promises
+
+The JavaScript target implements the same `(srfi 290)` and
+`(ocotillo futures)` interfaces as the desktop, on the native JavaScript
+event loop. Use ordinary Scheme `async`, `await`, `touch`, `await-all`,
+eager and lazy futures, polling and readiness notification.
+
+```scheme
+(import (scheme base) (srfi 290) (ocotillo javascript))
+
+(define (fetch-text url)
+  (let ((response (await (promise->future
+                    (js-call (js-global "fetch") url)))))
+    (await (promise->future (.text response)))))
+
+(define job (async (fetch-text "/data")))
+(await job)
+```
+
+`promise->future` converts an opaque native Promise or thenable to an eager
+Scheme future. Fulfillment uses the normal FFI scalar conversion; rejection
+raises the converted original reason when touched. For example a rejected
+native Error remains an opaque JavaScript object whose `message` can be read
+with `attribute-ref` or dot syntax.
+
+`future->promise` starts a Scheme future if necessary and returns an opaque
+native Promise for passing to a host API. It applies the normal FFI
+conversion to a single successful value, or rejects with the Scheme raised
+value (unwrapping an opaque native reason). Zero and multiple values
+require an explicit Scheme representation before crossing this boundary.
+There is no implicit Promise assimilation in Scheme or implicit waiting
+when returning a future.
+
+The future operations use the JavaScript event loop, not web workers:
+`spawn` and `make-eager-future` schedule cooperative tasks, not CPU-parallel
+work. A long synchronous Scheme computation can still block the event loop.
+Lazy futures capture parameter bindings at creation, and start at first
+demand. Completed values, including multiple values and failures, are
+retained. `future-on-ready!` schedules a one-shot observer without starting
+a lazy future and returns a withdrawal procedure. `touch` and `await`
+accept the same optional timeout thunk and nonnegative numeric seconds as
+desktop futures; absolute SRFI 18 time objects and durations beyond the
+host timer's range are unsupported. Timeout does not cancel the underlying
+future or Promise.
+
+A suspension retains the current logical invocation, parameter cells,
+exception handlers and dynamic-wind extent. It does not run entry or exit
+hooks merely because the event loop runs another task. A continuation
+captured within a task can be reused after an await in that task; jumping
+to a continuation owned by another task or host invocation remains an
+explicit boundary error. New tasks inherit parameter bindings, not the
+caller's exception handlers or continuations.
+
+When a future operation is referenced, the linked program selects the
+suspensible CPS driver. Native ES module initialization uses top-level
+await to complete suspended library and program initializers in order.
+An exported procedure or native callback returns a native Promise **only
+if it suspends**. JavaScript callers can use `await` on either result.
+Named exports still use the Scheme value representation rather than
+automatically marshalling host arguments. The synchronous CPS driver and
+direct arithmetic-only modules remain unchanged; unused future imports
+add no runtime. Ordinary Scheme futures do not require the FFI.
+
+The standalone target does not yet implement desktop scheduler adapters,
+executors, SRFI 18 threads, or the Python-backed `(ocotillo fetch)` library.
+Use the host's native Fetch API via the Promise adapter as above. The
+browser REPL's Pyodide/JSPI implementation is a separate target.
 
 ## Control and numbers
 

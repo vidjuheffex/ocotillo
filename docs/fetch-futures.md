@@ -299,7 +299,9 @@ behaviors, including credential removal when the origin changes.
 [proposed revision](https://srfi-email.schemers.org/srfi-290/msg/45823341/).
 On desktop, `async` follows the current host scheduler. Without an explicit
 host it uses a running asyncio loop, falling back to SRFI 18 workers.
-The browser REPL uses JSPI. All return the same kind of Scheme future.
+The browser REPL uses JSPI. The standalone [JavaScript compilation target](javascript-experiment.md#futures-and-native-promises)
+implements the same futures interface on the native JavaScript event loop,
+with explicit Promise adapters and no desktop threads.
 
 ### Creating and awaiting futures
 

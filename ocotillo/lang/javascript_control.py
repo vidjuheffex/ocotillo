@@ -20,6 +20,10 @@ PUBLIC = {
 }
 
 
+class NeedsAsync(Exception):
+    """Restart with the suspensible driver for the linked program."""
+
+
 class NeedsContinuations(Exception):
     """Restart emission with a uniform continuation argument across libraries."""
 

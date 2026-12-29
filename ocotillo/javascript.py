@@ -14,10 +14,11 @@ def compile_javascript(source, *, exports=(), libraries=None, library_path=(), f
     program). Named exports select top-level definitions by their Scheme spelling.
     Exported procedures accept the target's Scheme value representations; no
     automatic JavaScript FFI conversions are performed. Explicit native imports
-    are emitted as ES module dependencies.
+    are emitted as ES module dependencies. Programs using futures may suspend
+    during module initialization; exported procedures return native Promises
+    only when their invocation suspends.
     """
-    from ocotillo.lang.javascript import _program
-    from ocotillo.lang.javascript_control import NeedsContinuations
+    from ocotillo.lang.javascript import compile_target
     from ocotillo.libraries import Error as LibraryError
 
     if isinstance(exports, str):
@@ -28,10 +29,7 @@ def compile_javascript(source, *, exports=(), libraries=None, library_path=(), f
     if len(set(exports)) != len(exports):
         raise JavaScriptCompileError("duplicate JavaScript export")
     try:
-        try:
-            return _program(source, libraries, library_path, filename, False, exports)
-        except NeedsContinuations:
-            return _program(source, libraries, library_path, filename, True, exports)
+        return compile_target(source, libraries, library_path, filename, exports)
     except (NotImplementedError, ImportError, SyntaxError, LibraryError) as error:
         raise JavaScriptCompileError(
             f"{filename or '<javascript>'}: JavaScript target: {error}"
