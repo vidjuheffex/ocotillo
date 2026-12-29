@@ -25,7 +25,9 @@ minor number and anything else raises the patch number.
 
 - Add the JavaScript-target-only `(ocotillo javascript)` FFI for static
   ES module imports, native globals, property access, method calls,
-  construction, callbacks, and explicit opaque value conversions.
+  construction, automatic scalar conversions and Scheme callbacks. Share
+  object operation names and dot syntax with the Python FFI; preserve
+  explicit conversions for ambiguous values and opaque native objects.
 
 - Expose the experimental JavaScript target through `compile_javascript`,
   `build_javascript`, and `ocotillo build --target javascript`. Generate

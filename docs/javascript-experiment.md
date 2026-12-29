@@ -103,9 +103,11 @@ unsupported. Avoid conflicting imports and mutation of library bindings.
 ## JavaScript interoperability
 
 The target-only `(ocotillo javascript)` library is an explicit boundary to
-the host. It neither imports Python modules nor changes Scheme's ordinary
-procedure application, truthiness or numeric operations. Its bindings may
-be renamed, prefixed, or imported through Scheme libraries.
+the host. It shares the object operations and dot syntax of
+[`(ocotillo python)`](python.md), and uses ordinary Scheme procedures as
+callbacks. It does not change ordinary Scheme truthiness, procedure
+application or numeric operations. Its bindings support the standard
+import modifiers and re-exports.
 
 ### Native ES modules and globals
 
@@ -114,8 +116,7 @@ be renamed, prefixed, or imported through Scheme libraries.
         (ocotillo javascript)
         (rename (ocotillo javascript |node:path|) (namespace path)))
 
-(js->scheme
-  (js-invoke path "basename" (scheme->js "/tmp/example.scm")))
+(call-method path "basename" "/tmp/example.scm")
 ```
 
 The three-part library name `(ocotillo javascript |module-specifier|)`
@@ -131,50 +132,92 @@ The private expression emitter cannot perform native imports; use
 `js-global` obtains a named property of `globalThis`, raising an error
 for missing globals. Browser and Node globals are host-specific.
 
-### Foreign values and conversion
+### Automatic scalar conversion
 
-Every value obtained through a host operation is an opaque JavaScript
-value, even a JavaScript boolean, Number, BigInt, string, null or undefined.
-Host objects and functions retain their identity. Do not use an opaque
-value as a Scheme number, string, vector or procedure. Convert where the
-boundary is crossed.
+Foreign operations convert arguments, results and callback values at the
+boundary. Inside ordinary Scheme expressions, the same Scheme semantics apply.
+
+| Scheme value | JavaScript representation |
+| --- | --- |
+| Boolean | Boolean |
+| String or character | String snapshot |
+| Safe exact integer | Number |
+| Inexact real | Number |
+| Scheme procedure | Native callback (identity cached) |
+| Opaque host value | Original native value |
+
+A native Boolean, String, Number or BigInt returns as a Scheme boolean,
+string, inexact real or exact integer respectively. A native false value is
+Scheme `#f`. An integral Number remains inexact; use Scheme's numerical
+conversion when an exact result is required. To pass a BigInt explicitly,
+use `scheme->js`; an exact integer outside the safe Number range raises a
+boundary error instead of silently losing precision.
+
+Native objects, arrays, functions, symbols, null and undefined stay opaque.
+Null and undefined are distinct from the Scheme empty list and from each
+other. Scheme lists, vectors, rationals, complex numbers and arbitrary
+Scheme objects do not automatically become host objects; use a deliberate
+conversion. Conversions of containers are shallow. Separate standalone
+modules cannot exchange opaque wrappers without an explicit host interface.
 
 | Procedure | Semantics |
 | --- | --- |
 | `(js-value? x)` | Whether x is an opaque host value |
-| `(scheme->js x)` | Boolean, string, character, exact integer (BigInt), or inexact real (Number) |
-| `(scheme->js-number x)` | Inexact real or safe exact integer to Number; rejects integers outside the safe range |
-| `(js->scheme x)` | Host boolean, string, BigInt (exact) or Number (inexact) |
+| `(scheme->js x)` | Explicit opaque scalar; exact integers become BigInt |
+| `(scheme->js-number x)` | Explicit opaque Number; rejects unsafe exact integers |
+| `(js->scheme x)` | Unwrap an explicit scalar, or return an already-converted scalar |
 | `(js-null)`, `(js-undefined)` | Distinct opaque values |
-| `(js-null? x)`, `(js-undefined? x)` | Test those distinct values |
-| `(js-eq? a b)` | JavaScript Object.is on two foreign values |
-| `(vector->js-array xs)` | Shallow array of explicitly converted foreign values |
-| `(js-array->vector xs)` | Shallow Scheme vector of opaque array elements |
+| `(js-null? x)`, `(js-undefined? x)` | Test those values |
+| `(js-eq? a b)` | Object.is after host conversion |
+| `(vector->js-array xs)` | Shallow native array, converting each element |
+| `(js-array->vector xs)` | Shallow Scheme vector, converting native scalar elements |
 
-No implicit conversion of arbitrary objects, rational numbers, complex
-numbers or cyclic containers is performed. A JavaScript string converts
-to a Scheme string, not a character. Foreign false is not Scheme false;
-convert it before a Scheme conditional. Values produced by separate
-standalone modules cannot be exchanged as opaque wrappers without an
-explicit host-level interface.
-
-### Object operations
+### Shared object operations and dot syntax
 
 | Procedure | Semantics |
 | --- | --- |
-| `(js-ref object name)` | Read property; name is a Scheme string |
-| `(js-set! object name value)` | Write property, return foreign undefined |
-| `(js-call function arg ...)` | Call with undefined receiver |
-| `(js-invoke object name arg ...)` | Call method with original receiver as this |
-| `(js-new constructor arg ...)` | Construct native object |
-| `(js-callback procedure)` | Adapt a Scheme procedure to a native function |
+| `(attribute-ref object name)` | Read property |
+| `(attribute-ref/default object name fallback)` | Read property or return fallback if absent |
+| `(attribute-set! object name value)` | Write property, return native undefined |
+| `(attribute-exists? object name)` | Test property existence (including inherited properties) |
+| `(attribute-delete! object name)` | Delete property or report failure |
+| `(method-ref object name)` | Obtain an opaque bound native function |
+| `(call-method object name arg ...)` | Call method with original receiver as this |
+| `(make-object constructor arg ...)` | Construct native object |
+| `(item-ref object key)` | Read property by string, numeric or native symbol key |
+| `(item-set! object key value)` | Write property by key |
+| `(item-delete! object key)` | Delete property by key |
+| `(js-call function arg ...)` | Call opaque native function with undefined receiver |
+| `(js-callback procedure)` | Explicitly obtain an opaque native callback (normally unnecessary) |
 
-Arguments and property values must already be opaque JavaScript values.
-Operations do not silently accept raw Scheme values. Property names are
-Scheme strings; use a string form for numeric indices. Host operation
-failures include their operation and original message; in CPS mode they
-are delivered to Scheme exception handlers as errors. Loader failures
-are native ES module loader errors.
+Attribute and method names are Scheme strings. The former `js-ref`,
+`js-set!`, `js-invoke` and `js-new` names are aliases for
+`attribute-ref`, `attribute-set!`, `call-method` and `make-object`.
+
+The same compiler binding `dot-syntax` is exported by both host libraries.
+It is local to the importing module, including hygienic macro templates.
+Without it, dotted identifiers are ordinary Scheme identifiers.
+
+```scheme
+(import (scheme base) (ocotillo javascript))
+
+(define document (js-global "document"))
+(define button (.createElement document "button"))
+(set! button.textContent "Click me")
+(.appendChild document.body button)
+(button.setAttribute "title" "Example")
+(node:path..basename "/tmp/example.scm") ; Node only
+```
+
+A dotted method call preserves the receiver. `module..name` emits a static
+ES module import using the module's spelling; for arbitrary specifiers,
+including relative file paths, use the explicit namespace import form above.
+Use `js-call` for a native function held as an opaque value. Import
+`(except (ocotillo javascript) dot-syntax)` to use only the procedures.
+
+Host operation failures include their operation and original message;
+in CPS mode they are delivered to Scheme exception handlers as errors.
+Loader failures are native ES module loader errors.
 
 ### Browser callbacks
 
@@ -182,34 +225,32 @@ are native ES module loader errors.
 (import (scheme base) (ocotillo javascript))
 
 (define document (js-global "document"))
-(define button
-  (js-invoke document "createElement" (scheme->js "button")))
+(define button (.createElement document "button"))
+(set! button.textContent "Click me")
 
-(js-set! button "textContent" (scheme->js "Click me"))
-(js-invoke button "addEventListener" (scheme->js "click")
-  (js-callback
-    (lambda (event)
-      (js-set! button "textContent" (scheme->js "Clicked"))
-      (js-undefined))))
-(js-invoke (js-ref document "body") "appendChild" button)
+(define (clicked event)
+  (set! button.textContent "Clicked"))
+
+(.addEventListener button "click" clicked)
+(.appendChild document.body button)
+;; (.removeEventListener button "click" clicked)
 ```
 
-A callback receives opaque arguments and must return an opaque value
-(including `js-undefined` for a void callback). The same Scheme procedure
-maps to the same native callback, so APIs such as removeEventListener can
-reuse it. The native callback receiver is not supplied as an argument.
-Both direct and CPS callbacks use the corresponding trampoline. A CPS
-callback is a new JavaScript invocation with its own dynamic control
-scope, so it cannot restore an earlier callback's or caller's
+Callback arguments and results follow the same scalar conversion policy;
+Scheme procedures returning an unspecified result return native undefined.
+The same Scheme procedure maps to the same native callback, so APIs such
+as removeEventListener can reuse it. The native callback receiver is not
+supplied as an argument. Both direct and CPS callbacks use the corresponding
+trampoline. A CPS callback is a new JavaScript invocation with its own dynamic
+control scope, so it cannot restore an earlier callback's or caller's
 continuation, parameter bindings, or exception handlers. A continuation
-captured and invoked inside one callback retains ordinary supported
-Scheme behavior. The FFI does not provide await, Promise integration,
-dynamic module loading, or automatic conversion of callback arguments.
+captured and invoked inside one callback retains ordinary supported Scheme
+behavior. Promise/await integration and dynamic module loading remain unsupported.
 
-The FFI is emitted only when used. Explicit conversions to Scheme
-numbers select the wider numeric runtime. The virtual target-only
-libraries are not installed as Python libraries, and are not yet
-discoverable by the Python language server or cond-expand library tests.
+The FFI is emitted only when used. Foreign operations that return Numbers
+select the wider numeric runtime. The virtual target-only libraries are
+not installed as Python libraries, and are not yet discoverable by the
+Python language server or cond-expand library tests.
 
 ## Control and numbers
 
