@@ -359,6 +359,8 @@ def make_api(ordered, comparator_q, ordered_q, hashable_q, type_test,
     def map_to(proc, cmp, mapping):
         return build(empty(cmp), map_items(proc, mapping))
 
+    map_to._scheme_native_callback = True
+
     def map_list(proc, mapping):
         return py_to_list(proc(key, value) for key, value in entries(mapping))
 
@@ -370,6 +372,8 @@ def make_api(ordered, comparator_q, ordered_q, hashable_q, type_test,
         for key, value in entries(mapping):
             seed = proc(key, value, seed)
         return seed
+
+    fold._scheme_fold_entries = entries
 
     def filter_entries(pred, mapping):
         require(mapping)

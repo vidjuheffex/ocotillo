@@ -17,7 +17,9 @@ def main():
         # in the cache, which coverage can trace.
         build = libraries.configure(build_dir=directory).build_dir
         subprocess.run(
-            [sys.executable, "-c", "import ocotillo, ocotillo_fetch, ocotillo_futures"],
+            [sys.executable, "-c",
+             "from ocotillo import libraries\n"
+             "with libraries.compilation_mode(False): import ocotillo_fetch, ocotillo_futures"],
             check=True,
         )
         compiled = [
@@ -43,7 +45,10 @@ def main():
                     test.TEST_DIR / "test_futures.scm",
                     test.TEST_DIR / "test_executors.scm",
                     test.TEST_DIR / "test_ocotillo_fetch.scm",
-                ]
+                ],
+                # Measure the generated files above. The default suite separately
+                # exercises the same programs with live source-library entries.
+                persistent=False,
             )
             boundary = unittest.defaultTestLoader.discover(
                 str(test.TEST_DIR), "test_fetch_transport.py"

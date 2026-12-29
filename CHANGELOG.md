@@ -9,6 +9,37 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve multi-shot callback returns through local aliases and assignments
+  in generated libraries, including nested dynamic bindings and handlers.
+- Reduce generated Python size for persistent libraries. Optional callback
+  helpers compile on their first resumable call and are reused thereafter.
+
+- Preserve the resumer's handler for continuable exceptions in SRFI 158
+  generators compiled with persistent continuations.
+- Avoid extra tail calls through record accessors and delay loading the
+  continuation compiler and binding callback helpers on warm imports.
+
+### Added
+
+- Load standalone Python bytecode from prebuilt library directories when
+  the corresponding generated Python source is absent.
+- Compile programs and their transitive Scheme imports, including Akku
+  libraries, with `ocotillo build main.scm -o dist`. Run `python dist` with
+  Ocotillo installed, even after moving the directory away from the sources.
+  The `ocotillo.json` manifest records the launchers and library names.
+
+- Enable multi-shot Scheme continuations by default in Python scripts, the
+  REPL and embedded source evaluation. A saved continuation can resume
+  repeatedly in the same task, including across supported cooperative waits.
+  Direct procedures keep their ordinary Python code. Use `--escape-only`
+  or `persistent=False` for the previous behavior. Opaque Python frames
+  still limit capture.
+- Preserve multi-shot continuations in generated Python, cached libraries
+  and `ocotillo build` output. Each import creates fresh runtime state.
+  Library discovery is deferred until a compiler actually needs an import.
+
 ## [0.15.14] - 2026-12-28
 
 ### Fixed

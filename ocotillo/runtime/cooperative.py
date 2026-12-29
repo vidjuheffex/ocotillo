@@ -310,6 +310,15 @@ _adapters = {
 }
 
 
+class Resumable:
+    """A compiler entry that can yield requests directly to the task driver."""
+
+    __slots__ = ()
+
+    def resume_scheme(self, *args):
+        raise NotImplementedError
+
+
 def _dispatch(call):
     p, args, kwargs = call.procedure, call.args, call.kwargs
     if type(p) is FunctionType:
@@ -340,6 +349,8 @@ def _dispatch(call):
             if "_scheme_resume" in original.__dict__:
                 original._scheme_resume = resume
             return True, resume(0, *args, **kwargs)
+    elif isinstance(p, Resumable):
+        return True, p.resume_scheme(*args, **kwargs)
     return False, p(*args, **kwargs)
 
 

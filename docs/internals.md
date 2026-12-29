@@ -91,6 +91,23 @@ tuples, Python lists, and runtime attribute access, and exports the
 [dot syntax](python.md#the-dot-syntax). It is not a Python prelude and it does not
 re-export SRFI libraries.
 
+## Continuations in generated Python
+
+After expansion, `lang/cps_modules.py` indexes calls and global references.
+The shared pass in `lang/cps.py` selects procedure groups and initializers
+that need explicit return points. A pending definition shadows an imported
+value even before the initializer runs. This matters for tail calls when a
+program redefines a primitive.
+
+`lang/cps_output.py` emits Python factories for selected entries and
+companions for supported direct procedures that call or forward callbacks.
+On import, `lang/python_cps.py` binds each factory to the receiving module,
+its libraries and its literal pool. An initializer can revisit the remaining
+statements through their original module globals. The cache manifest records
+the compilation mode. It stores neither continuations nor session globals.
+Bundled libraries keep direct initialization order for macros and supply
+callback entries when needed.
+
 ## What the compiler emits
 
 The recursive `fib` procedure in the [benchmarks](benchmarks.md#results)

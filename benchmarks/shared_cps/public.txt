@@ -1,0 +1,227 @@
+Public direct workloads before adding guards to the public recursive probe
+
+3.14.11 x86_64
+group workload stock_ms selected_ms paired_ratio stock_load_ms selected_load_ms
+alone fib 15.3147 11.3509 0.9992 1.2514 3.4945
+mixed fib 11.68 11.1739 1.0163 2.4606 10.0486
+alone selftail 30.0551 31.2159 1.039 1.982 4.0822
+mixed selftail 28.4266 28.6292 0.9921 7.8427 16.9317
+alone sieve 19.4718 22.1272 1.0678 5.216 10.2248
+mixed sieve 17.0354 16.8523 0.9998 7.2559 18.0495
+alone closures 8.6733 9.1304 1.0432 2.4971 4.8677
+mixed closures 9.2206 9.6344 1.1195 3.1527 7.2622
+alone callbacks 3.5474 3.92 0.9808 13.2527 16.0129
+mixed callbacks 3.5546 6.3196 1.1979 8.0339 10.8725
+alone mapfold 35.3802 34.8544 1.0554 8.5201 6.9265
+mixed mapfold 31.5397 31.4706 1.0159 7.6647 8.9056
+alone callcc 18.9336 18.876 0.9902 4.2504 5.3777
+mixed callcc 23.0897 22.5408 0.9332 4.788 9.7648
+cold recursive 0.3055 0.3552 1.1967 4.5214 9.0244
+forced recursive 0.3768 0.7811 2.1838 13.3407 14.4712
+resume_ns 1700.6108
+phase depth ordinary_cps_ns compact_cps_ns paired_ratio
+walk 12 9948.2 4896.4 0.492
+saved 12 2200.9 831.7 0.4052
+walk 100 128736.8 30705.2 0.239
+saved 100 22547.8 3050.8 0.135
+dynamic_resume_ns 20470.776
+
+3.14.11 x86_64
+group workload stock_ms selected_ms paired_ratio stock_load_ms selected_load_ms
+alone fib 9.6374 8.9873 0.9872 4.1572 21.2116
+mixed fib 10.3944 10.595 1.0313 5.2212 10.2044
+alone selftail 32.3287 30.0755 1.0564 4.5007 6.3007
+mixed selftail 28.6416 25.9721 1.0406 4.0077 9.5398
+alone sieve 13.7982 13.6513 1.0202 5.1714 8.2112
+mixed sieve 13.8444 16.1547 1.0494 4.7956 9.4511
+alone closures 7.8535 7.1442 1.0492 1.4091 4.2397
+mixed closures 7.1641 7.1198 1.0008 2.6433 7.2063
+alone callbacks 3.9212 4.0336 0.906 9.1821 8.4825
+mixed callbacks 3.7332 4.2285 1.0945 5.9477 12.6415
+alone mapfold 35.6264 35.4037 1.0087 5.4805 6.5969
+mixed mapfold 38.0281 33.8531 0.9265 4.0648 8.2266
+alone callcc 17.348 17.7178 1.0005 3.0789 5.2688
+mixed callcc 16.5981 17.811 1.0288 5.5542 8.5812
+cold recursive 0.2121 0.2239 1.0358 2.367 4.8443
+forced recursive 0.2179 0.4499 1.9468 2.1459 5.1123
+resume_ns 1311.3976
+phase depth ordinary_cps_ns compact_cps_ns paired_ratio
+walk 12 8674.0 4071.1 0.4609
+saved 12 2025.6 854.1 0.4293
+walk 100 59083.1 14583.0 0.2341
+saved 100 23442.4 3738.5 0.156
+dynamic_resume_ns 13167.136
+
+3.14.11 x86_64
+group workload stock_ms selected_ms paired_ratio stock_load_ms selected_load_ms
+alone fib 9.6295 8.5024 0.9834 2.4546 3.4415
+mixed fib 6.9559 6.8912 1.0547 3.0501 6.7486
+alone selftail 23.4006 20.8601 0.9805 1.863 2.7233
+mixed selftail 22.3014 20.7106 0.9377 2.707 5.4169
+alone sieve 12.944 13.4619 1.0258 5.8822 12.0413
+mixed sieve 13.4927 13.2489 0.9699 8.2589 10.6492
+alone closures 6.9213 6.733 0.9441 1.5573 4.565
+mixed closures 7.5834 7.2173 1.0348 3.1825 6.2008
+alone callbacks 3.497 3.7137 0.9259 10.9747 11.0734
+mixed callbacks 3.867 3.0959 1.0441 7.3229 9.144
+alone mapfold 27.8615 27.0982 0.9604 3.2157 7.1633
+mixed mapfold 35.9113 31.7775 1.0103 7.5171 9.9478
+alone callcc 18.2137 17.36 0.9067 8.0781 8.4513
+mixed callcc 18.7513 19.8188 0.9954 8.2017 6.9475
+cold recursive 0.2149 0.2285 1.0024 3.4894 9.1745
+forced recursive 0.221 0.9099 3.7814 3.9323 8.3523
+resume_ns 1530.7386
+phase depth ordinary_cps_ns compact_cps_ns paired_ratio
+walk 12 7785.3 3928.6 0.5102
+saved 12 2042.9 867.6 0.418
+walk 100 84823.5 20161.6 0.2502
+saved 100 18498.4 2651.4 0.1541
+dynamic_resume_ns 19493.301
+
+First mirrored public evaluation
+
+3.14.11 x86_64
+workload fib blocks 120
+gc True collections 0 0 0 0 0
+control wall median 0.9778 quartiles 0.8682 1.1225
+control cpu median 0.9749 quartiles 0.868 1.1179
+alone wall median 1.0031 quartiles 0.8685 1.1378
+alone cpu median 1.0034 quartiles 0.876 1.1348
+mixed wall median 0.9292 quartiles 0.8106 1.0502
+mixed cpu median 0.9341 quartiles 0.8125 1.0553
+workload selftail blocks 120
+gc True collections 0 0 0 0 0
+control wall median 1.0287 quartiles 0.9012 1.1392
+control cpu median 1.0202 quartiles 0.9101 1.1346
+alone wall median 1.0154 quartiles 0.8982 1.1253
+alone cpu median 1.017 quartiles 0.9059 1.1325
+mixed wall median 0.9916 quartiles 0.8577 1.1542
+mixed cpu median 0.9946 quartiles 0.8591 1.1522
+workload sieve blocks 120
+gc True collections 0 0 0 0 0
+control wall median 0.9938 quartiles 0.883 1.1136
+control cpu median 0.9962 quartiles 0.8739 1.1137
+alone wall median 0.9894 quartiles 0.8726 1.1903
+alone cpu median 0.9923 quartiles 0.8724 1.1865
+mixed wall median 0.9836 quartiles 0.8382 1.1356
+mixed cpu median 0.9836 quartiles 0.857 1.1357
+workload closures blocks 120
+gc True collections 0 0 0 0 0
+control wall median 0.9669 quartiles 0.8576 1.0598
+control cpu median 0.9718 quartiles 0.8574 1.0572
+alone wall median 1.0037 quartiles 0.8724 1.0908
+alone cpu median 1.0035 quartiles 0.8829 1.0869
+mixed wall median 1.0234 quartiles 0.9326 1.1514
+mixed cpu median 1.0242 quartiles 0.9376 1.1408
+workload callbacks blocks 120
+gc True collections 1200 1200 1200 1200 1200
+control wall median 0.9185 quartiles 0.693 1.185
+control cpu median 0.9244 quartiles 0.6919 1.1853
+alone wall median 0.9751 quartiles 0.7523 1.254
+alone cpu median 0.9753 quartiles 0.7592 1.2552
+mixed wall median 1.0315 quartiles 0.7932 1.4071
+mixed cpu median 1.0351 quartiles 0.8017 1.4075
+workload mapfold blocks 120
+gc True collections 4564 4563 4563 4562 4566
+control wall median 1.0207 quartiles 0.7204 1.2984
+control cpu median 1.0177 quartiles 0.7361 1.2986
+alone wall median 0.9979 quartiles 0.7133 1.2214
+alone cpu median 0.9933 quartiles 0.7133 1.203
+mixed wall median 1.0129 quartiles 0.8117 1.2163
+mixed cpu median 1.01 quartiles 0.8215 1.2329
+workload callcc blocks 120
+gc True collections 0 0 0 0 0
+control wall median 1.0195 quartiles 0.8995 1.1458
+control cpu median 1.0229 quartiles 0.9153 1.1543
+alone wall median 1.0089 quartiles 0.8795 1.1755
+alone cpu median 1.0089 quartiles 0.8798 1.1673
+mixed wall median 1.0146 quartiles 0.9248 1.1717
+mixed cpu median 1.0146 quartiles 0.9243 1.166
+
+Public evaluation with guards and dictionary fold support
+
+3.14.11 x86_64
+group workload stock_ms selected_ms paired_ratio stock_load_ms selected_load_ms
+alone fib 10.1017 10.734 1.0037 4.9877 10.8554
+mixed fib 13.758 12.6624 0.955 2.4397 4.8812
+alone selftail 23.2204 23.3085 0.9943 1.7518 5.7812
+mixed selftail 22.1814 25.3171 1.1273 2.4519 5.5229
+alone sieve 30.921 31.217 1.0179 7.0586 14.4793
+mixed sieve 25.8148 25.8521 0.9988 4.628 11.5848
+alone closures 8.5676 8.5679 1.0197 2.0166 3.7284
+mixed closures 8.6457 9.3491 1.0515 2.4295 4.9582
+alone callbacks 3.7284 3.5622 0.9514 12.5584 22.5477
+mixed callbacks 5.969 6.2315 0.8771 7.445 8.3978
+alone mapfold 41.4109 43.7855 1.0567 6.3861 7.4481
+mixed mapfold 33.2741 32.9123 0.9943 5.1951 8.228
+alone callcc 41.5353 41.6601 0.9584 4.2188 7.6636
+mixed callcc 29.0222 22.4106 0.9643 4.5449 7.3004
+cold recursive 0.3434 0.359 1.0795 5.7403 14.3448
+forced recursive 0.4827 0.8734 1.611 5.6776 8.1041
+resume_ns 1951.671
+phase depth ordinary_cps_ns compact_cps_ns paired_ratio
+walk 12 13623.4 6397.6 0.4561
+saved 12 3302.9 1391.5 0.4082
+walk 100 92002.1 20228.2 0.2253
+saved 100 21967.0 3442.8 0.1582
+dynamic_resume_ns 20335.735
+
+Repeated mirrored public evaluation after dictionary fold support
+
+3.14.11 x86_64
+workload fib blocks 120
+gc True collections 0 0 0 0 0
+control wall median 1.009 quartiles 0.9268 1.0824
+control cpu median 1.0086 quartiles 0.9247 1.0719
+alone wall median 1.0058 quartiles 0.8966 1.085
+alone cpu median 1.008 quartiles 0.8967 1.0851
+mixed wall median 0.9923 quartiles 0.8606 1.0852
+mixed cpu median 0.9922 quartiles 0.8897 1.0819
+workload selftail blocks 120
+gc True collections 0 0 0 0 0
+control wall median 1.0141 quartiles 0.909 1.1068
+control cpu median 1.014 quartiles 0.9436 1.1011
+alone wall median 0.9969 quartiles 0.8756 1.1267
+alone cpu median 0.9931 quartiles 0.8833 1.1173
+mixed wall median 0.9685 quartiles 0.8488 1.068
+mixed cpu median 0.9678 quartiles 0.85 1.0603
+workload sieve blocks 120
+gc True collections 0 0 0 0 0
+control wall median 0.9819 quartiles 0.939 1.0194
+control cpu median 0.9818 quartiles 0.9414 1.0197
+alone wall median 0.9898 quartiles 0.9556 1.0428
+alone cpu median 0.9885 quartiles 0.9549 1.0397
+mixed wall median 1.0065 quartiles 0.9756 1.0478
+mixed cpu median 1.0065 quartiles 0.976 1.0504
+workload closures blocks 120
+gc True collections 0 0 0 0 0
+control wall median 1.0055 quartiles 0.9401 1.0517
+control cpu median 1.0038 quartiles 0.9401 1.0515
+alone wall median 1.0044 quartiles 0.9556 1.058
+alone cpu median 1.0023 quartiles 0.951 1.0564
+mixed wall median 0.998 quartiles 0.9275 1.052
+mixed cpu median 0.9967 quartiles 0.9323 1.0467
+workload callbacks blocks 120
+gc True collections 1200 1200 1200 1200 1200
+control wall median 0.9774 quartiles 0.9119 1.0732
+control cpu median 0.9751 quartiles 0.9186 1.0735
+alone wall median 0.9822 quartiles 0.9214 1.0483
+alone cpu median 0.982 quartiles 0.9224 1.0473
+mixed wall median 0.9907 quartiles 0.8758 1.0756
+mixed cpu median 0.991 quartiles 0.8753 1.0759
+workload mapfold blocks 120
+gc True collections 4564 4563 4563 4562 4566
+control wall median 1.0008 quartiles 0.7409 1.2774
+control cpu median 1.0008 quartiles 0.741 1.2778
+alone wall median 0.963 quartiles 0.7254 1.2014
+alone cpu median 0.9629 quartiles 0.7268 1.1928
+mixed wall median 1.0094 quartiles 0.8145 1.1764
+mixed cpu median 1.008 quartiles 0.8198 1.171
+workload callcc blocks 120
+gc True collections 0 0 0 0 0
+control wall median 1.003 quartiles 0.9074 1.1257
+control cpu median 1.0012 quartiles 0.9116 1.1184
+alone wall median 0.9964 quartiles 0.9213 1.1039
+alone cpu median 0.9966 quartiles 0.9255 1.0941
+mixed wall median 1.0114 quartiles 0.942 1.1303
+mixed cpu median 1.0146 quartiles 0.9413 1.1186

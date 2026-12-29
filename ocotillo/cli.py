@@ -12,13 +12,14 @@ from __future__ import annotations
 
 import argparse
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 from ocotillo import __version__, libraries
 
 
 def run(path, argv=None, *, library_path=(), build_dir=None, prebuilt=None,
-        source_libraries=False):
+        source_libraries=False, persistent=True):
     """Run the Scheme program in a file as `__main__`.
 
     `argv` is the rest of the program's command line, after its own name. Its
@@ -45,12 +46,17 @@ def run(path, argv=None, *, library_path=(), build_dir=None, prebuilt=None,
     sys.path.insert(0, str(file.parent))
     sys.argv = [str(path), *(argv or ())]
     with running_script(file):
-        Compiler(
+        compiler = Compiler(
             vars(module), filename=str(file), source_locations=source_libraries,
-        ).run(source)
+        )
+        if persistent:
+            from ocotillo.lang.cps_modules import evaluate
+            evaluate(compiler, source, str(file))
+        else:
+            compiler.run(source, persistent=False)
 
 
-def repl(*, library_path=(), build_dir=None, import_base=True, show_python=False):
+def repl(*, library_path=(), build_dir=None, import_base=True, show_python=False, persistent=True):
     """Start the interactive REPL, in the project around the working directory."""
     from ocotillo.console import interact
 
@@ -58,17 +64,26 @@ def repl(*, library_path=(), build_dir=None, import_base=True, show_python=False
         library_path=library_path,
         build_dir=build_dir,
         import_base=import_base,
-        show_python=show_python,
+        show_python=show_python, persistent=persistent,
     )
 
 
-def build(entries, output, *, library_path=(), build_dir=None):
-    """Compile into `output` every library that the entries import.
+@contextmanager
+def running_prebuilt(launcher, source):
+    """Initialize script state relative to the deployed launcher."""
+    from ocotillo.runtime.system_interface import running_script
 
-    An entry is a program, which is read and not run, or a library's source
-    file. A program run with `output` as its `prebuilt` directory then starts
-    without compiling them. Returns the files written.
-    """
+    directory = Path(launcher).resolve().parent
+    libraries.configure(library_path=(), package_path=(), prebuilt=directory)
+    if sys.getrecursionlimit() < 100_000:
+        sys.setrecursionlimit(100_000)
+    sys.argv[0] = str(directory / source)
+    with running_script(directory / source):
+        yield
+
+
+def build(entries, output, *, library_path=(), build_dir=None):
+    """Write a relocatable program and its imported Scheme libraries."""
     entries = [Path(entry).resolve(strict=True) for entry in entries]
     # The first entry says which project this is. The libraries beside the
     # others are found as well.
@@ -107,10 +122,13 @@ def main(argv=None):
         prog="ocotillo",
         usage="%(prog)s [options] [FILE [ARG ...]]\n       %(prog)s build ENTRY ... -o DIR\n       %(prog)s docs --source SRC --output DIR\n       %(prog)s lsp\n       %(prog)s dap",
         description="Run a Scheme program, or start the REPL without one.",
-        epilog="`ocotillo build --help` describes compiling a program's libraries ahead.",
+        epilog="`ocotillo build --help` describes packaging a program.",
     )
     parser.add_argument("--version", action="version", version=f"Ocotillo {__version__}")
     _shared_options(parser)
+    parser.add_argument(
+        "--escape-only", action="store_true", help="limit call/cc to its original dynamic extent"
+    )
     parser.add_argument(
         "--no-base", action="store_true", help="start the REPL without importing (scheme base)"
     )
@@ -135,7 +153,7 @@ def main(argv=None):
                 library_path=args.library_path,
                 build_dir=args.build_dir,
                 import_base=not args.no_base,
-                show_python=args.show_python,
+                show_python=args.show_python, persistent=not args.escape_only,
             )
         elif args.no_base or args.show_python:
             parser.error("--no-base and --show-python are for the REPL")
@@ -143,7 +161,7 @@ def main(argv=None):
             parser.error(f"can't open {args.file}")
         else:
             run(args.file, args.args, library_path=args.library_path, build_dir=args.build_dir,
-                source_libraries=args.source_libraries)
+                source_libraries=args.source_libraries, persistent=not args.escape_only)
     except libraries.Error as error:
         parser.error(str(error))
     return 0
@@ -152,9 +170,8 @@ def main(argv=None):
 def _build(argv):
     parser = argparse.ArgumentParser(
         prog="ocotillo build",
-        description="Compile the libraries that programs import into a directory, "
-        "for a run that is to start without compiling them. Set OCOTILLO_PREBUILT "
-        "to the directory for that run.",
+        description="Compile Scheme programs and their dependencies, including Akku libraries. "
+        "Run the first program with python DIR or set OCOTILLO_PREBUILT=DIR for source programs.",
     )
     parser.add_argument(
         "entries", nargs="+", type=Path, metavar="ENTRY",
@@ -162,7 +179,7 @@ def _build(argv):
     )
     parser.add_argument(
         "-o", "--output", required=True, type=Path, metavar="DIR",
-        help="the directory to write the compiled libraries to",
+        help="destination for generated Python and ocotillo.json",
     )
     _shared_options(parser)
     args = parser.parse_args(argv)

@@ -333,9 +333,8 @@
     ;; ---------------------------------------------------------------------------
     ;; Control: continuations, multiple values, exceptions, parameters
     ;; ---------------------------------------------------------------------------
-    ;; Implemented in `ocotillo/runtime/control_runtime.py`. `call/cc` is
-    ;; escape-only: invoking a continuation after its `call/cc` returned raises
-    ;; `ContinuationError`.
+    ;; The selective compiler handles reusable continuations. Direct code
+    ;; uses the dynamic-extent implementation in control_runtime.py.
 
     (define procedure? ocotillo.runtime.control_runtime..procedure_q)
     (define apply ocotillo.runtime.control_runtime..apply)

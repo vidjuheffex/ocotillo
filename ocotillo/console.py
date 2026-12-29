@@ -11,7 +11,7 @@ from pathlib import Path
 
 from ocotillo import __version__, libraries, names
 from ocotillo.lang.module import Compiler, main_module
-from ocotillo.lang.read import IncompleteInput
+from ocotillo.lang.read import IncompleteInput, SourceReader
 from ocotillo.runtime.printer import write_string
 
 
@@ -36,13 +36,14 @@ class SchemeREPL(InteractiveConsole):
         locals: dict[str, object] | None = None,
         filename: str = DEFAULT_FILENAME,
         *,
-        show_python: bool = False,
+        show_python: bool = False, persistent: bool = True,
     ) -> None:
         env = {} if locals is None else locals
         super().__init__(env, filename)
         self.compiler = Compiler(env, filename=filename)
         self.locals = self.compiler.env
         self.show_python = show_python
+        self.persistent = persistent
 
     def runsource(
         self, source: str, filename: str = "<input>", symbol: str = "single"
@@ -50,7 +51,8 @@ class SchemeREPL(InteractiveConsole):
         try:
             with self.compiled_forms(source, filename, symbol) as forms:
                 for code in forms:
-                    exec(code, self.locals)
+                    if code is not None:
+                        exec(code, self.locals)
         except IncompleteInput:
             return True
         return False
@@ -59,7 +61,7 @@ class SchemeREPL(InteractiveConsole):
     def compiled_forms(self, source: str, filename: str, symbol: str = "single"):
         """Yield code one form at a time, with REPL output and error reporting.
 
-        Callers execute each form before requesting the next. Imports and
+        A None step already ran. Callers execute code steps before requesting the next. Imports and
         macros can depend on what the previous form did.
         """
         self.locals["__file__"] = filename
@@ -67,16 +69,34 @@ class SchemeREPL(InteractiveConsole):
         # inside a datum here is retried with another line. The same error
         # later comes from the program, from `read` or an included file.
         try:
-            units = self.compiler.units(source, filename, symbol)
+            selective = self.persistent and not self.show_python and symbol == "single"
+            if selective:
+                reader = SourceReader(source, filename)
+                forms = list(reader)
+            else:
+                units = self.compiler.units(source, filename, symbol)
         except IncompleteInput:
             raise
         except SyntaxError:
             self.showsyntaxerror()
+            selective = False
             units = ()
         previous_hook = sys.displayhook
         sys.displayhook = _scheme_displayhook
         try:
-            yield self._compile_forms(units)
+            if selective:
+                from ocotillo.lang.cps_modules import evaluate_forms
+
+                def submissions():
+                    for form in forms:
+                        value = evaluate_forms(self.compiler, reader, [form], filename)
+                        sys.displayhook(value)
+                        yield None  # The browser processes requests after each form.
+
+                yield submissions()
+            else:
+                with libraries.compilation_mode(False):
+                    yield self._compile_forms(units)
         except SyntaxError:
             self.showsyntaxerror()
         except SystemExit:
@@ -133,14 +153,14 @@ def create_console(
     locals: dict[str, object] | None = None,
     *,
     import_base: bool = True,
-    show_python: bool = False,
+    show_python: bool = False, persistent: bool = True,
 ) -> SchemeREPL:
     """Create an interactive console."""
     if locals is None:
         locals = main_module().__dict__
 
     locals["__file__"] = DEFAULT_FILENAME
-    console = SchemeREPL(locals=locals, filename=DEFAULT_FILENAME, show_python=show_python)
+    console = SchemeREPL(locals=locals, filename=DEFAULT_FILENAME, show_python=show_python, persistent=persistent)
     console.compiler.bootstrap(import_base=import_base)
     return console
 
@@ -156,14 +176,14 @@ def interact(
     *,
     build_dir: Path | str | None = None,
     import_base: bool = True,
-    show_python: bool = False,
+    show_python: bool = False, persistent: bool = True,
     library_path=(),
 ) -> None:
     """Start the interactive Scheme REPL in the project around the working directory."""
 
     # The working directory is to the REPL what a program's directory is to it.
     libraries.discover(library_path=[*library_path, Path.cwd()], build_dir=build_dir)
-    console = create_console(locals, import_base=import_base, show_python=show_python)
+    console = create_console(locals, import_base=import_base, show_python=show_python, persistent=persistent)
     base_status = "(scheme base) imported" if import_base else "no libraries imported"
     banner = (
         f"Ocotillo {__version__} REPL on {_python_version()}\n{base_status}; build cache: {libraries.build_dir()}\nCtrl-D exits."

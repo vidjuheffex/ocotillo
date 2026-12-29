@@ -668,7 +668,11 @@
           (equal? '(c d a b) value))))
 
    ;; The upstream fold re-entry case requires multi-shot call/cc.
-   (test-skip 1)
+   (cond-expand
+     (ocotillo
+      (unless ((getattr (globals) "get") "persistent__test__mode" #f)
+        (test-skip 1)))
+     (else (test-skip 1)))
    (test-group "re-enter a completed fold"
    (let ()
 

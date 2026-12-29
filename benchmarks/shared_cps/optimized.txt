@@ -1,0 +1,268 @@
+3.14.11 x86_64
+group workload stock_ms selected_ms paired_ratio stock_load_ms selected_load_ms
+alone fib 11.2429 11.491 1.0798 2.5045 3.7931
+mixed fib 8.7184 8.7524 0.9928 2.7498 4.0795
+alone selftail 23.2986 25.2779 1.0484 1.8841 1.4763
+mixed selftail 23.0162 21.0538 0.918 2.516 5.432
+alone sieve 16.5638 16.2676 0.9947 4.286 6.9031
+mixed sieve 17.8281 18.4919 1.0026 4.7329 5.3058
+alone closures 7.1525 7.1659 1.0248 1.8083 2.0736
+mixed closures 7.061 7.9798 1.0775 6.0062 5.6815
+alone callbacks 4.9944 4.7426 0.8489 12.6229 13.3325
+mixed callbacks 4.323 4.1794 0.8559 9.9658 16.0307
+alone mapfold 41.813 43.7294 0.9254 7.7119 5.6607
+mixed mapfold 38.1838 43.3966 1.1457 8.7405 9.8949
+alone callcc 21.9703 23.9066 1.0445 4.7229 6.098
+mixed callcc 19.7144 21.0711 1.0111 5.0011 6.2288
+cold recursive 0.6408 0.4001 0.9777 4.3541 7.1568
+forced recursive 0.2725 2.1916 6.0767 5.2582 9.2525
+resume_ns 1273.9166
+phase depth ordinary_cps_ns compact_cps_ns paired_ratio
+walk 12 9076.4 4313.1 0.4493
+saved 12 1717.3 658.6 0.3704
+walk 100 85188.2 34818.6 0.4315
+saved 100 26859.9 8375.9 0.2776
+dynamic_resume_ns 15777.977
+
+3.14.11 x86_64
+group workload stock_ms selected_ms paired_ratio stock_load_ms selected_load_ms
+alone fib 9.3878 8.9954 1.0045 3.0973 4.0229
+mixed fib 13.1951 11.9997 1.0751 1.6284 2.6622
+alone selftail 30.5158 28.5496 0.9678 2.1354 1.7614
+mixed selftail 31.5725 32.3127 0.9075 3.7328 5.7896
+alone sieve 19.4943 18.5996 0.9507 7.4413 4.6988
+mixed sieve 22.2852 22.0137 1.0441 4.5059 5.9777
+alone closures 11.8624 10.4345 0.9998 2.6597 2.2222
+mixed closures 9.649 9.709 1.0461 5.5648 5.0398
+alone callbacks 5.8428 5.1829 0.8262 19.735 20.7198
+mixed callbacks 5.1804 5.1404 0.8265 10.1382 20.851
+alone mapfold 34.2517 32.9346 1.0153 4.8371 5.4222
+mixed mapfold 41.4107 43.5587 1.0449 6.9099 9.1132
+alone callcc 22.3098 22.4093 0.9885 4.3472 5.4503
+mixed callcc 20.2447 21.2727 1.083 6.62 9.1602
+cold recursive 0.2144 0.2341 1.0134 4.3586 4.5971
+forced recursive 0.2348 1.4805 5.9181 2.4876 4.4146
+resume_ns 1145.5908
+phase depth ordinary_cps_ns compact_cps_ns paired_ratio
+walk 12 11984.5 5367.0 0.4689
+saved 12 3342.7 722.9 0.3118
+walk 100 99193.3 35039.1 0.3538
+saved 100 23198.5 8233.8 0.352
+dynamic_resume_ns 16140.964
+
+3.14.11 x86_64
+group workload stock_ms selected_ms paired_ratio stock_load_ms selected_load_ms
+alone fib 11.5002 11.3263 0.9982 1.2199 1.1793
+mixed fib 10.8844 10.9575 1.0064 1.8926 2.5099
+alone selftail 26.2005 21.4742 0.7906 1.5645 1.6854
+mixed selftail 21.8947 23.4503 1.0628 5.8846 6.9034
+alone sieve 14.092 16.2262 1.0427 5.5638 9.5507
+mixed sieve 15.9926 16.5854 1.016 5.1922 7.5432
+alone closures 9.9172 10.4387 1.0209 3.7692 3.905
+mixed closures 10.2349 9.7572 0.944 2.6095 3.605
+alone callbacks 3.5733 3.4962 0.9484 11.1349 14.5409
+mixed callbacks 3.9494 3.9433 0.9635 6.7663 8.6414
+alone mapfold 29.91 30.2463 1.0121 4.8076 5.9618
+mixed mapfold 30.8551 30.2358 1.0084 5.147 6.1563
+alone callcc 19.3015 19.2496 1.0016 5.8334 3.8363
+mixed callcc 19.034 19.1614 1.0079 4.1976 4.9281
+cold recursive 0.3463 0.3733 1.0412 2.2685 3.7071
+forced recursive 0.3548 1.7751 4.9824 2.2334 3.5731
+resume_ns 1133.2942
+phase depth ordinary_cps_ns compact_cps_ns paired_ratio
+walk 12 12172.8 5734.3 0.4725
+saved 12 2727.2 1069.6 0.3972
+walk 100 83139.5 32200.0 0.3948
+saved 100 18377.9 6550.3 0.3611
+dynamic_resume_ns 13833.819
+
+Map/fold before (b6f298a)
+3.14.11 x86_64
+gc True collections 1522 1520 1521 1521 1522
+control wall median 0.944 quartiles 0.8313 1.1965
+control cpu median 0.9441 quartiles 0.8279 1.1965
+alone wall median 0.9723 quartiles 0.8238 1.1461
+alone cpu median 0.9721 quartiles 0.8238 1.1462
+mixed wall median 0.9581 quartiles 0.7773 1.1757
+mixed cpu median 0.9578 quartiles 0.7911 1.1752
+gc False collections 0 0 0 0 0
+control wall median 0.9823 quartiles 0.8744 1.1892
+control cpu median 0.9822 quartiles 0.8743 1.1897
+alone wall median 1.0469 quartiles 0.8414 1.1624
+alone cpu median 1.046 quartiles 0.8413 1.1612
+mixed wall median 0.9818 quartiles 0.8882 1.0975
+mixed cpu median 0.9817 quartiles 0.8882 1.0976
+3.14.11 x86_64
+gc True collections 1522 1520 1521 1521 1522
+control wall median 1.0736 quartiles 0.7414 1.3829
+control cpu median 1.0218 quartiles 0.7684 1.3558
+alone wall median 1.0274 quartiles 0.7519 1.2843
+alone cpu median 1.0279 quartiles 0.752 1.2842
+mixed wall median 0.9377 quartiles 0.7821 1.1224
+mixed cpu median 0.9402 quartiles 0.7822 1.1192
+gc False collections 0 0 0 0 0
+control wall median 1.018 quartiles 0.9418 1.0892
+control cpu median 1.018 quartiles 0.9419 1.0892
+alone wall median 1.0148 quartiles 0.8958 1.1581
+alone cpu median 1.0143 quartiles 0.8962 1.1571
+mixed wall median 1.0093 quartiles 0.9347 1.0831
+mixed cpu median 1.0092 quartiles 0.936 1.0833
+3.14.11 x86_64
+gc True collections 1522 1520 1521 1521 1522
+control wall median 1.1035 quartiles 0.8376 1.4349
+control cpu median 1.1027 quartiles 0.8372 1.435
+alone wall median 0.9651 quartiles 0.7928 1.178
+alone cpu median 0.9652 quartiles 0.7927 1.1545
+mixed wall median 0.9206 quartiles 0.7547 1.0353
+mixed cpu median 0.9205 quartiles 0.7545 1.0355
+gc False collections 0 0 0 0 0
+control wall median 1.0147 quartiles 0.8259 1.121
+control cpu median 1.0149 quartiles 0.82 1.1147
+alone wall median 0.9828 quartiles 0.8488 1.1058
+alone cpu median 0.9829 quartiles 0.8494 1.1058
+mixed wall median 0.9685 quartiles 0.8476 1.0707
+mixed cpu median 0.9685 quartiles 0.8523 1.0656
+
+Map/fold after
+3.14.11 x86_64
+gc True collections 1522 1520 1521 1521 1522
+control wall median 0.9647 quartiles 0.7455 1.2043
+control cpu median 0.9647 quartiles 0.7455 1.2044
+alone wall median 0.974 quartiles 0.787 1.1384
+alone cpu median 0.974 quartiles 0.7875 1.1385
+mixed wall median 0.932 quartiles 0.7695 1.0669
+mixed cpu median 0.9423 quartiles 0.8136 1.0837
+gc False collections 0 0 0 0 0
+control wall median 0.9859 quartiles 0.9029 1.0043
+control cpu median 0.9859 quartiles 0.9008 1.0045
+alone wall median 0.975 quartiles 0.9177 1.0211
+alone cpu median 0.975 quartiles 0.9178 1.0153
+mixed wall median 1.0298 quartiles 0.9162 1.2133
+mixed cpu median 1.0298 quartiles 0.9503 1.0802
+3.14.11 x86_64
+gc True collections 1522 1520 1521 1521 1522
+control wall median 0.9741 quartiles 0.7523 1.2024
+control cpu median 0.9741 quartiles 0.7601 1.205
+alone wall median 0.9691 quartiles 0.7946 1.1933
+alone cpu median 0.9631 quartiles 0.7909 1.1825
+mixed wall median 0.9672 quartiles 0.7903 1.0378
+mixed cpu median 0.9672 quartiles 0.7902 1.0378
+gc False collections 0 0 0 0 0
+control wall median 1.0085 quartiles 0.915 1.1104
+control cpu median 1.0086 quartiles 0.9152 1.1103
+alone wall median 0.9865 quartiles 0.842 1.0614
+alone cpu median 0.9864 quartiles 0.8419 1.0614
+mixed wall median 0.96 quartiles 0.8682 1.0051
+mixed cpu median 0.958 quartiles 0.8515 1.0044
+3.14.11 x86_64
+gc True collections 1522 1520 1521 1521 1522
+control wall median 0.9789 quartiles 0.7972 1.1872
+control cpu median 0.9789 quartiles 0.7972 1.1871
+alone wall median 1.0043 quartiles 0.8418 1.0629
+alone cpu median 0.9999 quartiles 0.8418 1.063
+mixed wall median 0.9772 quartiles 0.8948 1.0441
+mixed cpu median 0.9772 quartiles 0.8948 1.0441
+gc False collections 0 0 0 0 0
+control wall median 0.9997 quartiles 0.9566 1.0431
+control cpu median 0.9997 quartiles 0.9565 1.0434
+alone wall median 1.0077 quartiles 0.9441 1.0456
+alone cpu median 1.008 quartiles 0.9443 1.0455
+mixed wall median 1.0078 quartiles 0.9589 1.0486
+mixed cpu median 1.0078 quartiles 0.9588 1.0486
+
+Profile before (b6f298a)
+3.14.11 x86_64 median microseconds
+stock 478.455
+forced 2029.649
+dynamic 27.704
+winds 8 61.097
+winds 64 806.684
+winds 256 7889.358
+3.14.11 x86_64 median microseconds
+stock 360.535
+forced 1895.851
+dynamic 22.84
+winds 8 53.068
+winds 64 651.768
+winds 256 7481.642
+forced calls per operation 13505.0
+calls  self %  function
+6501.0   45.7  <python-cps>:f0
+  1.0   34.4  python_cps.py:_drive
+6000.0   12.7  <built-in method _operator.add>
+501.0    5.5  <python-cps>:v1
+500.0    1.3  <python-cps>:join9
+  1.0    0.3  python_cps.py:__call__
+  1.0    0.0  <string>:__init__
+dynamic calls per operation 159.0
+calls  self %  function
+  1.0   22.1  python_cps.py:_drive
+  7.0   10.2  python_cps_dynamic.py:transfer
+  7.0    9.3  python_cps.py:_invoke
+  7.0    9.1  cps.py:shared_prefix
+  4.0    7.7  python_cps_dynamic.py:push
+  4.0    6.6  python_cps_dynamic.py:pop
+ 39.0    5.0  <built-in method builtins.isinstance>
+ 27.0    3.2  <built-in method builtins.len>
+  1.0    3.1  python_cps_dynamic.py:deliver
+ 10.0    3.1  <built-in method builtins.getattr>
+  4.0    2.7  control_runtime.py:install_handlers
+  1.0    1.8  <python-cps>:f35
+  7.0    1.5  <built-in method builtins.min>
+  1.0    1.5  <python-cps>:f14
+  1.0    1.2  python_cps.py:__call__
+3.14.11 x86_64 median microseconds
+stock 283.23
+forced 1913.124
+dynamic 22.133
+winds 8 51.967
+winds 64 690.549
+winds 256 7654.021
+
+Profile after
+3.14.11 x86_64 median microseconds
+stock 443.658
+forced 2237.816
+dynamic 15.253
+winds 8 31.3
+winds 64 201.796
+winds 256 538.123
+3.14.11 x86_64 median microseconds
+stock 304.332
+forced 1379.356
+dynamic 11.724
+winds 8 15.754
+winds 64 184.732
+winds 256 602.095
+forced calls per operation 7505.0
+calls  self %  function
+6501.0   52.2  <python-cps>:f0
+  1.0   39.6  python_cps.py:_drive
+501.0    6.2  <python-cps>:v1
+500.0    1.9  <python-cps>:join9
+  1.0    0.1  python_cps.py:__call__
+  1.0    0.0  <string>:__init__
+dynamic calls per operation 120.0
+calls  self %  function
+  1.0   18.3  python_cps_dynamic.py:transfer
+  1.0   14.6  python_cps.py:_drive
+  4.0   10.7  python_cps_dynamic.py:push
+  7.0    7.8  python_cps.py:_invoke
+ 40.0    7.3  <built-in method builtins.isinstance>
+  4.0    6.2  python_cps_dynamic.py:pop
+  4.0    4.8  python_cps_dynamic.py:leave
+  1.0    3.3  python_cps_dynamic.py:deliver
+ 10.0    3.0  <built-in method builtins.getattr>
+  2.0    2.4  python_cps_dynamic.py:advance
+  4.0    2.1  control_runtime.py:current_handlers
+  2.0    2.0  <string>:__init__
+  1.0    1.8  python_cps_dynamic.py:entered
+  4.0    1.6  control_runtime.py:install_handlers
+  8.0    1.5  <method 'append' of 'list' objects>
+3.14.11 x86_64 median microseconds
+stock 360.829
+forced 1465.141
+dynamic 16.608
+winds 8 19.866
+winds 64 147.073
+winds 256 595.835

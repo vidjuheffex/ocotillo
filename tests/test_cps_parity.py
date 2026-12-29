@@ -1,0 +1,373 @@
+"""Run identical Scheme programs against explicit R7RS expectations on both targets."""
+
+import shutil
+import subprocess
+import unittest
+
+from ocotillo.lang.javascript import compile_expression
+from ocotillo.lang.module import Compiler
+from ocotillo.lang.read import SourceReader
+from ocotillo.lang.python_cps import compile_module, evaluate_program
+
+
+# The expression cases can also run inside a selected Python procedure.
+EXPRESSIONS = {
+    "nested winds reenter a handler with two values": (12341234, """
+        (let ((saved #f) (trace 0) (p (make-parameter 9)))
+          (define (mark n) (set! trace (+ (* 10 trace) n)))
+          (let ((result
+                 (dynamic-wind (lambda () (mark 1))
+                   (lambda ()
+                     (parameterize ((p 2))
+                       (with-exception-handler
+                         (lambda (n) (values (p) n))
+                         (lambda ()
+                           (dynamic-wind (lambda () (mark (p)))
+                             (lambda ()
+                               (call-with-values
+                                 (lambda ()
+                                   (raise-continuable
+                                     (call/cc (lambda (k) (set! saved k) 0))))
+                                 (lambda (a b) (+ a b))))
+                             (lambda () (mark 3)))))))
+                   (lambda () (mark 4)))))
+            (if (= result 2) (saved 40)
+                (if (and (= result 42) (= (p) 9)) trace 0))))"""),
+    "resumed producer supplies zero values": (42, """
+        (let ((saved #f))
+          (call-with-values
+            (lambda () (call/cc (lambda (k) (set! saved k) 1)))
+            (lambda results (if (null? results) 42 (saved)))))"""),
+    "resumed producer supplies multiple values twice": (42, """
+        (let ((saved #f) (n 0))
+          (call-with-values
+            (lambda () (call/cc (lambda (k) (set! saved k) (values 0 1))))
+            (lambda (a b)
+              (set! n (+ n 1))
+              (if (< n 3) (saved (+ a 20) b) (+ a b 1)))))"""),
+    "mutual letrec retains caller": (42, """
+        (let ((saved #f))
+          (letrec ((even (lambda (n) (if (= n 0)
+                        (call/cc (lambda (k) (set! saved k) 0)) (odd (- n 1)))))
+                   (odd (lambda (n) (even (- n 1)))))
+            (let ((x (+ 2 (even 20000)))) (if (= x 2) (saved 40) x))))"""),
+    "internal definitions share locations": (42, """
+        (let ()
+          (define saved #f)
+          (define (take) (call/cc (lambda (k) (set! saved k) 0)))
+          (define n (take))
+          (define (again) (if (< n 2) (saved (+ n 1)) (+ 40 n)))
+          (again))"""),
+    "internal record survives reentry": (42, """
+        (let ()
+          (define-record-type box (make-box x) box? (x unbox put!))
+          (define b (make-box 40))
+          (define saved #f)
+          (define x (call/cc (lambda (k) (set! saved k) 0)))
+          (put! b (+ (unbox b) 1))
+          (if (= x 0) (saved 1) (if (box? b) (unbox b) 0)))"""),
+    "multi-shot lexical locations": (42, """
+        (let ((saved #f) (count 0))
+          (let ((n (call/cc (lambda (k) (set! saved k) 0))))
+            (set! count (+ count 1))
+            (if (< n 2) (saved (+ n 1)) (+ (* 10 count) 12))))"""),
+    "abandon pending computation": (42, """
+        (+ 2 (call/cc (lambda (exit) (+ 100 (apply exit '(40))))))"""),
+    "apply splices final proper list": (42, """
+        (call-with-values
+          (lambda () (call/cc (lambda (k) (apply k 20 '(12 10)))))
+          (lambda (a b c) (+ a (+ b c))))"""),
+    "missing argument": (42, """
+        (guard (e ((error-object? e) 42)) ((lambda (x y) x) 1))"""),
+    "extra argument": (42, """
+        (guard (e ((error-object? e) 42)) ((lambda (x) x) 1 2))"""),
+    "missing rest prefix": (42, """
+        (guard (e ((error-object? e) 42)) ((lambda (x . rest) x)))"""),
+    "wrong number of results": (42, """
+        (guard (e ((error-object? e) 42))
+          (call-with-values (lambda () (values 1 2)) (lambda (x) x)))"""),
+    "bad arity through apply": (42, """
+        (guard (e ((error-object? e) 42)) (apply car '((1) (2))))"""),
+    "bad arity on control operation": (42, """
+        (guard (e ((error-object? e) 42)) (call/cc (lambda (k) 0) 1))"""),
+    "bad pair operand": (42, """
+        (guard (e ((error-object? e) 42)) (car 42))"""),
+    "invalid string operand": (42, """
+        (guard (e ((error-object? e) 42)) (string-append "abc" 4))"""),
+    "invalid vector operand": (42, """
+        (guard (e ((error-object? e) 42)) (vector-append 4))"""),
+    "index outside vector": (42, """
+        (guard (e ((error-object? e) 42)) (vector-ref #(2) 2))"""),
+    "index outside string": (42, """
+        (guard (e ((error-object? e) 42)) (string-ref "x" 2))"""),
+    "unwind on empty pair": (42, """
+        (let ((n 1))
+          (guard (e ((error-object? e) n))
+            (dynamic-wind (lambda () 0)
+              (lambda () (car '()))
+              (lambda () (set! n 42)))))"""),
+    "arity failure on reentry": (42, """
+        (let ((saved #f))
+          (guard (e ((error-object? e) 42))
+            (let-values (((x y) (call/cc (lambda (k) (set! saved k) (values 1 2)))))
+              (saved x))))"""),
+    "zero values on reentry": (42, """
+        (let ((saved #f))
+          (call-with-values
+            (lambda () (call/cc (lambda (k) (set! saved k) 1)))
+            (lambda xs (if (pair? xs) (saved) 42))))"""),
+    "receive through a first-class operation": (42, """
+        (let ((cc call-with-current-continuation) (receive call-with-values))
+          (receive (lambda () (cc (lambda (k) (k 20 22)))) +))"""),
+    "reuse a multi-value return": (42, """
+        (let ((saved #f))
+          (let-values (((a b) (call/cc (lambda (k) (set! saved k) (values 0 40)))))
+            (if (< a 2) (saved (+ a 1) b) (+ a b))))"""),
+    "wind forwards results": (42, """
+        (let-values (((a b) (dynamic-wind (lambda () (values))
+                              (lambda () (values 40 2)) (lambda () (values 6 7)))))
+          (+ a b))"""),
+    "sibling winds retain common ancestor": (1234235, """
+        (let ((saved #f) (once #t) (trace 0))
+          (let ((mark (lambda (n) (set! trace (+ (* trace 10) n)))))
+            (dynamic-wind
+              (lambda () (mark 1))
+              (lambda ()
+                (dynamic-wind (lambda () (mark 2))
+                  (lambda () (call/cc (lambda (k) (set! saved k) 0)))
+                  (lambda () (mark 3)))
+                (if once
+                    (begin (set! once #f)
+                      (dynamic-wind (lambda () 0) (lambda () (saved 0))
+                        (lambda () (mark 4))))
+                    0))
+              (lambda () (mark 5)))
+            trace))"""),
+    "return repeatedly into before hook": (3, """
+        (let ((saved #f) (n 0))
+          (dynamic-wind
+            (lambda () (call/cc (lambda (k) (set! saved k) 0)))
+            (lambda () (set! n (+ n 1))) (lambda () 0))
+          (if (< n 3) (saved 0) n))"""),
+    "return repeatedly into after hook": (13, """
+        (let ((saved #f) (n 0) (visits 0))
+          (dynamic-wind (lambda () 0)
+            (lambda () (set! visits (+ visits 10)))
+            (lambda () (call/cc (lambda (k) (set! saved k) 0))
+                       (set! n (+ n 1))))
+          (if (< n 3) (saved 0) (+ visits n)))"""),
+    "parameter and wind reentry order": (1222, """
+        (let ((trace 0) (saved #f) (p (make-parameter 9)))
+          (let ((mark (lambda () (set! trace (+ (* trace 10) (p))))))
+            (parameterize ((p 1))
+              (dynamic-wind mark
+                (lambda ()
+                  (call/cc (lambda (k) (set! saved k) 0))
+                  (p 2))
+                mark))
+            (if (= trace 12) (begin (p 9) (saved 0)) trace)))"""),
+    "converted parameter cells survive reentry": (243, """
+        (let ((saved #f) (calls 0))
+          (let ((p (make-parameter 0 (lambda (x) (set! calls (+ calls 1)) (+ x 1)))))
+            (let ((v (parameterize ((p 41))
+                       (call/cc (lambda (k) (set! saved k) 0))
+                       (p))))
+              (if (< calls 2) 0
+                  (if saved (let ((k saved)) (set! saved #f) (k 0))
+                      (+ (* 100 calls) (+ v (p))))))))"""),
+    "capture during binding conversion": (42, """
+        (let ((saved #f))
+          (let ((p (make-parameter 1
+                     (lambda (n) (if (= n 1) n
+                       (call/cc (lambda (k) (set! saved k) n)))))))
+            (let ((v (parameterize ((p 3)) (p))))
+              (if (< v 41) (saved 41) (+ v (p))))))"""),
+    "capture in make-parameter": (42, """
+        (let ((saved #f))
+          (let ((p (make-parameter 1
+                     (lambda (n) (call/cc (lambda (k) (set! saved k) n))))))
+            (if (= (p) 1) (saved 42) (p))))"""),
+    "multiple values from continuable handler": (42, """
+        (with-exception-handler (lambda (x) (values x 2))
+          (lambda () (let-values (((a b) (raise-continuable 40))) (+ a b))))"""),
+    "nested transfer restores handler after return": (42, """
+        (with-exception-handler (lambda (x) (+ x 1))
+          (lambda ()
+            (let ((n (raise-continuable 40))) (raise-continuable n))))"""),
+    "handler sees raising environment": (42, """
+        (let ((p (make-parameter 0)))
+          (with-exception-handler (lambda (x) (+ (p) x))
+            (lambda () (parameterize ((p 40)) (raise-continuable 2)))))"""),
+    "reenter a masked handler": (42, """
+        (let ((saved #f))
+          (let ((n (with-exception-handler (lambda (x) (+ 40 x))
+                     (lambda ()
+                       (with-exception-handler
+                         (lambda (x)
+                           (raise-continuable (call/cc (lambda (k) (set! saved k) x))))
+                         (lambda () (raise-continuable 1)))))))
+            (if (= n 41) (saved 2) n)))"""),
+    "guard evaluates outside raise extent": (42, """
+        (let ((p (make-parameter 40)))
+          (guard (x (else (+ (p) x))) (parameterize ((p 0)) (raise 2))))"""),
+    "unmatched guard restores raising environment": (42, """
+        (let ((p (make-parameter 0)))
+          (with-exception-handler (lambda (x) (+ (p) x))
+            (lambda ()
+              (guard (x ((= x 0) 7))
+                (parameterize ((p 40)) (raise-continuable 2))))))"""),
+    "unmatched noncontinuable guard reinstates outer handler": (42, """
+        (call/cc (lambda (exit)
+          (with-exception-handler (lambda (x) (if (error-object? x) (exit 42) 7))
+            (lambda () (guard (x ((= x 0) 9)) (raise 1))))))"""),
+    "returned noncontinuable handler signals secondary error": (42, """
+        (guard (x ((error-object? x) 42))
+          (with-exception-handler (lambda (x) x) (lambda () (raise 0))))"""),
+    "exception exits run after hooks": (42, """
+        (let ((n 0))
+          (guard (x ((error-object? x) (+ n (car (error-object-irritants x)))))
+            (dynamic-wind (lambda () 0) (lambda () (error "test" 2))
+              (lambda () (set! n 40)))))"""),
+    "deep dynamic exit and repeated entry": (6000, """
+        (let ((saved #f) (n 0))
+          (let ((mark (lambda () (set! n (+ n 1)))))
+            (let nest ((i 1000))
+              (if (= i 0)
+                  (call/cc (lambda (k) (set! saved k) 0))
+                  (dynamic-wind mark (lambda () (nest (- i 1))) mark)))
+            (if (< n 6000) (saved 0) n)))"""),
+    "tail recursion through capture": (42, """
+        (call/cc (lambda (out)
+          (let loop ((i 20000)) (if (= i 0) (out 42) (loop (- i 1))))))"""),
+    "map callback retains prefix": (42, """
+        (let ((saved #f))
+          (let ((xs (map (lambda (x) (if (= x 2)
+                           (call/cc (lambda (k) (set! saved k) x)) x)) '(40 2 1))))
+            (if (= (car (cdr xs)) 2) (saved 1)
+                (+ (car xs) (+ (car (cdr xs)) (car (cdr (cdr xs))))))))"""),
+    "for-each callback resumes at next item": (42, """
+        (let ((saved #f) (sum 0))
+          (for-each (lambda (x)
+                      (if (= x 1) (call/cc (lambda (k) (set! saved k) 0)) 0)
+                      (set! sum (+ sum x))) '(36 1 2))
+          (if (= sum 39) (saved 0) sum))"""),
+}
+
+PROGRAMS = {
+    **EXPRESSIONS,
+    "define-values with rest resumes consumers": (42, """
+        (define saved #f)
+        (define-values (x y . more)
+          (call/cc (lambda (k) (set! saved k) (values 0 1 2))))
+        (if (= x 0) (saved 39 1 2) (+ x y (car more)))"""),
+    "case-lambda first matching clause and rest": (42, """
+        (import (scheme base) (scheme case-lambda))
+        (define saved #f)
+        (define f (case-lambda
+                    ((x) (call/cc (lambda (k) (set! saved k) x)))
+                    ((x . rest) (+ x (car rest)))))
+        (let ((x (+ 1 (f 0)))) (if (= x 1) (saved 39) (f x 2)))"""),
+    "case-lambda arity error": (42, """
+        (import (scheme base) (scheme case-lambda))
+        (guard (e ((error-object? e) 42)) ((case-lambda ((x) x))))"""),
+    "promise reentry keeps the first result and restores the parameter": (42, """
+        (import (scheme base) (scheme lazy))
+        (let ((saved #f) (count 0) (p (make-parameter 2)))
+          (let ((promise (delay (+ (p) (call/cc (lambda (k) (set! saved k) 1))))))
+            (let ((answer (parameterize ((p 19)) (force promise))))
+              (set! count (+ count 1))
+              (if (< count 3) (saved 100) (+ answer (force promise) (p))))))"""),
+    "forcing twice retains memoized result": (42, """
+        (import (scheme base) (scheme lazy))
+        (define saved #f)
+        (define n 0)
+        (define p (delay (call/cc (lambda (k) (set! saved k) 20))))
+        (let ((v (force p)))
+          (set! n (+ n 1))
+          (if (= n 1) (saved 100) (+ v (force p) n)))"""),
+    "delay-force follows long chains": (42, """
+        (import (scheme base) (scheme lazy))
+        (define (down n)
+          (delay-force (if (= n 0) (make-promise 42) (down (- n 1)))))
+        (define p (down 20000))
+        (if (promise? p) (force p) 0)"""),
+    "initializer resumes remaining definitions": (42, """
+        (define saved #f)
+        (define x (call/cc (lambda (k) (set! saved k) 0)))
+        (define y (+ x 2))
+        (if (= y 2) (saved 40) y)"""),
+    "renamed import": (42, """
+        (import (rename (scheme base) (call/cc save) (values yield)))
+        (let-values (((x y) (save (lambda (k) (yield 40 2))))) (+ x y))"""),
+    "shadowed primitive": (42, """
+        (let ((call/cc (lambda (n) (+ n 1))))
+          (call-with-values (lambda () (values 41)) call/cc))"""),
+}
+
+
+class ParityTests(unittest.TestCase):
+    def check_programs(self, target, run, programs):
+        compiler = Compiler()
+        compiler.bootstrap()
+        checks = []
+        for i, (name, (expected, source)) in enumerate(programs.items()):
+            key = f"program{i}"
+            compiler.env[key] = lambda source=source: run(source)
+            checks.append(f'(test-equal "{name}" {expected} ({key}))')
+        failures = compiler.evaluate_source(f"""
+            (import (srfi 64))
+            (test-begin "{target}")
+            (define runner (test-runner-current))
+            {' '.join(checks)}
+            (test-end "{target}")
+            (test-runner-fail-count runner)""", "<parity>")
+        self.assertEqual(failures, 0, target)
+
+    def test_direct_initializer_converter(self):
+        env, _ = compile_module("""
+            (define p (make-parameter 0 (lambda (n) (+ n 1))))
+            (define saved #f)
+            (define (run)
+              (parameterize ((p 40))
+                (call/cc (lambda (k) (set! saved k) 0))
+                (p (p))
+                (p)))""")
+        self.assertEqual(env["run"](), 42)
+        self.assertEqual(env["saved"](0), 43)
+        self.assertEqual(env["p"](), 1)
+
+    def test_python_programs(self):
+        self.check_programs("Python CPS", evaluate_program, PROGRAMS)
+
+    def test_generated_python_programs(self):
+        def generated(source):
+            # Leave declarations at top level and make the final value observable
+            # after the generated Python executes in a fresh module.
+            reader = SourceReader(source, "<parity>")
+            forms = list(reader)
+            start = reader.positions[id(forms[-1])]
+            header = "" if source.lstrip().startswith("(import") else "(import (scheme base))"
+            program = f"{header}{source[:start]}(define answer {source[start:]})"
+            python = Compiler().run(program, "<parity>")
+            env = {"__name__": "generated"}
+            exec(python, env)
+            return env["answer"]
+        self.check_programs("generated Python", generated, PROGRAMS)
+
+    def test_selected_procedures(self):
+        def selected(source):
+            env, chosen = compile_module(f"""
+                (define (run)
+                  (let ((start call/cc)) (start (lambda (unused) {source}))))""")
+            self.assertIn("run", chosen)
+            return env["run"]()
+        self.check_programs("selected Python CPS", selected, EXPRESSIONS)
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_javascript_programs(self):
+        def javascript(source):
+            js = compile_expression(source)
+            return int(subprocess.check_output(
+                ["node", "-e", f"console.log(String({js}))"], text=True, timeout=10
+            ))
+        self.check_programs("JavaScript CPS", javascript, PROGRAMS)

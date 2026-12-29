@@ -76,9 +76,19 @@ before a request. See the [Fetch limitations](fetch-futures.md).
 
 ### Scheme and runtime
 
+The [selective CPS evaluator](../benchmarks/shared_cps/README.md) is the
+default for scripts, REPL input, `Session`, Python `load` and `eval`,
+`Compiler.evaluate_source`, `Compiler.run` and libraries built ahead of time.
+Rebuild old prebuilt directories to get these semantics. A saved continuation retains the pending Scheme
+computation in memory. You can invoke it repeatedly within one thread and task.
+It compiles direct procedures normally and supports capture in recursive
+local bindings, multiple-value definitions, case-lambda clauses, promises
+and records. A coroutine can escape to its waiting caller. Reconstructing
+an opaque Python frame or restarting a library initializer is unsupported.
+
 | Area | Compatibility or portability caveat |
 | --- | --- |
-| Continuations | `call/cc` is escape-only. Invoking a continuation after its dynamic extent or from another thread raises `ContinuationError`. Re-entrant continuation-based coroutines are unsupported; [SRFI 158](https://vidjuheffex.github.io/ocotillo/docs/reference/srfi158/) provides another coroutine mechanism. |
+| Continuations | Capture ends at an evaluation boundary. A jump across an opaque Python frame, thread or task raises `ContinuationError`. Use `--escape-only` or `persistent=False` to restrict continuations to their dynamic extent. `--show-python`, Scheme `eval` and Scheme `load` retain direct execution. Prebuilt modules retain the compilation mode used to build them. Keyword procedures, opaque host expressions and callback bodies exceeding Python's compiler nesting limits can still delimit capture. |
 | Tail calls | Self, mutual and higher-order tail calls are optimized, but full proper tail recursion is not guaranteed: the procedure passed to `call/cc`, keyword calls and certain calls to procedures rebound with `set!` can retain Python stack frames. See [compiler internals](internals.md#what-the-compiler-emits). |
 | Recursion | The compiler can loop over [direct self calls in the second argument of a final `cons`](internals.md). Other non-tail recursion remains bounded by the host Python stack. Standalone programs raise the recursion limit to at least 100,000. Embedded sessions respect the host limit. WebAssembly has its own stack constraints. |
 | Numeric operations | Arithmetic and equality can accept nonnumeric Python operands instead of rejecting them. Integer division accepts exact integers and finite inexact integral floats, not the full numeric tower. |

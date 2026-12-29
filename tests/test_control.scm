@@ -381,11 +381,15 @@
               (call-with-values
                 (lambda () (call/cc (lambda (k) (k 1 2))))
                 list))
-  (test-error "re-entering an exited continuation"
-              ContinuationError
-              (begin
-                (call/cc (lambda (k) (set! tc-saved-k k) 1))
-                (tc-saved-k 2))))
+  (if ((getattr (globals) "get") "persistent__test__mode" #f)
+      (test-equal "re-enter an exited continuation twice" 3
+        (let ((n (call/cc (lambda (k) (set! tc-saved-k k) 1))))
+          (if (< n 3) (tc-saved-k (+ n 1)) n)))
+      (test-error "re-entering an exited continuation"
+                  ContinuationError
+                  (begin
+                    (call/cc (lambda (k) (set! tc-saved-k k) 1))
+                    (tc-saved-k 2)))))
 
 ;; ---------------------------------------------------------------------------
 ;; values

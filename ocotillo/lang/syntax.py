@@ -627,6 +627,7 @@ class ModuleEnv:
         # How many top-level forms have been compiled, and which of them made
         # each top-level definition.
         self.form = 0
+        self.pending = set()
         self.defined = {}
         # How many definitions of each name the rest of the source being
         # compiled has, as far as its text shows.
@@ -695,7 +696,9 @@ class ModuleEnv:
         `even?` after it imported the library's.
         """
         value = self.globals.get(name, MISSING)
-        if value is MISSING or name in self.upcoming:
+        # Selective expansion can delay execution past the next form. A
+        # pending definition may still have its old imported value here.
+        if value is MISSING or name in self.upcoming or name in self.pending:
             return MISSING
         form = self.defined.get(name)
         if form is not None:
