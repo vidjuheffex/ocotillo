@@ -535,7 +535,8 @@ class Emitter:
             if node.value.__class__ is ir.Lambda:
                 out.append(self._procedure(node.value, node.name))
                 if (not self.debug_names and not getattr(self.module, "cooperative", False)
-                        and (factory := loop_analysis.accumulator_factory(node.value))):
+                        and (factory := loop_analysis.accumulator_factory(node.value)
+                             or loop_analysis.composition_factory(node.value))):
                     # Keep the original binding across set!, redefinition and
                     # source replay. Each definition gets a distinct identity.
                     alias = self._fresh("_Z_factory_", node.name)
@@ -1854,9 +1855,47 @@ class Emitter:
             self._bind(variable, value, out)
         self._statement(node.body, out, tail)
 
+    def _compose(self, variable, call, plan, out):
+        """Guard the factory once and the numeric domain once per invocation."""
+        alias, value, doc, stages = plan
+        self.scope.name(alias)
+        factory = self._temporary("_Z_compose")
+        load = ast.NamedExpr(self.target(factory), self.emit(call.function))
+        same = ast.Compare(load, [ast.Is()], [_load(alias)])
+
+        def body(work):
+            # Store each intermediate once, even if the next stage uses
+            # its argument repeatedly or ignores it altogether.
+            fast, checked = [], []
+            saved = self.native_numbers
+            self.native_numbers = saved | {value}
+            try:
+                for i, stage in enumerate(stages):
+                    for branch, emit in ((fast, self.emit), (checked, self._checked_tree)):
+                        result = emit(stage)
+                        if i == len(stages) - 1:
+                            branch.append(ast.Return(result))
+                        else:
+                            branch.append(ast.Assign([self.target(value)], result))
+            finally:
+                self.native_numbers = saved
+            work.append(ast.If(self._integer_guard([self._reference(value)]), fast, checked))
+
+        fused = self._function([value], None, None, doc, body)
+        # Match the original trampoline's positional-only call contract.
+        fused.args.posonlyargs, fused.args.args = fused.args.args, []
+        fallback = _call(self._reference(factory), *map(self.emit, call.arguments))
+        slow = []
+        self.flush(slow)
+        slow.append(ast.Assign([self.target(variable)], fallback))
+        out.append(self._at(ast.If(same, [self._named(fused, variable)], slow), call))
+
     def _bind(self, variable, value, out):
         if value.__class__ is ir.Lambda:
             out.append(self._procedure(value, variable))
+        elif (self.factories and self.scope.parent is not None and type(value) is ir.Call
+              and (plan := loop_analysis.integer_composition(value, self.factories))):
+            self._compose(variable, value, plan, out)
         else:
             value = self._expression(value, out)
             out.append(_like(ast.Assign([self.target(variable)], value), value))

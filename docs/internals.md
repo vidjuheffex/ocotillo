@@ -220,6 +220,14 @@ Scheme forms into Python.
   A single failed check keeps checked arithmetic throughout the consumer.
   Single-list SRFI 1 `fold` with `+` adds exact Python integers directly
   until it encounters another type.
+- A local binding can combine two to four unary arithmetic lambdas into
+  one callback. The emitter recognizes a factory that composes its
+  parameters, checks its identity at the binding, and preserves the order
+  of the calls. Each stage must use only its argument, integer literals,
+  and `+`, `-` or `*`. One exact integer check then covers the entire
+  chain. Other inputs use checked arithmetic at each stage. Replacing the
+  factory passes it the original lambdas. Captured variables, effects,
+  debug builds and cooperative execution keep ordinary calls.
 - A factory that returns a closure updating and returning a single numeric
   cell can sometimes avoid allocating the closure. The emitter requires a
   known numeric step, a fixed integer seed and a sequence of local uses

@@ -453,6 +453,8 @@ def inline_accumulator(node, factories, known):
     if entry is None or not (_integer(step) or (type(step) is ir.LocalRef and step.variable in known)):
         return None
     alias, factory = entry
+    if type(factory) is not Accumulator:
+        return None
     state = ir.Variable("_Z_state")
     args = [ir.LocalRef(state), step]
     if not factory.state_first:
@@ -462,3 +464,57 @@ def inline_accumulator(node, factories, known):
     if body is not None:
         return alias, state, factory.initial, body
     return None
+
+
+@dataclass(frozen=True, slots=True)
+class Composition:
+    parameter: object
+    doc: str | None
+    order: tuple[int, ...]
+
+
+def composition_factory(procedure):
+    """Identify a factory returning a closed chain of unary parameter calls."""
+    inner = procedure.body
+    params = procedure.parameters
+    if (type(inner) is not ir.Lambda or not 2 <= len(params) <= 4
+            or procedure.rest is not None or procedure.keywords is not None
+            or len(inner.parameters) != 1 or inner.rest is not None or inner.keywords is not None):
+        return None
+    argument = inner.parameters[0]
+    node = inner.body
+    order = []
+    while (type(node) is ir.Call and node.keywords is None and len(node.arguments) == 1
+           and type(node.function) is ir.LocalRef and node.function.variable in params):
+        order.append(params.index(node.function.variable))
+        node = node.arguments[0]
+    if _reference(node, argument) and sorted(order) == list(range(len(params))):
+        return Composition(argument.name, inner.doc, tuple(reversed(order)))
+    return None
+
+
+def integer_composition(call, factories):
+    """Only inline closed arithmetic lambdas with integer-preserving results."""
+    if (type(call.function) is not ir.GlobalRef or call.function.module is not None
+            or call.keywords is not None or call.tail):
+        return None
+    entry = factories.get(call.function.name)
+    if entry is None:
+        return None
+    alias, factory = entry
+    if type(factory) is not Composition or len(call.arguments) != len(factory.order):
+        return None
+    value = ir.Variable(factory.parameter)
+    stages = []
+    for index in factory.order:
+        fn = call.arguments[index]
+        if (type(fn) is not ir.Lambda or len(fn.parameters) != 1
+                or not _integer_expression(fn.body, fn.parameters)):
+            return None
+        stage = list_callback(fn, [value])
+        if stage is None:
+            return None
+        stages.append(stage)
+    if not any(type(stage) is ir.Primitive for stage in stages):
+        return None
+    return alias, value, factory.doc, stages

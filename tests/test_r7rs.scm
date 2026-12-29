@@ -334,6 +334,23 @@
   (test-equal 5001 (string-length (write-string (expt 10 5000))))
   (test-equal 5003 (string-length (write-string (/ 1 (expt 10 5000))))))
 
+(define (r7-chain f g)
+  (lambda (x) (f (g x))))
+
+(define (r7-transform xs)
+  (let ((op (r7-chain (lambda (y) (* y y)) (lambda (x) (+ x 1)))))
+    (map op xs)))
+
+(test-group "numeric composition"
+  (test-equal '(1 4 9) (r7-transform '(0 1 2)))
+  (test-equal '(9/4 6.25) (r7-transform '(1/2 1.5)))
+  (test-error "check the inner operand" TypeError (r7-transform '(1 #t 3)))
+  (let ((saved r7-chain))
+    (set! r7-chain (lambda (f g) (lambda (x) (g (f x)))))
+    (test-equal "reversed composition" '(5 10) (r7-transform '(2 3)))
+    (set! r7-chain saved)
+    (test-equal "original composition" '(9 16) (r7-transform '(2 3)))))
+
 (define (r7-accumulator step)
   (let ((n 2))
     (lambda () (set! n (+ n step)) n)))

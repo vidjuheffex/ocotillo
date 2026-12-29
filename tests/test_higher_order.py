@@ -103,6 +103,89 @@ class HigherOrderTests(unittest.TestCase):
         exec(python, env)
         self.assertEqual(env["flip"](lambda a, b: a - b)(1, 5), 4)
 
+    def test_composition_guard_and_replay(self):
+        source = """
+            (define (chain first second third)
+              (lambda (x) (second (third (first x)))))
+            (define (make)
+              (let ((f (chain (lambda (n) (+ n 1))
+                              (lambda (n) (- n 3))
+                              (lambda (n) (* n n)))))
+                f))
+        """
+        env, python = self.compile(source)
+        self.assertIn("is _Z_factory_", python)
+        self.assertIn("x = x * x", python)
+        replay = {"__name__": "replayed_chain"}
+        exec(python, replay)
+
+        class Foreign(int):
+            def __add__(self, other):
+                raise AssertionError("foreign addition")
+
+        for ns in (env, replay):
+            f = ns["make"]()
+            self.assertIsNot(f, ns["make"]())
+            with self.assertRaises(TypeError):
+                f(x=1)
+            self.assertEqual(f(2**80), (2**80 + 1)**2 - 3)
+            self.assertEqual(f(Fraction(1, 2)), Fraction(-3, 4))
+            self.assertEqual(f(1j), -3+2j)
+            self.assertIs(type(f(2.0)), float)
+            for x in (False, "2", Foreign(2)):
+                with self.assertRaisesRegex(TypeError, "expected a number"):
+                    f(x)
+            original = ns["chain"]
+            seen = []
+
+            def replacement(*args):
+                seen.append(args)
+                return lambda x: [fn(x) for fn in args]
+
+            ns["chain"] = replacement
+            self.assertEqual(ns["make"]()(4), [5, 1, 16])
+            self.assertEqual(len(seen), 1)
+            self.assertEqual(f(4), 22)
+            ns["chain"] = original
+            self.assertEqual(ns["make"]()(4), 22)
+
+        _, debug = self.compile(source, debug=True)
+        self.assertNotIn("_Z_factory_", debug)
+
+    def test_composition_keeps_intermediate_checks(self):
+        env, _ = self.compile("""
+            (define (pipe f g) (lambda (a) (g (f a))))
+            (define (ignored x)
+              (let ((fn (pipe (lambda (z) (* z 2)) (lambda (z) 4)))) (fn x)))
+            (define (identity x)
+              (let ((fn (pipe (lambda (z) z) (lambda (z) z)))) (fn x)))
+        """)
+        self.assertEqual(env["ignored"](8), 4)
+        with self.assertRaisesRegex(TypeError, "expected a number"):
+            env["ignored"](False)
+        obj = object()
+        self.assertIs(env["identity"](obj), obj)
+
+    def test_composition_retains_dynamic_callbacks(self):
+        env, python = self.compile("""
+            (define (pipe f g) (lambda (x) (g (f x))))
+            (define (live start)
+              (let ((fn (pipe (lambda (n) (+ n start)) (lambda (n) (* n n)))))
+                (set! start 3) (fn 2)))
+            (define (repeated f g) (lambda (x) (g (f (f x)))))
+            (define (again n)
+              (let ((fn (repeated (lambda (x) (+ x 1)) (lambda (x) (- x)))))
+                (fn n)))
+            (define (invalid n)
+              (let ((fn (pipe (lambda (x y) (+ x y)) (lambda (x) (* x x)))))
+                (fn n)))
+        """)
+        self.assertNotIn("is _Z_factory_", python)
+        self.assertEqual(env["live"](10), 25)
+        self.assertEqual(env["again"](4), -6)
+        with self.assertRaises(TypeError):
+            env["invalid"](3)
+
     def test_fold_plus_dispatch(self):
         env, _ = self.compile("(define (sum xs) (fold + 0 xs))")
         total = env["sum"]

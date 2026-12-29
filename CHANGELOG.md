@@ -15,8 +15,8 @@ minor number and anything else raises the patch number.
   and foreign operands, including Python numeric subclasses. Use
   `string-append` for strings and explicit Python operators for host values.
   Opaque Python objects compare by identity under `equal?`.
-- Speed up local numeric closures and single-use `map` results consumed
-  by `for-each` in compiled Python.
+- Speed up local numeric closures, composed arithmetic callbacks and
+  single-use `map` results consumed by `for-each` in compiled Python.
 
 ### Fixed
 
