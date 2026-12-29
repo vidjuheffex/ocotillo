@@ -46,8 +46,18 @@ For a join that immediately applies a binary primitive to an evaluated left
 operand and a returned right operand, the Python emitter stores the operator,
 left value and parent in an immutable tuple. The driver walks this chain using
 a local cursor. Each invocation starts at the saved head. Other joins still
-use generated closures. Saved continuations accept one value and transfer
-directly to the captured return point.
+use generated closures. Saved continuations deliver zero or more values to their original consumer.
+
+### Dynamic extents
+
+The driver creates dynamic state on demand. Captures retain a path of wind,
+parameter and handler frames. The shared pass compares frame identities.
+A transfer exits the old suffix inside out and enters the new suffix outside
+in. Wind hooks run outside their own frame and can transfer control again.
+Re-entry reuses the parameter cells, preserving assignments across visits.
+Each driver keeps its own restoration tokens for the calling environment.
+Handlers are masked while handling a raise. Guard clauses run after unwinding
+to the guard's parent.
 
 Known non-tail calls can enter the next block directly up to 24 levels.
 Their continuations are already explicit, so no stack reconstruction or
@@ -67,22 +77,34 @@ compilation and initializers. Small timing differences can reflect host noise.
 
 | Workload | Alone | Mixed |
 | --- | ---: | ---: |
-| Fibonacci | 0.993 | 1.003 |
-| Self tail calls | 1.005 | 1.008 |
-| Sieve | 0.997 | 0.990 |
-| Closures | 0.982 | 1.010 |
-| Callbacks | 0.995 | 0.985 |
-| Map and fold | 0.990 | 1.010 |
-| Escape-only search | 1.003 | 1.002 |
+| Fibonacci | 1.026 | 1.069 |
+| Self tail calls | 1.002 | 0.996 |
+| Sieve | 1.037 | 1.001 |
+| Closures | 1.006 | 0.948 |
+| Callbacks | 0.961 | 1.026 |
+| Map and fold | 1.061 | 0.979 |
+| Escape-only search | 1.044 | 1.040 |
 
-The standalone budget is 2%, mixed is 5%, and escape-only is 10%.
-Individual timings vary. These are warmed execution measurements and exclude
-the cost of building persistent blocks. Scheduling needs separate measurement.
+Standalone Fibonacci, sieve and map/fold exceeded 2%. Mixed Fibonacci
+exceeded 5%. Escape-only search stayed within 10%. All fourteen direct
+run procedures had equal Python code objects to stock. Scheduling effects
+and host variability remain possible. These measurements exclude load time.
+
+Three more processes using [process CPU time](cpu.txt) instead of wall
+time missed the standalone budget for self tail calls (1.033), closures
+(1.021) and map/fold (1.067). Mixed and escape-only stayed within budget.
+Map/fold merits a controlled follow-up before enabling this by default.
+Repeat three times on the same CPU with
+
+```sh
+taskset -c 4 python3.14 -c 'import time, benchmarks.shared_cps.compare as b; b.perf_counter_ns=time.process_time_ns; b.main()'
+```
 
 The cold probe never takes the capture branch. With guards it measures
-0.983 times stock. Forcing CPS costs 5.84 times stock, compared
-with 9.71 times stock in the previous revision. The shallow saved-location
-probe took 0.89 microseconds per resume.
+0.954 times stock. Forcing CPS costs 6.73 times stock. A shallow resume took
+0.91 microseconds. A resume that reinstalls a parameter and handler, runs
+both wind hooks and handles a continuable raise took 31.86 microseconds.
+The latter includes the Scheme work and has no stock multi-shot equivalent.
 
 ### Actual recursive capture
 
@@ -95,24 +117,22 @@ Times are microseconds per operation, with ratios from paired samples.
 
 | Operation | Depth | Closure CPS | Compact CPS | Ratio |
 | --- | ---: | ---: | ---: | ---: |
-| Walk and capture | 12 | 9.57 | 6.03 | 0.633 |
-| Resume | 12 | 1.76 | 0.97 | 0.552 |
-| Walk and capture | 100 | 66.57 | 36.75 | 0.552 |
-| Resume | 100 | 14.60 | 7.34 | 0.507 |
+| Walk and capture | 12 | 8.98 | 4.69 | 0.553 |
+| Resume | 12 | 1.84 | 0.79 | 0.383 |
+| Walk and capture | 100 | 59.66 | 29.02 | 0.481 |
+| Resume | 100 | 20.12 | 6.45 | 0.343 |
 
 ## Boundaries
 
-Only fixed-arity definitions in an implicit (scheme base) environment are
-supported. Initializers must be direct and cannot capture or cache a selected
+Use closed definitions in the implicit (scheme base) environment. Initializers
+and parameter converters must be direct and cannot capture or cache a selected
 procedure. No external rebinding, mutable data that hides callable references,
-dynamic loading or arbitrary higher-order host calls. The selected subset
-supports local mutation, global stores, simple binary primitives, conditionals,
-sequencing, ordinary and named let, lexical closures and single-value call/cc.
-There is no protection against using this prototype outside its assumptions.
+dynamic loading or arbitrary higher-order host calls. Only a subset of
+primitives and expanded forms is supported. Tests cover rest arguments,
+call-with-values, let-values, dynamic-wind, parameterize, guard and handlers.
 
-A Python entry delimits the continuation. No capture of host frames,
-dynamic-wind, parameter or handler restoration, multiple values or scheduling
-integration. The other backend has not been ported to this graph. Keep both
-public targets escape-only until common semantics and costs are validated.
-Future benchmarks should include unknown callback targets and effectful
-branches that must stay on the persistent path.
+A Python entry delimits capture. Only dynamic scopes established in the
+selected graph travel with the continuation. Host frames, ambient Python
+state and scheduler integration remain out of scope. JavaScript has not
+been ported to this graph. Keep both public targets escape-only until
+common semantics and performance have been validated.
