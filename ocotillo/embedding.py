@@ -26,10 +26,12 @@ class Session:
     Args:
         library_path: Directories to search before sibling and project libraries.
         import_base: Start with the bindings of (scheme base).
+        persistent: Allow saved Scheme continuations to resume after return.
     """
 
-    def __init__(self, *, library_path=(), import_base=True):
+    def __init__(self, *, library_path=(), import_base=True, persistent=True):
         self._paths = tuple(Path(path).resolve() for path in library_path)
+        self._persistent = persistent
         self._registry = libraries.Registry()
         self._start()
         if import_base:
@@ -217,20 +219,22 @@ class Session:
             )
         if filename is not None:
             self._compiler.env["__file__"] = str(filename)
-        return self._compiler.evaluate_source(source, str(filename) if filename else "<eval>")
+        return self._compiler.evaluate_source(
+            source, str(filename) if filename else "<eval>", persistent=self._persistent,
+        )
 
 
-def load(path=None, *, source=None, filename=None, library_path=()):
+def load(path=None, *, source=None, filename=None, library_path=(), persistent=True):
     """Load a Scheme program with explicit imports in a fresh session.
 
     Supply either a path or source text. For inline text, filename identifies
     the source for diagnostics, relative includes and library discovery.
     """
-    session = Session(library_path=library_path, import_base=False)
+    session = Session(library_path=library_path, import_base=False, persistent=persistent)
     session.load(path, source=source, filename=filename)
     return session
 
 
-def eval(source, *, filename=None, library_path=()):
+def eval(source, *, filename=None, library_path=(), persistent=True):
     """Evaluate Scheme text in a fresh session with (scheme base) available."""
-    return Session(library_path=library_path).eval(source, filename=filename)
+    return Session(library_path=library_path, persistent=persistent).eval(source, filename=filename)

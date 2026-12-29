@@ -250,7 +250,7 @@ def _srfi64_attr(name: str) -> Any:
 def _compile(reader, code: str, filename: Path) -> str:
     if reader.env.get("persistent__test__mode"):
         reader.env["__file__"] = str(filename)
-        return reader.evaluate_source(code, filename, persistent=True)
+        return reader.evaluate_source(code, filename)
     return reader.run(code, filename)
 
 
@@ -513,7 +513,7 @@ def _record_template_library_checks() -> None:
             del sys.modules[module.__name__]
 
 
-def run_suites(files, *, check_compiler=False, persistent=False) -> int:
+def run_suites(files, *, check_compiler=False, persistent=True) -> int:
     """Run the selected SRFI-64 suites."""
     sys.path.insert(0, str(TEST_DIR))  # Scheme suites can import local fixtures.
 
@@ -545,7 +545,7 @@ def run_suites(files, *, check_compiler=False, persistent=False) -> int:
 
 
 def main() -> int:
-    local_result = run_suites(TEST_FILES, check_compiler=True, persistent="--persistent" in sys.argv)
+    local_result = run_suites(TEST_FILES, check_compiler=True, persistent="--escape-only" not in sys.argv)
     chibi_result = subprocess.run([sys.executable, str(TEST_DIR / "chibi" / "run.py")])
     soop_result = subprocess.run([sys.executable, str(TEST_DIR / "soop" / "run.py")])
     export_result = subprocess.run(

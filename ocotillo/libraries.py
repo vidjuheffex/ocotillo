@@ -486,6 +486,14 @@ def _prebuilt(library, registry):
     return directory is not None and (directory / f"{library.name}.py").is_file()
 
 
+selective_imports = ContextVar("selective_imports", default=False)
+
+
+def _selective(library):
+    return (selective_imports.get() and library.path is not None
+            and library.path != bundled_libraries().get(library.name))
+
+
 # When a Scheme name falls back to a Python module, the global Scheme
 # finders must not select a different project's library.
 _python_only = ContextVar("python_only", default=False)
@@ -834,6 +842,8 @@ def _current(library, file, registry=None):
         if record.changed(registry):
             return None
         output = file.read_bytes()
+        if _selective(library) and entry.get("escape_only"):
+            return None
         if sha256(output).hexdigest() != entry["output"]:
             return None
         dependencies = []
@@ -863,14 +873,16 @@ def _key(module):
     that was compiled ahead has a digest of its file for a key.
     """
     registry = vars(module).get(REGISTRY)
-    key = (registry.keys if registry else _keys).get(module.__name__)
-    if key is None:
-        with suppress(Exception):
-            file = Path(module.__file__)
-            key = sha256(file.read_bytes()).hexdigest()
-            entry = json.loads(_manifest(file).read_bytes())
-            if entry["output"] == key:
-                key = entry["key"]
+    keys = registry.keys if registry else _keys
+    if module.__name__ in keys:
+        return keys[module.__name__]
+    key = None
+    with suppress(Exception):
+        file = Path(module.__file__)
+        key = sha256(file.read_bytes()).hexdigest()
+        entry = json.loads(_manifest(file).read_bytes())
+        if entry["output"] == key:
+            key = entry["key"]
     return key
 
 
@@ -880,13 +892,24 @@ def _compile(module, library, file, *, write_cache=True):
     from ocotillo.lang.module import compile_library
 
     with recording() as record:
-        python = compile_library(
-            module, library.path, library.declaration, source_locations=not write_cache,
-        )
+        if _selective(library):
+            from ocotillo.lang.cps_modules import compile_source_library
+            direct = compile_source_library(module, library, source_locations=not write_cache)
+            if direct is None:
+                # A live continuation and its globals cannot go in a Python cache.
+                if registry := vars(module).get(REGISTRY):
+                    registry.records[module.__name__] = record
+                return None
+            python = direct
+        else:
+            python = compile_library(
+                module, library.path, library.declaration, source_locations=not write_cache,
+            )
     if cache:
         # Where the cache can't be written, the library is compiled on each run.
         with suppress(OSError):
-            store(file, library.path, python, record, manifest=True)
+            store(file, library.path, python, record, manifest=True,
+                  escape_only=not selective_imports.get())
     vars(module)["__file__"] = str(file)
     registry = vars(module).get(REGISTRY)
     if registry is not None:
@@ -899,7 +922,7 @@ def _module_key(python, record):
     return sha256(json.dumps([output, record.imports, record.available]).encode()).hexdigest()
 
 
-def store(file, source, python, record, *, manifest):
+def store(file, source, python, record, *, manifest, escape_only=False):
     """Write a module's Python to `file`, and with `manifest` what it was compiled from.
 
     Returns the module's key.
@@ -917,6 +940,8 @@ def store(file, source, python, record, *, manifest):
             "available": record.available,
             "key": key,
         }
+        if escape_only:
+            entry["escape_only"] = True
         _replace(_manifest(file), json.dumps(entry).encode())
     return key
 

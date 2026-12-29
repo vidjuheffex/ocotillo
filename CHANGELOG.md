@@ -11,13 +11,12 @@ minor number and anything else raises the patch number.
 
 ### Added
 
-- Added experimental multi-shot continuations for embedded Scheme programs
-  through `Compiler.evaluate_source(..., persistent=True)`. A saved continuation
-  can resume through imported Scheme procedures and across a cooperative wait
-  in the same task. Procedures that need no persistent return point keep
-  their ordinary Python code. Both experimental backends support recursive
-  local definitions, multiple-value definitions, case-lambda, promises and
-  records. The default compiler still uses escape-only continuations.
+- Enable multi-shot Scheme continuations by default in Python scripts, the
+  REPL and embedded source evaluation. A saved continuation can resume
+  repeatedly in the same task, including across supported cooperative waits.
+  Direct procedures keep their ordinary Python code. Use `--escape-only`
+  or `persistent=False` for the previous behavior. Opaque Python frames
+  and ahead-of-time Python output still limit capture.
 
 ## [0.15.14] - 2026-12-28
 

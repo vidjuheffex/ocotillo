@@ -1,8 +1,25 @@
 # Shared CPS experiment
 
-Run `python -m benchmarks.shared_cps.compare` from the checkout. No command
-line switch changes the installed Scheme compiler. Use trusted source for
-the Python and JavaScript experiments.
+Run `python -m benchmarks.shared_cps.compare` from the checkout. Use trusted
+source for both backends. Python scripts and the REPL use selective CPS by
+default. Pass `--escape-only` to restrict captures to their dynamic extent.
+Python callers can pass `persistent=False` to `Session`, `load`, `eval` or
+`Compiler.evaluate_source`.
+
+## Default-mode measurements
+
+[Raw CPython 3.14.11 results](default.txt) include the short comparison and
+120 mirrored blocks per workload on one pinned core with GC enabled. The
+harness checks code object equality including wrapped bodies. The limits
+remain +2% standalone, +5% mixed and +10% for escape-only call/cc.
+
+The short run exceeded the limits for standalone self-tail recursion and
+mixed Fibonacci. In mirrored blocks the largest standalone regression was
+closures (+3.87%, stock against stock +2.39%). Repeating closures for 480
+blocks gave +0.66% standalone, +1.36% mixed and −0.31% stock against stock.
+The other six workloads met their limits over 120 blocks. These timings
+measure execution after loading. Source loading costs more and actual
+capturing recursion is slower than direct recursion.
 
 ## Trying a persistent computation
 
@@ -18,9 +35,9 @@ result = compiler.evaluate_source("""
     (import (scheme base))
     (define saved #f)
     (+ 100 (call/cc (lambda (k) (set! saved k) 0)))
-""", "demo.scm", persistent=True)
+""", "demo.scm")
 assert result == 100
-assert compiler.evaluate_source("(saved 42)", "next.scm", persistent=True) == 142
+assert compiler.evaluate_source("(saved 42)", "next.scm") == 142
 assert compiler.env["saved"](3) == 103
 ```
 
@@ -40,11 +57,9 @@ can revisit a suffix without re-running earlier initializers. A plain group
 of definitions can use the same guarded integer specialization as the
 benchmark harness. Rebinding a member invalidates that fast path.
 
-Use `uv run python -m ocotillo.test --persistent` to run the local Scheme
-suites through this evaluator. It runs the bounded multi-shot assertion in
-place of the expired-continuation assertion and enables the six SRFI 225
-fold re-entry groups. The separate Chibi, SOOP and Python export checks
-keep their existing runners. `make test` continues to test the default.
+Run `make test` for the default, including the bounded multi-shot check
+and six SRFI 225 fold re-entry groups. Run
+`uv run python -m ocotillo.test --escape-only` for the previous behavior.
 
 ## Python callbacks and cooperative tasks
 
@@ -269,7 +284,7 @@ mode. The runtime targets exclude compilation, import time and work that
 actually uses a reusable continuation.
 
 The local SRFI 64 run on Python 3.14.11 passed 101,605 assertions with
-90 skips in persistent mode. The default passed 101,563 with 96 skips.
+90 skips in persistent mode. The escape-only runner passed 101,563 with 96 skips.
 The difference comes from enabling the six SRFI 225 fold groups. Both
 runs had zero failures.
 
@@ -433,8 +448,10 @@ taskset -c 4 python3.14 -m benchmarks.shared_cps.profile_cps
 
 ## Boundaries
 
-Persistent evaluation is opt-in. The default Python compiler and CLI
-retain escape-only continuations. Neither experiment implements all forms.
+Generated Python, prebuilt libraries, Scheme `eval` and `--show-python`
+retain direct execution. A cached Python library has no retained IR for
+synthesizing a new callback entry. Selected application libraries are
+compiled from source on each fresh load and never cache live continuations.
 The Python expander supports procedural transformers through its ordinary
 compile-time path. A runtime `load`, new imports and declarations requiring
 evaluation can end a selection batch. Captures do not replay expansion or

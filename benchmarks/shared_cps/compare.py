@@ -82,7 +82,7 @@ def direct(source):
 def persistent(source):
     c = Compiler()
     c.bootstrap()
-    c.evaluate_source(source, "<bench>", persistent=True)
+    c.evaluate_source(source, "<bench>")
     return c.env, {name for name, value in c.env.items() if isinstance(value, Entry)}
 
 

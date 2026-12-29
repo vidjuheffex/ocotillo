@@ -54,7 +54,7 @@ class SharedControl(unittest.TestCase):
           (test-equal 124499 (saved -1))
           (test-equal 1747 visits)
           (test-end "outer loop re-entry")
-          (test-runner-fail-count runner)""", "<outer-loop>")
+          (test-runner-fail-count runner)""", "<outer-loop>", persistent=False)
         self.assertEqual(result, 0)
 
     def test_outer_loop_distinct_sites_and_depth_fallback(self):
@@ -195,7 +195,7 @@ class SharedControl(unittest.TestCase):
           (test-equal 7 visits)
           (test-equal 0 (p))
           (test-end "pending return operands")
-          (test-runner-fail-count runner)""", "<fold-loops>")
+          (test-runner-fail-count runner)""", "<fold-loops>", persistent=False)
         self.assertEqual(result, 0)
 
     def test_loop_freezes_reads_and_preserves_association(self):
@@ -354,7 +354,7 @@ class SharedControl(unittest.TestCase):
           ;; Re-entering the inner after first runs the outer before.
           (test-equal 1234123412341234134134 log)
           (test-end "captured hooks")
-          (test-runner-fail-count runner)""", "<hooks>")
+          (test-runner-fail-count runner)""", "<hooks>", persistent=False)
         self.assertEqual(result, 0)
 
     def test_compact_return_to_dynamic_scope(self):
@@ -464,7 +464,7 @@ class SharedControl(unittest.TestCase):
           (test-equal '(8 (1) 2) (saved 1))
           (test-equal '(9 () 2) (saved))
           (test-end "dynamic returns")
-          (test-runner-fail-count runner)""", "<dynamic-checks>")
+          (test-runner-fail-count runner)""", "<dynamic-checks>", persistent=False)
         self.assertEqual(result, 0)
 
     def test_nested_handlers_and_guard(self):
@@ -590,7 +590,7 @@ class SharedControl(unittest.TestCase):
           (test-equal "first re-entry" 3 (saved 2))
           (test-equal "second re-entry" 6 (saved 3))
           (test-end "shared CPS")
-          (test-runner-fail-count runner)""", "<cps-checks>")
+          (test-runner-fail-count runner)""", "<cps-checks>", persistent=False)
         self.assertEqual(result, 0)
 
     def test_guarded_cycle_and_actual_capture(self):

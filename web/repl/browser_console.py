@@ -101,7 +101,8 @@ def start_console():
         try:
             with console.compiled_forms("\n".join(console.buffer), console.filename) as forms:
                 for code in forms:
-                    exec(code, console.locals)
+                    if code is not None:
+                        exec(code, console.locals)
                     if _requirements and not await _install_requested():
                         break
         except IncompleteInput:

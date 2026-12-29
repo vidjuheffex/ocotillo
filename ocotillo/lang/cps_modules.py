@@ -1,4 +1,4 @@
-"""Opt-in CPS evaluation using the compiler's normal library bindings.
+"""Selective CPS evaluation using the compiler's normal library bindings.
 
 A registry owns each program's source libraries. They contain live CPS
 entries and must never replace a stock Python module or its on-disk cache.
@@ -8,7 +8,7 @@ from types import FunctionType, ModuleType
 
 from ocotillo import libraries
 from ocotillo.lang import cps, ir, python_cps_dynamic as dynamic
-from ocotillo.lang.expand import import_spec
+from ocotillo.lang.expand import import_spec, source_text
 from ocotillo.lang.module import Compiler, InteractionProcedure, _ECHO
 from ocotillo.lang.read import SourceReader
 from ocotillo.runtime import control_runtime
@@ -53,9 +53,45 @@ def attach(compiler, filename, library_path):
 
 def evaluate(compiler, source, filename, *, library=None):
     compiler.filename = filename
-    env = compiler.env
     reader = SourceReader(source, filename)
-    forms = list(reader)
+    return evaluate_forms(compiler, reader, list(reader), filename, library=library)
+
+
+class _LibraryCompiler(Compiler):
+    """Retain ordinary units only when the entire library can be cached."""
+
+    def __init__(self, module, path, source_locations):
+        super().__init__(vars(module), filename=str(path), source_locations=source_locations)
+        self.output = []
+
+    def _unit(self, node, filename, line, mode):
+        unit, value = super()._unit(node, filename, line, mode)
+        if self.output is not None:
+            self.output.append(unit.python)
+        return unit, value
+
+
+def compile_source_library(module, library, *, source_locations):
+    module.__file__ = str(library.path)
+    compiler = _LibraryCompiler(module, library.path, source_locations)
+    with dynamic.foreign_frame():
+        evaluate(compiler, source_text(library.path), module.__file__, library=library)
+    if compiler.output is not None:
+        return "\n\n".join(compiler.output) + "\n"
+    return None
+
+
+def evaluate_forms(compiler, reader, forms, filename, *, library=None):
+    token = libraries.selective_imports.set(True)
+    try:
+        return _evaluate_forms(compiler, reader, forms, filename, library)
+    finally:
+        libraries.selective_imports.reset(token)
+
+
+def _evaluate_forms(compiler, reader, forms, filename, library):
+    compiler.filename = filename
+    env = compiler.env
     if library is not None:
         if (len(forms) != 1 or not isinstance(forms[0], Pair)
                 or getattr(forms[0].car, "name", None) != "define-library" or not isinstance(forms[0].cdr, Pair)
@@ -151,9 +187,11 @@ def _execute(compiler, pending):
     for node in cps.children(tuple(definitions.values())):
         if isinstance(node, ir.SetGlobal):
             if node.module is not None:
-                raise NotImplementedError("assignment to an imported binding")
+                continue
             definitions.setdefault(node.name, ir.Const(None))
     selected = _select(env, definitions, companions=True)
+    if selected and isinstance(compiler, _LibraryCompiler):
+        compiler.output = None
     resolve = _resolver(env, local)
     units = [None] * len(pending)
     earlier = set()

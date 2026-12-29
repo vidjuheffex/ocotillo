@@ -18,7 +18,7 @@ from ocotillo import __version__, libraries
 
 
 def run(path, argv=None, *, library_path=(), build_dir=None, prebuilt=None,
-        source_libraries=False):
+        source_libraries=False, persistent=True):
     """Run the Scheme program in a file as `__main__`.
 
     `argv` is the rest of the program's command line, after its own name. Its
@@ -45,12 +45,17 @@ def run(path, argv=None, *, library_path=(), build_dir=None, prebuilt=None,
     sys.path.insert(0, str(file.parent))
     sys.argv = [str(path), *(argv or ())]
     with running_script(file):
-        Compiler(
+        compiler = Compiler(
             vars(module), filename=str(file), source_locations=source_libraries,
-        ).run(source)
+        )
+        if persistent:
+            from ocotillo.lang.cps_modules import evaluate
+            evaluate(compiler, source, str(file))
+        else:
+            compiler.run(source)
 
 
-def repl(*, library_path=(), build_dir=None, import_base=True, show_python=False):
+def repl(*, library_path=(), build_dir=None, import_base=True, show_python=False, persistent=True):
     """Start the interactive REPL, in the project around the working directory."""
     from ocotillo.console import interact
 
@@ -58,7 +63,7 @@ def repl(*, library_path=(), build_dir=None, import_base=True, show_python=False
         library_path=library_path,
         build_dir=build_dir,
         import_base=import_base,
-        show_python=show_python,
+        show_python=show_python, persistent=persistent,
     )
 
 
@@ -112,6 +117,9 @@ def main(argv=None):
     parser.add_argument("--version", action="version", version=f"Ocotillo {__version__}")
     _shared_options(parser)
     parser.add_argument(
+        "--escape-only", action="store_true", help="limit call/cc to its original dynamic extent"
+    )
+    parser.add_argument(
         "--no-base", action="store_true", help="start the REPL without importing (scheme base)"
     )
     parser.add_argument(
@@ -135,7 +143,7 @@ def main(argv=None):
                 library_path=args.library_path,
                 build_dir=args.build_dir,
                 import_base=not args.no_base,
-                show_python=args.show_python,
+                show_python=args.show_python, persistent=not args.escape_only,
             )
         elif args.no_base or args.show_python:
             parser.error("--no-base and --show-python are for the REPL")
@@ -143,7 +151,7 @@ def main(argv=None):
             parser.error(f"can't open {args.file}")
         else:
             run(args.file, args.args, library_path=args.library_path, build_dir=args.build_dir,
-                source_libraries=args.source_libraries)
+                source_libraries=args.source_libraries, persistent=not args.escape_only)
     except libraries.Error as error:
         parser.error(str(error))
     return 0

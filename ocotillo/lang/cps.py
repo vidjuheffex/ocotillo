@@ -82,14 +82,16 @@ def select(definitions, captures, iterators, persistent=(), *, qualified=None, c
         for node in children(value):
             if isinstance(node, ir.Call):
                 fn = node.function
-                if (isinstance(fn, ir.GlobalRef) and fn.module is None
-                        and fn.name in captures and _escape_only(node, iterators)):
+                if (isinstance(fn, ir.GlobalRef)
+                        and (fn.name in captures if fn.module is None
+                             else qualified and qualified(fn, capture=True))
+                        and _escape_only(node, iterators)):
                     escaped.add(fn)
             elif isinstance(node, ir.GlobalRef):
                 if node.module is not None:
                     # An imported macro can refer to a private procedure in its
                     # defining library, even when no local alias was imported.
-                    if qualified is None or qualified(node):
+                    if node not in escaped and (qualified is None or qualified(node)):
                         selected.add(name)
                     continue
                 if node.name in persistent or (node.name in captures and node not in escaped):
@@ -97,6 +99,8 @@ def select(definitions, captures, iterators, persistent=(), *, qualified=None, c
                 if node.name in definitions:
                     refs.add(node.name)
             elif isinstance(node, ir.SetGlobal):
+                if node.module is not None:
+                    continue
                 refs.add(node.name)
                 assigned.add(node.name)
                 stores.add((name, node.name))

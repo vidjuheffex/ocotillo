@@ -277,14 +277,13 @@ Python, and Ocotillo compiles each program to Python.
 | Compiled user modules | In memory, by its JIT | Yes, as Python modules |
 | Python interoperability | Yes | Yes, and Python imports Scheme libraries |
 | Proper tail calls | Yes | Tail-call optimization with [known gaps](docs/compatibility.md#known-limitations) |
-| First-class continuations | Yes, re-entrant | Escape-only |
+| First-class continuations | Yes, re-entrant | Multi-shot within supported Scheme code |
 | Backtracking with `choose` and `fail` | Yes | No |
 | Jupyter kernel | Yes | No |
 | REPL in the browser | Through a hosted Jupyter server | Yes |
 
 The Calysto column describes version 2.1.9, from its documentation and from
-running it. Calysto is the one for re-entrant continuations, backtracking,
-and notebooks. Ocotillo is the one for R7RS programs and libraries, and for
+running it. Calysto integrates with Jupyter notebooks. Ocotillo is the one for R7RS programs and libraries, and for
 Scheme that Python imports as modules.
 
 The [benchmarks](docs/benchmarks.md) compare 17 workloads on an Apple M3 Pro
@@ -300,7 +299,7 @@ without it. Calysto with its JIT was faster than Ocotillo on `tak` and
 - [Using libraries](docs/libraries.md): imports, local libraries and packages
 - [API reference](https://vidjuheffex.github.io/ocotillo/docs/reference/): exports, implementation notes and examples
 - [Fetch, Futures & Executors](docs/fetch-futures.md), including [isolated workers](docs/fetch-futures.md#workers)
-- [Standards & Compatibility](docs/compatibility.md): what is implemented and where it differs, such as escape-only `call/cc`
+- [Standards & Compatibility](docs/compatibility.md): what is implemented and where it differs, including the boundaries of multi-shot `call/cc`
 - [Internals](docs/internals.md): the compiler pipeline, the Python it emits, and the repository layout
 - [Benchmarks](docs/benchmarks.md): timings against hand-written Python and Calysto Scheme
 - [Development](docs/development.md): tests, releases, and building the browser REPL

@@ -1,16 +1,54 @@
 """Persistent evaluation at library, foreign and event-loop boundaries."""
 
 import asyncio
+import subprocess
+import sys
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from ocotillo import names
+from ocotillo import Session, names
 from ocotillo.lang.module import Compiler
 from ocotillo.lang.python_cps import compile_module, evaluate_program
 from ocotillo.runtime import control_runtime as control, cooperative
 from ocotillo.runtime.srfi18_runtime import make_mutex
+
+
+class DefaultTests(unittest.TestCase):
+    source = """
+        (import (scheme base))
+        (define saved #f)
+        (+ 100 (call/cc (lambda (k) (set! saved k) 0)))"""
+
+    def test_compiler_and_session(self):
+        compiler = Compiler()
+        session = Session()
+        for evaluate in (lambda code: compiler.evaluate_source(code, "<default>"), session.eval):
+            self.assertEqual(evaluate(self.source), 100)
+            self.assertEqual(evaluate("(saved 42)"), 142)
+            self.assertEqual(evaluate("(saved 3)"), 103)
+
+    def test_explicit_escape_only(self):
+        session = Session(persistent=False)
+        compiler = Compiler()
+        for evaluate in (lambda code: compiler.evaluate_source(code, "<direct>", persistent=False),
+                         session.eval):
+            self.assertEqual(evaluate(self.source), 100)
+            with self.assertRaises(control.ContinuationError):
+                evaluate("(saved 42)")
+
+    def test_interactive_submissions(self):
+        for options in ([], ["--escape-only"]):
+            result = subprocess.run(
+                [sys.executable, "-m", "ocotillo", *options],
+                input=self.source + "\n(saved 42)\n(saved 3)\n", text=True,
+                capture_output=True, check=True, timeout=30)
+            if options:
+                self.assertIn("ContinuationError", result.stderr)
+            else:
+                self.assertIn("scm> 142", result.stdout)
+                self.assertIn("scm> 103", result.stdout)
 
 
 class LibraryTests(unittest.TestCase):
@@ -37,6 +75,22 @@ class LibraryTests(unittest.TestCase):
             (export (rename c:capture start) (rename c:resume again)
                     (rename c:visits count)))""")
 
+    def test_default_file_and_embedded_library(self):
+        program = self.path / "program.scm"
+        program.write_text("""
+          (import (scheme base) (scheme write) (example outer))
+          (let ((n (+ 100 (start))))
+            (if (= n 100) (again 42) (write n)))""")
+        for _ in range(2):
+            result = subprocess.run([sys.executable, "-m", "ocotillo", str(program)],
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, "142")
+            session = Session(library_path=[self.path])
+            self.assertEqual(session.eval("(import (example outer)) (+ 100 (start))"), 100)
+            self.assertEqual(session.eval("(again 42)"), 142)
+            self.assertEqual(session.eval("(again 3)"), 103)
+
     def test_selection_through_reexport(self):
         env, selected = compile_module("""
             (import (scheme base) (example outer))
@@ -53,7 +107,7 @@ class LibraryTests(unittest.TestCase):
             (test-equal 1 count)
             (test-equal 42 (unrelated 41))
             (test-end "library capture")
-            (test-runner-fail-count runner)""", "<library checks>")
+            (test-runner-fail-count runner)""", "<library checks>", persistent=False)
         self.assertEqual(failures, 0)
 
     def test_selected_macro_keeps_callers_pending_addition(self):

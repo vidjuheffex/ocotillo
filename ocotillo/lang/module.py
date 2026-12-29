@@ -612,7 +612,7 @@ class Compiler:
         for unit in self._compile(reader, reader):
             exec(unit.code, self.env)
 
-    def evaluate_source(self, source, filename, *, persistent=False, library_path=()):
+    def evaluate_source(self, source, filename, *, persistent=True, library_path=()):
         """Evaluate text and return its final result.
 
         In persistent mode, select capturing forms for CPS and compile

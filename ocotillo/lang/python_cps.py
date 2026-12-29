@@ -13,11 +13,11 @@ from types import FunctionType
 from ocotillo import libraries
 from ocotillo.lang import cps, python_cps_dynamic as dynamic, ir
 from ocotillo.lang.emit import Emitter
-from ocotillo.lang.module import Compiler, publish
+from ocotillo.lang.module import EXPORT_TABLE, Compiler, publish
 from ocotillo.lang.read import SourceReader
 from ocotillo.runtime import (
     arithmetic, base_runtime, control_runtime, cooperative, pairs, promises, records,
-    srfi69_runtime as tables, srfi125_runtime as hash_tables,
+    srfi1_runtime, srfi69_runtime as tables, srfi125_runtime as hash_tables,
 )
 
 _SEGMENT_DEPTH = 24
@@ -221,7 +221,8 @@ def _convert(fn, k, value):
 def _foreign(fn, k, args):
     # Runtime collection primitives may unwind a live escape. Arbitrary
     # Python frames remain opaque in both directions.
-    native = (fn is hash_tables.hash_table_map_bang
+    native = (fn is hash_tables.hash_table_map_bang or fn is srfi1_runtime.fold
+              or (isinstance(fn, FunctionType) and EXPORT_TABLE in fn.__globals__)
               or isinstance(fn, FunctionType) and getattr(fn, "_scheme_native_callback", False))
     raw = fn._scheme_raw if control_runtime.is_trampoline(fn) else fn
     try:
@@ -456,7 +457,7 @@ def _compile(plan, globals_, fixed, compact):
     namespace["homes"] = registry.modules if registry else sys.modules
     namespace["publish"] = publish
     namespace["scheme_globals"] = lambda: globals_
-    library = registry is not None and globals_.get("__name__") in registry.loading
+    library = globals_.get("__name__") in (registry.loading if registry else libraries._loading)
     namespace.update(to_list=pairs.py_to_list, capture=_CAPTURE, receive=_receive)
 
     def name(v):
@@ -712,11 +713,11 @@ def _select(env, definitions, *, companions=False):
         return isinstance(value, (Entry, _Saved)) or (
             isinstance(value, promises.Promise) and isinstance(value.root().payload, Entry))
 
-    def qualified(ref):
+    def qualified(ref, *, capture=False):
         registry = env.get(libraries.REGISTRY)
         home = (registry.modules if registry else sys.modules).get(ref.module)
         value = getattr(home, ref.name, None)
-        return persistent(value) or value is control_runtime.call_cc
+        return value is control_runtime.call_cc or (not capture and persistent(value))
 
     imported = {key for key, value in env.items() if persistent(value)}
     # An unmatched guard must resume with the dynamic state at the raise.
