@@ -127,6 +127,23 @@ class Control(Enum):
     GUARD_NO_MATCH = auto()
     BINDING = auto()
     PARAMETERIZE = auto()
+    MAKE_PARAMETER = auto()
+    ERROR = auto()
+
+
+def internal_control(ref):
+    """Recognize hygienic runtime references introduced by core syntax."""
+    if (isinstance(ref, ir.PyRef) and ref.constant
+            and ref.module == "ocotillo.runtime.control_runtime"
+            and len(ref.attributes) == 1):
+        return {
+            "guard_": Control.GUARD,
+            "GUARD_NO_MATCH": Control.GUARD_NO_MATCH,
+            "binding": Control.BINDING,
+            "parameterize_": Control.PARAMETERIZE,
+            "call_with_values": Control.CALL_WITH_VALUES,
+        }.get(ref.attributes[0])
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -215,6 +232,15 @@ def transition(active, target):
         else:
             active = active.parent
     return active, tuple(entering)
+
+
+def lower_program(nodes, resolve):
+    """Give initializers and the final expression one shared return path."""
+    if not nodes or isinstance(nodes[-1], ir.Define):
+        raise SyntaxError("expected a final expression")
+    body = [ir.SetGlobal(node.name, None, node.value) if isinstance(node, ir.Define)
+            else node for node in nodes]
+    return lower(ir.Lambda([], None, ir.Seq(body)), resolve)
 
 
 def lower(procedure, resolve, *, loop_targets=None):

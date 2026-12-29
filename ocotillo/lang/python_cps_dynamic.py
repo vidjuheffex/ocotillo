@@ -58,15 +58,44 @@ def signal(obj, k=None):
     return EFFECT, (Machine.deliver, obj, k)
 
 
-def parameterize(thunk, bindings, k):
-    cells = []
-    for parameter, value in bindings:
-        if not isinstance(parameter, control.Parameter):
-            raise TypeError("parameterize expected a parameter")
-        if parameter.converter is not None:
-            value = parameter.converter(value)
-        cells.append((parameter, CellType(value)))
-    return scope(Bindings(tuple(cells)), thunk, k)
+def make_parameter(invoke, k, value, converter=None):
+    if converter is None:
+        return k, (control.Parameter(value),)
+
+    def converted(result):
+        parameter = control.Parameter(result)
+        parameter.converter = converter
+        return k, (parameter,)
+    return invoke, (converter, converted, value)
+
+
+def assign(parameter, value, k):
+    stack = parameter._stack()
+    if stack:
+        stack[-1].cell_contents = value
+    else:
+        parameter.value = value
+    return k, (None,)
+
+
+def parameterize(invoke, thunk, bindings, k):
+    # A converter can capture its return point. Retain only converted values
+    # until entry, then allocate fresh cells for this invocation.
+    def convert(index, done):
+        while index < len(bindings):
+            parameter, value = bindings[index]
+            if not isinstance(parameter, control.Parameter):
+                raise TypeError("parameterize expected a parameter")
+            if parameter.converter is not None:
+                def converted(result):
+                    return convert(index + 1, (*done, (parameter, result)))
+                return invoke, (parameter.converter, converted, value)
+            done = (*done, (parameter, value))
+            index += 1
+        cells = tuple((p, CellType(x)) for p, x in done)
+        return scope(Bindings(cells), thunk, k)
+
+    return convert(0, ())
 
 
 class Machine:
@@ -165,21 +194,22 @@ class Machine:
             return self.transfer(None, (FAIL, (control._uncaught(obj),)))
         handler = handlers[-1]
         original = self.path
-        if isinstance(handler, Guard):
-            def checked(value):
-                if value is control.GUARD_NO_MATCH:
-                    def restore(result):
-                        return Leave(k), (result,)
-                    return jump(cps.Extent.extend(original, _MASK),
-                                signal(obj, restore if k is not None else None))
-                return handler.target, (value,)
-            return self.transfer(handler.parent, (self.invoke, (handler.procedure, checked, obj)))
 
-        self.push(cps.Extent.extend(original, _MASK))
         def returned(value):
             if k is None:
                 return signal(control.SchemeError(
                     "exception handler returned from non-continuable raise",
                     control._scheme_list((obj,))))
             return Leave(k), (value,)
+
+        if isinstance(handler, Guard):
+            def checked(value):
+                if value is control.GUARD_NO_MATCH:
+                    # R7RS 4.2.7 re-raises *continuably* at the original
+                    # site. Only then can the original raise reject a return.
+                    return jump(cps.Extent.extend(original, _MASK), signal(obj, returned))
+                return handler.target, (value,)
+            return self.transfer(handler.parent, (self.invoke, (handler.procedure, checked, obj)))
+
+        self.push(cps.Extent.extend(original, _MASK))
         return self.invoke, (handler, returned, obj)

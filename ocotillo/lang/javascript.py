@@ -1,0 +1,324 @@
+"""Experimental JS expression emitter for trusted Scheme snippets.
+
+The final expression supplies the result. Assumes well-typed, valid-arity
+calls. See docs/javascript-experiment.md for supported imports and limitations.
+"""
+
+import json
+from fractions import Fraction
+
+from ocotillo import libraries as resolver
+from ocotillo import names as identifiers
+from ocotillo.lang import cps as shared, ir
+from ocotillo.lang.expand import Expander, define_syntax, import_spec
+from ocotillo.lang.javascript_control import PUBLIC, NeedsContinuations, render
+from ocotillo.lang.javascript_numbers import NUMERIC
+from ocotillo.lang.javascript_runtime import HELPERS, PROCEDURES, prelude
+from ocotillo.lang.module import Compiler, _import_plan, install_import
+from ocotillo.lang.read import SourceReader
+from ocotillo.runtime.exact_complex import ExactComplex
+from ocotillo.runtime.pairs import Pair
+from ocotillo.runtime.symbols import Symbol
+from ocotillo.runtime.text import Character
+
+
+OPERATORS = ("+", "-", "*", "==", "<", ">", "<=", ">=")
+
+
+def compile_expression(source, *, libraries=None, library_path=(), filename=None):
+    """Expand definitions and expressions without running their initializers."""
+    try:
+        return _program(source, libraries, library_path, filename, False)
+    except NeedsContinuations:
+        pass
+    return _program(source, libraries, library_path, filename, True)
+
+
+def _program(source, libraries, library_path, filename, cps):
+    sources = {
+        tuple(identifiers.munge(part) if isinstance(part, str) else part for part in key): text
+        for key, text in (libraries or {}).items()
+    }
+    configuration = resolver.source_settings(filename, library_path=library_path)
+    homes = {}
+    used = {}
+    modules = {}
+    pending = set()
+    declarations = []
+
+    def link(root):
+        if root in pending:
+            raise ImportError(f"cyclic JavaScript import: {root!r}")
+        if root not in modules:
+            pending.add(root)
+            path = None
+            if root not in sources:
+                found = resolver.find(root, configuration=configuration)
+                if found.path is None or found.path in resolver.bundled_libraries().values():
+                    raise NotImplementedError(f"JavaScript library: {root!r}")
+                path = found.path
+                sources[root] = path.read_text(encoding="utf-8")
+            code, exports, private, bindings = _compile(
+                sources[root], used, link, homes, cps, path, root
+            )
+            pending.remove(root)
+            label = f"lib{len(modules)}"
+            declarations.append(f"const {label} = {code};")
+            slots = {key: f"{label}[{i}]" for i, key in enumerate(private)}
+            homes[repr(root)] = slots, bindings
+            modules[root] = {key: slots.get(item, item) for key, item in exports.items()}
+        return modules[root]
+
+    program, *_ = _compile(source, used, link, homes, cps, filename)
+    # Resolve arithmetic once across the linked program. Integer-only snippets
+    # need neither fractions nor complex arithmetic.
+    for key, fragment in used.items():
+        if callable(fragment):
+            used[key] = fragment("numbers" in used)
+    lines = prelude(used) + declarations + [f"return {program};"]
+    return "(() => {\n" + "\n".join(lines) + "\n})()"
+
+
+def _compile(source, used, link, homes, cps, filename, library=None):
+    filename = str(filename or "<javascript>")
+    compiler = Compiler(qualname=repr(library) if library else None)
+    external = {}
+    expand = Expander(compiler.module, filename=filename)
+    bindings = {}
+    nodes = []
+    imported = False
+
+    def install(spec):
+        root = spec
+        while isinstance(root, tuple) and root and root[0] in ("only", "except", "rename", "prefix"):
+            if len(root) < 2:
+                raise SyntaxError("missing import set")
+            root = root[1]
+        if root not in (("scheme", "base"), ("scheme", "char"), ("scheme", "complex")):
+            local, _, _ = _import_plan(spec, properties=link(root))
+            for key, item in local.items():
+                if isinstance(item, str):
+                    external[key] = item
+                else:
+                    compiler.module.macros[key] = item
+            return
+        exports, macros, _ = _import_plan(root)
+        original = {key: identifiers.demunge(key) for key in exports | macros}
+        local, _, _ = _import_plan(spec, properties=original)
+        install_import(compiler.env, spec)
+        bindings.update(local)
+
+    forms = list(SourceReader(source, filename))
+    if library is not None:
+        if (len(forms) != 1 or not isinstance(forms[0], Pair)
+                or forms[0].car.name != "define-library"
+                or not isinstance(forms[0].cdr, Pair)
+                or import_spec(forms[0].cdr.car) != library):
+            raise ImportError(f"expected define-library for {library!r}")
+        imported = True
+    for form in forms:
+        if not imported and not nodes and not (isinstance(form, Pair) and str(form.car) == "import"):
+            install(("scheme", "base"))
+            imported = True
+        for node in expand.toplevel(form):
+            if isinstance(node, ir.Import):
+                if nodes:
+                    raise SyntaxError("imports must precede expressions")
+                for spec in node.specs:
+                    install(spec)
+                imported = True
+            elif isinstance(node, ir.DefineSyntax):
+                if node.transformer is not None:
+                    raise NotImplementedError("JavaScript procedural macro")
+                define_syntax(compiler.env, node.name, node.rules,
+                              node.identifier, node.parameter, node.env)
+            else:
+                nodes.append(node)
+    if not nodes or isinstance(nodes[-1], ir.Define):
+        raise SyntaxError("expected a final expression")
+    names = {}
+
+    def name(key):
+        return names.setdefault(key, f"v{len(names)}")
+
+    def arguments(items):
+        return ", ".join(map(emit, items))
+
+    def parameters(items):
+        return ", ".join(map(name, items))
+
+    def helper(key):
+        used[key] = HELPERS[key]
+        return "$" + key
+
+    def literal(value):
+        if value is None:
+            return "void 0"
+        if isinstance(value, Character):
+            return json.dumps(value.value)
+        if isinstance(value, Symbol):
+            return f"Symbol.for({json.dumps(str(value))})"
+        if isinstance(value, str):
+            return f"new {helper('text')}([...{json.dumps(value)}])"
+        if isinstance(value, Pair):
+            return f"new {helper('pair')}({literal(value.car)}, {literal(value.cdr)})"
+        if isinstance(value, list):
+            return "[" + ", ".join(map(literal, value)) + "]"
+        if value == ():
+            return "null"
+        if type(value) is bool:
+            return "true" if value else "false"
+        if isinstance(value, Fraction):
+            return f"{helper('numbers')}.ratio({value.numerator}n,{value.denominator}n)"
+        if type(value) is float:
+            return json.dumps(value)
+        if isinstance(value, (ExactComplex, complex)):
+            return f"{helper('numbers')}.complex({literal(value.real)},{literal(value.imag)})"
+        if type(value) is int:
+            return f"({value}n)"
+        raise NotImplementedError(f"JavaScript literal: {type(value).__name__}")
+
+    # Only non-tail sites drive the trampoline. Each tail site hands the
+    # callee and evaluated arguments back to the nearest driver.
+    def invoke(function, values, tail):
+        args = arguments(values)
+        if tail:
+            return f"new {helper('bounce')}({function}, [{args}])"
+        return f"{helper('call')}({function}{', ' if args else ''}{args})"
+
+    def procedure(proc):
+        key = f"proc{list(PROCEDURES).index(proc)}"
+        if proc in NUMERIC and proc not in ("+", "-", "*"):
+            helper("numbers")
+
+        def fragment(wide):
+            expression = NUMERIC[proc] if wide and proc in NUMERIC else PROCEDURES[proc]
+            if not cps:
+                return expression
+            if proc == "apply":
+                return "(k,f,...xs)=>new $bounce(f,[k,...xs.slice(0,-1),...$array(xs.at(-1))])"
+            if proc in ("map", "for-each"):
+                collect = "true" if proc == "map" else "false"
+                return f"(k,...args)=>$mapcps({collect},k,...args)"
+            return f"(k,...xs)=>new $bounce(k,[({expression})(...xs)])"
+
+        used[key] = fragment
+        return "$" + key
+
+    def operation(op, left, right):
+        if op not in OPERATORS:
+            raise NotImplementedError(f"JavaScript primitive: {op}")
+        key = f"binary{OPERATORS.index(op)}"
+        operator = "===" if op == "==" else op
+        used[key] = lambda wide: (
+            f"(a,b)=>$numbers.op('{op}',a,b)" if wide else f"(a,b)=>a {operator} b"
+        )
+        return f"${key}({left},{right})"
+
+    def emit(node):
+        match node:
+            case ir.Const(value=value):
+                return literal(value)
+            case ir.GlobalRef(module=None, name=v) if v not in globals_ and v in external:
+                return external[v]
+            case ir.GlobalRef(module=m, name=v) if m in homes:
+                slots, original = homes[m]
+                if v in slots:
+                    return slots[v]
+                if original.get(v) not in PROCEDURES:
+                    raise NotImplementedError(f"JavaScript macro reference: {v}")
+                return procedure(original[v])
+            case ir.GlobalRef(module=None, name=v) if v not in globals_ and bindings.get(v) in PROCEDURES:
+                return procedure(bindings[v])
+            case ir.LocalRef(variable=v):
+                return name(v)
+            case ir.GlobalRef(module=None, name=v) if v in globals_:
+                return name(v)
+            case ir.SetGlobal(module=None, name=v, value=value) if library is None and v in globals_:
+                return f"({name(v)} = {emit(value)}, void 0)"
+            case ir.SetLocal(variable=v, value=value):
+                return f"({name(v)} = {emit(value)}, void 0)"
+            case ir.Seq(items=items) if items:
+                return f"({arguments(items)})"
+            case ir.If(test=test, consequent=yes, alternate=no):
+                return f"({emit(test)} !== false ? {emit(yes)} : {emit(no)})"
+            case ir.Primitive(operator=op, arguments=[a, b]):
+                return operation(op, emit(a), emit(b))
+            case ir.Lambda(rest=None, keywords=None):
+                return f"(({parameters(node.parameters)}) => {emit(node.body)})"
+            case ir.Lambda(keywords=None):
+                args = ", ".join([*map(name, node.parameters), "...rest"])
+                init = f"let {name(node.rest)}={helper('list')}(rest);"
+                return f"(({args}) => {{ {init} return {emit(node.body)}; }})"
+            case ir.Call() if not node.keywords:
+                return invoke(emit(node.function), node.arguments, node.tail)
+            case ir.Let():
+                return (f"(({parameters(node.variables)}) => {emit(node.body)})"
+                        f"({arguments(node.values)})")
+            case ir.NamedLet():
+                function = (f"(function {name(node.tag)}({parameters(node.parameters)})"
+                            f"{{ return {emit(node.body)}; }})")
+                return invoke(function, node.values, node.tail)
+        raise NotImplementedError(f"JavaScript: unsupported {type(node).__name__}")
+
+    globals_ = {n.name for n in nodes if isinstance(n, ir.Define)}
+
+    def resolve(ref):
+        match ref:
+            case ir.GlobalRef(module=None, name=v) if v not in globals_ and v not in external:
+                return PUBLIC.get(bindings.get(v))
+            case ir.GlobalRef(module=m, name=v) if m in homes:
+                slots, original = homes[m]
+                if v not in slots:
+                    return PUBLIC.get(original.get(v))
+            case ir.PyRef():
+                return shared.internal_control(ref)
+        return None
+
+    for node in shared.children(nodes):
+        if not cps and resolve(node) is not None:
+            raise NeedsContinuations
+        if isinstance(node, ir.SetGlobal) and (
+                node.module is not None or library is not None or node.name not in globals_):
+            raise NotImplementedError("JavaScript assignment outside program definitions")
+    statements = []
+    defined = set()
+    for node in nodes[:-1]:
+        if isinstance(node, ir.Define):
+            if node.name in defined:
+                raise SyntaxError("duplicate JavaScript definition")
+            defined.add(node.name)
+            if cps:
+                statements.append(f"let {name(node.name)};")
+            else:
+                keyword = "const" if library else "let"
+                statements.append(f"{keyword} {name(node.name)} = {emit(node.value)};")
+        elif not cps:
+            statements.append(f"{emit(node)};")
+    exports = {}
+    private = [n.name for n in nodes if isinstance(n, ir.Define)]
+    if library is None:
+        result = None if cps else emit(nodes[-1])
+    else:
+        if not isinstance(nodes[-1], ir.Exports):
+            raise ImportError(f"missing library exports for {library!r}")
+        for spec in nodes[-1].specs:
+            internal, public = (spec, spec) if isinstance(spec, str) else spec[1:]
+            if internal in defined:
+                exports[public] = internal
+            elif internal in compiler.module.macros:
+                exports[public] = compiler.module.macros[internal]
+            elif internal in external:
+                exports[public] = external[internal]
+            else:
+                raise NotImplementedError(f"unsupported library export: {public}")
+        if all(isinstance(item, str) for item in exports.values()):
+            private = [key for key in private if key in exports.values()]
+        result = "[" + ", ".join(map(name, private)) + "]"
+    if cps:
+        if library is not None:
+            nodes[-1] = ir.Const(None)
+        plan = shared.lower_program(nodes, resolve)
+        result = render(plan, emit, name, operation, helper, result)
+    statements.append(f"return {result};")
+    return "(() => {\n" + "\n".join(statements) + "\n})()", exports, private, bindings

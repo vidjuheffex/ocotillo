@@ -10,7 +10,9 @@ from dataclasses import dataclass
 
 from ocotillo.lang import cps, python_cps_dynamic as dynamic, ir
 from ocotillo.lang.emit import Emitter
-from ocotillo.lang.module import Compiler
+from ocotillo.lang.expand import Expander
+from ocotillo.lang.module import Compiler, install_import
+from ocotillo.lang.read import SourceReader
 from ocotillo.runtime import arithmetic, base_runtime, control_runtime, pairs
 
 _SEGMENT_DEPTH = 24
@@ -114,6 +116,27 @@ def _receive(consumer, k):
     return receive
 
 
+def _iterate(k, collect, procedure, *lists):
+    inputs = tuple(zip(*(pairs.list_to_py(xs)[0] for xs in lists), strict=False))
+
+    def visit(index, prefix):
+        if index == len(inputs):
+            return k, (pairs.reverse(prefix) if collect else None,)
+
+        def resume(value):
+            return visit(index + 1, pairs.cons(value, prefix) if collect else prefix)
+        return _invoke, (procedure, resume, *inputs[index])
+    return visit(0, ())
+
+
+def _convert(fn, k, value):
+    # Initializers in compile_module can install direct converters before
+    # selection. Converters created in the graph must stay on this driver.
+    if isinstance(fn, (Entry, _Saved, control_runtime.Parameter)) or id(fn) in _BY_ID:
+        return _invoke, (fn, k, value)
+    return k, (fn(value),)
+
+
 def _invoke(fn, k, *args):
     if fn is control_runtime.call_cc:
         receiver, = args
@@ -123,7 +146,12 @@ def _invoke(fn, k, *args):
     if isinstance(fn, Entry):
         return fn.start, (0, k, *args)
     if isinstance(fn, control_runtime.Parameter):
+        if args and fn.converter is not None:
+            value, = args
+            return _convert(fn.converter, lambda x: dynamic.assign(fn, x, k), value)
         return k, (fn(*args),)
+    if fn is control_runtime.make_parameter:
+        return dynamic.make_parameter(_invoke, k, *args)
     if fn is control_runtime.values:
         return k, (control_runtime.values(*args),)
     if fn is control_runtime.call_with_values:
@@ -133,7 +161,7 @@ def _invoke(fn, k, *args):
         before, thunk, after = args
         return dynamic.scope(dynamic.Wind(before, after), thunk, k)
     if fn is control_runtime.parameterize_:
-        return dynamic.parameterize(args[0], args[1:], k)
+        return dynamic.parameterize(_convert, args[0], args[1:], k)
     if fn is control_runtime.with_exception_handler:
         handler, thunk = args
         return dynamic.scope(dynamic.Handler(handler), thunk, k)
@@ -147,13 +175,17 @@ def _invoke(fn, k, *args):
         message, *irritants = args
         return dynamic.signal(control_runtime.SchemeError(message, pairs.py_to_list(irritants)))
     if fn is control_runtime.apply:
-        return _invoke, (args[0], k, *args[1:-1], *pairs.list_to_py(args[-1]))
+        return _invoke, (args[0], k, *args[1:-1], *pairs.list_to_py(args[-1])[0])
+    if fn is base_runtime.map_ or fn is base_runtime.for_each:
+        return _iterate(k, fn is base_runtime.map_, *args)
     if any(fn is item for item in _LEAVES):
         return k, (fn(*args),)
     raise NotImplementedError("opaque call across a persistent continuation")
 
 
-_LEAVES = (control_runtime.binding, control_runtime.make_parameter,
+_LEAVES = (control_runtime.binding, control_runtime.error_object_q,
+           control_runtime.error_object_message, control_runtime.error_object_irritants,
+           pairs.cons, pairs.reverse, pairs.pair_q, pairs.null_q,
            arithmetic.add, pairs.scheme_list, pairs.car, pairs.cdr)
 _CONTROL = {
     cps.Control.CALL_CC: control_runtime.call_cc,
@@ -167,6 +199,8 @@ _CONTROL = {
     cps.Control.GUARD_NO_MATCH: control_runtime.GUARD_NO_MATCH,
     cps.Control.BINDING: control_runtime.binding,
     cps.Control.PARAMETERIZE: control_runtime.parameterize_,
+    cps.Control.MAKE_PARAMETER: control_runtime.make_parameter,
+    cps.Control.ERROR: control_runtime.error,
 }
 _BY_ID = {id(value): op for op, value in _CONTROL.items()}
 
@@ -378,6 +412,55 @@ class _RecordingEmitter(Emitter):
         return statements
 
 
+def _resolver(env, definitions):
+    def resolve(ref):
+        match ref:
+            case ir.GlobalRef(module=None, name=key) if key not in definitions:
+                return _BY_ID.get(id(env.get(key)))
+            case ir.PyRef():
+                return cps.internal_control(ref)
+        return None
+
+    return resolve
+
+
+def evaluate_program(source):
+    """Private whole-program entry for cross-backend conformance tests.
+
+    Expand before running any initializer, so even a top-level capture can
+    retain later definitions. Only scheme base is supported at this entry.
+    """
+    compiler = Compiler()
+    filename = "<shared-cps>"
+    expand = Expander(compiler.module, filename=filename)
+    nodes = []
+    imported = False
+    for form in SourceReader(source, filename):
+        if not imported and not (isinstance(form, pairs.Pair) and str(form.car) == "import"):
+            install_import(compiler.env, ("scheme", "base"))
+            imported = True
+        for node in expand.toplevel(form):
+            if isinstance(node, ir.Import):
+                if nodes:
+                    raise SyntaxError("imports must precede expressions")
+                for spec in node.specs:
+                    root = spec
+                    while root[0] in ("only", "except", "rename", "prefix"):
+                        root = root[1]
+                    if root != ("scheme", "base"):
+                        raise NotImplementedError("expected a scheme base import")
+                    install_import(compiler.env, spec)
+                imported = True
+            else:
+                nodes.append(node)
+    definitions = {n.name for n in nodes if isinstance(n, ir.Define)}
+    for n in cps.children(nodes):
+        if isinstance(n, ir.SetGlobal) and n.name not in definitions:
+            raise NotImplementedError("assignment outside closed program")
+    plan = cps.lower_program(nodes, _resolver(compiler.env, definitions))
+    return _compile(plan, compiler.env, frozenset(), True)()
+
+
 def compile_module(source, *, regions=True, compact=True, loops=True, outer=True):
     """Closed definitions with direct-only initializers. Select after linking."""
     compiler = Compiler()
@@ -411,14 +494,7 @@ def compile_module(source, *, regions=True, compact=True, loops=True, outer=True
         fixed = selected - {n.name for value in definitions.values()
                             for n in cps.children(value) if isinstance(n, ir.SetGlobal)}
 
-    def resolve(ref):
-        match ref:
-            case ir.GlobalRef(module=None, name=key) if key not in definitions:
-                return _BY_ID.get(id(env.get(key)))
-            case ir.PyRef(module="ocotillo.runtime.control_runtime", attributes=(attr,), constant=True):
-                return _BY_ID.get(id(getattr(control_runtime, attr, None)))
-        return None
-
+    resolve = _resolver(env, definitions)
     loop_targets = fixed if compact and loops and outer else None
     plans = {name: cps.lower(definitions[name], resolve, loop_targets=loop_targets)
              for name in selected}

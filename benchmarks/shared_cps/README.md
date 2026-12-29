@@ -116,36 +116,59 @@ replay is needed. The trampoline handles deeper calls and all tail calls.
 Use `compact=False` to compare against closure-based joins and ordinary
 dispatch on the same runtime.
 
-## Shared transformation review
+## Shared transformation and R7RS audit
 
-The JavaScript experiment in #183 restarts emission in CPS across libraries
-when it encounters call/cc. Its javascript_control.py independently lowers
-branches, sequences, procedure calls, assignments and top-level definitions.
-The two passes agree on left-to-right operand evaluation and binding a
-branch's return point once. There are three integration requirements.
+The [JavaScript emitter](../../docs/javascript-experiment.md) from #183
+now renders the same `cps.lower` graph as Python. `lower_program` places
+initializers and the result in one continuation. The private Python
+`evaluate_program` entry and the JavaScript linker use it. Python's
+`compile_module` still selects connected groups of definitions. JavaScript
+switches the whole linked program to CPS when a resolved control binding
+requires it. No Scheme library can reconstruct pending operands, assignments
+and return points after the host stack has unwound. That is why the
+compiler owns this transformation.
 
-1. Resolve primitive bindings at link time, including renamed imports and
-   shadowing. The shared pass now represents known captures as `Capture`,
-   and calls a producer with a `Receive` continuation for call-with-values.
-   This evaluates both operands once before starting the producer and passes
-   all results to the consumer with the original return point. Macro helpers
-   such as parameterize become `Control` operations. Unresolved host references
-   fail lowering. Indirect calls still need runtime dispatch by identity.
-2. Adapt the JS module linker before replacing its lowering. Python currently
-   selects connected groups of closed procedure definitions after direct
-   initialization. JS also handles top-level expressions and library stores.
-   Those entry points need explicit initialization and result continuations.
-   Imported calls with unknown effects cannot be assumed to be direct.
-3. Use the transition planner as a reference for JS transfer order. The
-   generated program must run independently of Python. Implement JS-specific
-   cells, packet delivery, handler installation and trampoline operations.
-   Compare observable hook order, repeated captures, assignments, arity and
-   exceptional exits on both runtimes before exposing persistent continuations.
+Both targets consume `Capture`, `Receive`, transfers, branches, stores and
+joins. The linkers resolve bindings after import modifiers and shadowing.
+Core syntax can introduce internal control references. The Python driver
+uses host restoration tokens. Generated JS uses a linked dynamic path with
+its own cells and handler links. The JS runtime implements the same transfer
+order as `cps.transition` without a Python dependency. The optional Python
+loop optimizations are separate from the common graph.
 
-## Measured cost
+Run `python -m unittest discover -s tests -p 'test_cps_parity.py'` with
+Node installed. SRFI 64 checks each backend against explicit expected
+results. The same 30 Scheme inputs run on Python and Node, including
+27 expression cases that also run through Python's selective entry.
+The audit uses the [pinned R7RS report](../../docgen/sources/r7rs.zip).
+
+| Report | Observations checked |
+| --- | --- |
+| §6.10, control | Repeated invocation abandons the caller, preserves mutable locations and delivers zero or multiple results to the original consumer. Tail transfers stay stack bounded. |
+| §6.10, dynamic-wind | Sibling jumps retain the common ancestor. Hooks run in exit and entry order. Captures within hooks retain the remaining work. |
+| §4.2.6, dynamic bindings | Conversion runs at binding creation. Transfers restore cells without reconversion. Conversion can itself capture. Mutation of a parameter via a setter is an Ocotillo extension. |
+| §§4.2.7 and 6.11, exceptions | Handlers run at the raise site with their predecessor active. A matching guard runs outside the body. An unmatched guard re-raises continuably in the original environment, even for an initial non-continuable raise. |
+| §6.10, higher-order calls | Apply splices the proper-list elements. Iteration preserves the callback's return point. The map example checks Ocotillo's chosen traversal order, which the report leaves unspecified. |
+
+The tests cover this intersection of the two implementations. They do
+not establish full R7RS conformance. Invalid arities and host exceptions
+can differ. The JavaScript port also tests library boundaries, exported
+macros and control binding aliases in `tests/test_javascript.py`.
+
+## Performance after the port
+
+[Three fresh runs](parity.txt) of the standard Python comparison used CPU
+4 while the local test suite ran on CPUs 0–3. The median paired ratios
+for standalone closures were 0.9867, 1.0591 and 1.0714, with a median of
+**1.0591**, above the 1.02 budget. All other medians met the thresholds
+in this sample. Guarded recursion measured 0.9842× stock and forced CPS
+1.9411×. These results vary across runs. Keep the original gates open
+pending repeatable measurements on an idle host.
+
+## Measured cost before the port
 
 Linux x86-64, CPython 3.14.11, CPU 4. Ratios are medians of three process
-medians of paired samples. [Current results and profiles](outer.txt)
+medians of paired samples. [Outer loop results and profiles](outer.txt)
 include both the standard comparison and the additional controls. For
 history see [3a00fe6](loops.txt), [5fe6b12](optimized.txt) and the
 [wall](results.txt) and [CPU](cpu.txt) measurements at b6f298a.
@@ -271,15 +294,16 @@ taskset -c 4 python3.14 -m benchmarks.shared_cps.profile_cps
 
 ## Boundaries
 
-Use closed definitions in the implicit (scheme base) environment. Initializers
-and parameter converters must be direct and cannot capture or cache a selected
-procedure. No external rebinding, mutable data that hides callable references,
+For `compile_module`, use closed definitions in the implicit (scheme base)
+environment. Initializers and converters installed by direct initializers
+cannot capture or cache a selected procedure. Converters created inside
+CPS procedures or `evaluate_program` run on the same driver as their caller. No external rebinding, mutable data that hides callable references,
 dynamic loading or arbitrary higher-order host calls. Only a subset of
 primitives and expanded forms is supported. Tests cover rest arguments,
 call-with-values, let-values, dynamic-wind, parameterize, guard and handlers.
 
 A Python entry delimits capture. Only dynamic scopes established in the
 selected graph travel with the continuation. Host frames, ambient Python
-state and scheduler integration remain out of scope. JavaScript has not
-been ported to this graph. Keep both public targets escape-only until
-common semantics and performance have been validated.
+state and scheduler integration remain out of scope. JavaScript rejects
+jumps across library initialization boundaries. Both experiments are
+private. The public Scheme compiler retains escape-only continuations.
