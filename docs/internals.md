@@ -211,8 +211,22 @@ Scheme forms into Python.
   `map` links fresh pairs in order, and `fold` passes the element before
   the accumulator. Nested procedure calls or bindings, escaping parameters,
   rest arguments and source debugging keep the ordinary callback.
+  When the next `for-each` alone consumes a local `map` result, the
+  emitter can keep a private flat buffer instead of allocating pairs.
+  Mapping still finishes before the consumer binding is read. A replacement
+  consumer receives fresh Scheme pairs, and a replacement mapper passes its
+  result through unchanged. For a private integer accumulator the mapper's
+  existing operand checks can prove the entire buffer contains integers.
+  A single failed check keeps checked arithmetic throughout the consumer.
   Single-list SRFI 1 `fold` with `+` adds exact Python integers directly
   until it encounters another type.
+- A factory that returns a closure updating and returning a single numeric
+  cell can sometimes avoid allocating the closure. The emitter requires a
+  known numeric step, a fixed integer seed and a sequence of local uses
+  where the closure cannot escape. Each factory call checks the current
+  binding against the original procedure before replacing the cell with a
+  fresh local. Rebinding takes the ordinary call path. Escaping closures
+  keep their independent locations.
 - A closure whose body calls an unassigned parameter of an enclosing
   procedure, as in `(lambda (x) (f (g x)))`, can select how to call `f`
   when the closure is created. It invokes a plain callback directly and

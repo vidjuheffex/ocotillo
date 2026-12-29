@@ -318,3 +318,147 @@ def integer_recursion(procedure, name):
         else:
             return None
     return calls.pop() if len(calls) == 1 else None
+
+
+@dataclass(frozen=True, slots=True)
+class BufferedCallback:
+    item: ir.Variable
+    body: ir.Node
+    integers: bool
+
+
+def _integer_expression(node, inputs):
+    if type(node) is ir.LocalRef:
+        return node.variable in inputs
+    if type(node) is ir.Primitive and node.operator in ("+", "-", "*"):
+        return all(_integer_expression(arg, inputs) for arg in node.arguments)
+    return _integer(node)
+
+
+def _integer_pipeline(node, x, mapper, y, visitor):
+    # Only a private, integer-initialized accumulator may be trusted over
+    # the whole traversal. No other calls or aliases can change its value.
+    if (type(visitor) is not ir.SetLocal or visitor.variable not in node.variables[:-1]
+            or len(node.body.items) != 2 or not _reference(node.body.items[1], visitor.variable)):
+        return False
+    state = visitor.variable
+    return (_integer(node.values[node.variables.index(state)])
+            and _integer_expression(mapper, (x,))
+            and _integer_expression(visitor.value, (y, state)))
+
+
+def private_map(node):
+    """A map result whose only use is the next for-each's input.
+
+    Keep the two traversals separate. In particular the mapper may fail or
+    change the for-each binding before any consumer callback should run.
+    """
+    if type(node.body) is not ir.Seq or len(node.body.items) < 2 or not node.values:
+        return None
+    producer = node.values[-1]
+    consumer = node.body.items[0]
+    binding = node.variables[-1]
+    if (type(producer) is ir.Call and producer.list_op and producer.list_op[1] == "map_"
+            and type(consumer) is ir.Call and consumer.list_op and consumer.list_op[1] == "for_each"
+            and not consumer.tail and not binding.assigned and not binding.captured
+            and binding.references == 1
+            and _reference(consumer.arguments[1], binding)):
+        x, y = ir.Variable("_Z_item"), ir.Variable("_Z_item")
+        mapper = list_callback(producer.arguments[0], [x])
+        visitor = list_callback(consumer.arguments[0], [y])
+        if mapper is not None and visitor is not None:
+            integers = _integer_pipeline(node, x, mapper, y, visitor)
+            return BufferedCallback(x, mapper, integers), BufferedCallback(y, visitor, integers)
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class Accumulator:
+    """A closed factory for a single numeric cell and its update operation."""
+
+    initial: int
+    operator: str
+    state_first: bool
+
+
+def accumulator_factory(procedure):
+    """Recognize a numeric update that returns the new state on each call."""
+    outer = procedure.body
+    if (type(outer) is not ir.Let or len(outer.values) != 1 or not _integer(outer.values[0])
+            or len(procedure.parameters) != 1 or procedure.rest is not None or procedure.keywords is not None):
+        return None
+    closure = outer.body
+    if (type(closure) is not ir.Lambda or closure.parameters or closure.rest is not None
+            or closure.keywords is not None
+            or type(closure.body) is not ir.Seq or len(closure.body.items) != 2):
+        return None
+    state = outer.variables[0]
+    step = procedure.parameters[0]
+    update, result = closure.body.items
+    if (type(update) is not ir.SetLocal or update.variable is not state
+            or not _reference(result, state) or type(update.value) is not ir.Primitive
+            or update.value.operator not in ("+", "-", "*") or len(update.value.arguments) != 2):
+        return None
+    left, right = update.value.arguments
+    first = _reference(left, state) and _reference(right, step)
+    if first or (_reference(left, step) and _reference(right, state)):
+        return Accumulator(outer.values[0].value, update.value.operator, first)
+    return None
+
+
+def _replace_calls(node, binding, update):
+    """Only copy straight-line code where the procedure cannot escape."""
+    kind = type(node)
+    if kind is ir.LocalRef:
+        return None if node.variable is binding else node
+    if kind is ir.Const:
+        return node if node.literal_builder is None else None
+    if (kind is ir.Call and not node.arguments and node.keywords is None
+            and _reference(node.function, binding)):
+        return update
+    if kind is ir.Seq:
+        children = node.items
+    elif kind is ir.Primitive and node.operator in ir.Primitive.COMPARISONS and len(node.arguments) > 2:
+        return None
+    elif kind is ir.Primitive or (kind is ir.Call and node.continues is not None):
+        children = node.arguments
+    else:
+        return None
+    values = []
+    for child in children:
+        value = _replace_calls(child, binding, update)
+        if value is None:
+            return None
+        values.append(value)
+    result = copy(node)
+    if kind is ir.Seq:
+        result.items = values
+    else:
+        result.arguments = values
+    return result
+
+
+def inline_accumulator(node, factories, known):
+    """Replace a nonescaping closure with a fresh local, subject to identity."""
+    if len(node.values) != 1:
+        return None
+    call = node.values[0]
+    binding = node.variables[0]
+    if (type(call) is not ir.Call or type(call.function) is not ir.GlobalRef
+            or call.function.module is not None or call.keywords is not None or len(call.arguments) != 1
+            or binding.assigned or binding.captured or not 1 <= binding.references <= 8):
+        return None
+    entry = factories.get(call.function.name)
+    step = call.arguments[0]
+    if entry is None or not (_integer(step) or (type(step) is ir.LocalRef and step.variable in known)):
+        return None
+    alias, factory = entry
+    state = ir.Variable("_Z_state")
+    args = [ir.LocalRef(state), step]
+    if not factory.state_first:
+        args.reverse()
+    update = ir.SetLocal(state, ir.Primitive(factory.operator, args))
+    body = _replace_calls(node.body, binding, update)
+    if body is not None:
+        return alias, state, factory.initial, body
+    return None

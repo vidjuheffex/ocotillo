@@ -334,6 +334,34 @@
   (test-equal 5001 (string-length (write-string (expt 10 5000))))
   (test-equal 5003 (string-length (write-string (/ 1 (expt 10 5000))))))
 
+(define (r7-accumulator step)
+  (let ((n 2))
+    (lambda () (set! n (+ n step)) n)))
+
+(define (r7-use-accumulator offset)
+  (let ((next (r7-accumulator 3)))
+    (next)
+    (+ offset (next) (next))))
+
+(define (r7-squares xs)
+  (let ((sum 0) (ys (map (lambda (x) (* x x)) xs)))
+    (for-each (lambda (y) (set! sum (+ sum y))) ys)
+    sum))
+
+(test-group "numeric closures and consumers"
+  (test-equal 20 (r7-use-accumulator 1))
+  (test-equal 39/2 (r7-use-accumulator 1/2))
+  (test-error "outer addition checks booleans" TypeError (r7-use-accumulator #f))
+  (test-equal 14 (r7-squares '(1 2 3)))
+  (test-equal 41/4 (r7-squares '(1 1/2 3)))
+  (test-assert (inexact? (r7-squares '(1 2.0 3))))
+  (test-error "invalid mapped operand" TypeError (r7-squares '(1 #t 3)))
+  (let ((saved r7-accumulator))
+    (set! r7-accumulator (lambda (n) (lambda () n)))
+    (test-equal "replacement factory" 7 (r7-use-accumulator 1))
+    (set! r7-accumulator saved)
+    (test-equal "restored factory" 20 (r7-use-accumulator 1))))
+
 (test-group "r7rs numeric domains"
   (test-error "boolean equality is not numeric" TypeError (= #t 1))
   (test-error "literal strings" TypeError (= "abc" "abc"))

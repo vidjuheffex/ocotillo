@@ -495,6 +495,7 @@ class Emitter:
         self.module = module
         self.immediate = immediate
         self.debug_names = debug_names
+        self.factories = {}
         self.syntax_constants = {}
         # The (line, column) of an offset in the source being compiled.
         self.locate = None
@@ -533,6 +534,13 @@ class Emitter:
             self.scope.name(node.name)
             if node.value.__class__ is ir.Lambda:
                 out.append(self._procedure(node.value, node.name))
+                if (not self.debug_names and not getattr(self.module, "cooperative", False)
+                        and (factory := loop_analysis.accumulator_factory(node.value))):
+                    # Keep the original binding across set!, redefinition and
+                    # source replay. Each definition gets a distinct identity.
+                    alias = self._fresh("_Z_factory_", node.name)
+                    out.append(ast.Assign([_store(alias)], _load(node.name)))
+                    self.factories[node.name] = alias, factory
             else:
                 value = self._expression(node.value, out)
                 out.append(self._at(ast.Assign([_store(node.name)], value), node))
@@ -1136,7 +1144,7 @@ class Emitter:
             self._test(node.test), self.emit(node.consequent), self.emit(node.alternate)
         )
 
-    def _call_node(self, node, *, effect=False):
+    def _call_node(self, node, *, effect=False, buffer=None):
         if self.integer_region == "recursive":
             return _call(_load("_Z_recur"), _load("_Z_recur"), *map(self.emit, node.arguments))
         function = self.emit(node.function)
@@ -1179,7 +1187,7 @@ class Emitter:
             return self._tail_call(function, arguments)
         call = ast.Call(function, arguments, [])
         if node.list_op is not None and not self.debug_names:
-            return self._list_call(node, call)
+            return self._list_call(node, call, buffer)
         if node.pair_op is not None and self.scope.parent is not None and not self.debug_names:
             return self._pair_call(node, call)
         if node.vector_access is not None:
@@ -1229,6 +1237,10 @@ class Emitter:
                         return None
             elif kind is ir.Const and arg.literal_builder is None and type(arg.value) in (int, float):
                 value = self.emit(arg)
+            elif kind is ir.SetLocal and arg.variable in self.native_numbers:
+                # A scalarized cell update returns its new value. It must
+                # stay inside the selected arm, never inside the guard.
+                value = self.emit(arg)
             elif kind is ir.Primitive and arg.operator in _OPERATORS:
                 value = self._native_tree(arg, unknown)
                 if value is None:
@@ -1270,17 +1282,77 @@ class Emitter:
         link = ast.Attribute(self._reference(last), "cdr", ast.Store())
         return ast.Assign([link, self.target(last)], cell)
 
-    def _list_call(self, node, fallback):
+    def _buffered_map(self, plan, out, work):
+        """Retain map order in a private flat buffer, with an integer proof."""
+        results = self._temporary("_Z_results")
+        out.append(ast.Assign([self.target(results)], ast.List([], ast.Load())))
+        append = ast.Attribute(self._reference(results), "append", ast.Load())
+        if not plan.integers:
+            value = self._expression(plan.body, work)
+            work.append(ast.Expr(_call(append, value)))
+            return ast.Tuple([ast.Constant(False), self._reference(results)], ast.Load())
+
+        # Use the ordinary mapper's guard to establish the proof. Even
+        # identity mappers need to check the element before trusting it.
+        valid = self._temporary("_Z_integers")
+        out.append(ast.Assign([self.target(valid)], ast.Constant(True)))
+        saved = self.native_numbers
+        self.native_numbers = saved | {plan.item}
+        try:
+            fast = self.emit(plan.body)
+        finally:
+            self.native_numbers = saved
+        checked = self._checked_tree(plan.body)
+        test = self._integer_guard([self._reference(plan.item)])
+        work.append(ast.If(test, [ast.Expr(_call(append, fast))], [
+            ast.Assign([self.target(valid)], ast.Constant(False)),
+            ast.Expr(_call(append, checked)),
+        ]))
+        return ast.Tuple([self._reference(valid), self._reference(results)], ast.Load())
+
+    def _buffered_visit(self, out, plan, proc, step, items, ordinary, changed):
+        # None means the mapper was replaced. Otherwise the tag tells
+        # whether every mapped value is known to be an exact integer.
+        tag = self._temporary("_Z_integers")
+        targets = ast.Tuple([self.target(tag), self.target(items)], ast.Store())
+        out.append(ast.Assign([targets], self._reference(items)))
+        replaced = ast.Compare(self._reference(tag), [ast.Is()], [ast.Constant(None)])
+        out.append(ast.If(replaced, [ast.Return(ordinary)], []))
+        pairs = _call(self._runtime(_PAIRS, "py_to_list"), self._reference(items))
+        invoke = _call(self._reference(proc), self._reference(step), pairs)
+        out.append(ast.If(changed, [ast.Return(invoke)], []))
+
+        def traversal():
+            work = []
+            self._statement(plan.body, work, _EFFECT)
+            return ast.For(self.target(plan.item), self._reference(items), work or [ast.Pass()], [])
+
+        checked = traversal()
+        if not plan.integers:
+            out.append(checked)
+            return
+        saved = self.native_numbers
+        self.native_numbers = saved | {plan.item, plan.body.variable}
+        try:
+            fast = traversal()
+        finally:
+            self.native_numbers = saved
+        out.append(ast.If(self._reference(tag), [fast], [checked]))
+
+    def _list_call(self, node, fallback, buffer):
         """Inline a literal callback into a single-list traversal."""
         module, operation = node.list_op
-        item = ir.Variable("_Z_item")
         seed = ir.Variable("_Z_seed")
         folding = operation == "fold"
-        callback = loop_analysis.list_callback(
-            node.arguments[0], [item, seed] if folding else [item]
-        )
-        if callback is None:
-            return fallback
+        if buffer is None:
+            item = ir.Variable("_Z_item")
+            callback = loop_analysis.list_callback(
+                node.arguments[0], [item, seed] if folding else [item]
+            )
+            if callback is None:
+                return fallback
+        else:
+            item, callback = buffer.item, buffer.body
 
         # A local function keeps the traversal in expression position. Passing
         # all operands preserves their order even when one replaces the iterator.
@@ -1293,16 +1365,23 @@ class Emitter:
             changed = ast.Compare(self._reference(proc), [ast.IsNot()],
                                   [self._runtime(module, operation)])
             ordinary = _call(self._reference(proc), *map(self._reference, parameters[1:]))
+            self.scope.own(item)
+            if buffer is not None:
+                if operation == "for_each":
+                    self._buffered_visit(out, buffer, proc, step, items, ordinary, changed)
+                    return
+                ordinary = ast.Tuple([ast.Constant(None), ordinary], ast.Load())
             out.append(ast.If(changed, [ast.Return(ordinary)], []))
 
             def field(name):
                 return ast.Attribute(self._reference(items), name, ast.Load())
 
-            self.scope.own(item)
             work = [ast.Assign([self.target(item)], field("car"))]
             if operation == "for_each":
                 self._statement(callback, work, _EFFECT)
                 result = ast.Constant(None)
+            elif buffer is not None:
+                result = self._buffered_map(buffer, out, work)
             elif folding:
                 self._bind(seed, callback, work)
                 result = self._reference(seed)
@@ -1685,10 +1764,7 @@ class Emitter:
                 self._statement(item, out, _EFFECT)
             self._statement(node.items[-1], out, tail)
         elif kind is ir.Let:
-            for variable, value in zip(node.variables, node.values):
-                self.scope.own(variable)
-                self._bind(variable, value, out)
-            self._statement(node.body, out, tail)
+            self._let_statement(node, out, tail)
         elif kind is ir.Scope:
             for variable in node.variables:
                 self.scope.own(variable)
@@ -1738,6 +1814,45 @@ class Emitter:
             out.append(self._at(ast.Assign([self._global_target(node.name)], value), node))
         else:
             tail.value(self._expression(node, out), out)
+
+    def _let_statement(self, node, out, tail):
+        if self.factories and self.scope.parent is not None:
+            plan = loop_analysis.inline_accumulator(node, self.factories, self.native_numbers)
+            if plan is not None:
+                alias, state, initial, body = plan
+                self.scope.own(state)
+                self.scope.name(alias)
+                guard = ast.Compare(self.emit(node.values[0].function), [ast.Is()], [_load(alias)])
+                fast = [ast.Assign([self.target(state)], self._literal(initial))]
+                saved = self.native_numbers
+                self.native_numbers = saved | {state}
+                try:
+                    self._statement(body, fast, tail)
+                finally:
+                    self.native_numbers = saved
+                slow = []
+                out.append(ast.If(guard, fast, slow))
+                out = slow
+
+        private = None
+        if (not self.debug_names and self.scope.parent is not None
+                and not getattr(self.module, "cooperative", False)):
+            private = loop_analysis.private_map(node)
+        for variable, value in zip(node.variables, node.values):
+            self.scope.own(variable)
+            if private and variable is node.variables[-1]:
+                producer, consumer = value, node.body.items[0]
+                mapper, visitor = private
+                mapped = self._call_node(producer, buffer=mapper)
+                self.flush(out)
+                out.append(self._at(ast.Assign([self.target(variable)], mapped), producer))
+                visit = self._call_node(consumer, buffer=visitor)
+                self.flush(out)
+                out.append(self._at(ast.Expr(visit), consumer))
+                self._statement(ir.Seq(node.body.items[1:]), out, tail)
+                return
+            self._bind(variable, value, out)
+        self._statement(node.body, out, tail)
 
     def _bind(self, variable, value, out):
         if value.__class__ is ir.Lambda:

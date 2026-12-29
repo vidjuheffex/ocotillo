@@ -120,6 +120,145 @@ class HigherOrderTests(unittest.TestCase):
         env["_Zplus_"] = lambda item, acc: item - acc
         self.assertEqual(total(scheme_list(3, 4)), 1)
 
+    def test_private_map_numeric_guards_and_replay(self):
+        _, python = self.compile("""
+            (define (squares xs)
+              (let ((s 0) (ys (map (lambda (x) (* x x)) xs)))
+                (for-each (lambda (y) (set! s (+ s y))) ys) s))
+            (define (identitysum xs)
+              (let ((s 0) (ys (map (lambda (x) x) xs)))
+                (for-each (lambda (y) (set! s (+ s y))) ys) s))
+        """)
+        self.assertIn("if _Z_integers:", python)
+        self.assertIn("s = s + _Z_item\n", python)
+        env = {"__name__": "replay"}
+        exec(python, env)
+        squares = env["squares"]
+        self.assertEqual(squares(()), 0)
+        self.assertEqual(squares(scheme_list(1, 2, 3)), 14)
+        self.assertEqual(squares(scheme_list(3, Fraction(1, 2), 1)), Fraction(41, 4))
+        self.assertIs(type(squares(scheme_list(1, 2.0))), float)
+
+        class Foreign(int):
+            def __radd__(self, other):
+                raise AssertionError("unchecked addition")
+
+        for bad in (True, "a", Foreign(1)):
+            for fn in (squares, env["identitysum"]):
+                with self.assertRaisesRegex(TypeError, "expected a number"):
+                    fn(scheme_list(1, bad, 3))
+
+        # Only the normal producer's result has a private representation.
+        env["map"] = lambda f, xs: scheme_list(9, 1)
+        self.assertEqual(squares(()), 10)
+        marker = object()
+        env["map"] = lambda f, xs: marker
+        seen = []
+        env["for__each"] = lambda f, xs: seen.append(xs)
+        self.assertEqual(squares(()), 0)
+        self.assertIs(seen[0], marker)
+
+    def test_private_map_order_and_late_replacement(self):
+        env, python = self.compile("""
+            (define (visit f g xs)
+              (let ((ys (map (lambda (x) (f x)) xs)))
+                (for-each (lambda (x) (g x)) ys) 42))
+            (define (escape xs)
+              (let ((ys (map (lambda (x) x) xs)))
+                (for-each (lambda (x) #t) ys) ys))
+            (define (noop xs)
+              (let ((ys (map (lambda (x) x) xs)))
+                (for-each (lambda (x) #f) ys) 1))
+        """)
+        self.assertIn("py_to_list", python)
+        xs = scheme_list(1, 2)
+        self.assertEqual(env["noop"](xs), 1)
+        self.assertIs(type(env["escape"](xs)), Pair)
+        seen = []
+        self.assertEqual(env["visit"](lambda x: seen.append(x) or -x, seen.append, xs), 42)
+        self.assertEqual(seen, [1, 2, -1, -2])
+        seen.clear()
+        with self.assertRaises(ZeroDivisionError):
+            env["visit"](lambda x: 1 / (2 - x), seen.append, xs)
+        self.assertEqual(seen, [])
+
+        def replacement(fn, values):
+            self.assertIs(type(values), Pair)
+            values.car = 99
+            fn(values.car)
+            fn(values.cdr.car)
+
+        def change(x):
+            env["for__each"] = replacement
+            return x * 2
+
+        self.assertEqual(env["visit"](change, seen.append, xs), 42)
+        self.assertEqual(seen, [99, 4])
+        self.assertEqual(xs.car, 1)
+
+    def test_local_numeric_cell_identity_and_escape(self):
+        source = """
+            (define (make step)
+              (let ((s 1)) (lambda () (set! s (- step s)) s)))
+            (define (use x)
+              (let ((f (make 5))) (f) (+ x (f) (f))))
+            (define (escape) (let ((f (make 5))) f))
+            (define (dynamic n) (let ((f (make n))) (f)))
+        """
+        env, python = self.compile(source)
+        self.assertIn("if make is _Z_factory_", python)
+        replay = {"__name__": "replay"}
+        exec(python, replay)
+        for namespace in (env, replay):
+            self.assertEqual(namespace["use"](10), 15)
+            self.assertEqual(namespace["use"](Fraction(1, 2)), Fraction(11, 2))
+            f, g = namespace["escape"](), namespace["escape"]()
+            self.assertEqual([f(), f(), g()], [4, 1, 4])
+            with self.assertRaisesRegex(TypeError, "expected a number"):
+                namespace["dynamic"](True)
+            calls = []
+
+            def factory(n):
+                calls.append(n)
+                return lambda: calls.append(None) or len(calls)
+
+            namespace["make"] = factory
+            self.assertEqual(namespace["use"](10), 17)
+            self.assertEqual(calls, [5, None, None, None])
+
+        _, debug = self.compile(source, debug=True)
+        self.assertNotIn("_Z_factory_", debug)
+
+    def test_loop_guard_rechecks_after_rebinding(self):
+        compiler = Compiler()
+        compiler.bootstrap()
+        compiler.run("""
+            (define (build step)
+              (let ((s 0)) (lambda () (set! s (+ s step)) s)))
+            (define (run)
+              (let loop ((i 1) (n 0))
+                (if (= i 4) n
+                    (let ((f (build i))) (f) (loop (+ i 1) (+ n (f)))))))
+        """)
+        run = compiler.env["run"]
+        self.assertEqual(run(), 12)
+        compiler.run("""
+            (define (build step)
+              (let ((s 1)) (lambda () (set! s (* s step)) s)))
+        """)
+        self.assertEqual(run(), 14)
+        build = compiler.env["build"]
+
+        def first(n):
+            compiler.env["build"] = build
+            return lambda: Fraction(1, 2)
+
+        compiler.env["build"] = first
+        self.assertEqual(run(), Fraction(27, 2))
+        compiler.env["build"] = lambda n: lambda: True
+        with self.assertRaisesRegex(TypeError, "expected a number"):
+            run()
+
     def test_generic_calls(self):
         env, python = self.compile("""
             (define (many xs) (map (lambda (x y) (+ x y)) xs xs))
