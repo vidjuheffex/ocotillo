@@ -178,6 +178,9 @@ class JavaScriptFFITests(unittest.TestCase):
             ('(scheme->js-number 9007199254740993)', "safe exact integer"),
             ('(= (scheme->js 1) (scheme->js 1))', "opaque JavaScript value"),
             ('(+ (scheme->js 1) 2)', "opaque JavaScript value"),
+            ('(apply + (list 2 (scheme->js 1)))', "opaque JavaScript value"),
+            ('(abs (scheme->js 1))', "opaque JavaScript value"),
+            ('(quotient (scheme->js 1) 2)', "opaque JavaScript value"),
         ):
             with self.subTest(expression=expression):
                 actual = self.run_module(IMPORTS + f"""

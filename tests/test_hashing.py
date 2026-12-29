@@ -56,14 +56,25 @@ class HashingTests(unittest.TestCase):
             self.assertGreaterEqual(len(hashes), 250)
             self.assertGreaterEqual(len({h % 256 for h in hashes}), 120)
 
-    def test_equal_host_values_do_not_hash_repr(self):
+    def test_opaque_keys_use_identity_even_inside_vectors(self):
         a = UnhashableValue(42)
         b = UnhashableValue(42)
         self.assertNotEqual(repr(a), repr(b))
-        pairs = (
+        different = (
             (a, b),
             ({"one": 1, 2: "two"}, {2: "two", "one": 1}),
             ([a, MutableString("same")], [b, "same"]),
+        )
+        for left, right in different:
+            self.assertFalse(equal_q(left, right))
+            table = make_hash_table()
+            hash_table_set_bang(table, left, "left")
+            hash_table_set_bang(table, right, "right")
+            self.assertEqual(hash_table_ref(table, left), "left")
+            self.assertEqual(hash_table_ref(table, right), "right")
+        pairs = (
+            (a, a),
+            ([a, MutableString("same")], [a, "same"]),
             (bytearray([1, 2, 3]), bytearray([1, 2, 3])),
         )
         for left, right in pairs:

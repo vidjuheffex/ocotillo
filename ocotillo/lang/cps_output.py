@@ -67,7 +67,9 @@ class Output:
         pieces = [source]
         if isinstance(node, ir.Define):
             for name, body in _procedures(node):
-                if body.keywords or not _callback(body, references, passive, self.compiler.env):
+                if body.keywords or name in passive:
+                    continue
+                if not _callback(body, references, passive, self.compiler.env):
                     continue
                 try:
                     plan = cps.lower(body, resolve)
@@ -122,6 +124,11 @@ _DATA_OPERATIONS = (
 )
 
 
+# Keep the functions alive above. The identity lookup must not call a
+# foreign value's equality or hashing methods during compilation.
+_DATA_IDS = frozenset(map(id, _DATA_OPERATIONS))
+
+
 def passive_targets(env, definitions, references):
     """Exclude procedures which only pass arguments to non-callback operations."""
     mutated = {ref.name for refs in references.values() for ref in refs
@@ -129,7 +136,7 @@ def passive_targets(env, definitions, references):
     targets = {ref.name for refs in references.values() for ref in refs
                if isinstance(ref, ir.GlobalRef) and ref.module is None}
     passive = {name for name in targets.difference(definitions, mutated)
-               if any(env.get(name) is op for op in _DATA_OPERATIONS)}
+               if id(env.get(name)) in _DATA_IDS}
     # Start optimistic for mutually recursive forwarders. Remove any
     # path to an indirect call, an unknown callee or a mutable binding.
     candidates = {name for name, proc in definitions.items()
