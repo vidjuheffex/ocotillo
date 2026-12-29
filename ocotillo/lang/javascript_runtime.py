@@ -1,15 +1,18 @@
 """Small JS runtime fragments. Emit only dependencies of referenced operations."""
 
+import json
 import re
 
 from ocotillo.lang.javascript_dynamic import CONTROL, LAZY, RECORDS
 from ocotillo.lang.javascript_fetch import FETCH
+from ocotillo.lang.javascript_features import FEATURES
 from ocotillo.lang.javascript_ffi import FFI
 from ocotillo.lang.javascript_futures import FUTURES, PROMISES
 from ocotillo.lang.javascript_numbers import NUMBERS, NUMERIC
 
 # Fixed unary is the most common primitive signature. None means no upper bound.
 _ARITY = {
+    "features": (0, 0),
     "bytevector": (0, None),
     "make-bytevector": (1, 2),
     "bytevector-u8-ref": (2, 2),
@@ -187,6 +190,7 @@ PROCEDURES = {
     "bytevector-u8-ref": "(v,i)=>BigInt($requirebytes(v)[$index(v,i)])",
     "bytevector-u8-set!": "(v,i,x)=>{$requirebytes(v)[$index(v,i)]=$u8(x);}",
     "bytevector-copy": "(v,...limits)=>$slice($requirebytes(v),...limits)",
+    "features": "()=>$list(" + json.dumps(FEATURES) + ".map(Symbol.for))",
 }
 
 

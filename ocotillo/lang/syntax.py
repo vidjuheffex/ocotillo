@@ -604,6 +604,9 @@ class ModuleEnv:
 
     parent = None
     local = False
+    # A non-Python compiler can supply its own conditional feature/library
+    # predicates. The ordinary Python expansion path needs no instance state.
+    conditional_target = None
     boot: dict = {}
     # Every module environment there is, for `module.publish` to go through.
     instances = weakref.WeakSet()

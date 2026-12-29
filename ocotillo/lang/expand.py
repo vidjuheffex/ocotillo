@@ -936,6 +936,12 @@ def syntax_template(template, env):
     return copy_graph(template, lambda item: Alias(item, mark) if identifier_q(item) else item)
 
 
+def transformer_conditional_target():
+    """Target capability view of the macro use, not its definition module."""
+    env = _transformer_use_env.get()
+    return module_of(env).conditional_target if env is not None else None
+
+
 def transformer_library_available(spec):
     """Resolve a cond-expand test in the module that used the macro."""
     from ocotillo.lang.module import library_available
@@ -1246,9 +1252,12 @@ class Expander:
         from ocotillo.lang import derived
         from ocotillo.lang.module import library_available
 
+        target = self.module.conditional_target
         return derived.cond_expand_body(
             clauses, "define-library cond-expand",
-            library_available=lambda spec: library_available(spec, self.module),
+            library_available=(target.library_available if target is not None
+                               else lambda spec: library_available(spec, self.module)),
+            feature_available=target.feature_available if target is not None else None,
         )
 
     def import_node(self, specs):

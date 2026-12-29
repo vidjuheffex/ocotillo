@@ -11,6 +11,9 @@ minor number and anything else raises the patch number.
 
 ### Fixed
 
+- Resolve `cond-expand` feature and library requirements for the JavaScript
+  execution target, including shared `features` identifiers, virtual
+  libraries, and user source paths without leaking Python host capabilities.
 - Preserve multi-shot callback returns through local aliases and assignments
   in generated libraries, including nested dynamic bindings and handlers.
 - Reduce generated Python size for persistent libraries. Optional callback

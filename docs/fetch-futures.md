@@ -88,7 +88,9 @@ as the comparison baseline.
 ### Standalone JavaScript target
 
 The same `(ocotillo fetch)` and `(srfi 291)` bindings work in compiled ES
-modules. Both `fetch` and body consumers suspend transparently using the
+modules. Both imports are discoverable by target-aware `cond-expand` on
+Python and JavaScript; applications do not need a conditional import to
+select the transport. Both `fetch` and body consumers suspend transparently using the
 shared asynchronous CPS driver; the host's native Fetch API performs the
 HTTP exchange. They can be used in ordinary procedures or in SRFI 290
 futures. Request URLs still require an absolute HTTP(S) URL.

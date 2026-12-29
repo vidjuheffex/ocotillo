@@ -100,6 +100,44 @@ private helpers referenced by exported macros. Import sets support `only`,
 `except`, `prefix` and `rename`. Cycles and procedural transformers are
 unsupported. Avoid conflicting imports and mutation of library bindings.
 
+## Conditional compilation
+
+Both expression-level and library-declaration `cond-expand` use the
+execution target rather than the Python process that performs compilation.
+The same source can select the appropriate interoperation library:
+
+```scheme
+(import (scheme base))
+(cond-expand
+  (javascript (import (ocotillo javascript)))
+  (python (import (ocotillo python))))
+```
+
+The `javascript` feature identifies the standalone ES module target;
+`python` identifies the Python runtime, including the Pyodide REPL.
+Both targets advertise `ocotillo` and the current version identifier.
+The standalone target additionally advertises `ieee-float`, `ratios` and
+`exact-complex`. It does not claim full `r7rs` conformance, complete
+SRFI features, host OS/CPU/endianness, or Node/browser features. Its final
+host is not known when the module is built. `(features)` reports the same
+feature identifiers that `cond-expand` recognizes for that target.
+
+A JavaScript `(library ...)` requirement recognizes the target's supported
+standard-library subset and virtual libraries, including
+`(ocotillo javascript)`, `(ocotillo futures)`, `(srfi 290)`,
+`(ocotillo fetch)`, `(srfi 291)` and the partial `(srfi 180)` interface.
+Unsupported bundled libraries and Python modules do not count as available.
+User Scheme sources are discovered through the same explicit source map
+and library paths as imports, without compiling or executing them. A
+positive probe means that a library is discoverable, not that every
+export or transitive dependency is supported. Native ES module specifiers
+are resolved by the eventual host; their availability is not inferred at
+compile time, even for `(ocotillo javascript |node:path|)`.
+
+The Python target retains its existing feature and library discovery
+behavior. No conditional compilation runtime is emitted unless the
+program explicitly uses `features`.
+
 ## JavaScript interoperability
 
 The target-only `(ocotillo javascript)` library is an explicit boundary to
@@ -258,7 +296,8 @@ returns a native Promise; a synchronous callback still returns immediately.
 The FFI is emitted only when used. Foreign operations that return Numbers
 select the wider numeric runtime. The virtual target-only libraries are
 not installed as Python libraries, and are not yet discoverable by the
-Python language server or cond-expand library tests.
+Python language server. JavaScript-target `cond-expand` probes recognize
+the virtual interop library itself.
 
 ## Futures and native Promises
 

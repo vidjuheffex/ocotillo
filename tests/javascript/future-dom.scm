@@ -1,4 +1,9 @@
-(import (scheme base) (ocotillo javascript) (ocotillo futures) (ocotillo fetch))
+(import (scheme base) (ocotillo futures) (ocotillo fetch))
+(cond-expand
+  ((and javascript (library (ocotillo javascript))
+        (library (ocotillo fetch)) (not python))
+   (import (ocotillo javascript)))
+  (else (syntax-error "expected standalone JavaScript target")))
 
 (define document (js-global "document"))
 (define button (.createElement document "button"))

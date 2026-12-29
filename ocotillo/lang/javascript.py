@@ -6,6 +6,7 @@ calls. See docs/javascript-experiment.md for supported imports and limitations.
 
 import json
 from fractions import Fraction
+from types import SimpleNamespace
 
 from ocotillo import libraries as resolver
 from ocotillo import names as identifiers
@@ -15,6 +16,10 @@ from ocotillo.lang.javascript_control import PUBLIC, NeedsAsync, NeedsContinuati
 from ocotillo.lang.javascript_dynamic import ASYNC_CONTROL
 from ocotillo.lang.javascript_fetch import (
     FETCH_OPERATIONS, FETCH_PARAMETERS, JSON_OPERATIONS, JSON_PARAMETERS, JSON_UNSUPPORTED, SUSPENDING,
+)
+from ocotillo.lang.javascript_features import (
+    BUILTIN_LIBRARIES, FEATURES, FETCH_LIBRARIES, FFI_LIBRARY, FUTURE_LIBRARIES,
+    JSON_LIBRARY, STANDARD_LIBRARIES,
 )
 from ocotillo.lang.javascript_ffi import FFI_PROCEDURES, ffi_fragment as _ffi_fragment
 from ocotillo.lang.javascript_futures import FUTURE_OPERATIONS, FUTURE_PROCEDURES, PROMISE_BRIDGES
@@ -127,12 +132,37 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
     imports = []
     future_properties = None
 
+    def source_path(root):
+        # Exactly the same source resolver is used for linking and availability
+        # probes. Do not load Python modules or claim unimplemented bundled
+        # Scheme libraries merely because their .sld files exist.
+        if not isinstance(root, tuple) or not root or not all(
+                isinstance(part, str) or (type(part) is int and part >= 0) for part in root):
+            return None
+        found = resolver.find(root, configuration=configuration)
+        if found.path is not None and found.path not in resolver.bundled_libraries().values():
+            return found.path
+        return None
+
+    def library_available(root):
+        if not isinstance(root, tuple) or not root:
+            return False
+        if root[:2] == FFI_LIBRARY and len(root) == 3:
+            # A native ES specifier is resolved by the eventual host, not
+            # the compiler. Do not claim its presence on an unknown host.
+            return False
+        return root in BUILTIN_LIBRARIES or root in sources or source_path(root) is not None
+
+    target = SimpleNamespace(feature_available=FEATURES.__contains__,
+                             library_available=library_available)
+
     def futures():
         # Virtual host implementation of the existing SRFI interface. The
         # hygienic transformer is independent of the caller's import spelling.
         nonlocal future_properties
         if future_properties is None:
             compiler = Compiler(qualname="$javascript-futures")
+            compiler.module.conditional_target = target
             install_import(compiler.env, ("scheme", "base"))
             expander = Expander(compiler.module)
             source = "(define-syntax async (syntax-rules () ((_ first rest ...) (make-eager-future (lambda () first rest ...)))))"
@@ -148,7 +178,7 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
 
     def link(root):
         # A target-specific library exposing a native ES module namespace.
-        if isinstance(root, tuple) and root[:2] == ("ocotillo", "javascript") and len(root) == 3:
+        if isinstance(root, tuple) and root[:2] == FFI_LIBRARY and len(root) == 3:
             if module_exports is None:
                 raise NotImplementedError("JavaScript module imports require compile_javascript")
             if not isinstance(root[2], str):
@@ -169,15 +199,14 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
             pending.add(root)
             path = None
             if root not in sources:
-                found = resolver.find(root, configuration=configuration)
-                if found.path is None or found.path in resolver.bundled_libraries().values():
+                path = source_path(root)
+                if path is None:
                     raise NotImplementedError(f"JavaScript library: {root!r}")
-                path = found.path
                 sources[root] = path.read_text(encoding="utf-8")
             try:
                 code, exports, private, bindings, external = _compile(
                     sources[root], used, link, homes, cps, path, root,
-                    asynchronous=asynchronous, futures=futures
+                    asynchronous=asynchronous, futures=futures, target=target
                 )
             except (NotImplementedError, ImportError, SyntaxError) as error:
                 if module_exports is None:
@@ -192,7 +221,7 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
         return modules[root]
 
     program, *_ = _compile(source, used, link, homes, cps, filename,
-                           module_exports=module_exports, asynchronous=asynchronous, futures=futures)
+                           module_exports=module_exports, asynchronous=asynchronous, futures=futures, target=target)
     # Resolve arithmetic once across the linked program. Integer-only snippets
     # need neither fractions nor complex arithmetic.
     for key, fragment in used.items():
@@ -211,9 +240,10 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
 
 
 def _compile(source, used, link, homes, cps, filename, library=None, *, module_exports=None,
-             asynchronous=False, futures=None):
+             asynchronous=False, futures=None, target=None):
     filename = str(filename or "<javascript>")
     compiler = Compiler(qualname=repr(library) if library else None)
+    compiler.module.conditional_target = target
     external = {}
     expand = JavaScriptExpander(compiler.module, filename=filename)
     bindings = {}
@@ -226,8 +256,8 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
             if len(root) < 2:
                 raise SyntaxError("missing import set")
             root = root[1]
-        if root == ("ocotillo", "javascript") or root in (("srfi", 290), ("ocotillo", "futures")):
-            if root == ("ocotillo", "javascript"):
+        if root == FFI_LIBRARY or root in FUTURE_LIBRARIES:
+            if root == FFI_LIBRARY:
                 properties = {identifiers.munge(proc): proc for proc in (*FFI_PROCEDURES, *PROMISE_BRIDGES)}
                 properties[identifiers.munge("dot-syntax")] = DOT_SYNTAX
             else:
@@ -239,15 +269,14 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
                 else:
                     compiler.module.macros[key] = item
             return
-        if root in (("srfi", 291), ("ocotillo", "fetch"), ("srfi", 180)):
+        if root in FETCH_LIBRARIES or root == JSON_LIBRARY:
             names = ((*JSON_OPERATIONS, *JSON_PARAMETERS, *JSON_UNSUPPORTED)
-                     if root == ("srfi", 180) else (*FETCH_OPERATIONS, *FETCH_PARAMETERS))
+                     if root == JSON_LIBRARY else (*FETCH_OPERATIONS, *FETCH_PARAMETERS))
             properties = {identifiers.munge(proc): proc for proc in names}
             local, _, _ = _import_plan(spec, properties=properties)
             bindings.update(local)
             return
-        if root not in (("scheme", "base"), ("scheme", "char"), ("scheme", "complex"),
-                        ("scheme", "lazy"), ("scheme", "case__lambda")):
+        if root not in STANDARD_LIBRARIES:
             local, _, _ = _import_plan(spec, properties=link(root))
             for key, item in local.items():
                 if isinstance(item, str):
