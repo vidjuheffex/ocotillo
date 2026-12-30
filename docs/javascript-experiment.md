@@ -461,11 +461,9 @@ The backend supports the finite, infinite and NaN predicates from
 Polar input uses host trigonometry. Extreme inexact and complex
 calculations can still differ with host floating-point behavior.
 
-The JavaScript parser and Python 0.16.2 accept polar input and reject
-repeated radix prefixes and exact non-finite input. For a rational real
-part paired with a negative zero imaginary part, Python 0.16.2 can lose
-the sign of that zero. JavaScript preserves it. See
-[#195](https://github.com/vidjuheffex/ocotillo/pull/195).
+Both targets accept polar input and reject
+repeated radix prefixes and exact non-finite input. Both preserve a
+negative zero imaginary component paired with a rational real part.
 
 See the [base procedure inventory](javascript-base.md) for coverage and costs.
 

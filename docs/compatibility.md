@@ -106,8 +106,9 @@ It compiles direct procedures normally and supports capture in recursive
 local bindings, multiple-value definitions, case-lambda clauses, promises
 and records. A callback obtained through a list, vector, record or promise
 can resume its Scheme caller, including across submissions in one session.
-Selection examines references and argument types without walking cyclic
-data or forcing promises. A coroutine can escape to its waiting caller. After a library
+When selecting code, a bounded check of previously bound pairs and vectors
+rules out plain data. It never forces promises. Calls in the running driver
+check argument types without traversing their contents. A coroutine can escape to its waiting caller. After a library
 is published, a saved initializer continuation can revisit the remaining
 Scheme forms in that same instance. Python import machinery is never replayed.
 See the [R7RS coverage matrix](r7rs-conformance.md) for tests and open limits.

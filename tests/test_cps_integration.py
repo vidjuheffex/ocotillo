@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from ocotillo import Session, names
 from ocotillo.lang.module import Compiler
-from ocotillo.lang.python_cps import compile_module, evaluate_program
+from ocotillo.lang.python_cps import Entry, compile_module, evaluate_program
 from ocotillo.runtime import control_runtime as control, cooperative
 from ocotillo.runtime.srfi18_runtime import make_mutex
 
@@ -438,6 +438,33 @@ class HostTests(unittest.TestCase):
         self.assertEqual(self.evaluate("(saved 41)"), 42)
         self.assertEqual(self.env["saved"](4), 5)
         self.assertEqual(events, [1, 2, 41, 4])
+
+    def test_prebound_data_stays_direct(self):
+        self.evaluate("""
+          (define builders (vector (lambda (x) (+ 1 x))))
+          (define points (make-vector 6144 42))
+          (define ring (list points))
+          (set-cdr! ring ring)""")
+        self.evaluate("""
+          (define (point n) (vector-ref (car ring) n))
+          (define (answer) ((vector-ref builders 0) (point 0)))""")
+        self.assertNotIsInstance(self.env["answer"], Entry)
+        self.assertEqual(self.evaluate("(answer)"), 43)
+
+    def test_stored_callback_connects_a_later_consumer(self):
+        prefix = """
+          (define saved #f)
+          (define (grab) (call/cc (lambda (k) (set! saved k) 0)))
+          (define fs (vector #f))"""
+        source = """
+          (vector-set! fs 0 grab)
+          (+ 10 ((vector-ref fs 0)))"""
+        for split in (False, True):
+            with self.subTest(split=split):
+                if split:
+                    self.evaluate(prefix)
+                self.assertEqual(self.evaluate(source if split else prefix + source), 10)
+                self.assertEqual(self.evaluate("(saved 32)"), 42)
 
     def test_callback_container_from_earlier_submission(self):
         self.evaluate("""

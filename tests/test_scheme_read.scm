@@ -130,6 +130,8 @@
   (test-equal "undefined label" 'read-error (read-error-from "#3#")))
 
 (test-group "R7RS external representations"
+  (test-assert "rational real part preserves the imaginary sign"
+    (eqv? -0.0 (imag-part (string->number "1/3-0.0i"))))
   (test-equal "polar datum" 2 (read (open-input-string "2@0")))
   (test-equal "polar exact components" 3/2 (string->number "#e1.5@0"))
   (test-assert "polar inexact prefix" (inexact? (string->number "#i#x10@0")))

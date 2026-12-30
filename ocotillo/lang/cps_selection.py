@@ -91,7 +91,8 @@ def _escape_only(call, iterators):
     return safe(receiver.body)
 
 
-def select(definitions, captures, iterators, persistent=(), *, qualified=None, companions=False, index=None):
+def select(definitions, captures, iterators, persistent=(), *, qualified=None,
+           companions=False, index=None, aggregates=()):
     """Propagate capture through references, including recursive components.
 
     Group definitions connected by calls or shared globals. Any member could
@@ -122,7 +123,7 @@ def select(definitions, captures, iterators, persistent=(), *, qualified=None, c
                     continue
                 if node.name in persistent or (node.name in captures and node not in escaped):
                     selected.add(name)
-                if node.name in definitions:
+                if node.name in definitions or node.name in aggregates:
                     refs.add(node.name)
             elif isinstance(node, ir.SetGlobal):
                 if node.module is not None:
@@ -139,13 +140,19 @@ def select(definitions, captures, iterators, persistent=(), *, qualified=None, c
         return frozenset()
     # Globals used for saving a continuation connect its producer and users.
     adjacent = {key: set() for key in definitions}
+    # Earlier submissions supply the values but no definitions in this
+    # batch. Let them connect stores of callbacks to subsequent consumers.
+    adjacent.update((key, set()) for key in aggregates)
     for name, refs in dependencies.items():
         for ref in refs:
             if ref not in adjacent:
                 raise NotImplementedError("assignment outside closed module")
             # A direct callee with a CPS companion can accept capturing
             # callbacks without marking every unrelated caller as persistent.
+            # A constructed value can acquire a continuation after creation
+            # (set-car!, vector-set!, a record mutator or an indirect store).
             if (not companions or (name, ref) in stores
+                    or ref in aggregates or isinstance(definitions[ref], ir.Call)
                     or (isinstance(definitions[name], ir.Lambda)
                         and isinstance(definitions[ref], ir.Lambda))):
                 adjacent[name].add(ref)
@@ -155,7 +162,8 @@ def select(definitions, captures, iterators, persistent=(), *, qualified=None, c
         for other in adjacent[pending.pop()] - selected:
             selected.add(other)
             pending.append(other)
-    return frozenset(name for name in selected if not isinstance(definitions[name], ir.Const))
+    return frozenset(name for name in selected
+                     if name in definitions and not isinstance(definitions[name], ir.Const))
 
 
 class Control(Enum):
