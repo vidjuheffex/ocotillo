@@ -47,14 +47,16 @@ or continuation jumps across separate JavaScript invocations. Cooperative
 SRFI 290 futures and native Promise adapters are supported; they do not
 provide CPU-parallel workers or absolute SRFI 18 time objects.
 SRFI 291 and `(ocotillo fetch)` use native Fetch with transparent suspension,
-buffered consumers and abort signals. Binary input ports, configurable
+buffered consumers and abort signals. Fetch binary port adapters, configurable
 native redirect limits, and browser-hidden response metadata remain
 [explicit limitations](fetch-futures.md#standalone-javascript-target). The target-only
 `(ocotillo javascript)` library provides automatic scalar conversion, opaque host objects,
 shared dot syntax and static ES module imports, but is not a Python library. Its numeric
 and literal mutation checks remain incomplete. See the [base procedure
 inventory](javascript-base.md) for number conversion, UTF-8, symbols,
-comparison, sequence operations and outstanding port support.
+comparison and sequence operations. [String and bytevector ports](javascript-experiment.md#in-memory-ports)
+support synchronous I/O and dynamic redirection. The initial current ports
+are local memory buffers. Files and host streams remain outside this subset.
 The JavaScript compiler uses
 its own feature identifiers and library discovery for `cond-expand` and
 `features`; it does not inherit Python or host platform features.

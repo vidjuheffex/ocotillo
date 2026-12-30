@@ -19,6 +19,7 @@ try {
         ["ffi", []],
         ["counter", []],
         ["conversions", []],
+        ["ports", []],
         ["ffi-dom", ["click-count", "disconnect"]],
         ["future-dom", ["wait-for-result", "manual-rejected?", "load-json"]],
     ]) {
@@ -64,6 +65,9 @@ try {
         await counter.click();
         assert.equal(await counter.textContent(), expected);
     }
+    const text = await page.evaluate(async () => String((await import("/ports.mjs")).default));
+    assert.equal(text, "🌵 Ocotillo");
+    console.log("Scheme string and bytevector ports passed in Chromium");
     const label = await page.evaluate(async () => String((await import("/conversions.mjs")).default));
     assert.equal(label, "Count: 9007199254740993");
     console.log("Scheme counter and shared number conversions passed in Chromium");

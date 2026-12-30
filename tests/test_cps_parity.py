@@ -12,6 +12,100 @@ from ocotillo.lang.python_cps import compile_module, evaluate_program
 
 # The expression cases can also run inside a selected Python procedure.
 EXPRESSIONS = {
+    "text port lookahead and line boundaries": (42, r"""
+        (let ((p (open-input-string "🌵a\r\nb\rc\n\nlast")))
+          (if (and (port? p) (textual-port? p) (input-port-open? p)
+                   (not (output-port? p)) (not (binary-port? p))
+                   (eqv? (peek-char p) (peek-char p))
+                   (string=? (read-string 0 p) "")
+                   (string=? (read-string 1 p) "🌵")
+                   (eqv? (peek-char p) #\a) (string=? (read-line p) "a")
+                   (string=? (read-line p) "b") (string=? (read-line p) "c")
+                   (string=? (read-line p) "") (string=? (read-line p) "last")
+                   (char-ready? p) (eq? (eof-object) (peek-char p))
+                   (eof-object? (read-line p)) (eof-object? (read-char p))
+                   (eof-object? (read-string 1 p))) 42 0))"""),
+    "text output slices and snapshots": (42, r"""
+        (let ((p (open-output-string)))
+          (write-string "!🌵az" p 1 3)
+          (string-set! (get-output-string p) 0 #\X)
+          (write-char #\! p) (newline p) (flush-output-port p)
+          (close-output-port p) (close-port p)
+          (if (and (output-port? p) (not (output-port-open? p))
+                   (string=? (get-output-string p) "🌵a!\n")) 42 0))"""),
+    "bytevector input partial reads": (42, """
+        (let* ((src (bytevector 0 255 2 3)) (p (open-input-bytevector src))
+               (out (make-bytevector 6 42)))
+          (bytevector-u8-set! src 0 1)
+          (if (and (binary-port? p) (not (textual-port? p)) (u8-ready? p)
+                   (= 0 (peek-u8 p)) (= 0 (read-u8 p))
+                   (equal? #u8() (read-bytevector 0 p))
+                   (= 255 (peek-u8 p)) (equal? #u8(255) (read-bytevector 1 p))
+                   (= 0 (read-bytevector! out p 1 1))
+                   (= 2 (read-bytevector! out p 2 5))
+                   (equal? out #u8(42 42 2 3 42 42))
+                   (u8-ready? p) (eof-object? (read-bytevector! out p))
+                   (eof-object? (peek-u8 p)) (eof-object? (read-u8 p))
+                   (eof-object? (read-bytevector 3 p))
+                   (begin (close-input-port p) (close-input-port p)
+                          (and (input-port? p) (not (input-port-open? p))))) 42 0))"""),
+    "bytevector output snapshots and dynamic input": (42, """
+        (let ((p (open-output-bytevector)))
+          (parameterize ((current-output-port p))
+            (write-bytevector #u8(0 1 2 3) p 1 3)
+            (bytevector-u8-set! (get-output-bytevector p) 0 0)
+            (write-u8 255) (flush-output-port))
+          (close-output-port p)
+          (parameterize ((current-input-port (open-input-bytevector (get-output-bytevector p))))
+            (if (and (= 1 (peek-u8)) (= 1 (read-u8))
+                     (equal? #u8(2 255) (read-bytevector 10))) 42 0)))"""),
+    "bad read range leaves cursor and target intact": (42, """
+        (let ((v (bytevector 1 2)) (p (open-input-bytevector #u8(42))))
+          (guard (e (else (if (equal? v #u8(1 2)) (read-u8 p) 0)))
+            (read-bytevector! v p 1 3) 0))"""),
+    "direct port callback": (42, """
+        (let* ((p (open-input-bytevector #u8(42))) (v (call-with-port p read-u8)))
+          (if (input-port-open? p) 0 v))"""),
+    "port callback multiple values": (42, """
+        (let ((p (open-output-string)))
+          (call-with-values
+            (lambda () (call-with-port p (lambda (out) (values 2 40))))
+            (lambda (x y) (if (output-port-open? p) 0 (+ x y)))))"""),
+    "escape and reenter port callback and parameter": (42, """
+        (let ((p (open-output-string)) (saved #f) (original (current-output-port)))
+          (let ((result
+                 (call/cc (lambda (leave)
+                   (call-with-port p (lambda (out)
+                     (parameterize ((current-output-port out))
+                       (write-string "a")
+                       (call/cc (lambda (k) (set! saved k) (leave #f)))
+                       (write-string "b") #t)))))))
+            (if (not (eq? original (current-output-port))) 0
+                (if result
+                    (if (and (not (output-port-open? p))
+                             (string=? (get-output-string p) "ab")) 42 0)
+                    (if (output-port-open? p) (saved #t) 0)))))"""),
+    "error port is independent and exception bypasses close": (42, """
+        (let ((p (open-output-string)) (old (current-error-port)))
+          (guard (e (else (if (and (eq? old (current-error-port))
+                                   (string=? (get-output-string p) "error")
+                                   (output-port-open? p)) 42 0)))
+            (parameterize ((current-error-port p))
+              (call-with-port p (lambda (out)
+                (write-string "error" (current-error-port)) (raise 1))))))"""),
+    **{f"port rejects {name}": (42, f"(guard (e (else 42)) {expression} 0)")
+       for name, expression in (
+           ("invalid slice", '(write-string "hi" (open-output-string) 1 3)'),
+           ("invalid byte", '(write-u8 256 (open-output-bytevector))'),
+           ("negative count", '(read-string -1 (open-input-string ""))'),
+           ("closed input", '(let ((p (open-input-string "x"))) (close-port p) (read-char p))'),
+           ("closed output", '(let ((p (open-output-bytevector))) (close-port p) (write-u8 1 p))'),
+           ("bad snapshot", '(get-output-string (open-output-bytevector))'),
+           ("wrong direction", '(read-char (open-output-string))'),
+           ("wrong mode", '(read-u8 (open-input-string "hi"))'),
+           ("bad parameter", '(parameterize ((current-input-port (open-output-string))) 1)'),
+           ("wrong arity", '(read-char (open-input-string "hi") 0)'),
+       )},
     "shortest list with circular input": (42, """
         (let ((xs (list 20)))
           (set-cdr! xs xs)

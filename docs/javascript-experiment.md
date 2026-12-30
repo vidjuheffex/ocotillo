@@ -467,6 +467,39 @@ negative zero imaginary component paired with a rational real part.
 
 See the [base procedure inventory](javascript-base.md) for coverage and costs.
 
+## In-memory ports
+
+Use `(scheme base)` to read and write Unicode characters or bytes without
+a host stream. For example, this program returns `"🌵"` after a UTF-8 round trip.
+
+```scheme
+(import (scheme base))
+(define out (open-output-bytevector))
+(call-with-port out
+  (lambda (p) (write-bytevector (string->utf8 "🌵") p)))
+(define in (open-input-bytevector (get-output-bytevector out)))
+(utf8->string (read-bytevector 4 in))
+```
+
+Input ports take a snapshot. Peeking leaves the next character or byte in
+place. Text positions count Unicode code points and `read-line` recognizes
+LF, CR and CRLF. Output snapshots are independent copies and remain
+available after closing. Flushing validates the open output port. All
+writes to a memory port are already visible.
+
+Each standalone module starts with empty text input and separate string
+buffers for output and errors. Output accumulates until the port is discarded.
+Use `parameterize` with `current-input-port`, `current-output-port` or
+`current-error-port` to redirect operations, including to binary ports.
+A callback passed to `call-with-port` closes the port on normal return and
+forwards all its values. An escape or exception bypasses that close. A
+resumed callback that returns normally still closes the port.
+
+These ports have no connection to the console, file system, DOM or network.
+The separate Fetch and SRFI 180 stream interfaces remain unsupported.
+Explicit memory I/O can use the direct emitter. Referring to a current-port
+parameter selects the existing dynamic control runtime.
+
 ## Other limits
 
 The implicit import is (scheme base) when no imports are present. The

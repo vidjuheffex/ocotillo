@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 from ocotillo import libraries as resolver
 from ocotillo import names as identifiers
-from ocotillo.lang import cps as shared, ir, javascript_base
+from ocotillo.lang import cps as shared, ir, javascript_base, javascript_ports
 from ocotillo.lang.expand import DOT_SYNTAX, Expander, define_syntax, import_spec
 from ocotillo.lang.javascript_control import PUBLIC, NeedsAsync, NeedsContinuations, render
 from ocotillo.lang.javascript_dynamic import ASYNC_CONTROL
@@ -438,6 +438,16 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
             limit = "Infinity" if maximum is None else maximum
             used[key] = f"$checked(({expression}),{minimum},{limit},{int(cps)})"
             return "$" + key
+        if proc in javascript_ports.CURRENT:
+            if not cps:
+                raise NeedsContinuations
+            kind = javascript_ports.CURRENT[proc]
+            helper("control")
+            direction = "true" if kind == "input" else "false"
+            used[f"current{kind}"] = f"$portparameter({direction})"
+            if kind != "error":
+                used[f"default{kind}"] = f"()=>$call($current{kind},x=>x)"
+            return PROCEDURES[proc]
         key = f"proc{list(PROCEDURES).index(proc)}"
         if (proc in NUMERIC and proc != "eq?") or proc in javascript_base.WIDE:
             helper("numbers")
@@ -446,6 +456,8 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
             expression = PROCEDURES[proc]
             if not cps:
                 return expression
+            if proc == "call-with-port":
+                return javascript_ports.CALL_WITH_PORT_CPS
             if proc == "apply":
                 return "(k,f,...xs)=>new $bounce(f,[k,...xs.slice(0,-1),...$array(xs.at(-1))])"
             if proc in CALLBACKS:

@@ -40,6 +40,7 @@ def programs():
         ("future-dom", ("wait-for-result", "manual-rejected?", "load-json")),
         ("counter", ()),
         ("conversions", ()),
+        ("ports", ()),
     ):
         path = FIXTURES / (stem + ".scm")
         source = path.read_text(encoding="utf-8")

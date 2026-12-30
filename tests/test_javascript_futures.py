@@ -46,6 +46,18 @@ class JavaScriptFutureTests(unittest.TestCase):
                 0)
         """), "42")
 
+    def test_port_parameter_survives_suspension(self):
+        self.assertEqual(self.run_module(IMPORTS + """
+            (define outer (current-output-port))
+            (define buf (open-output-string))
+            (define job
+              (parameterize ((current-output-port buf))
+                (async (await (promise->future (.delayed host 0)))
+                       (write-string "job")
+                       (eq? buf (current-output-port)))))
+            (and (await job) (eq? outer (current-output-port)) (get-output-string buf))
+        """), "job")
+
     def test_native_futures_and_async_callbacks(self):
         self.assertEqual(self.run_module(IMPORTS + """
             (define result
