@@ -39,7 +39,8 @@ class Output:
             else:
                 if self.emitter is None:
                     self.emitter = Emitter(self.compiler.module)
-                statements, expression = self.emitter.expression(ir.Const(value))
+                literal = value if isinstance(value, ir.SyntaxTemplate) else ir.Const(value)
+                statements, expression = self.emitter.expression(literal)
                 self.parts.extend(ast.unparse(ast.fix_missing_locations(s)) for s in statements)
                 values.append(ast.unparse(expression))
         if deferred:
@@ -102,6 +103,7 @@ class Output:
             self.steps.clear()
 
     def python(self):
+        self.flush()
         return "\n\n".join(self.parts) + "\n" if self.parts else ""
 
 
@@ -153,9 +155,16 @@ def passive_targets(env, definitions, references):
 
 
 def _sources(value):
-    """Local variables that may supply the result of an expression."""
+    """Lexical variables and module bindings that may supply a result."""
     if isinstance(value, ir.LocalRef):
         yield value.variable
+    elif isinstance(value, ir.GlobalRef) and value.module is None:
+        yield value.name
+    elif isinstance(value, ir.Call):
+        # The result of a projection can be the callback. Include nested
+        # accessors, e.g. ((car (vector-ref fs 0))), and user-defined ones.
+        for operand in value.arguments:
+            yield from _sources(operand)
     elif isinstance(value, ir.If):
         yield from _sources(value.consequent)
         yield from _sources(value.alternate)
@@ -165,13 +174,28 @@ def _sources(value):
         yield from _sources(value.body)
 
 
-def _callback(proc, references, passive, env):
-    # A zero-argument wrapper can observe the handler installed by its caller.
-    if not proc.parameters:
-        return any(isinstance(ref, ir.GlobalRef)
-                   and env.get(ref.name) is control_runtime.current_exception_handler
-                   for ref in references)
+def callback_body(body, env):
+    """Analyze a direct procedure once, after its module has initialized."""
+    refs = tuple(cps.children(body))
+    return _callback(body, refs, passive_targets(env, {}, {None: refs}), env)
 
+
+def _callback(proc, references, passive, env):
+    # A procedure can need a companion even without a callback argument.
+    # Returning from an outer handler must resume its suspended computation.
+    if any(isinstance(ref, ir.GlobalRef) and
+           (env.get(ref.name) is control_runtime.raise_continuable or
+            env.get(ref.name) is control_runtime.current_exception_handler)
+           for ref in references):
+        return True
+    if not proc.parameters and proc.rest is None:
+        return False
+
+    sources = (*proc.parameters, proc.rest) if proc.rest is not None else proc.parameters
+    return uses_callback(references, passive, sources)
+
+
+def uses_callback(references, passive, sources):
     # Trace possible callees back through lexical aliases. Assignments can
     # run out of source order and form cycles, so visit each variable once.
     aliases = {}
@@ -192,7 +216,7 @@ def _callback(proc, references, passive, env):
     seen = set()
     while pending:
         var = pending.pop()
-        if var in proc.parameters:
+        if var in sources:
             return True
         if var not in seen:
             seen.add(var)

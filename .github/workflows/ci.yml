@@ -33,14 +33,17 @@ jobs:
       - run: make test
         env:
           UV_LOCKED: "true"
-      - name: Compare portable SRFI 64 behavior with Guile
+      - name: Compare portable R7RS and SRFI 64 behavior with Guile
         if: matrix.python == '3.12'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends guile-3.0
           cd "$RUNNER_TEMP"
+          for program in "$GITHUB_WORKSPACE"/tests/r7rs/*.scm; do
+            guile --no-auto-compile --r7rs "$program"
+          done
           guile --no-auto-compile --r7rs "$GITHUB_WORKSPACE/tests/srfi64/portable.scm"
-      - name: Compare portable collection behavior with Gauche
+      - name: Compare portable R7RS and collection behavior with Gauche
         if: matrix.python == '3.12'
         timeout-minutes: 5
         run: |
@@ -51,12 +54,14 @@ jobs:
             image="mirror.gcr.io/library/$image"
           fi
           docker run --rm \
+            --mount type=bind,source="$GITHUB_WORKSPACE/tests/r7rs",target=/r7rs,readonly \
             --mount type=bind,source="$GITHUB_WORKSPACE/tests/srfi125",target=/fixtures,readonly \
             --mount type=bind,source="$GITHUB_WORKSPACE/tests/srfi113",target=/sets,readonly \
             "$image" sh -ec '
               apt-get update -qq
               apt-get install -y --no-install-recommends gauche
               gosh -V
+              for program in /r7rs/*.scm; do gosh -r7 "$program"; done
               gosh -r7 /fixtures/numeric-hash-probe.scm
               gosh -r7 /fixtures/portable.scm
               gosh -r7 /sets/portable.scm

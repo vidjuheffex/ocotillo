@@ -69,7 +69,19 @@ class _InputString(io.StringIO):
         raise io.UnsupportedOperation("input string port is not writable")
 
 
-class _OutputString(io.StringIO):
+class _AccumulatingOutput:
+    """Closing ends writes. Scheme can still retrieve the accumulated data."""
+
+    def close(self):
+        if not self.closed:
+            self._final = self.getvalue()
+            super().close()
+
+    def contents(self):
+        return self._final if self.closed else self.getvalue()
+
+
+class _OutputString(_AccumulatingOutput, io.StringIO):
     def readable(self):
         return False
 
@@ -91,7 +103,7 @@ class _InputBytes(io.BytesIO):
         raise io.UnsupportedOperation("input bytevector port is not writable")
 
 
-class _OutputBytes(io.BytesIO):
+class _OutputBytes(_AccumulatingOutput, io.BytesIO):
     def readable(self):
         return False
 
@@ -405,12 +417,24 @@ def peek_char(port=None):
     return Character(char)
 
 
-def _strip_newline(line):
-    if line.endswith("\n"):
-        line = line[:-1]
-        if line.endswith("\r"):
-            line = line[:-1]
-    return MutableString(line)
+def _line_end(port, text):
+    """Consume the first CR, LF or CRLF and preserve all later input."""
+    cr = text.find("\r")
+    lf = text.find("\n")
+    if cr < 0 and lf < 0:
+        return None
+    if cr < 0 or 0 <= lf < cr:
+        end = lf
+        rest = text[lf + 1:]
+    else:
+        end = cr
+        rest = text[cr + 1:]
+        if not rest:
+            rest = _read(port, 1)
+        rest = rest.removeprefix("\n")
+    if rest:
+        _push_back(port, rest)
+    return MutableString(text[:end])
 
 
 def read_line(port=None):
@@ -428,10 +452,9 @@ def read_line(port=None):
     port = _input(port, "read-line")
     pending = _take_pending(port)
     if pending is not None:
-        newline = pending.find("\n")
-        if newline >= 0:
-            _push_back(port, pending[newline + 1 :])
-            return _strip_newline(pending[: newline + 1])
+        result = _line_end(port, pending)
+        if result is not None:
+            return result
         line = pending + port.readline()
     elif (
         port is sys.stdin and callable(getattr(port, "isatty", None)) and port.isatty()
@@ -444,7 +467,8 @@ def read_line(port=None):
         line = port.readline()
     if not line:
         return EOF
-    return _strip_newline(line)
+    result = _line_end(port, line)
+    return MutableString(line) if result is None else result
 
 
 def read_string(k, port=None):
@@ -510,7 +534,7 @@ def flush_output_port(port=None):
 
 def open_input_string(string):
     string = string_text(string, "open-input-string")
-    return _InputString(string)
+    return _InputString(string, newline="")
 
 
 def open_output_string():
@@ -522,7 +546,7 @@ def get_output_string(port):
         raise TypeError(
             f"get-output-string expected an output string port, got {port!r}"
         )
-    return MutableString(port.getvalue())
+    return MutableString(port.contents())
 
 
 def open_input_bytevector(bytevector):
@@ -542,7 +566,7 @@ def get_output_bytevector(port):
         raise TypeError(
             f"get-output-bytevector expected an output bytevector port, got {port!r}"
         )
-    return bytearray(port.getvalue())
+    return bytearray(port.contents())
 
 
 # ---------------------------------------------------------------------------

@@ -11,7 +11,9 @@ from ocotillo import libraries
 from ocotillo.lang import cps_selection as cps, ir
 from ocotillo.lang.module import InteractionProcedure, _ECHO
 from ocotillo.lang.read import SourceReader
-from ocotillo.runtime import base_runtime, control_runtime, cooperative, promises
+from ocotillo.runtime import base_runtime, control_runtime, cooperative, pairs, promises, records
+from ocotillo.runtime.eval_runtime import eval as scheme_eval
+from ocotillo.runtime.load_runtime import load
 
 
 class Registry(libraries.Registry):
@@ -63,7 +65,6 @@ def evaluate_forms(compiler, reader, forms, filename, *, bundled=False, output=N
 def _evaluate_forms(compiler, reader, forms, filename, bundled, output):
     compiler.filename = filename
     env = compiler.env
-    from ocotillo.runtime.load_runtime import load
 
     def load_names():
         return {name for name, proc in env.items()
@@ -72,7 +73,8 @@ def _evaluate_forms(compiler, reader, forms, filename, bundled, output):
     loaders = load_names()
     pending = []
     result = None
-    for item in compiler._compile(forms, reader, "persistent"):
+    items = compiler._compile(forms, reader, "persistent")
+    for item in items:
         node, path, line, locate = item
         if bundled:
             from ocotillo.lang.python_cps import _resolver
@@ -109,7 +111,14 @@ def _evaluate_forms(compiler, reader, forms, filename, bundled, output):
             # Loading code can introduce syntax needed by the very next form.
             if loaders and any(isinstance(ref, ir.GlobalRef) and ref.name in loaders
                                for ref in cps.children(node)):
-                result = _execute(compiler, pending, output)
+                if output is None or output.run:
+                    from ocotillo.lang.cps_evaluation import suffix
+                    from ocotillo.lang.python_cps import _DONE
+                    after = suffix(compiler, items, _DONE, output=output)
+                    return _execute(compiler, pending, output, suffix=after)
+                # An offline build cannot execute load. Keep its remaining
+                # runtime steps in the same generated initialization chain.
+                result = _execute(compiler, pending, output, flush=False)
                 pending = []
     if pending:
         result = _execute(compiler, pending, output)
@@ -130,6 +139,22 @@ def _remember(node, env):
             clause._scheme_cps_body = body
 
 
+# Values which can carry a procedure without themselves being callable.
+# Inspect the representation only. Contents can be cyclic, lazy or mutable.
+CALLBACK_CONTAINERS = (pairs.Pair, list, promises.Promise, records.Record)
+
+
+def _container_calls(env, definitions, index, containers):
+    from ocotillo.lang.cps_output import passive_targets, uses_callback
+
+    passive = passive_targets(env, {}, index) - definitions.keys()
+    for key, refs in index.items():
+        if any(isinstance(ref, ir.GlobalRef) and ref.name in containers for ref in refs):
+            # The interactive reference index omits lexical aliases.
+            if uses_callback(cps.children(definitions[key]), passive, containers):
+                yield key
+
+
 def _select(env, definitions, *, companions=False, index=None):
     # Only names actually referenced by this batch can seed selection.
     if index is not None:
@@ -143,7 +168,9 @@ def _select(env, definitions, *, companions=False, index=None):
         return {key for key, value in bindings.items() if value is fn} - definitions.keys()
 
     def persistent(value):
-        return isinstance(value, cooperative.Resumable) or (
+        return (value is scheme_eval or
+                (isinstance(value, InteractionProcedure) and value.func is load.func) or
+                isinstance(value, cooperative.Resumable)) or (
             isinstance(value, promises.Promise) and isinstance(value.root().payload, cooperative.Resumable))
 
     def qualified(ref, *, capture=False):
@@ -153,6 +180,13 @@ def _select(env, definitions, *, companions=False, index=None):
         return value is control_runtime.call_cc or (not capture and persistent(value))
 
     imported = {key for key, value in bindings.items() if persistent(value)}
+    # A previous submission or a library can supply an aggregate containing
+    # a saved continuation. Seed only forms passing it to a possible callback.
+    if index is not None:
+        containers = {key for key, value in bindings.items()
+                      if key not in definitions and isinstance(value, CALLBACK_CONTAINERS)}
+        if containers:
+            imported.update(_container_calls(env, definitions, index, containers))
     # No unqualified or hygienic source of capture, and no stores needing
     # validation. The reference index already visited every nested form.
     captures = aliases(control_runtime.call_cc)
@@ -176,7 +210,7 @@ def _select(env, definitions, *, companions=False, index=None):
                       companions=companions, index=index)
 
 
-def _execute(compiler, pending, output):
+def _execute(compiler, pending, output, *, suffix=None, defer=False, tail=False, flush=True):
     """Select once, then run initializers in source order, exactly once per visit."""
 
     # A program build installs imports and transformers, but never evaluates
@@ -206,7 +240,16 @@ def _execute(compiler, pending, output):
             if isinstance(ref, ir.SetGlobal) and ref.module is None and ref.name not in definitions:
                 definitions[ref.name] = ir.Const(None)
                 references[ref.name] = ()
-    selected = _select(env, definitions, companions=True, index=references)
+    # Even an otherwise direct final eval expression must transfer to its
+    # caller without nesting a second driver (R7RS 3.5).
+    # Loaded expressions also need a return point when an outer Scheme
+    # handler may resume them. Declarations still install through the emitter.
+    if defer and isinstance(pending[0][0], (ir.Import, ir.DefineSyntax, ir.DefineAlias, ir.Exports)):
+        selected = frozenset()
+    elif tail or (defer and control_runtime.current_handlers()):
+        selected = local
+    else:
+        selected = _select(env, definitions, companions=True, index=references)
     if output is not None:
         from ocotillo.lang.cps_output import passive_targets
         passive = passive_targets(env, definitions, references)
@@ -243,7 +286,7 @@ def _execute(compiler, pending, output):
                 def resume(value, next_index=index + 1):
                     return advance(next_index)
 
-                k = resume if index + 1 < len(pending) else _DONE
+                k = resume if index + 1 < len(pending) else suffix or _DONE
                 return unit.start, (0, k)
             if unit is None:
                 compiler._emitter.locate = locate
@@ -258,8 +301,23 @@ def _execute(compiler, pending, output):
             _remember(node, env)
             result = env.pop(_ECHO, None)
             index += 1
-        return (_DONE, (result,)) if selected else result
+        return (suffix or _DONE, (result,)) if selected else result
 
+    if defer:
+        # Dynamic load expands each successor just once. The saved target
+        # revisits its compiled code with the current global locations.
+        if selected:
+            return lambda _: advance(0)
+        from ocotillo.lang import python_cps_dynamic as dynamic
+
+        def direct(_):
+            try:
+                with dynamic.foreign_frame():
+                    value = advance(0)
+            except Exception as exc:
+                return dynamic.signal(control_runtime._payload(exc))
+            return suffix, (value,)
+        return direct
     if selected:
         result = _drive(advance(0))
     else:
@@ -267,7 +325,10 @@ def _execute(compiler, pending, output):
         # so a direct batch releases its IR, references and units immediately.
         result = advance(0)
         advance = None
-    if output is not None:
+        if suffix is not None:
+            from ocotillo.lang.python_cps import _drive
+            result = _drive((suffix, (result,)))
+    if output is not None and flush:
         output.flush()
     # Install specializations only after a group of plain definitions
     # has finished binding. No initializer runs to construct a fast path.

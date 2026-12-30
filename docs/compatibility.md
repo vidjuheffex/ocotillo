@@ -101,12 +101,17 @@ Rebuild old prebuilt directories to get these semantics. A saved continuation re
 computation in memory. You can invoke it repeatedly within one thread and task.
 It compiles direct procedures normally and supports capture in recursive
 local bindings, multiple-value definitions, case-lambda clauses, promises
-and records. A coroutine can escape to its waiting caller. Reconstructing
-an opaque Python frame or restarting a library initializer is unsupported.
+and records. A callback obtained through a list, vector, record or promise
+can resume its Scheme caller, including across submissions in one session.
+Selection examines references and argument types without walking cyclic
+data or forcing promises. A coroutine can escape to its waiting caller. After a library
+is published, a saved initializer continuation can revisit the remaining
+Scheme forms in that same instance. Python import machinery is never replayed.
+See the [R7RS coverage matrix](r7rs-conformance.md) for tests and open limits.
 
 | Area | Compatibility or portability caveat |
 | --- | --- |
-| Continuations | Capture ends at an evaluation boundary. A jump across an opaque Python frame, thread or task raises `ContinuationError`. Use `--escape-only` or `persistent=False` to restrict continuations to their dynamic extent. `--show-python`, Scheme `eval` and Scheme `load` retain direct execution. Prebuilt modules retain the compilation mode used to build them. Selected Scheme keyword procedures can resume. Opaque host expressions and callback bodies exceeding Python's compiler nesting limits can still delimit capture. |
+| Continuations | Capture ends at an evaluation boundary. A jump across an opaque Python frame, thread or task raises `ContinuationError`. Use `--escape-only` or `persistent=False` to restrict continuations to their dynamic extent. Scheme `eval` and `load` share the calling driver in persistent mode. `--show-python` retains direct execution. Prebuilt modules retain the compilation mode used to build them. Selected Scheme keyword procedures can resume. Long CPS bodies are split into steps. Exceptionally deep input syntax can still exhaust compiler resources. |
 | Tail calls | Scheme tail transfers include receivers of `call/cc`, the consumer of `call-with-values`, `apply`, the final expression of `eval`, calls through rebound procedures and keyword calls. A Python function that calls back into Scheme before returning still owns a host frame. See [compiler internals](internals.md#what-the-compiler-emits). |
 | Recursion | The compiler can loop over [direct self calls in the second argument of a final `cons`](internals.md). Other non-tail recursion remains bounded by the host Python stack. Standalone programs raise the recursion limit to at least 100,000. Embedded sessions respect the host limit. WebAssembly has its own stack constraints. |
 | Numeric operations | Integer division takes integers, including finite integral floats. Ordered comparisons take reals. Arithmetic and numeric `=` reject booleans and foreign operands. Convert Python numeric subclasses explicitly. Host floating-point range still limits mixed and transcendental results. |

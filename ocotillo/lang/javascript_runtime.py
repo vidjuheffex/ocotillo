@@ -12,6 +12,8 @@ from ocotillo.lang.javascript_numbers import EQUAL, NUMBERS, NUMERIC
 
 # Fixed unary is the most common primitive signature. None means no upper bound.
 _ARITY = {
+    **dict.fromkeys(("vector-map", "vector-for-each", "string-map", "string-for-each"), (2, None)),
+    **dict.fromkeys(("member", "assoc"), (2, 3)),
     "features": (0, 0),
     "bytevector": (0, None),
     "make-bytevector": (1, 2),
@@ -74,14 +76,41 @@ HELPERS = {
     "promises": PROMISES,
     "lazy": LAZY,
     "records": RECORDS,
-    "mapcps": """(collect,k,f,...lists)=>{
-    const arrays=lists.map($array), n=Math.min(...arrays.map(a=>a.length));
-    function next(i,rev) {
-        if (i===n) return new $bounce(k,[collect ? $list($array(rev).reverse()) : undefined]);
-        const resume=x=>next(i+1,collect ? new $pair(x,rev) : rev);
-        return new $bounce(f,[resume,...arrays.map(a=>a[i])]);
+    "iterate": """(convert,finish,k,f,...sources)=>{
+    const seq=convert && sources.map(convert);
+    const n=seq && Math.min(...seq.map(a=>a.length));
+    const done=result=>k ? new $bounce(k,[result]) : result;
+    function visit(i,tails,rev) {
+        while (seq ? i<n : !tails.includes(null)) {
+            const args=seq ? seq.map(a=>a[i]) : tails.map(p=>$requirepair(p).car);
+            const next=seq ? null : tails.map(p=>p.cdr);
+            if (k) {
+                const resume=x=>visit(i+1,next,finish ? new $pair(x,rev) : null);
+                return new $bounce(f,[resume,...args]);
+            }
+            const value=$call(f,...args);
+            if (finish) rev=new $pair(value,rev);
+            ++i;
+            tails=next;
+        }
+        return done(finish ? finish($array(rev).reverse()) : undefined);
     }
-    return next(0,null);
+    return visit(0,sources,null);
+}""",
+    "search": """(assoc,k,key,tail,same)=>{
+    const done=value=>k ? new $bounce(k,[value]) : value;
+    function visit(xs) {
+        while (xs instanceof $pair) {
+            const result=assoc ? xs.car : xs, item=$requirepair(result).car;
+            if (k && same!==undefined)
+                return new $bounce(same,[match=>match===false ? visit(xs.cdr) : done(result),key,item]);
+            if ((same===undefined ? $equal(key,item) : $call(same,key,item))!==false)
+                return done(result);
+            xs=xs.cdr;
+        }
+        return done(false);
+    }
+    return visit(tail);
 }""",
     "bounce": "class { constructor(f, args) { this.f=f; this.args=args; } }",
     "call": """(f,...args) => {
@@ -129,15 +158,31 @@ HELPERS = {
 }""",
 }
 
+_ITERATORS = {
+    "map": ("null", "$list"),
+    "for-each": ("null", "null"),
+    "vector-map": ("$requirevector", "xs=>xs"),
+    "vector-for-each": ("$requirevector", "null"),
+    "string-map": ("$requiretext", "xs=>new $text(xs)"),
+    "string-for-each": ("$requiretext", "null"),
+}
+CALLBACKS = (*_ITERATORS, "assoc", "member")
+
+
+def callback(proc, cps):
+    target = "k" if cps else "null"
+    params = "k,...args" if cps else "...args"
+    if proc in _ITERATORS:
+        convert, finish = _ITERATORS[proc]
+        return f"({params})=>$iterate({convert},{finish},{target},...args)"
+    return f"({params})=>$search({str(proc == 'assoc').lower()},{target},...args)"
+
+
 PROCEDURES = {
     **NUMERIC,
     "error-object?": "x=>x instanceof $control.SchemeError",
     "error-object-message": "x=>x.message",
     "error-object-irritants": "x=>x.irritants",
-    "for-each": """(f,...lists)=>{
-    const arrays=lists.map($array), n=Math.min(...arrays.map(a=>a.length));
-    for(let i=0; i<n; i++) $call(f,...arrays.map(a=>a[i]));
-}""",
     "apply": "(f,...args)=>new $bounce(f,args.slice(0,-1).concat($array(args.at(-1))))",
     "not": "x=>x===false",
     "cons": "(a,d)=>new $pair(a,d)",
@@ -156,11 +201,7 @@ PROCEDURES = {
     "list-tail": "$listtail",
     "list-ref": "(xs,i)=>$requirepair($listtail(xs,i)).car",
     "list-set!": "(xs,i,x)=>{$requirepair($listtail(xs,i)).car=x;}",
-    "map": """(f,...lists)=>{
-    const arrays = lists.map($array);
-    const length = Math.min(...arrays.map(a=>a.length));
-    return $list(Array.from({length},(_,i)=>$call(f,...arrays.map(a=>a[i]))));
-}""",
+    **{name: callback(name, False) for name in CALLBACKS},
     "vector": "(...xs)=>xs",
     "vector?": "Array.isArray",
     "make-vector": "(n,x)=>Array(Number(n)).fill(x)",

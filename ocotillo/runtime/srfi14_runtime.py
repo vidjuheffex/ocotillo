@@ -15,7 +15,7 @@ from operator import itemgetter
 from sys import hash_info
 import unicodedata
 
-from ocotillo.runtime._srfi14_unicode import OTHER_ALPHABETIC
+from ocotillo.runtime import unicode_properties
 from ocotillo.runtime.control_runtime import values
 from ocotillo.runtime.pairs import list_to_py, py_to_list
 from ocotillo.runtime.text import Character, MutableString, char_text, string_q, string_text
@@ -33,11 +33,7 @@ FULL = CharSet((0, 0xD800, 0xE000, 0x110000))
 ASCII = CharSet((0, 128))
 ISO_CONTROL = CharSet((0, 32, 127, 160))
 HEX_DIGIT = CharSet((48, 58, 65, 71, 97, 103))
-WHITESPACE = CharSet((
-    0x9, 0xE, 0x20, 0x21, 0x85, 0x86, 0xA0, 0xA1, 0x1680, 0x1681,
-    0x2000, 0x200B, 0x2028, 0x202A, 0x202F, 0x2030, 0x205F, 0x2060,
-    0x3000, 0x3001,
-))
+WHITESPACE = CharSet(unicode_properties.WHITESPACE)
 _END = -1
 
 
@@ -361,17 +357,6 @@ def _unicode_sets():
     names = ("lower_case", "upper_case", "title_case", "letter", "digit",
              "graphic", "punctuation", "symbol", "blank")
     bounds = {name: [] for name in names}
-    version = unicodedata.unidata_version
-    # All supported CPython releases have an exact matching table. For a
-    # different host Unicode version use the closest available earlier table
-    # (or the oldest table), excluding currently unassigned code points.
-    versions = sorted(OTHER_ALPHABETIC, key=lambda v: tuple(map(int, v.split("."))))
-    numeric = tuple(map(int, version.split(".")))
-    table = next(
-        (v for v in reversed(versions) if tuple(map(int, v.split("."))) <= numeric),
-        versions[0],
-    )
-    other = OTHER_ALPHABETIC[table]
     category = unicodedata.category
     for code in range(0x110000):
         char = chr(code)
@@ -385,8 +370,7 @@ def _unicode_sets():
             _append_code(bounds["upper_case"], code)
         if cat == "Lt":
             _append_code(bounds["title_case"], code)
-        if (lower or upper or cat.startswith("L") or cat == "Nl"
-                or bisect_right(other, code) % 2):
+        if unicode_properties.alphabetic(char):
             _append_code(bounds["letter"], code)
         if cat == "Nd":
             _append_code(bounds["digit"], code)

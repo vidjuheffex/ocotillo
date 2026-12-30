@@ -12,14 +12,15 @@ from types import FunctionType
 
 from ocotillo import libraries
 from ocotillo.lang import cps, python_cps_dynamic as dynamic, ir
-from ocotillo.lang.cps_modules import _select
+from ocotillo.lang.cps_modules import CALLBACK_CONTAINERS, _select, scheme_eval, load, InteractionProcedure
 from ocotillo.lang.emit import Emitter, NUMERIC_GLOBALS
+from ocotillo.lang.expand import syntax_template
 from ocotillo.lang.module import EXPORT_TABLE, Compiler, publish
 from ocotillo.lang.read import SourceReader
 from ocotillo.lang.syntax import ModuleEnv
 from ocotillo.runtime import (
     arithmetic, base_runtime, control_runtime, cooperative, keywords, pairs, promises, records,
-    srfi1_runtime, srfi69_runtime as tables, srfi125_runtime as hash_tables,
+    ports, string_runtime, srfi1_runtime, srfi69_runtime as tables, srfi125_runtime as hash_tables,
 )
 
 _SEGMENT_DEPTH = 24
@@ -196,14 +197,14 @@ class _Saved(cooperative.Resumable):
     def check(self):
         if self.stack != control_runtime.running_stack():
             raise control_runtime.ContinuationError("continuation crossed a thread or task boundary")
-        if self.boundary is not dynamic.boundary():
+        if dynamic.owner(self.boundary) is not dynamic.boundary():
             raise control_runtime.ContinuationError("continuation crossed a foreign boundary")
 
     def __call__(self, *values):
         if (self.target.active and self.stack == control_runtime.running_stack()
                 and dynamic.can_unwind(self.boundary)):
             raise control_runtime.ContinuationInvoked(self, control_runtime.values(*values))
-        if self.boundary is not None:
+        if dynamic.owner(self.boundary) is not None:
             raise control_runtime.ContinuationError("continuation crossed a foreign boundary")
         self.check()
         value = values[0] if len(values) == 1 else control_runtime.values(*values)
@@ -235,18 +236,78 @@ def _receive(consumer, k):
     return receive
 
 
-def _iterate(k, collect, procedure, first, *more):
-    lists = (first, *more)
-    inputs = tuple(zip(*(pairs.list_to_py(xs)[0] for xs in lists), strict=False))
+def _iterate(k, fn, procedure, first, *more):
+    """Save immutable positions, never a consumed zip or a mutable result."""
+    sources = (first, *more)
+    lists = fn is base_runtime.map_ or fn is base_runtime.for_each
+    strings = fn is string_runtime.string_map or fn is string_runtime.string_for_each
+    collect = fn is base_runtime.map_ or fn is base_runtime.vector_map or fn is string_runtime.string_map
+    if not lists:
+        if strings:
+            for source in sources:
+                if not string_runtime.string_q(source):
+                    raise TypeError("expected a string")
+        else:
+            for source in sources:
+                pairs._require_vector(source, "vector-map" if collect else "vector-for-each")
+        count = min(map(len, sources))
 
-    def visit(index, prefix):
-        if index == len(inputs):
-            return k, (pairs.reverse(prefix) if collect else None,)
+    def finish(prefix):
+        if not collect:
+            return k, (None,)
+        if lists:
+            return k, (pairs.reverse(prefix),)
+        values = pairs.list_to_py(prefix)[0]
+        values.reverse()
+        if strings:
+            values = string_runtime.MutableString("".join(values))
+        return k, (values,)
+
+    def visit(position, prefix):
+        if lists:
+            if any(type(tail) is tuple and not tail for tail in position):
+                return finish(prefix)
+            args = tuple(pairs.car(tail) for tail in position)
+            following = tuple(tail.cdr for tail in position)
+        else:
+            if position == count:
+                return finish(prefix)
+            args = tuple(string_runtime.string_ref(x, position) if strings else x[position]
+                         for x in sources)
+            following = position + 1
 
         def resume(value):
-            return visit(index + 1, pairs.cons(value, prefix) if collect else prefix)
-        return _invoke, (procedure, resume, *inputs[index])
-    return visit(0, ())
+            if strings and collect:
+                value = string_runtime.char_text(value, "string-map")
+            return visit(following, pairs.cons(value, prefix) if collect else prefix)
+
+        return _invoke, (procedure, resume, *args)
+
+    return visit(sources if lists else 0, ())
+
+
+def _search(k, assoc, key, tail, same):
+    if type(tail) is not pairs.Pair:
+        return k, (False,)
+    result = tail.car if assoc else tail
+
+    def checked(match):
+        if match is not False:
+            return k, (result,)
+        return _search, (k, assoc, key, tail.cdr, same)
+
+    return _invoke, (same, checked, key, pairs.car(result))
+
+
+def _with_port(k, port, proc):
+    ports._require_port(port, "call-with-port")
+
+    def returned(values):
+        # Only a normal return closes the port. A jump may re-enter the body.
+        port.close()
+        return k, (values,)
+
+    return _invoke, (proc, returned, port)
 
 
 def _convert(fn, k, value):
@@ -292,8 +353,8 @@ def _entries(k, entries, proc, seed=None, *, walk=False):
     return visit(0, seed)
 
 
-def _table_fold(k, proc, seed, table):
-    if hash_tables.hash_table_q(proc):
+def _table_traversal(k, proc, seed, table, *, walk=False):
+    if not walk and hash_tables.hash_table_q(proc):
         proc, seed, table = seed, table, proc
     table = hash_tables._table(table)
     readers = []
@@ -307,7 +368,7 @@ def _table_fold(k, proc, seed, table):
         readers.pop().__exit__(None, None, None)
 
     def start(depth, target):
-        return _entries(target, table.associations(), proc, seed)
+        return _entries(target, table.associations(), proc, seed, walk=walk)
 
     return dynamic.scope(dynamic.Wind(before, after), Entry(start), k)
 
@@ -321,6 +382,21 @@ def _force(node, k):
         return _force, (node.resolve(result), k)
 
     return _invoke, (node.payload, resume)
+
+
+def _indirect_callback(fn, args):
+    # Only the active driver needs this guard. Never traverse user data,
+    # force a promise, or run a record accessor to decide how to call.
+    if not any(isinstance(x, CALLBACK_CONTAINERS) for x in args):
+        return False
+    if hasattr(fn, "_scheme_cps_factory") or hasattr(fn, "_scheme_cps_entry"):
+        return True
+    if not hasattr(fn, "_scheme_cps_indirect"):
+        from ocotillo.lang.cps_output import callback_body
+
+        env = getattr(fn, "_scheme_raw", fn).__globals__
+        fn._scheme_cps_indirect = callback_body(fn._scheme_cps_body, env)
+    return fn._scheme_cps_indirect
 
 
 def _invoke(fn, k, *args):
@@ -410,8 +486,20 @@ def _invoke(fn, k, *args):
         if len(args) < 2:
             raise TypeError("apply requires a procedure and a list")
         return _invoke, (args[0], k, *args[1:-1], *pairs.list_to_py(args[-1])[0])
-    if fn is base_runtime.map_ or fn is base_runtime.for_each:
-        return _iterate(k, fn is base_runtime.map_, *args)
+    if (fn is base_runtime.map_ or fn is base_runtime.for_each
+            or fn is base_runtime.vector_map or fn is base_runtime.vector_for_each
+            or fn is string_runtime.string_map or fn is string_runtime.string_for_each):
+        return _iterate(k, fn, *args)
+    if (fn is base_runtime.assoc or fn is base_runtime.member) and len(args) == 3:
+        return _search(k, fn is base_runtime.assoc, *args)
+    if fn is scheme_eval:
+        from ocotillo.lang.cps_evaluation import evaluate
+        return evaluate(k, *args)
+    if isinstance(fn, InteractionProcedure) and fn.func is load.func:
+        from ocotillo.lang.cps_evaluation import load_file
+        return load_file(k, *fn.args, *args)
+    if fn is ports.call_with_port:
+        return _with_port(k, *args)
     if fn is tables.hash_table_walk:
         table, proc = args
         table = tables._require_hash_table(table, "hash-table-walk")
@@ -421,7 +509,10 @@ def _invoke(fn, k, *args):
         table = tables._require_hash_table(table, "hash-table-fold")
         return _entries(k, table.associations(), proc, seed)
     if fn is hash_tables.hash_table_fold:
-        return _table_fold(k, *args)
+        return _table_traversal(k, *args)
+    if fn is hash_tables.hash_table_for_each or fn is hash_tables.hash_table_walk:
+        proc, table = args if fn is hash_tables.hash_table_for_each else args[::-1]
+        return _table_traversal(k, proc, None, table, walk=True)
     if isinstance(fn, FunctionType) and hasattr(fn, "_scheme_fold_entries"):
         proc, seed, mapping = args
         return _entries(k, fn._scheme_fold_entries(mapping), proc, seed)
@@ -433,7 +524,7 @@ def _invoke(fn, k, *args):
             and (hasattr(fn, "_scheme_cps_body") or hasattr(fn, "_scheme_cps_entry")
                  or hasattr(fn, "_scheme_cps_factory"))
             and (any(isinstance(arg, (Entry, _Saved)) for arg in args)
-                 or (not args and control_runtime.current_handlers()))):
+                 or control_runtime.current_handlers() or _indirect_callback(fn, args))):
         # A direct Scheme library can receive a capturing callback long
         # after it was compiled. Lower just the called procedure, in place.
         if hasattr(fn, "_scheme_cps_factory") and not hasattr(fn, "_scheme_cps_entry"):
@@ -496,7 +587,7 @@ def _namespace(module, pool):
 
 
 _ENTRY_OPERATIONS = {op.name: fn for op, fn in _CONTROL.items()}
-_ENTRY_OPERATIONS.update(eqv=base_runtime.eqv_q, keyword_entry=_KeywordEntry,
+_ENTRY_OPERATIONS.update(syntax_template=syntax_template, eqv=base_runtime.eqv_q, keyword_entry=_KeywordEntry,
                          invoke_keywords=_invoke_keywords)
 _ENTRY_OPERATIONS.update({"op_" + fn.__name__: fn for fn in _BINARY.values()})
 
@@ -534,7 +625,7 @@ def run_entries(module, steps):
 
     registry = module.get(libraries.REGISTRY)
     if module.get("__name__") in (registry.loading if registry else libraries._loading):
-        with dynamic.foreign_frame():
+        with dynamic.foreign_frame(initializer=module):
             return _drive(advance(0))
     return _drive(advance(0))
 
@@ -550,6 +641,7 @@ def _compile(plan, globals_, fixed, compact, *, factory=None, record=None):
     tags = set()
     pool = []
     lines = []
+    outlines = []
     namespace = _namespace(globals_, pool)
     registry = globals_.get(libraries.REGISTRY)
     library = globals_.get("__name__") in (registry.loading if registry else libraries._loading)
@@ -571,6 +663,30 @@ def _compile(plan, globals_, fixed, compact, *, factory=None, record=None):
             case ir.Const(value=value):
                 pool.append(value)
                 return f"pool[{len(pool)-1}]"
+            case ir.Python(value=value):
+                return repr(value)
+            case ir.PyRef(module=m, attributes=attrs):
+                expr = f"__import__({m!r}, fromlist='*')"
+                for attr in attrs:
+                    expr = f"getattr({expr}, {attr!r})"
+                return expr
+            case ir.Attribute(value=obj, attributes=attrs):
+                expr = atom(obj, indent)
+                for attr in attrs:
+                    expr = f"getattr({expr}, {attr!r})"
+                return expr
+            case ir.SyntaxTemplate():
+                # Fresh marks are created at use time. A prebuilt module must
+                # rebuild the descriptor against its own syntax environment.
+                if factory or record:
+                    pool.append(ir.SyntaxTemplate(node.datum, node.env, raw=True))
+                else:
+                    pool.append((node.datum, node.env))
+                ref = f"pool[{len(pool)-1}]"
+                if node.raw:
+                    return ref
+                namespace["syntax_template"] = syntax_template
+                return f"syntax_template(*{ref})"
             case ir.CaseTest(variable=v, data=labels):
                 namespace["eqv"] = base_runtime.eqv_q
                 key = location(v)
@@ -637,6 +753,13 @@ def _compile(plan, globals_, fixed, compact, *, factory=None, record=None):
         raise NotImplementedError(type(node).__name__)
 
     def block(node, indent):
+        # Leave room for the enclosing generated factory and the compiler's
+        # own helper statements. Keep ordinary procedures on the inline path.
+        if len(indent) >= 64 * 4 and not isinstance(plan.body, (cps.FoldLoop, cps.TailLoop)):
+            outlines.append((len(lines), node, indent))
+            lines.append("")
+            return
+
         def get(item):
             return atom(item, indent)
 
@@ -746,12 +869,51 @@ def _compile(plan, globals_, fixed, compact, *, factory=None, record=None):
                 raise NotImplementedError(type(node).__name__)
 
     result = atom(plan, "")
+    if outlines:
+        _outline(lines, outlines, block)
     if factory is not None:
         return factory(lines, result, namespace)
     if record is not None:
         record(lines, result, namespace)
+        for i, value in enumerate(pool):
+            if isinstance(value, ir.SyntaxTemplate):
+                pool[i] = (value.datum, value.env)
     exec(compile("\n".join(lines), "<python-cps>", "exec"), namespace)
     return namespace[result]
+
+
+def _outline(lines, outlines, emit):
+    """Flatten very deep entries into driver steps with explicit operands.
+
+    Emit breadth-first to bound the emitter's own stack. Resolve captures
+    bottom-up so each parent also passes the cells needed by its children.
+    Only compiler-generated lexical names become arguments. Module globals,
+    primitives and constant pools stay in the original factory.
+    """
+    from symtable import symtable
+
+    chunks = []
+    for site, node, indent in outlines:
+        label = f"segment{len(chunks)}"
+        start = len(lines)
+        lines.append(f"def {label}():")
+        emit(node, "    ")
+        chunks.append((site, indent, label, start, len(lines)))
+
+    def operands(table):
+        for symbol in table.get_symbols():
+            key = symbol.get_name()
+            if symbol.is_global() and (key == "depth" or (key.startswith("v") and key[1:].isdigit())):
+                yield key
+        for child in table.get_children():
+            yield from operands(child)
+
+    for site, indent, label, start, end in reversed(chunks):
+        table = symtable("\n".join(lines[start:end]), "<scheme-segment>", "exec")
+        args = ", ".join(sorted(set(operands(table))))
+        lines[start] = f"def {label}({args}):"
+        values = f"({args},)" if args else "()"
+        lines[site] = f"{indent}return {label}, {values}"
 
 
 class _RecordingEmitter(Emitter):
@@ -831,7 +993,8 @@ def _resolver(env, definitions):
             case ir.GlobalRef(module=None, name=key) if key not in definitions and module.stable_import(key):
                 return _BY_ID.get(id(env.get(key)))
             case ir.PyRef():
-                return cps.internal_control(ref)
+                # A host lookup is evaluated at the original operator position.
+                return cps.internal_control(ref) or ref
         return None
 
     return resolve

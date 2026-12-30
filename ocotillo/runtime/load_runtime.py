@@ -22,10 +22,15 @@ _OMITTED = object()
 @InteractionProcedure
 def load(default: InteractionEnvironment, filename: str, environment=_OMITTED) -> None:
     """Evaluate a UTF-8 Scheme source file in the selected top-level environment."""
+    path, env = load_target(default, filename, environment)
+    evaluate_scheme_file(path, env)
+
+
+def load_target(default, filename, environment=_OMITTED):
     if not string_q(filename):
         raise TypeError("load expected a filename string")
     if environment is _OMITTED:
         environment = default
     elif not isinstance(environment, InteractionEnvironment):
         raise TypeError("load expected an environment specifier")
-    evaluate_scheme_file(Path(filename), environment.bindings)
+    return Path(filename), environment.bindings

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ocotillo.runtime import unicode_properties
 from ocotillo.runtime._unicode_simple_case import FOLD, LOWER, UPPER
 from ocotillo.runtime.pairs import list_to_py, py_to_list
 from ocotillo.runtime.text import (
@@ -216,7 +217,7 @@ char_ge_q = _char_comparison("char>=?", _ge)
 
 
 def char_alphabetic_q(char):
-    return char_text(char, "char-alphabetic?").isalpha()
+    return unicode_properties.alphabetic(char_text(char, "char-alphabetic?"))
 
 
 def char_numeric_q(char):
@@ -224,7 +225,7 @@ def char_numeric_q(char):
 
 
 def char_whitespace_q(char):
-    return char_text(char, "char-whitespace?").isspace()
+    return unicode_properties.whitespace(char_text(char, "char-whitespace?"))
 
 
 def char_upper_case_q(char):

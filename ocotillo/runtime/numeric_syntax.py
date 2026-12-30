@@ -148,16 +148,39 @@ def string_to_number(text, radix=10):
     if type(radix) is not int or not 2 <= radix <= 36:
         raise ValueError("string->number: expected an integer radix from 2 to 36")
     text = string_text(text, "string->number").lower()
+    try:
+        return _number(text, radix)
+    except (ValueError, OverflowError):
+        # Invalid contents (including non-finite exact conversions) are
+        # failed reads. The argument contracts above still signal errors.
+        return False
+
+
+def _number(text, radix):
     exactness = None
+    prefixed = False
     while len(text) >= 2 and text[0] == "#":
         prefix = text[1]
-        if prefix in _RADIX_PREFIXES:
+        if prefix in _RADIX_PREFIXES and not prefixed:
+            prefixed = True
             radix = _RADIX_PREFIXES[prefix]
         elif prefix in "ei" and exactness is None:
             exactness = prefix
         else:
             return False
         text = text[2:]
+    if "@" in text:
+        import cmath
+
+        magnitude, _, angle = text.partition("@")
+        r = _read_component(magnitude, radix, exactness)
+        theta = _read_component(angle, radix, exactness)
+        if r is False or theta is False:
+            return False
+        if theta == 0 and type(theta) in EXACT_REALS:
+            return r
+        value = cmath.rect(r, theta)
+        return exact(value) if exactness == "e" else value
     if text.endswith("i"):
         # In extended radices the letter i can itself be an integer digit.
         if radix > 18:

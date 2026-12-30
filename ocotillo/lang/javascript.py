@@ -24,7 +24,7 @@ from ocotillo.lang.javascript_features import (
 from ocotillo.lang.javascript_ffi import FFI_PROCEDURES, ffi_fragment as _ffi_fragment
 from ocotillo.lang.javascript_futures import FUTURE_OPERATIONS, FUTURE_PROCEDURES, PROMISE_BRIDGES
 from ocotillo.lang.javascript_numbers import NUMBERS, NUMERIC, binary
-from ocotillo.lang.javascript_runtime import HELPERS, PROCEDURES, checked, formals, prelude
+from ocotillo.lang.javascript_runtime import CALLBACKS, HELPERS, PROCEDURES, callback, checked, formals, prelude
 from ocotillo.lang.module import Compiler, _import_plan, install_import
 from ocotillo.lang.read import SourceReader
 from ocotillo.lang.syntax import MISSING
@@ -448,9 +448,8 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
                 return expression
             if proc == "apply":
                 return "(k,f,...xs)=>new $bounce(f,[k,...xs.slice(0,-1),...$array(xs.at(-1))])"
-            if proc in ("map", "for-each"):
-                collect = "true" if proc == "map" else "false"
-                return f"(k,...args)=>$mapcps({collect},k,...args)"
+            if proc in CALLBACKS:
+                return callback(proc, True)
             return f"(k,...xs)=>new $bounce(k,[({expression})(...xs)])"
 
         used[key] = checked(proc, body(), cps)
