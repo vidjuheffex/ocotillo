@@ -3,6 +3,7 @@
 import json
 import re
 
+from ocotillo.lang import javascript_base
 from ocotillo.lang.javascript_dynamic import CONTROL, LAZY, RECORDS
 from ocotillo.lang.javascript_fetch import FETCH
 from ocotillo.lang.javascript_features import FEATURES
@@ -13,6 +14,7 @@ from ocotillo.lang.javascript_numbers import EQUAL, NUMBERS, NUMERIC
 # Fixed unary is the most common primitive signature. None means no upper bound.
 _ARITY = {
     "features": (0, 0),
+    **javascript_base.ARITY,
     "bytevector": (0, None),
     "make-bytevector": (1, 2),
     "bytevector-u8-ref": (2, 2),
@@ -46,6 +48,7 @@ def formals(count, rest, *, cps=False):
 
 
 HELPERS = {
+    **javascript_base.HELPERS,
     "arity": """(count,min,max)=>{
     if (count<min || count>max) throw TypeError("wrong number of arguments");
 }""",
@@ -199,6 +202,7 @@ PROCEDURES = {
     "bytevector-u8-set!": "(v,i,x)=>{$requirebytes(v)[$index(v,i)]=$u8(x);}",
     "bytevector-copy": "(v,...limits)=>$slice($requirebytes(v),...limits)",
     "features": "()=>$list(" + json.dumps(FEATURES) + ".map(Symbol.for))",
+    **javascript_base.PROCEDURES,
 }
 
 

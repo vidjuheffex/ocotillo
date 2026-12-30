@@ -30,6 +30,31 @@ class JavascriptTests(unittest.TestCase):
                 )
                 self.assertEqual(result.strip(), str(expected))
 
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_base_numeric_conversions(self):
+        for source, unused in [('(number->string 42)', '$parsenumber'),
+                               ('(string->number "42")', '$formatnumber')]:
+            js = compile_expression(f"(import (scheme base)) {source}")
+            self.assertNotIn(unused, js)
+            result = subprocess.check_output(
+                ["node", "-e", f"console.log(String({js}))"], text=True, timeout=5
+            )
+            self.assertEqual(result.strip(), "42")
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_extended_numeric_reader(self):
+        js = compile_expression("""
+          (import (scheme base))
+          (and (= (string->number "3@0") 3)
+               (= (string->number "2@0.0") 2.0+0.0i)
+               (not (string->number "#x#b10"))
+               (not (string->number "#e+inf.0"))
+               (not (string->number "#e1e999999999"))
+               (eqv? (string->number "#i1/8") 0.125)
+               (eqv? (string->number (number->string -1.0-0.0i)) -1.0-0.0i))""")
+        subprocess.run(["node", "-e", f"if (({js})!==true) process.exit(1)"],
+                       check=True, timeout=5)
+
     def test_unsupported(self):
         for source in ("(import (scheme file)) 1", "(eval 1)", "(import (scheme base)) (unknown 2)"):
             with self.assertRaises(NotImplementedError):

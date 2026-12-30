@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from ocotillo import JavaScriptCompileError, build_javascript, compile_javascript
+from ocotillo import JavaScriptCompileError, Session, build_javascript, compile_javascript
 
 FIXTURES = Path(__file__).parent / "javascript"
 
@@ -43,6 +43,27 @@ class JavaScriptBuildTests(unittest.TestCase):
             import result, { "count-down" as count, constant } from './module.mjs';
             console.log(String(result), String(count(150000n)), String(constant));
         """), "42 42 42")
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_numeric_library_on_both_targets(self):
+        source = FIXTURES / "conversions.scm"
+        expected = "Count: 9007199254740993"
+        session = Session(library_path=[FIXTURES])
+        self.assertEqual(str(session.eval(source.read_text())), expected)
+        build_javascript(source, self.root / "conversion.mjs")
+        self.assertEqual(self.node("""
+            import result from './conversion.mjs';
+            console.log(String(result));
+        """), expected)
+
+    def test_no_unused_base_helpers(self):
+        source = compile_javascript("(import (scheme base)) (define (twice x) (+ x x)) (twice 21)")
+        for helper in ("$formatnumber", "$parsenumber", "$radix", "TextEncoder", "TextDecoder",
+                       "$copyinto", "$textorder", "$numbers", "$lookup", "$appendbytes"):
+            self.assertNotIn(helper, source)
+        self.assertNotIn("$numbers", compile_javascript('(string->utf8 "hello")'))
+        self.assertNotIn("$numbers", compile_javascript("(memq 'x '(x y))"))
+        self.assertNotIn("$formatnumber", compile_javascript('(string->number "42")'))
 
     @unittest.skipUnless(shutil.which("node"), "requires Node.js")
     def test_cps_exports_and_boundary(self):

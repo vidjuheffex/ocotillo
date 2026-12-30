@@ -17,6 +17,8 @@ try {
         ["arith", ["count-down", "constant"]],
         ["control", ["loop", "save", "resume", "catch"]],
         ["ffi", []],
+        ["counter", []],
+        ["conversions", []],
         ["ffi-dom", ["click-count", "disconnect"]],
         ["future-dom", ["wait-for-result", "manual-rejected?", "load-json"]],
     ]) {
@@ -51,6 +53,20 @@ try {
         }
     });
     await page.goto("http://ocotillo.test/");
+    await page.evaluate(async () => {
+        const button = document.createElement("button");
+        button.id = "counter";
+        document.body.appendChild(button);
+        await import("/counter.mjs");
+    });
+    const counter = page.locator("#counter");
+    for (const expected of ["1", "2"]) {
+        await counter.click();
+        assert.equal(await counter.textContent(), expected);
+    }
+    const label = await page.evaluate(async () => String((await import("/conversions.mjs")).default));
+    assert.equal(label, "Count: 9007199254740993");
+    console.log("Scheme counter and shared number conversions passed in Chromium");
     const result = await page.evaluate(async () => {
         const direct = await import("/arith.mjs");
         const cps = await import("/control.mjs");

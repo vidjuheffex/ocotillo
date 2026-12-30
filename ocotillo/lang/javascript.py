@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 from ocotillo import libraries as resolver
 from ocotillo import names as identifiers
-from ocotillo.lang import cps as shared, ir
+from ocotillo.lang import cps as shared, ir, javascript_base
 from ocotillo.lang.expand import DOT_SYNTAX, Expander, define_syntax, import_spec
 from ocotillo.lang.javascript_control import PUBLIC, NeedsAsync, NeedsContinuations, render
 from ocotillo.lang.javascript_dynamic import ASYNC_CONTROL
@@ -363,7 +363,7 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
         if isinstance(value, Character):
             return json.dumps(value.value)
         if isinstance(value, Symbol):
-            return f"Symbol.for({json.dumps(str(value))})"
+            return f"Symbol.for({json.dumps(value.name)})"
         if isinstance(value, str):
             return f"new {helper('text')}([...{json.dumps(value)}])"
         if isinstance(value, Pair):
@@ -439,7 +439,7 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
             used[key] = f"$checked(({expression}),{minimum},{limit},{int(cps)})"
             return "$" + key
         key = f"proc{list(PROCEDURES).index(proc)}"
-        if proc in NUMERIC and proc != "eq?":
+        if (proc in NUMERIC and proc != "eq?") or proc in javascript_base.WIDE:
             helper("numbers")
 
         def body():
