@@ -52,9 +52,7 @@ native redirect limits, and browser-hidden response metadata remain
 [explicit limitations](fetch-futures.md#standalone-javascript-target). The target-only
 `(ocotillo javascript)` library provides automatic scalar conversion, opaque host objects,
 shared dot syntax and static ES module imports, but is not a Python library. Its numeric
-and literal mutation checks remain incomplete. Both targets support the
-[Scheme number conversions](javascript-experiment.md) including exact
-fractions and rectangular complex numbers. The JavaScript compiler uses
+and literal mutation checks remain incomplete. The JavaScript compiler uses
 its own feature identifiers and library discovery for `cond-expand` and
 `features`; it does not inherit Python or host platform features.
 

@@ -26,8 +26,6 @@ minor number and anything else raises the patch number.
 
 ### Added
 
-- Compile `number->string` and `string->number` for JavaScript, including
-  exact fractions, complex numbers and radix conversions.
 - Restore Chibi's dynamic-wind re-entry example and add portable R7RS tests
   and a [specification coverage matrix](docs/r7rs-conformance.md).
 

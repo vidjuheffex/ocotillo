@@ -9,11 +9,9 @@ from ocotillo.lang.javascript_features import FEATURES
 from ocotillo.lang.javascript_ffi import FFI
 from ocotillo.lang.javascript_futures import FUTURES, PROMISES
 from ocotillo.lang.javascript_numbers import EQUAL, NUMBERS, NUMERIC
-from ocotillo.lang.javascript_numeric_syntax import FORMAT_NUMBER, PARSE_NUMBER, RADIX
 
 # Fixed unary is the most common primitive signature. None means no upper bound.
 _ARITY = {
-    **dict.fromkeys(("number->string", "string->number"), (1, 2)),
     **dict.fromkeys(("vector-map", "vector-for-each", "string-map", "string-for-each"), (2, None)),
     **dict.fromkeys(("member", "assoc"), (2, 3)),
     "features": (0, 0),
@@ -69,9 +67,6 @@ HELPERS = {
     if (!(s instanceof $text)) throw TypeError('expected a string');
     return s.chars;
 }""",
-    "radix": RADIX,
-    "formatnumber": FORMAT_NUMBER,
-    "parsenumber": PARSE_NUMBER,
     "numbers": NUMBERS + "()",
     "ffi": FFI,
     "equal": EQUAL,

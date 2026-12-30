@@ -353,8 +353,8 @@ def _entries(k, entries, proc, seed=None, *, walk=False):
     return visit(0, seed)
 
 
-def _table_fold(k, proc, seed, table):
-    if hash_tables.hash_table_q(proc):
+def _table_traversal(k, proc, seed, table, *, walk=False):
+    if not walk and hash_tables.hash_table_q(proc):
         proc, seed, table = seed, table, proc
     table = hash_tables._table(table)
     readers = []
@@ -368,7 +368,7 @@ def _table_fold(k, proc, seed, table):
         readers.pop().__exit__(None, None, None)
 
     def start(depth, target):
-        return _entries(target, table.associations(), proc, seed)
+        return _entries(target, table.associations(), proc, seed, walk=walk)
 
     return dynamic.scope(dynamic.Wind(before, after), Entry(start), k)
 
@@ -509,7 +509,10 @@ def _invoke(fn, k, *args):
         table = tables._require_hash_table(table, "hash-table-fold")
         return _entries(k, table.associations(), proc, seed)
     if fn is hash_tables.hash_table_fold:
-        return _table_fold(k, *args)
+        return _table_traversal(k, *args)
+    if fn is hash_tables.hash_table_for_each or fn is hash_tables.hash_table_walk:
+        proc, table = args if fn is hash_tables.hash_table_for_each else args[::-1]
+        return _table_traversal(k, proc, None, table, walk=True)
     if isinstance(fn, FunctionType) and hasattr(fn, "_scheme_fold_entries"):
         proc, seed, mapping = args
         return _entries(k, fn._scheme_fold_entries(mapping), proc, seed)

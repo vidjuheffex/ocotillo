@@ -75,6 +75,26 @@ class ControlTests(unittest.TestCase):
                             env["saved"](n)
                             self.assertEqual(env["answer"], 110 + n)
 
+    def test_hash_table_callback_reenters_read_scope(self):
+        source = """
+          (import (scheme base) (srfi 125) (srfi 128))
+          (define table (make-hash-table (make-eqv-comparator)))
+          (hash-table-set! table 1 2)
+          (define saved #f)
+          (define result 0)
+          (hash-table-for-each
+            (lambda (k v)
+              (let ((n (call/cc (lambda (resume) (set! saved resume) v))))
+                (set! result (guard (e (else n)) (hash-table-set! table k 0) -1))))
+            table)
+          (hash-table-set! table 1 42)"""
+        for mode, env in instances(source):
+            with self.subTest(mode=mode):
+                self.assertEqual(env["result"], 2)
+                for value in (12, 7):
+                    env["saved"](value)
+                    self.assertEqual(env["result"], value)
+
     def test_eval_returns_through_original_caller(self):
         source = """
           (import (scheme base) (rename (scheme eval) (eval evaluate)) (scheme repl))
