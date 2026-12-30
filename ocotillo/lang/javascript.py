@@ -10,12 +10,12 @@ from types import SimpleNamespace
 
 from ocotillo import libraries as resolver
 from ocotillo import names as identifiers
-from ocotillo.lang import cps as shared, ir, javascript_base, javascript_ports
+from ocotillo.lang import cps as shared, ir, javascript_base, javascript_json, javascript_math, javascript_ports
 from ocotillo.lang.expand import DOT_SYNTAX, Expander, define_syntax, import_spec
 from ocotillo.lang.javascript_control import PUBLIC, NeedsAsync, NeedsContinuations, render
 from ocotillo.lang.javascript_dynamic import ASYNC_CONTROL
 from ocotillo.lang.javascript_fetch import (
-    FETCH_OPERATIONS, FETCH_PARAMETERS, JSON_OPERATIONS, JSON_PARAMETERS, JSON_UNSUPPORTED, SUSPENDING,
+    FETCH_OPERATIONS, FETCH_PARAMETERS, SUSPENDING,
 )
 from ocotillo.lang.javascript_features import (
     BUILTIN_LIBRARIES, FEATURES, FETCH_LIBRARIES, FFI_LIBRARY, FUTURE_LIBRARIES,
@@ -92,9 +92,7 @@ def _lower_dot(nodes, native):
     return visit(nodes)
 
 
-FETCH_BINDINGS = {**FETCH_OPERATIONS, **JSON_OPERATIONS}
-FETCH_PARAMS = {**FETCH_PARAMETERS, **JSON_PARAMETERS}
-TARGET_PROCEDURES = set(FETCH_BINDINGS) | set(FETCH_PARAMS) | set(JSON_UNSUPPORTED)
+TARGET_PROCEDURES = set(FETCH_OPERATIONS) | set(FETCH_PARAMETERS) | set(javascript_json.BINDINGS)
 
 
 OPERATORS = ("+", "-", "*", "==", "<", ">", "<=", ">=")
@@ -272,7 +270,7 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
                     compiler.module.macros[key] = item
             return
         if root in FETCH_LIBRARIES or root == JSON_LIBRARY:
-            names = ((*JSON_OPERATIONS, *JSON_PARAMETERS, *JSON_UNSUPPORTED)
+            names = (javascript_json.BINDINGS
                      if root == JSON_LIBRARY else (*FETCH_OPERATIONS, *FETCH_PARAMETERS))
             properties = {identifiers.munge(proc): proc for proc in names}
             local, _, _ = _import_plan(spec, properties=properties)
@@ -395,18 +393,29 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
         return f"{helper('call')}({function}{', ' if args else ''}{args})"
 
     def procedure(proc):
-        if proc in JSON_UNSUPPORTED:
-            raise NotImplementedError(f"JavaScript SRFI 180 port/generator operation: {proc}")
-        if proc in TARGET_PROCEDURES:
+        if proc in javascript_json.PARAMETERS:
+            if not cps:
+                raise NeedsContinuations
+            helper("control")
+            return f"{helper('jsonlimits')}.{javascript_json.PARAMETERS[proc]}"
+        if proc in javascript_json.OPERATIONS:
+            if not cps:
+                raise NeedsContinuations
+            helper("control")
+            operation, minimum, maximum = javascript_json.OPERATIONS[proc]
+            key = operation + "proc"
+            used[key] = f"$checked(${operation},{minimum},{maximum},1)"
+            return "$" + key
+        if proc in FETCH_OPERATIONS or proc in FETCH_PARAMETERS:
             if not asynchronous:
                 raise NeedsAsync
             helper("control")
             helper("numbers")
             target = helper("fetch")
-            if proc in FETCH_PARAMS:
-                return f"{target}.{FETCH_PARAMS[proc]}"
-            key = f"http{list(FETCH_BINDINGS).index(proc)}"
-            operation, minimum, maximum = FETCH_BINDINGS[proc]
+            if proc in FETCH_PARAMETERS:
+                return f"{target}.{FETCH_PARAMETERS[proc]}"
+            key = f"http{list(FETCH_OPERATIONS).index(proc)}"
+            operation, minimum, maximum = FETCH_OPERATIONS[proc]
             fn = f"{target}.{operation}"
             expression = fn if operation in SUSPENDING else f"(k,...args)=>new $bounce(k,[{fn}(...args)])"
             used[key] = f"$checked(({expression}),{minimum},{maximum},1)"
@@ -449,7 +458,8 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
                 used[f"default{kind}"] = f"()=>$call($current{kind},x=>x)"
             return PROCEDURES[proc]
         key = f"proc{list(PROCEDURES).index(proc)}"
-        if (proc in NUMERIC and proc != "eq?") or proc in javascript_base.WIDE:
+        if ((proc in NUMERIC and proc != "eq?") or proc in javascript_base.WIDE
+                or proc in javascript_math.PROCEDURES):
             helper("numbers")
 
         def body():

@@ -1,4 +1,4 @@
-(import (scheme base) (only (ocotillo python) dot-syntax) (srfi 180) (srfi 64))
+(import (scheme base) (srfi 180) (srfi 64))
 
 (define (json-from text) (json-read (open-input-string text)))
 (define (json-to value)
@@ -113,7 +113,7 @@
     (for-each (lambda (invalid)
                 (test-assert "json-write rejects invalid data"
                   (raises-json-error? (lambda () (json-write (vector 1 invalid) out)))))
-              (list cycle 'object-start 1/3 +inf.0 +nan.0 (builtins..complex 1 2)
+              (list cycle 'object-start 1/3 +inf.0 +nan.0 1.0+2.0i
                     '(("k" . 1)) '(a . 3)))
     (test-equal "invalid writes leave the destination untouched" "" (get-output-string out)))
   (let ((shared (vector 2)))

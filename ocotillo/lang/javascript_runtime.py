@@ -3,7 +3,7 @@
 import json
 import re
 
-from ocotillo.lang import javascript_base, javascript_ports
+from ocotillo.lang import javascript_base, javascript_json, javascript_math, javascript_ports, javascript_standard
 from ocotillo.lang.javascript_dynamic import CONTROL, LAZY, RECORDS
 from ocotillo.lang.javascript_fetch import FETCH
 from ocotillo.lang.javascript_features import FEATURES
@@ -19,6 +19,8 @@ _ARITY = {
     "rationalize": (2, 2),
     **javascript_base.ARITY,
     **javascript_ports.ARITY,
+    **javascript_standard.ARITY,
+    **javascript_math.ARITY,
     "bytevector": (0, None),
     "make-bytevector": (1, 2),
     "bytevector-u8-ref": (2, 2),
@@ -54,6 +56,9 @@ def formals(count, rest, *, cps=False):
 HELPERS = {
     **javascript_base.HELPERS,
     **javascript_ports.HELPERS,
+    **javascript_standard.HELPERS,
+    **javascript_math.HELPERS,
+    **javascript_json.HELPERS,
     "arity": """(count,min,max)=>{
     if (count<min || count>max) throw TypeError("wrong number of arguments");
 }""",
@@ -238,8 +243,8 @@ PROCEDURES = {
     "list->string": "xs=>new $text($array(xs))",
     "string->vector": "(s,...limits)=>$slice($requiretext(s),...limits)",
     "vector->string": "(...args)=>new $text($slice(...args))",
-    "string-upcase": "s=>new $text([...String(s).toUpperCase()])",
-    "string-downcase": "s=>new $text([...String(s).toLowerCase()])",
+    "string-upcase": "s=>new $text([...$requiretext(s).join('').toUpperCase()])",
+    "string-downcase": "s=>new $text([...$requiretext(s).join('').toLowerCase()])",
     "char->integer": "c=>BigInt(c.codePointAt(0))",
     "integer->char": "i=>String.fromCodePoint(Number(i))",
     "procedure?": "x=>typeof x==='function'",
@@ -256,6 +261,9 @@ PROCEDURES = {
     "rationalize": "$rationalize",
     "read-error?": "x=>x instanceof $readerror",
     "file-error?": "x=>x instanceof $fileerror",
+    **javascript_standard.PROCEDURES,
+    **javascript_math.PROCEDURES,
+    **javascript_json.PREDICATES,
 }
 
 
@@ -265,6 +273,8 @@ def prelude(used):
     def add(key, expression):
         if key in definitions:
             return
+        if callable(expression):
+            expression = expression()
         for dependency in re.findall(r"\$([a-z][a-z0-9]*)", expression):
             if dependency not in definitions:
                 add(dependency, used[dependency] if dependency in used else HELPERS[dependency])

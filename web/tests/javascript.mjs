@@ -21,6 +21,7 @@ try {
         ["conversions", []],
         ["ports", []],
         ["rationalize", []],
+        ["standard", []],
         ["ffi-dom", ["click-count", "disconnect"]],
         ["future-dom", ["wait-for-result", "manual-rejected?", "load-json"]],
     ]) {
@@ -69,6 +70,9 @@ try {
     const text = await page.evaluate(async () => String((await import("/ports.mjs")).default));
     assert.equal(text, "🌵 Ocotillo");
     console.log("Scheme string and bytevector ports passed in Chromium");
+    const standard = await page.evaluate(async () => String((await import("/standard.mjs")).default));
+    assert.equal(standard, '{"n":9007199254740993,"n":"Straße"}');
+    console.log("Unicode, math, time, cxr and SRFI 180 passed in Chromium");
     const approximation = await page.evaluate(async () => String((await import("/rationalize.mjs")).default));
     assert.equal(approximation, "1/3 domain");
     console.log("Scheme rationalize and condition predicates passed in Chromium");

@@ -1,0 +1,16 @@
+(import (scheme base) (scheme cxr) (scheme time) (scheme char)
+        (scheme complex) (scheme inexact) (srfi 180))
+
+(define start (current-jiffy))
+(define input (open-input-string "{\"n\":9007199254740993,\"n\":\"Straße\"}"))
+(define output (open-output-string))
+(define data (json-read input))
+
+(when (and (string-ci=? (cdadr data) "STRASSE")
+           (char-ci=? #\Σ #\ς)
+           (= (magnitude (make-rectangular 3 4)) (sqrt 25))
+           (positive? (jiffies-per-second))
+           (inexact? (current-second))
+           (>= (current-jiffy) start))
+  (parameterize ((current-output-port output)) (json-write data)))
+(get-output-string output)

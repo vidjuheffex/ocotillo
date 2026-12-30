@@ -9,6 +9,15 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Support `(scheme cxr)` and `(scheme time)` on the standalone JavaScript
+  target and complete the procedure inventories of `(scheme char)`,
+  `(scheme complex)` and `(scheme inexact)`.
+- Add SRFI 180 JSON reading, writing, generators, folds, accumulators,
+  JSON Lines and JSON text sequences to JavaScript. They work with
+  in-memory ports and Scheme callbacks independently of Fetch.
+
 ## [0.16.4] - 2026-12-29
 
 ### Added

@@ -112,9 +112,10 @@ futures. Request URLs still require an absolute HTTP(S) URL.
 - JSON uses SRFI 180's Scheme representation (symbol-keyed alists,
   vectors, exact integers and the symbol `null`), including duplicate
   object keys and error predicates and dynamic decoder limits. The
-  general SRFI 180 port/generator/writer interface is not implemented by
-  this target.
-- Binary input ports are not yet implemented by the JavaScript target.
+  [SRFI 180 interface](javascript-experiment.md#json) also works independently
+  with textual ports, generators and accumulators.
+- In-memory binary ports are available for Scheme data. Fetch does not
+  connect those ports to network streams.
   Nonempty `request-body` and `response-body` port access and port uploads
   raise explicit errors; a null body returns `#f`. Buffered consumers
   do not block the browser while reading.

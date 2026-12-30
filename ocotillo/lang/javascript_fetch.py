@@ -74,21 +74,6 @@ FETCH_PARAMETERS = {
     "fetch-redirect-limit": "redirectLimit",
     "fetch-max-response-bytes": "maxBytes",
 }
-# Fetch JSON consumers share these SRFI 180 bindings. The standalone target
-# does not yet implement the general SRFI 180 port/generator API.
-JSON_OPERATIONS = {
-    "json-null?": ("isJsonNull", 1, 1),
-    "json-error?": ("isJsonError", 1, 1),
-    "json-error-reason": ("jsonReason", 1, 1),
-}
-JSON_PARAMETERS = {
-    "json-number-of-character-limit": "jsonChars",
-    "json-nesting-depth-limit": "jsonDepth",
-}
-JSON_UNSUPPORTED = (
-    "json-generator", "json-fold", "json-read", "json-lines-read",
-    "json-sequence-read", "json-accumulator", "json-write",
-)
 SUSPENDING = {
     "fetch", "requestBytes", "requestText", "requestJson", "requestForm", "requestClone",
     "responseBytes", "responseText", "responseJson", "responseForm", "responseClone",
@@ -107,7 +92,6 @@ FETCH = r"""(() => {
         return x;
     };
     const byteLimit=x=>x===false ? false : nonnegative(x);
-    const jsonLimit=x=>x===Infinity ? x : nonnegative(x);
     const mode=x=>{
         if (![symbol("follow"),symbol("manual"),symbol("error")].includes(x))
             throw TypeError("expected Fetch redirect mode follow, manual or error");
@@ -118,12 +102,8 @@ FETCH = r"""(() => {
     const redirectMode=parameter(symbol("follow"),mode);
     const redirectLimit=parameter(20n,nonnegative);
     const maxBytes=parameter(false,byteLimit);
-    const jsonChars=parameter(Infinity,jsonLimit), jsonDepth=parameter(Infinity,jsonLimit);
     class Failure extends $control.SchemeError {
         constructor(message,kind="fetch") { super(text(message)); this.kind=kind; }
-    }
-    class JsonError extends $control.SchemeError {
-        constructor(message) { super(text(message)); }
     }
     const failure=(e,signal=false)=>{
         if (e instanceof $control.SchemeError) return e;
@@ -375,66 +355,6 @@ FETCH = r"""(() => {
         return result;
     }
     const decode=raw=>new TextDecoder().decode(raw);
-    function parseJSON(source,chars,depth) {
-        // JSON.parse on the entire object loses duplicate keys and exact
-        // integers. Parse the grammar, delegating only string escapes to it.
-        let i=0;
-        const error=()=>{throw new JsonError("invalid JSON at character "+i);};
-        const ws=()=>{while (/[ \r\t\n]/.test(source[i]??"")) i++;};
-        function string() {
-            const pattern=/"(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/y;
-            pattern.lastIndex=i;
-            const match=pattern.exec(source);
-            if (!match) error();
-            i=pattern.lastIndex;
-            const s=JSON.parse(match[0]);
-            if ([...s].some(c=>c.length===1 && /[\ud800-\udfff]/.test(c))) error();
-            return s;
-        }
-        function value(level) {
-            ws();
-            if (source[i]==='"') return text(string());
-            if (source[i]==="["||source[i]==="{") {
-                if (depth!==Infinity && BigInt(level)>=depth) throw new JsonError("JSON nesting depth limit");
-                const object=source[i++]==="{", close=object ? "}" : "]", items=[];
-                ws();
-                if (source[i]===close) { i++; return object ? null : items; }
-                while (true) {
-                    ws();
-                    if (object) {
-                        const key=string(); ws();
-                        if (source[i++]!==":") error();
-                        items.push(new $pair(symbol(key),value(level+1)));
-                    } else items.push(value(level+1));
-                    ws();
-                    if (source[i]===close) { i++; return object ? $list(items) : items; }
-                    if (source[i++]!==",") error();
-                }
-            }
-            for (const [word,result] of [["true",true],["false",false],["null",symbol("null")]])
-                if (source.startsWith(word,i)) { i+=word.length; return result; }
-            const pattern=/-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
-            pattern.lastIndex=i;
-            const match=pattern.exec(source);
-            if (!match) error();
-            i=pattern.lastIndex;
-            if (!/[.eE]/.test(match[0])) return BigInt(match[0]);
-            const n=Number(match[0]);
-            if (!Number.isFinite(n)) error();
-            return n;
-        }
-        let result;
-        try { result=value(0); }
-        catch (e) {
-            if (e instanceof RangeError) throw new JsonError("JSON exceeds JavaScript parser depth");
-            throw e;
-        }
-        if (chars!==Infinity && BigInt([...source.slice(0,i)].length)>chars)
-            throw new JsonError("JSON character limit");
-        ws();
-        if (i!==source.length) error();
-        return result;
-    }
     function consume(k,r,kind,isResponse) {
         const native=isResponse ? response(r).native : request(r).body?.native ?? false;
         const limit=isResponse ? r.limit : false;
@@ -446,9 +366,9 @@ FETCH = r"""(() => {
             if (kind==="bytes") return raw;
             if (kind==="form") return decodeForm(raw,r.headers);
             const s=decode(raw);
-            return kind==="json" ? parseJSON(s,chars,depth) : text(s);
+            return kind==="json" ? $jsonparse(s,chars,depth) : text(s);
         })(),sgn);
-        return kind==="json" ? send(jsonChars,c=>send(jsonDepth,d=>run(c,d))) : run();
+        return kind==="json" ? send($jsonlimits.chars,c=>send($jsonlimits.depth,d=>run(c,d))) : run();
     }
     function fetch(k,input,init=null) {
         const r=build(input,init);
@@ -471,7 +391,7 @@ FETCH = r"""(() => {
         })));
     }
     const result={
-        fetch, redirectMode, redirectLimit, maxBytes, jsonChars, jsonDepth,
+        fetch, redirectMode, redirectLimit, maxBytes,
         makeRequest:(u,init=null)=>{str(u);return build(u,init);},
         isRequest:x=>x instanceof RequestRecord, requestUrl:r=>text(request(r).url),
         requestMethod:r=>text(request(r).method), requestHeaders:r=>request(r).headers,
@@ -514,9 +434,7 @@ FETCH = r"""(() => {
             if (r.native.bodyUsed) return fail(k,"Fetch body has already been consumed");
             return send(k,new ResponseRecord(r.native.clone(),r.limit,r.signal,r.headers));
         },
-        isFetchError:x=>x instanceof Failure,
-        isJsonNull:x=>x===symbol("null"), isJsonError:x=>x instanceof JsonError,
-        jsonReason:x=>require(x,JsonError,"JSON error").message
+        isFetchError:x=>x instanceof Failure
     };
     for (const [suffix,type] of [["Bytes","bytes"],["Text","text"],["Json","json"],["Form","form"]]) {
         result["request"+suffix]=(k,r)=>consume(k,r,type,false);

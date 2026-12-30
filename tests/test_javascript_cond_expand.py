@@ -64,7 +64,7 @@ class JavaScriptConditionalTests(unittest.TestCase):
         result = self.run_module(source, script="console.log(JSON.stringify(value));")
         self.assertEqual(json.loads(result), [name in names for name in features])
         self.assertNotIn("python", names)
-        self.assertNotIn("srfi-180", names)
+        self.assertIn("srfi-180", names)
         self.assertNotIn("r7rs", names)  # the standalone target remains a subset
         for name in ("linux", "windows", "darwin", "posix", "unix", "x86-64",
                      "aarch64", "little-endian", "big-endian", "browser", "node"):
@@ -76,6 +76,7 @@ class JavaScriptConditionalTests(unittest.TestCase):
             ((and (library (scheme base)) (library (scheme case-lambda))
                   (library (scheme lazy)) (library (scheme char))
                   (library (scheme complex)) (library (srfi 180))
+                  (library (scheme cxr)) (library (scheme time))
                   (not (library (scheme write))) (not (library (srfi 64)))
                   (not (library (ocotillo scheduler))) (not (library (ocotillo workers)))
                   (not (library (ocotillo python))) (not (library math))
