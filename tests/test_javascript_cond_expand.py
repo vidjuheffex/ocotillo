@@ -25,6 +25,16 @@ class JavaScriptConditionalTests(unittest.TestCase):
                  f"import value from {json.dumps(str(path))};\n" + script],
                 text=True, timeout=10).strip()
 
+    def test_identifier_syntax_is_a_sublibrary_only(self):
+        self.assertEqual(self.run_module("""
+            (import (scheme base))
+            (cond-expand
+              ((and (library (srfi 211 identifier-syntax))
+                    (not (library (srfi 211)))
+                    (not (library (srfi 211 variable-transformer)))
+                    (not srfi-211)) 42)
+              (else 0))"""), "42")
+
     def test_same_source_selects_execution_target(self):
         source = """(import (scheme base))
           (cond-expand

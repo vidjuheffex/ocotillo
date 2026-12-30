@@ -163,6 +163,15 @@ s211-touch
 (define-syntax s211-was-variable (identifier-syntax 'keyword))
 
 (test-group "identifier-syntax"
+  (test-equal "assignment and read retain the original vector under shadowing" '(42 100)
+              (let ((slot (vector 20)))
+                (define-syntax count
+                  (identifier-syntax
+                   (_ (vector-ref slot 0))
+                   ((s211-assign! _ value) (vector-set! slot 0 value))))
+                (let ((slot (vector 100)))
+                  (s211-assign! count (+ count 22))
+                  (list count (vector-ref slot 0)))))
   (test-equal "each reference is the template again" '(1 2 3)
               (let* ((a s211-next) (b s211-next) (c s211-next))
                 (list a b c)))

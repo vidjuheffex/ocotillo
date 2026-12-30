@@ -33,6 +33,60 @@ class JavaScriptBuildTests(unittest.TestCase):
             cwd=self.root, capture_output=True, text=True, timeout=15,
         )
 
+    def test_identifier_syntax_expands_without_runtime_code(self):
+        program = compile_javascript("""
+            (import (scheme base) (srfi 211 identifier-syntax))
+            (define slot (vector 1))
+            (define-syntax count
+              (identifier-syntax (_ (vector-ref slot 0))
+                                 ((set! _ v) (vector-set! slot 0 v))))
+            (set! count (+ count 1))
+            count""")
+        expanded = compile_javascript("""
+            (import (scheme base))
+            (define slot (vector 1))
+            (vector-set! slot 0 (+ (vector-ref slot 0) 1))
+            (vector-ref slot 0)""")
+        self.assertEqual(program, expanded)
+        with self.assertRaisesRegex(JavaScriptCompileError, "syntax keyword"):
+            compile_javascript("""
+                (import (scheme base) (srfi 211 identifier-syntax))
+                (define-syntax answer (identifier-syntax 42))
+                (set! answer 0)""")
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_identifier_syntax_on_both_targets(self):
+        source = FIXTURES / "identifier-syntax.scm"
+        self.assertEqual(Session().eval(source.read_text()), 42)
+        build_javascript(source, self.root / "place.mjs")
+        self.assertEqual(self.node("""
+            import result from './place.mjs';
+            console.log(String(result));
+        """), "42")
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_exported_identifier_syntax_keeps_private_binding(self):
+        library = """
+            (define-library (places)
+              (export count)
+              (import (scheme base) (srfi 211 identifier-syntax))
+              (begin
+                (define cell (vector 0))
+                (define-syntax count
+                  (identifier-syntax
+                    (_ (vector-ref cell 0))
+                    ((set! _ value) (vector-set! cell 0 value))))))"""
+        module = compile_javascript("""
+            (import (scheme base) (prefix (places) p:))
+            (define cell (vector 99))
+            (set! p:count 42)
+            (and (= (vector-ref cell 0) 99) p:count)""", libraries={("places",): library})
+        (self.root / "places.mjs").write_text(module)
+        self.assertEqual(self.node("""
+            import result from './places.mjs';
+            console.log(String(result));
+        """), "42")
+
     @unittest.skipUnless(shutil.which("node"), "requires Node.js")
     def test_direct_exports_and_library_discovery(self):
         output = self.root / "module.mjs"
