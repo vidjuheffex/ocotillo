@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.16.4] - 2026-12-29
+
 ### Added
 
 - Add `rationalize`, `read-error?` and `file-error?` to standalone JavaScript.
@@ -1183,7 +1185,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.3...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.4...HEAD
+[0.16.4]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.3...v0.16.4
 [0.16.3]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.2...v0.16.3
 [0.16.2]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.1...v0.16.2
 [0.16.1]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.0...v0.16.1
