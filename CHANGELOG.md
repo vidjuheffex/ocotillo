@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.16.5] - 2026-12-29
+
 ### Added
 
 - Support `(scheme cxr)` and `(scheme time)` on the standalone JavaScript
@@ -1194,7 +1196,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.4...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.5...HEAD
+[0.16.5]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.4...v0.16.5
 [0.16.4]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.3...v0.16.4
 [0.16.3]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.2...v0.16.3
 [0.16.2]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.1...v0.16.2
