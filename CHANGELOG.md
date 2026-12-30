@@ -9,8 +9,16 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Support 34 more JavaScript target procedures from `(scheme base)`, including
+  `number->string`, `string->number`, UTF-8 conversion, symbol and boolean
+  operations, character and string comparisons, pair accessors, association
+  lookups and sequence copies and fills. See the [inventory](docs/javascript-base.md).
+
 ### Fixed
 
+- Preserve Scheme spelling in JavaScript symbol literals, including hyphens.
 - Keep ordinary tables of data and direct procedures out of continuation
   lowering. Preserve the caller when a callback is stored in a pair or
   vector before use, including across REPL submissions.

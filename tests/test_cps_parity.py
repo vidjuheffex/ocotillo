@@ -66,6 +66,77 @@ EXPRESSIONS = {
                    (not (equal? x #u8(1))) (not (equal? x #u8(1 3)))
                    (not (equal? x #(1 2)))
                    (equal? (vector x) (vector #u8(1 2)))) 42 0))"""),
+    "counter": (42, """
+        (if (string=? "Count: 42" (string-append "Count: " (number->string (+ 41 1)))) 42 0)"""),
+    "fresh number strings": (42, """
+        (let ((s (number->string 12)))
+          (string-set! s 0 #\\4)
+          (if (string=? "12" (number->string 12)) (string->number s) 0))"""),
+    "read exact numbers": (42, """
+        (if (and (eqv? (string->number "#e0.1") 1/10)
+                 (eqv? (string->number "#e-.12S+2") -12)
+                 (eqv? (string->number "#i#X2A") 42.0)
+                 (eqv? (string->number "#D#e4.2e1" 16) 42)
+                 (eqv? (string->number "3@0") 3)
+                 (eqv? (string->number "1/2-i") 1/2-1i)
+                 (eqv? (string->number "1e-2+2e+1i") 0.01+20.0i)) 42 0)"""),
+    "exact radix round trips": (42, """
+        (let ((x -123456789012345678900000000001/7+11/23i))
+          (if (and (eqv? (string->number (number->string x 16) 16) x)
+                   (string=? (number->string 10-15i 16) "a-fi")
+                   (eqv? (string->number "#xA-Fi") 10-15i)
+                   (string=? (number->string 18 36) "i")
+                   (= (string->number "i" 36) 18)
+                   (= (apply string->number '("101010" 2)) 42)
+                   (equal? (map number->string '(1 2 3)) '("1" "2" "3"))) 42 0))"""),
+    "inexact spelling": (42, """
+        (if (and (string=? (number->string -0.0) "-0.0")
+                 (string=? (number->string +inf.0) "+inf.0")
+                 (string=? (number->string (string->number "-nan.0")) "+nan.0")
+                 (string=? (number->string 1e-7) "1.0e-07")
+                 (string=? (number->string 1e17) "1.0e+17")
+                 (eqv? (string->number "-0.0") -0.0)
+                 (eqv? (string->number "42.") 42.0)) 42 0)"""),
+    "reject partial numeric reads": (42, """
+        (if (or (string->number "") (string->number " 1") (string->number "1 ")
+                (string->number "1/0") (string->number "1/+2") (string->number "3i")
+                (string->number "#x#b10") (string->number "#e+inf.0")
+                (string->number "#i#e10")
+                (string->number "1e+")
+                (string->number "0x10") (string->number "123junk")
+                (string->number "2" 2) (string->number "1..0")) 0 42)"""),
+    "symbols and booleans": (42, """
+        (let ((s (string->symbol "two-words")))
+          (if (and (boolean? #f) (not (boolean? 0)) (boolean=? #t #t #t)
+                   (symbol? s) (not (symbol? "two-words")) (symbol=? s 'two-words s)
+                   (string=? "two-words" (symbol->string s))) 42 0))"""),
+    "character and string scalar order": (42, """
+        (if (and (char=? #\\a #\\a) (char<=? #\\a #\\a #\\z)
+                 (char<? #\\xE000 #\\x10000) (char>? #\\b #\\a) (char>=? #\\b #\\b)
+                 (string<? "a" "aa" "b") (string>? "𐀀" "\\xe000;")
+                 (string>=? "b" "b" "a") (not (string<=? "a" "c" "b"))) 42 0)"""),
+    "association and pair operations": (42, """
+        (let* ((xs '((a . 42) (b . 2) (c . 3))) (copy (list-copy xs)))
+          (if (and (not (eq? xs copy)) (eq? (car xs) (car copy))
+                   (eq? (assq 'a xs) (car xs)) (eq? (assv 'b xs) (cadr xs))
+                   (eq? (caar (cddr xs)) 'c) (not (assq 'x xs))
+                   (equal? (memq 'b '(a b c)) '(b c))
+                   (equal? (memv 2/3 '(1 2/3 3)) '(2/3 3))
+                   (not (memv 1.0 '(1))) (equal? (list-copy '(1 . 2)) '(1 . 2)))
+              (cdar xs) 0))"""),
+    "utf8 slices include BOM": (42, """
+        (let ((bytes (bytevector-append #u8(0 239 187 191)
+                       (string->utf8 "x🌵y" 1 2) (bytevector))))
+          (if (and (equal? bytes #u8(0 239 187 191 240 159 140 181))
+                   (string=? (utf8->string bytes 1 8) "\\xfeff;🌵")
+                   (equal? (bytevector-append) #u8())) 42 0))"""),
+    "overlap and fill": (42, """
+        (let ((v (vector 1 2 3 4)) (s (string-copy "abcd")) (b (bytevector 1 2 3)))
+          (vector-copy! v 1 v 0 3) (vector-fill! v 42 0 1)
+          (string-copy! s 0 s 1) (string-fill! s #\\x 2)
+          (bytevector-copy! b 1 b 0 2)
+          (if (and (equal? v #(42 1 2 3)) (string=? s "bcxx")
+                   (equal? b #u8(1 1 2))) 42 0))"""),
     "circular list indexing": (42, """
         (let ((xs (list 1 2)))
           (set-cdr! (cdr xs) xs)
@@ -137,6 +208,11 @@ EXPRESSIONS = {
               (if (= x 1) (saved #t) 0))))"""),
     **{f"reject {i}": (42, f"(guard (e ((error-object? e) 42)) {expr} 0)")
        for i, expr in enumerate((
+           '(utf8->string #u8(255))', '(string->utf8 "x" -1)', '(bytevector-append #(1))',
+           '(vector-copy! (vector 1) 1 #(2))', '(symbol->string "x")',
+           '(number->string #t)', '(number->string 1.0 2)', '(number->string 3 37)',
+           '(string->number #f)', '(string->number "42" 1)', '(string->number "42" 10.0)',
+           '(number->string)', '(string->number "1" 2 3)',
            '(= #t 1)', '(= "abc" "abc")', '(+ "a" "b")', '(* "a" 3)', '(+ #t 1)',
            '(< "a" "b")', '(apply + (list #t 1))', '(apply = (list #f 0))',
            '(< 3 2 #t)', '(= 1 2 "x")', '(> 1+2i 2)', '(odd? #t)', '(abs #t)',
