@@ -19,6 +19,8 @@ try {
         ["ffi", []],
         ["counter", []],
         ["conversions", []],
+        ["identifier-syntax", []],
+        ["stateful", []],
         ["ports", []],
         ["rationalize", []],
         ["standard", []],
@@ -67,6 +69,11 @@ try {
         await counter.click();
         assert.equal(await counter.textContent(), expected);
     }
+    const state = await page.evaluate(async () => (await import("/stateful.mjs")).default);
+    assert.equal(state, 42n);
+    const place = await page.evaluate(async () => (await import("/identifier-syntax.mjs")).default);
+    assert.equal(place, 42n);
+    console.log("SRFI 211 identifier-syntax passed in Chromium");
     const text = await page.evaluate(async () => String((await import("/ports.mjs")).default));
     assert.equal(text, "🌵 Ocotillo");
     console.log("Scheme string and bytevector ports passed in Chromium");

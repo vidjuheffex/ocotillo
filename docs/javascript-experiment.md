@@ -105,7 +105,35 @@ Use local definitions or imported user-library values for exports. Top-level
 and exported `syntax-rules` expand during compilation. The compiler retains
 private helpers referenced by exported macros. Import sets support `only`,
 `except`, `prefix` and `rename`. Cycles and procedural transformers are
-unsupported. Avoid conflicting imports and mutation of library bindings.
+unsupported. Avoid conflicting imports.
+
+A Scheme library can use `set!` on its own private and exported variables.
+All Scheme imports and re-exports see the same variable, including renamed
+and prefixed imports. An importer cannot assign directly to an imported
+variable. To let callers change state, export a procedure or an assignment
+macro that updates the variable in its defining library. Each independently
+instantiated JavaScript module has its own library state.
+
+The standalone target also supports `(srfi 211 identifier-syntax)`.
+The shared Scheme expander resolves reads, calls in operator position
+and assignments before JavaScript generation. For example, both targets
+return 42 for this program.
+
+```scheme
+(import (scheme base) (srfi 211 identifier-syntax))
+(define slot (vector 20))
+(define-syntax count
+  (identifier-syntax
+    (_ (vector-ref slot 0))
+    ((set! _ value) (vector-set! slot 0 value))))
+(set! count (+ count 22))
+count
+```
+
+A single-template binding such as `(identifier-syntax (vector-ref slot 0))`
+rejects assignment. The two-clause form can also expand to a direct
+`set!` on a private library variable. A caller's local variable with the
+same name remains untouched.
 
 ## Conditional compilation
 
@@ -131,7 +159,9 @@ feature identifiers that `cond-expand` recognizes for that target.
 A JavaScript `(library ...)` requirement recognizes the target's supported
 standard-library subset and virtual libraries, including
 `(ocotillo javascript)`, `(ocotillo futures)`, `(srfi 290)`,
-`(ocotillo fetch)`, `(srfi 291)` and `(srfi 180)`.
+`(ocotillo fetch)`, `(srfi 291)`, `(srfi 180)` and
+`(srfi 211 identifier-syntax)`. The last import does not imply support for
+the full `(srfi 211)` library or the `srfi-211` feature.
 Unsupported bundled libraries and Python modules do not count as available.
 User Scheme sources are discovered through the same explicit source map
 and library paths as imports, without compiling or executing them. A

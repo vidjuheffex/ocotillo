@@ -16,6 +16,7 @@ STANDARD_LIBRARIES = frozenset((
     ("scheme", "base"), ("scheme", "char"), ("scheme", "complex"),
     ("scheme", "cxr"), ("scheme", "time"),
     ("scheme", "inexact"), ("scheme", "lazy"), ("scheme", "case__lambda"),
+    ("srfi", 211, "identifier__syntax"),
 ))
 FFI_LIBRARY = ("ocotillo", "javascript")
 FUTURE_LIBRARIES = frozenset((("srfi", 290), ("ocotillo", "futures")))
