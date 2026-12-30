@@ -212,6 +212,29 @@ class LibraryTests(unittest.TestCase):
             self.assertEqual(session.eval("trace"), 1234)
             self.assertEqual(session.eval("(p)"), 0)
 
+    def test_indirect_callback_on_repeated_library_load(self):
+        (self.directory / "relay.sld").write_text("""
+          (define-library (example relay)
+            (export relay)
+            (import (scheme base))
+            (begin (define (relay fs) (let ((f (vector-ref fs 0))) (+ 2 (f))))))""")
+
+        def check():
+            session = Session(library_path=[self.path])
+            session.eval("""
+              (import (example relay))
+              (define saved #f)
+              (define fs (vector (lambda ()
+                (call/cc (lambda (k) (set! saved k) 0)))))""")
+            self.assertEqual(session.eval("(+ 10 (relay fs))"), 12)
+            self.assertEqual(session.eval("(saved 30)"), 42)
+            self.assertEqual(session.eval("(saved 8)"), 20)
+
+        check()
+        with patch("ocotillo.lang.module.compile_library",
+                   side_effect=AssertionError("warm import recompiled")):
+            check()
+
     def test_callback_on_repeated_library_load(self):
         (self.directory / "callback.sld").write_text("""
           (define-library (example callback)
@@ -358,17 +381,28 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(compiler.evaluate_source("(import (example bad)) n", "<again>",
                                                   persistent=True), 42)
 
-    def test_library_initializer_limits_capture(self):
+    def test_library_initializer_resumes_only_its_scheme_suffix(self):
         (self.directory / "init.sld").write_text("""
           (define-library (example init)
-            (import (scheme base)) (export saved)
-            (begin (define saved (call/cc (lambda (k) k)))))""")
-        with self.assertRaisesRegex(control.ContinuationError, "boundary"):
-            evaluate_program("(import (example init)) (saved 42)", library_path=[self.path])
+            (import (scheme base)) (export saved visits result before)
+            (begin (define before (list 0))
+                   (define saved #f)
+                   (define visits 0)
+                   (define result (+ 10 (call/cc (lambda (k) (set! saved k) 2))))
+                   (set! visits (+ visits 1))))""")
+        # A cold compile and a fresh import of the cached module must agree.
         for _ in range(2):
             session = Session(library_path=[self.path])
-            with self.assertRaisesRegex(control.ContinuationError, "boundary"):
-                session.eval("(import (example init)) (saved 42)")
+            self.assertEqual(session.eval("""
+                (import (scheme base) (example init))
+                (define first before)
+                (+ 100 result)"""), 112)
+            for i, value in enumerate((32, 9), start=2):
+                session.eval(f"(saved {value})")
+                self.assertEqual(session.eval("result"), 10 + value)
+                self.assertEqual(session.eval("visits"), i)
+                self.assertTrue(session.eval("(eq? first before)"))
+                self.assertEqual(session.eval("(import (example init)) visits"), i)
 
 
 class HostTests(unittest.TestCase):
@@ -404,6 +438,18 @@ class HostTests(unittest.TestCase):
         self.assertEqual(self.evaluate("(saved 41)"), 42)
         self.assertEqual(self.env["saved"](4), 5)
         self.assertEqual(events, [1, 2, 41, 4])
+
+    def test_callback_container_from_earlier_submission(self):
+        self.evaluate("""
+          (define saved #f)
+          (define (grab) (call/cc (lambda (k) (set! saved k) 0)))
+          (define fs (list grab))
+          (define (through fs) (+ 10 ((car fs))))""")
+        for call in ("(through fs)", "(+ 10 (let ((f (car fs))) (f)))"):
+            with self.subTest(call=call):
+                self.assertEqual(self.evaluate(f"(+ 100 {call})"), 110)
+                self.assertEqual(self.evaluate("(saved 32)"), 142)
+                self.assertEqual(self.evaluate("(saved 1)"), 111)
 
     def test_callback_through_earlier_direct_definition(self):
         self.evaluate("(define (twice f) (+ 2 (f)))")

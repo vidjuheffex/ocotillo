@@ -12,6 +12,53 @@ from ocotillo.lang.python_cps import compile_module, evaluate_program
 
 # The expression cases can also run inside a selected Python procedure.
 EXPRESSIONS = {
+    "shortest list with circular input": (42, """
+        (let ((xs (list 20)))
+          (set-cdr! xs xs)
+          (if (equal? (map + xs '(1 2 3)) '(21 22 23)) 42 0))"""),
+    "reenter middle of list map": (42, """
+        (let ((saved #f) (first #f))
+          (let ((xs (map (lambda (x)
+                           (if (= x 2) (call/cc (lambda (k) (set! saved k) 20)) x))
+                         '(1 2 3))))
+            (if first
+                (if (and (equal? first '(1 20 3)) (equal? xs '(1 22 3))) 42 0)
+                (begin (set! first xs) (saved 22)))))"""),
+    "return multiple values from handler": (42, """
+        (call-with-values
+          (lambda ()
+            (with-exception-handler (lambda (x) (values 2 40))
+              (lambda () (raise-continuable 0))))
+          +)"""),
+    "vector escape": (42, """
+        (call/cc (lambda (exit) (vector-map (lambda (x) (exit x)) #(42))))"""),
+    "map preserves earlier result": (42, """
+        (let ((saved #f) (old #f))
+          (let ((v (vector-map (lambda (x) (call/cc (lambda (k) (set! saved k) x))) #(2))))
+            (if old (+ (vector-ref old 0) (vector-ref v 0))
+                (begin (set! old v) (saved 40)))))"""),
+    "string result snapshots": (42, """
+        (let ((saved #f) (old #f))
+          (let ((s (string-map (lambda (x) (call/cc (lambda (k) (set! saved k) x))) "a")))
+            (if old (if (and (string=? old "a") (string=? s "b")) 42 0)
+                (begin (set! old s) (saved #\\b)))))"""),
+    "unequal iteration lengths": (42, """
+        (if (and (equal? (vector-map + #(1 2) #(3)) #(4))
+                 (string=? (string-map (lambda (x y) y) "ab" "c") "c")
+                 (equal? (member 2 '(1 2)) '(2))
+                 (equal? (assoc 1 '((1 . a))) '(1 . a))) 42 0)"""),
+    **{f"resume {name} twice": (42, f"""
+        (let ((saved #f) (visits 0))
+          ({name} {args})
+          (set! visits (+ visits 1))
+          (if (< visits 3) (saved #t) (+ visits 39)))""")
+       for name, args in (
+           ("vector-for-each", "(lambda (x) (call/cc (lambda (k) (set! saved k)))) #(1)"),
+           ("string-for-each", '(lambda (x) (call/cc (lambda (k) (set! saved k)))) "a"'),
+           ("member", "1 '(1) (lambda (x y) (call/cc (lambda (k) (set! saved k) #t)))"),
+           ("assoc", "1 '((1 . 2)) (lambda (x y) (call/cc (lambda (k) (set! saved k) #t)))"),
+       )},
+
     "bytevector contents": (42, """
         (let ((x (bytevector 1 2)) (y (make-bytevector 2 1)))
           (bytevector-u8-set! y 1 2)
@@ -30,6 +77,7 @@ EXPRESSIONS = {
                  (eqv? (string->number "#e-.12S+2") -12)
                  (eqv? (string->number "#i#X2A") 42.0)
                  (eqv? (string->number "#D#e4.2e1" 16) 42)
+                 (eqv? (string->number "3@0") 3)
                  (eqv? (string->number "1/2-i") 1/2-1i)
                  (eqv? (string->number "1e-2+2e+1i") 0.01+20.0i)) 42 0)"""),
     "exact radix round trips": (42, """
@@ -52,6 +100,7 @@ EXPRESSIONS = {
     "reject partial numeric reads": (42, """
         (if (or (string->number "") (string->number " 1") (string->number "1 ")
                 (string->number "1/0") (string->number "1/+2") (string->number "3i")
+                (string->number "#x#b10") (string->number "#e+inf.0")
                 (string->number "#i#e10")
                 (string->number "1e+")
                 (string->number "0x10") (string->number "123junk")

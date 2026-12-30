@@ -154,13 +154,20 @@ def lower(procedure, resolve, *, loop_targets=None):
 
     def visit(node, k):
         match node:
-            case ir.Const() | ir.LocalRef() | ir.CaseTest():
+            case ir.Const() | ir.LocalRef() | ir.CaseTest() | ir.SyntaxTemplate() | ir.Python():
                 return Resume(k, node)
             case ir.GlobalRef() | ir.PyRef():
                 control = resolve(node)
                 if control is None and isinstance(node, ir.PyRef):
                     raise NotImplementedError(f"host reference in shared CPS: {node.module}{node.attributes}")
                 return Resume(k, control if control is not None else node)
+            case ir.Attribute(value=obj, attributes=attrs):
+                return bind([obj], lambda vs: Resume(k, ir.Attribute(vs[0], attrs)))
+            case ir.MethodCall(value=obj, method=method, arguments=args):
+                # A bound method is an ordinary foreign call. Its receiver and
+                # operands are evaluated before the opaque activation starts.
+                return bind([ir.Attribute(obj, (method,)), *args],
+                            lambda vs: Transfer(vs[0], k, vs[1:]))
             case ir.Lambda(keywords=None):
                 return Resume(k, function(node.parameters, node.body, rest=node.rest))
             case ir.Call(function=ir.PyRef(module="ocotillo.runtime.keywords",
@@ -187,7 +194,8 @@ def lower(procedure, resolve, *, loop_targets=None):
                 return bind([fn, *args, *(item for _, item in keys)], transfer)
             case ir.Call(function=fn, arguments=args) if not node.keywords:
                 # Only resolved, immutable bindings can skip operator evaluation.
-                if isinstance(fn, (ir.GlobalRef, ir.PyRef)) and (op := resolve(fn)) is not None:
+                if (isinstance(fn, (ir.GlobalRef, ir.PyRef))
+                        and (op := resolve(fn)) is not None and op is not fn):
                     if op is Control.CASE_LAMBDA and isinstance(args[0], ir.Python):
                         # Clause descriptors are compiler literals, never executable host code.
                         args = [ir.Const([list(pair) for pair in args[0].value]), *args[1:]]

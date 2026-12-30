@@ -461,10 +461,11 @@ The backend supports the finite, infinite and NaN predicates from
 Polar input uses host trigonometry. Extreme inexact and complex
 calculations can still differ with host floating-point behavior.
 
-The JavaScript parser accepts polar input and rejects repeated radix prefixes
-and exact non-finite input. The Python reader in 0.16.1 differs on these
-cases. See [#193](https://github.com/vidjuheffex/ocotillo/pull/193) for
-the corresponding Python changes.
+The JavaScript parser and Python 0.16.2 accept polar input and reject
+repeated radix prefixes and exact non-finite input. For a rational real
+part paired with a negative zero imaginary part, Python 0.16.2 can lose
+the sign of that zero. JavaScript preserves it. See
+[#195](https://github.com/vidjuheffex/ocotillo/pull/195).
 
 See the [base procedure inventory](javascript-base.md) for coverage and costs.
 
@@ -473,7 +474,9 @@ See the [base procedure inventory](javascript-base.md) for coverage and costs.
 The implicit import is (scheme base) when no imports are present. The
 standard import set includes selected bindings from (scheme base), (scheme
 char), (scheme complex), (scheme inexact), (scheme case-lambda) and (scheme lazy).
-See javascript_runtime.py and javascript_numbers.py for the procedure lists.
+List, vector and string mapping and iteration support callback re-entry,
+as do custom comparisons for `member` and `assoc`. A finite input can bound
+a traversal of a circular list.
 Strings wrap arrays of Unicode code points, characters use JS strings, vectors
 use arrays and the empty list is null. Case conversion uses host Unicode tables.
 

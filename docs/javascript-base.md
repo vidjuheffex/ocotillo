@@ -1,7 +1,7 @@
 # JavaScript target base procedures
 
-The standalone compiler resolves 153 of the 200 procedure exports of
-`(scheme base)` on this branch. Version 0.16.1 resolves 119. The other 38
+The standalone compiler resolves 159 of the 200 procedure exports of
+`(scheme base)` on this branch. Version 0.16.2 resolves 125. The other 38
 entries are syntax or auxiliary identifiers and are outside this count.
 [Run the probe](../benchmarks/javascript_base.py) from the repository root
 with `PYTHONPATH=. uv run python benchmarks/javascript_base.py`. It compiles
@@ -20,9 +20,9 @@ signals an error. Copy operations take a snapshot of the source range so
 overlap is safe. Searches return the original pair or list tail. The emitter
 links helpers on demand. A formatter alone brings in no parser or UTF-8 codec.
 
-## Already available in 0.16.1
+## Already available in 0.16.2
 
-`*` `+` `-` `/` `<` `<=` `=` `>` `>=` `abs` `append` `apply` `bytevector` `bytevector-copy` `bytevector-length` `bytevector-u8-ref` `bytevector-u8-set!` `bytevector?` `call-with-current-continuation` `call-with-values` `call/cc` `car` `cdr` `ceiling` `char->integer` `char?` `complex?` `cons` `denominator` `dynamic-wind` `eq?` `equal?` `eqv?` `error` `error-object-irritants` `error-object-message` `error-object?` `even?` `exact` `exact-integer-sqrt` `exact-integer?` `exact?` `expt` `features` `floor` `floor-quotient` `floor-remainder` `floor/` `for-each` `gcd` `inexact` `inexact?` `integer->char` `integer?` `lcm` `length` `list` `list->string` `list->vector` `list-ref` `list-set!` `list-tail` `list?` `make-bytevector` `make-list` `make-parameter` `make-string` `make-vector` `map` `max` `min` `modulo` `negative?` `not` `null?` `number?` `numerator` `odd?` `pair?` `positive?` `procedure?` `quotient` `raise` `raise-continuable` `rational?` `real?` `remainder` `reverse` `round` `set-car!` `set-cdr!` `square` `string` `string->list` `string->vector` `string-append` `string-copy` `string-length` `string-ref` `string-set!` `string=?` `string?` `substring` `truncate` `truncate-quotient` `truncate-remainder` `truncate/` `values` `vector` `vector->list` `vector->string` `vector-append` `vector-copy` `vector-length` `vector-ref` `vector-set!` `vector?` `with-exception-handler` `zero?`
+`*` `+` `-` `/` `<` `<=` `=` `>` `>=` `abs` `append` `apply` `assoc` `bytevector` `bytevector-copy` `bytevector-length` `bytevector-u8-ref` `bytevector-u8-set!` `bytevector?` `call-with-current-continuation` `call-with-values` `call/cc` `car` `cdr` `ceiling` `char->integer` `char?` `complex?` `cons` `denominator` `dynamic-wind` `eq?` `equal?` `eqv?` `error` `error-object-irritants` `error-object-message` `error-object?` `even?` `exact` `exact-integer-sqrt` `exact-integer?` `exact?` `expt` `features` `floor` `floor-quotient` `floor-remainder` `floor/` `for-each` `gcd` `inexact` `inexact?` `integer->char` `integer?` `lcm` `length` `list` `list->string` `list->vector` `list-ref` `list-set!` `list-tail` `list?` `make-bytevector` `make-list` `make-parameter` `make-string` `make-vector` `map` `max` `member` `min` `modulo` `negative?` `not` `null?` `number?` `numerator` `odd?` `pair?` `positive?` `procedure?` `quotient` `raise` `raise-continuable` `rational?` `real?` `remainder` `reverse` `round` `set-car!` `set-cdr!` `square` `string` `string->list` `string->vector` `string-append` `string-copy` `string-for-each` `string-length` `string-map` `string-ref` `string-set!` `string=?` `string?` `substring` `truncate` `truncate-quotient` `truncate-remainder` `truncate/` `values` `vector` `vector->list` `vector->string` `vector-append` `vector-copy` `vector-for-each` `vector-length` `vector-map` `vector-ref` `vector-set!` `vector?` `with-exception-handler` `zero?`
 
 ## Outstanding procedures
 
@@ -30,8 +30,7 @@ The estimates below apply to every binding in the row. Usefulness refers
 to browser applications and shared libraries. Runtime cost assumes the
 procedure is linked. Implement in-memory ports before adding any adapter
 for an asynchronous browser stream. Reuse the dynamic control machinery for
-`call-with-port` and parameter restoration. The six callback procedures in
-[#193](https://github.com/vidjuheffex/ocotillo/pull/193) are independent of this change.
+`call-with-port` and parameter restoration.
 
 | Area and bindings | Usefulness | Complexity | Runtime cost and dependencies |
 | --- | --- | --- | --- |
@@ -43,5 +42,3 @@ for an asynchronous browser stream. Reuse the dynamic control machinery for
 | Dynamic and host ports — `call-with-port` `current-error-port` `current-input-port` `current-output-port` `flush-output-port` | Medium | High | Parameter restoration, continuation re-entry and a host stream policy. |
 | Error classification — `file-error?` `read-error?` | Medium | Low | Tag actual read and file conditions when the input layer exists. |
 | Numerical approximation — `rationalize` | Low | Medium | Use exact fractions and continued fractions. Share Scheme code if practical. |
-| Search with an optional comparator — `assoc` `member` | High | Medium | Retain a tail and resume the comparator. Covered separately in #193. |
-| Collection callbacks — `string-for-each` `string-map` `vector-for-each` `vector-map` | High | High | Retain partial results across continuation re-entry. Covered separately in #193. |

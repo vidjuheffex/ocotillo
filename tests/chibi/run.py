@@ -11,6 +11,7 @@ import tempfile
 import unittest
 import warnings
 
+from ocotillo.lang import cps_modules
 from ocotillo.lang.module import Compiler, main_module
 
 HERE = Path(__file__).resolve().parent
@@ -20,7 +21,6 @@ SOURCE = HERE / "r7rs-tests.scm"
 OMIT = {
     (1, 42): "replace upstream imports and outer test group with the local adapter",
     (603, 621): "upstream block-commented examples",
-    (1789, 1805): "continuation re-entry after dynamic extent",
     (2465, 2465): "3e1 is a valid hexadecimal denominator",
     (2537, 2537): "outer test group",
 }
@@ -55,9 +55,8 @@ def run(*, strict: bool = False) -> int:
         before = srfi64.test__runner__fail__count(runner)
         with contextlib.redirect_stdout(output):
             code = "".join(source[start - 1 : end]).expandtabs()
-            name = f"<Chibi L{start}-{end}, generated Python>"
-            for unit in compiler.units(code, name=name):
-                exec(unit.code, env)
+            name = f"<Chibi L{start}-{end}, persistent Scheme>"
+            cps_modules.evaluate(compiler, code, name)
         if srfi64.test__runner__fail__count(runner) != before:
             raise AssertionError(output.getvalue())
 

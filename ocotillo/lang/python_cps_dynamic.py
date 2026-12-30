@@ -72,12 +72,41 @@ def can_unwind(target):
     return False
 
 
+@dataclass(eq=False, slots=True)
+class Initializer:
+    """An import may release its Scheme suffix only after publication."""
+    module: dict
+    parent: object
+
+    def published(self):
+        from ocotillo import libraries
+        from ocotillo.lang.module import EXPORT_TABLE
+
+        registry = self.module.get(libraries.REGISTRY)
+        name = self.module["__name__"]
+        instance = (registry.modules if registry else sys.modules).get(name)
+        return (instance is not None and vars(instance) is self.module
+                and name not in (registry.loading if registry else libraries._loading)
+                and EXPORT_TABLE in self.module)
+
+
+def owner(frame):
+    # A continuation owns Scheme return points only. No registry mutation,
+    # import lock, macro expansion or Python import frame is ever replayed.
+    while isinstance(frame, Initializer) and frame.published():
+        frame = frame.parent
+    return frame
+
+
 @contextmanager
-def foreign_frame(*, native=False):
+def foreign_frame(*, native=False, initializer=None):
     """An opaque host activation cannot be reconstructed by a Scheme jump."""
     outer = boundary()
     handlers = control.current_handlers()
-    control._state.cps_boundary = Native(outer) if native else object()
+    if initializer is not None:
+        control._state.cps_boundary = Initializer(initializer, outer)
+    else:
+        control._state.cps_boundary = Native(outer) if native else object()
     # Let host errors reach the driver before invoking CPS handlers. A guard
     # here is a control frame, not an ordinary Python exception callback.
     control.install_handlers(())

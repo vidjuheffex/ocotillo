@@ -51,6 +51,8 @@ class JavascriptTests(unittest.TestCase):
                (not (string->number "#e+inf.0"))
                (not (string->number "#e1e999999999"))
                (eqv? (string->number "#i1/8") 0.125)
+               (string=? (number->string (string->number "1/3-0.0i"))
+                         "0.3333333333333333-0.0i")
                (eqv? (string->number (number->string -1.0-0.0i)) -1.0-0.0i))""")
         subprocess.run(["node", "-e", f"if (({js})!==true) process.exit(1)"],
                        check=True, timeout=5)
