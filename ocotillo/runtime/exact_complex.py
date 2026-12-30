@@ -103,5 +103,7 @@ def rectangular(real, imag):
     if not isinstance(imag, float) and imag == 0:
         return _normalize(real)
     if isinstance(real, float) or isinstance(imag, float):
-        return complex(real, imag)
+        # Fraction.__complex__ supplies an extra +0.0 imaginary part.
+        # Passing it to complex(real, -0.0) loses the sign of the latter.
+        return complex(float(real), float(imag))
     return ExactComplex(_normalize(real), _normalize(imag))
