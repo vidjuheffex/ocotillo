@@ -8,6 +8,24 @@ with `PYTHONPATH=. uv run python benchmarks/javascript_base.py`. It compiles
 each binding as a first-class value and also measures the browser fixtures.
 Availability alone does not establish behavioral conformance.
 
+## Other deployment libraries
+
+These libraries have separate imports and do not change the 200-procedure
+base count. The counts include previously available procedures.
+
+| Library | Procedures linked | Coverage |
+| --- | ---: | --- |
+| `(scheme char)` | 22 | Character properties, digits, simple and full case operations, comparisons |
+| `(scheme cxr)` | 24 | Three- and four-step pair accessors |
+| `(scheme complex)` | 6 | Rectangular and polar construction and components |
+| `(scheme inexact)` | 12 | Elementary functions and non-finite predicates |
+| `(scheme time)` | 3 | Wall and monotonic clocks |
+| `(srfi 180)` | 12 | JSON, including two parameters, generators and accumulators |
+
+See [the deployment guide](javascript-experiment.md#standard-libraries) for
+Unicode and clock qualifications and [JSON](javascript-experiment.md#json)
+for streaming and buffering behavior.
+
 ## Rational approximation and error predicates
 
 `rationalize` finds the simplest fraction in a closed interval. The numeric

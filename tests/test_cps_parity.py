@@ -623,6 +623,72 @@ EXPRESSIONS = {
 
 PROGRAMS = {
     **EXPRESSIONS,
+    "Unicode simple and full case": (42, r"""
+        (import (scheme base) (scheme char))
+        (if (and (eqv? (char-downcase #\x130) #\i)
+                 (eqv? (char-upcase #\ß) #\ß)
+                 (eqv? (char-upcase #\x1f80) #\x1f88)
+                 (eqv? (char-foldcase #\x1e9e) #\ß)
+                 (char-ci=? #\Σ #\ς #\σ)
+                 (char-ci<? #\a #\B #\c)
+                 (char-ci>=? #\Å #\å #\A)
+                 (string-ci=? "Straße" "STRASSE")
+                 (string-ci<? "a" "B" "c")
+                 (string-ci>=? "😀" "\xe000;")
+                 (string=? (string-foldcase "İΣﬃ") "i\x307;σffi")) 42 0)"""),
+    "Unicode properties and decimal digit runs": (42, r"""
+        (import (scheme base) (scheme char))
+        (if (and (char-alphabetic? #\x345) (char-upper-case? #\x2160)
+                 (char-lower-case? #\ς) (char-whitespace? #\x202f)
+                 (not (char-whitespace? #\x1c))
+                 (char-numeric? #\٣) (= (digit-value #\٣) 3)
+                 (= (digit-value #\x1d7ff) 9) (not (digit-value #\²))) 42 0)"""),
+    "complex exact roots and principal values": (42, """
+        (import (scheme base) (scheme complex) (scheme inexact))
+        (if (and (eqv? (sqrt 9/25) 3/5)
+                 (eqv? (sqrt (expt 2 1200)) (expt 2 600))
+                 (eqv? (magnitude 3/5+4/5i) 1)
+                 (= (sqrt -4) 0+2i)
+                 (= (sqrt 3+4i) 2+1i)
+                 (= (log 8 2) 3)
+                 (< (abs (- (angle (make-polar 5 1)) 1)) 1e-12)
+                 (< (abs (- (real-part (acos 2.0-1e-8i)) 5.773502691896258e-9)) 1e-20)
+                 (< (abs (- (imag-part (asin 1.0+1e-20i)) 1e-10)) 1e-21)
+                 (negative? (imag-part (asin 2)))
+                 (positive? (imag-part (acos 2)))
+                 (positive? (imag-part (asin 2.0+0.0i)))
+                 (negative? (imag-part (asin 2.0-0.0i)))
+                 (negative? (imag-part (log -1.0-0.0i)))
+                 (positive? (imag-part (log -0.0)))
+                 (eqv? (atan -0.0 1.0) -0.0)
+                 (nan? (sin +inf.0))
+                 (guard (e (else #t)) (log 0) #f)) 42 0)"""),
+    "analytic identities": (42, """
+        (import (scheme base) (scheme complex) (scheme inexact))
+        (let ((z 0.25+0.5i))
+          (if (and (< (magnitude (- (sin (asin z)) z)) 1e-12)
+                   (< (magnitude (- (cos (acos z)) z)) 1e-12)
+                   (< (magnitude (- (tan (atan z)) z)) 1e-12)
+                   (< (magnitude (- (exp (log z)) z)) 1e-12)) 42 0))"""),
+    "cxr composition and first class imports": (42, """
+        (import (scheme base) (prefix (scheme cxr) p:))
+        (let ((f p:cadddr))
+          (+ (p:caaar '(((40)))) (f '(0 0 0 2))))"""),
+    "time units and monotonicity": (42, """
+        (import (scheme base) (scheme time))
+        (let ((first (current-jiffy)) (hz (jiffies-per-second)))
+          (if (and (exact-integer? first) (exact-integer? hz) (positive? hz)
+                   (inexact? (current-second)) (>= (current-jiffy) first)) 42 0))"""),
+    "JSON shared character lookahead": (42, r"""
+        (import (scheme base) (srfi 180))
+        (let* ((p (open-input-string "40[2]")) (source (lambda () (read-char p)))
+               (n (json-read source)))
+          (+ n (vector-ref (json-read source) 0)))"""),
+    "JSON duplicate keys and large integers": (42, r"""
+        (import (scheme base) (srfi 180))
+        (let ((s "{\"a\":9007199254740993,\"a\":[null,false]}") (p (open-output-string)))
+          (json-write (json-read (open-input-string s)) p)
+          (if (string=? s (get-output-string p)) 42 0))"""),
     "inexact predicates": (42, """
         (import (scheme base) (scheme inexact))
         (if (and (nan? (min 2 +nan.0)) (nan? (max +nan.0 2))

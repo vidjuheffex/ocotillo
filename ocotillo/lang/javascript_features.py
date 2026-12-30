@@ -10,10 +10,11 @@ from ocotillo import __version__
 # libraries. Do not advertise conformance or completed SRFIs from the host.
 FEATURES = (
     "ocotillo", f"ocotillo-{__version__}", "javascript",
-    "ieee-float", "ratios", "exact-complex",
+    "ieee-float", "ratios", "exact-complex", "srfi-180",
 )
 STANDARD_LIBRARIES = frozenset((
     ("scheme", "base"), ("scheme", "char"), ("scheme", "complex"),
+    ("scheme", "cxr"), ("scheme", "time"),
     ("scheme", "inexact"), ("scheme", "lazy"), ("scheme", "case__lambda"),
 ))
 FFI_LIBRARY = ("ocotillo", "javascript")

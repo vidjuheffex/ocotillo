@@ -82,6 +82,17 @@ class JavaScriptFutureTests(unittest.TestCase):
             (await (promise->future (future->promise f)))
         """), "42")
 
+    def test_json_callbacks_suspend_in_the_same_driver(self):
+        self.assertEqual(self.run_module(IMPORTS + """
+            (import (srfi 180))
+            (define p (open-input-string "[42]"))
+            (define (pause) (await (promise->future (.delayed host 0 1))))
+            (define data (json-read (lambda () (pause) (read-char p))))
+            (define out (open-output-string))
+            (json-write data (lambda (s) (pause) (write-string s out)))
+            (get-output-string out)
+        """), "[42]")
+
     def test_rejection_and_scheme_raise(self):
         self.assertEqual(self.run_module(IMPORTS + """
             (define failure (async (raise 40)))

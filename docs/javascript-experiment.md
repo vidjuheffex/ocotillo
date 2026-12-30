@@ -1,9 +1,16 @@
 # JavaScript compilation target
 
-Ocotillo can compile a supported subset of Scheme to a standalone ES module.
-Python is needed to build the module, not to execute it. The JavaScript target
-remains experimental; it does not yet provide full R7RS library coverage.
-The target-only `(ocotillo javascript)` library provides explicit host interoperation.
+Python hosts the compiler. JavaScript is an ahead-of-time deployment target
+for the Scheme code and libraries that a program uses. Ocotillo resolves
+imports and expands macros at build time, then emits a standalone ES module
+with its required runtime helpers. It runs in a browser or Node without
+Python, Pyodide or a Scheme interpreter.
+
+The goal is consistent Scheme behavior for supported programs. The standalone
+target has no runtime compiler, `eval`, dynamic `load`, REPL or virtual file
+system. The browser REPL uses the separate Python implementation on Pyodide.
+Use `(ocotillo javascript)` for explicit host interoperation. Coverage is
+experimental and does not extend to every R7RS library.
 
 ## Build a module
 
@@ -116,16 +123,15 @@ The same source can select the appropriate interoperation library:
 The `javascript` feature identifies the standalone ES module target;
 `python` identifies the Python runtime, including the Pyodide REPL.
 Both targets advertise `ocotillo` and the current version identifier.
-The standalone target additionally advertises `ieee-float`, `ratios` and
-`exact-complex`. It does not claim full `r7rs` conformance, complete
-SRFI features, host OS/CPU/endianness, or Node/browser features. Its final
-host is not known when the module is built. `(features)` reports the same
+The standalone target also advertises `ieee-float`, `ratios`, `exact-complex`
+and `srfi-180`. It does not advertise `r7rs` or infer host OS, CPU, endianness,
+Node or browser features at build time. `(features)` reports the same
 feature identifiers that `cond-expand` recognizes for that target.
 
 A JavaScript `(library ...)` requirement recognizes the target's supported
 standard-library subset and virtual libraries, including
 `(ocotillo javascript)`, `(ocotillo futures)`, `(srfi 290)`,
-`(ocotillo fetch)`, `(srfi 291)` and the partial `(srfi 180)` interface.
+`(ocotillo fetch)`, `(srfi 291)` and `(srfi 180)`.
 Unsupported bundled libraries and Python modules do not count as available.
 User Scheme sources are discovered through the same explicit source map
 and library paths as imports, without compiling or executing them. A
@@ -489,10 +495,12 @@ types and radices signal errors. Decimal `#e` input uses integer
 arithmetic. To bound allocation the JavaScript reader declines nonzero
 exact decimals requiring a power of ten beyond 1,000,000.
 
-The backend supports the finite, infinite and NaN predicates from
-`(scheme inexact)`. Transcendental procedures remain outside the subset.
-Polar input uses host trigonometry. Extreme inexact and complex
-calculations can still differ with host floating-point behavior.
+`(scheme complex)` and `(scheme inexact)` support rectangular and polar
+numbers, transcendental functions and both arities of `atan` and `log`.
+Exact nonnegative perfect-square ratios retain exact roots. The sign of an
+explicit imaginary zero matters on the branch cuts of `log`, `asin` and
+`acos`. Host math functions and binary64 range can affect rounding and
+extreme or non-finite complex inputs.
 
 Both targets accept polar input and reject
 repeated radix prefixes and exact non-finite input. Both preserve a
@@ -529,20 +537,66 @@ forwards all its values. An escape or exception bypasses that close. A
 resumed callback that returns normally still closes the port.
 
 These ports have no connection to the console, file system, DOM or network.
-The separate Fetch and SRFI 180 stream interfaces remain unsupported.
+Fetch request and response bodies do not provide port adapters.
 Explicit memory I/O can use the direct emitter. Referring to a current-port
 parameter selects the existing dynamic control runtime.
 
+## Standard libraries
+
+The default import is `(scheme base)` when no imports are present.
+The compiler also recognizes `(scheme case-lambda)`, `(scheme lazy)`,
+`(scheme char)`, `(scheme cxr)`, `(scheme complex)`, `(scheme inexact)`
+and `(scheme time)`. See the [procedure inventory](javascript-base.md).
+
+`(scheme char)` uses Ocotillo's Unicode tables for simple character
+conversion and folding. Full string folding can expand a character into
+several, so `(char-upcase #\ß)` returns `#\ß` and
+`(string-ci=? "Straße" "STRASSE")` returns `#t`. Character properties
+and full string mappings also use the host Unicode implementation.
+Newly assigned characters may differ across engine versions.
+
+Use `current-jiffy` for elapsed time. The unit is one nanosecond,
+as on Python. The clock uses `performance.now()`, whose resolution can
+be coarser. `current-second` uses the wall clock with the same 37-second
+TAI approximation as Python hosts without a TAI clock. The offset needs
+updating if leap seconds change it.
+
+## JSON
+
+`(srfi 180)` reads and writes JSON independently of Fetch. Objects are
+symbol-keyed association lists preserving key order and repeated keys.
+Arrays are vectors, null is the symbol `null`, and integers remain exact.
+
+```scheme
+(import (scheme base) (srfi 180))
+(define in (open-input-string "[9007199254740993,null]"))
+(define out (open-output-string))
+(json-write (json-read in) out)
+(get-output-string out)  ; "[9007199254740993,null]"
+```
+
+`json-generator` and `json-fold` process one JSON value incrementally
+from a textual port or character generator. `json-accumulator` accepts
+the corresponding event stream. `json-write` validates and snapshots
+the complete output before calling a destination. The streaming
+procedures support Scheme callbacks through the existing continuation
+driver. They do not require asynchronous JavaScript unless a dependency
+uses suspension.
+
+`json-lines-read` and `json-sequence-read` buffer one record at a time.
+JSON text sequences recover at the next record separator after malformed
+records. The record decoder and Fetch body consumers share a whole-value
+parser subject to host nesting limits. Set `json-number-of-character-limit`
+and `json-nesting-depth-limit` to bound untrusted input. Check `json-error?`
+and `json-error-reason` in a handler.
+
 ## Other limits
 
-The implicit import is (scheme base) when no imports are present. The
-standard import set includes selected bindings from (scheme base), (scheme
-char), (scheme complex), (scheme inexact), (scheme case-lambda) and (scheme lazy).
 List, vector and string mapping and iteration support callback re-entry,
 as do custom comparisons for `member` and `assoc`. A finite input can bound
 a traversal of a circular list.
 Strings wrap arrays of Unicode code points, characters use JS strings, vectors
-use arrays and the empty list is null. Case conversion uses host Unicode tables.
+use arrays and the empty list is null.
 
 Use well-typed calls. Some primitive type and literal mutation checks are
 incomplete. Host-specific exception messages can differ. The public build target does not implement all R7RS semantics.

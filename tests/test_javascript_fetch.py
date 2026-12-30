@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 from fetch_fixture import fetch_server
 
-from ocotillo import JavaScriptCompileError, compile_javascript
+from ocotillo import compile_javascript
 from ocotillo.lang.module import Compiler
 
 IMPORTS = "(import (scheme base) (ocotillo fetch) (ocotillo futures) (srfi 180))\n"
@@ -184,10 +184,15 @@ class JavaScriptFetchTests(unittest.TestCase):
             (define x (parse "{\"a\":9007199254740993,\"a\":[null]}"))
             (if (and (= (cdr (car x)) 9007199254740993)
                      (json-null? (vector-ref (cdr (car (cdr x))) 0))
+                     (let ((out (open-output-string)))
+                       (json-write x out)
+                       (equal? x (parse (get-output-string out))))
                      (guard (e ((json-error? e) #t)) (parse "[\"\\uD800\"]") #f)
                      (guard (e ((json-error? e) #t)) (parse "1e999") #f)
                      (parameterize ((json-nesting-depth-limit 1))
-                       (guard (e ((json-error? e) #t)) (parse "[[]]") #f)))
+                       (and (guard (e ((json-error? e) #t)) (parse "[[]]") #f)
+                            (guard (e ((json-error? e) #t))
+                              (json-read (open-input-string "[[]]")) #f))))
                 42 0)
         '''), "42")
 
@@ -233,5 +238,9 @@ class JavaScriptFetchTests(unittest.TestCase):
         self.assertIn("globalThis.fetch", code)
         self.assertNotIn("const $ffi", code)
         self.assertNotIn("const $futures", code)
-        with self.assertRaisesRegex(JavaScriptCompileError, "SRFI 180 port/generator"):
-            compile_javascript('(import (scheme base) (srfi 180)) (json-read #f)')
+        standalone = compile_javascript(
+            '(import (scheme base) (srfi 180)) (json-read (open-input-string "42"))')
+        self.assertNotIn("globalThis.fetch", standalone)
+        self.assertNotIn("$jsonwrite", standalone)
+        self.assertNotIn("await ", standalone)
+        self.assertNotIn("$jsonevents", code)

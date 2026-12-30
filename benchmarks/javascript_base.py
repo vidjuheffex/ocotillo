@@ -42,6 +42,7 @@ def programs():
         ("conversions", ()),
         ("ports", ()),
         ("rationalize", ()),
+        ("standard", ()),
     ):
         path = FIXTURES / (stem + ".scm")
         source = path.read_text(encoding="utf-8")
