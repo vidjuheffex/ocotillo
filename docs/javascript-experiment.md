@@ -105,7 +105,14 @@ Use local definitions or imported user-library values for exports. Top-level
 and exported `syntax-rules` expand during compilation. The compiler retains
 private helpers referenced by exported macros. Import sets support `only`,
 `except`, `prefix` and `rename`. Cycles and procedural transformers are
-unsupported. Avoid conflicting imports and mutation of library bindings.
+unsupported. Avoid conflicting imports.
+
+A Scheme library can use `set!` on its own private and exported variables.
+All Scheme imports and re-exports see the same variable, including renamed
+and prefixed imports. An importer cannot assign directly to an imported
+variable. To let callers change state, export a procedure or an assignment
+macro that updates the variable in its defining library. Each independently
+instantiated JavaScript module has its own library state.
 
 The standalone target also supports `(srfi 211 identifier-syntax)`.
 The shared Scheme expander resolves reads, calls in operator position
@@ -124,8 +131,9 @@ count
 ```
 
 A single-template binding such as `(identifier-syntax (vector-ref slot 0))`
-rejects assignment. The two-clause form above updates a vector. Restrictions
-on reassigning library-level variables still apply after expansion.
+rejects assignment. The two-clause form can also expand to a direct
+`set!` on a private library variable. A caller's local variable with the
+same name remains untouched.
 
 ## Conditional compilation
 

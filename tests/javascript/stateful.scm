@@ -1,0 +1,6 @@
+(import (scheme base) (state) (prefix (state) other:))
+(define delta 99)
+(set! step 19)
+(advance!)
+(other:advance!)
+(and (= delta 99) (= other:step 21) (= total 41) (+ other:total 1))

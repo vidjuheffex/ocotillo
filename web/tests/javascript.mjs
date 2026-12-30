@@ -20,6 +20,7 @@ try {
         ["counter", []],
         ["conversions", []],
         ["identifier-syntax", []],
+        ["stateful", []],
         ["ports", []],
         ["rationalize", []],
         ["standard", []],
@@ -68,6 +69,8 @@ try {
         await counter.click();
         assert.equal(await counter.textContent(), expected);
     }
+    const state = await page.evaluate(async () => (await import("/stateful.mjs")).default);
+    assert.equal(state, 42n);
     const place = await page.evaluate(async () => (await import("/identifier-syntax.mjs")).default);
     assert.equal(place, 42n);
     console.log("SRFI 211 identifier-syntax passed in Chromium");

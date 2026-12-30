@@ -127,6 +127,9 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
     modules = {}
     pending = set()
     declarations = []
+    # An exported macro can introduce a write after its library has linked.
+    # Choose const/let only once all consumers have been expanded.
+    assigned = set()
     imports = []
     future_properties = None
 
@@ -170,7 +173,9 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
                                   node.identifier, node.parameter, node.env)
             future_properties = {identifiers.munge(name): proc
                                  for name, proc in FUTURE_PROCEDURES.items()}
-            homes[compiler.module.name] = {}, dict(future_properties)
+            homes[compiler.module.name] = SimpleNamespace(
+                references={}, bindings=dict(future_properties), owned={}
+            )
             future_properties[identifiers.munge("async")] = compiler.module.macros[identifiers.munge("async")]
         return future_properties
 
@@ -202,8 +207,8 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
                     raise NotImplementedError(f"JavaScript library: {root!r}")
                 sources[root] = path.read_text(encoding="utf-8")
             try:
-                code, exports, private, bindings, external = _compile(
-                    sources[root], used, link, homes, cps, path, root,
+                code, exports, slots, bindings, external = _compile(
+                    sources[root], used, link, homes, assigned, cps, path, root,
                     asynchronous=asynchronous, futures=futures, target=target
                 )
             except (NotImplementedError, ImportError, SyntaxError) as error:
@@ -211,14 +216,12 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
                     raise
                 raise type(error)(f"{path or root}: {error}") from error
             pending.remove(root)
-            label = f"lib{len(modules)}"
-            declarations.append(f"const {label} = {'await ' if asynchronous else ''}{code};")
-            slots = {key: f"{label}[{i}]" for i, key in enumerate(private)}
-            homes[repr(root)] = external | slots, bindings
-            modules[root] = {key: slots.get(item, item) for key, item in exports.items()}
+            declarations.extend(code)
+            homes[repr(root)] = SimpleNamespace(references=external | slots, bindings=bindings, owned=slots)
+            modules[root] = exports
         return modules[root]
 
-    program, *_ = _compile(source, used, link, homes, cps, filename,
+    program, *_ = _compile(source, used, link, homes, assigned, cps, filename,
                            module_exports=module_exports, asynchronous=asynchronous, futures=futures, target=target)
     # Resolve arithmetic once across the linked program. Integer-only snippets
     # need neither fractions nor complex arithmetic.
@@ -227,7 +230,14 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
             used[key] = fragment("numbers" in used)
     if "ffi" in used and "numbers" in used:
         used["numbers"] = NUMBERS + "($ffi.assertOperands)"
-    lines = prelude(used) + declarations + [f"return {program};"]
+    lines = prelude(used)
+    for declaration in declarations:
+        if isinstance(declaration, tuple):
+            slot, expression = declaration
+            keyword = "let" if slot in assigned else "const"
+            declaration = f"{keyword} {slot} = {expression};"
+        lines.append(declaration)
+    lines.append(f"return {program};")
     expression = ("(async () => {\n" if asynchronous else "(() => {\n") + "\n".join(lines) + "\n})()"
     if module_exports is None:
         return expression
@@ -239,7 +249,7 @@ def _program(source, libraries, library_path, filename, cps, module_exports=None
     return prefix + f"const [{', '.join(names)}] = {'await ' if asynchronous else ''}{expression};\nexport {{ {', '.join(exports)} }};\n"
 
 
-def _compile(source, used, link, homes, cps, filename, library=None, *, module_exports=None,
+def _compile(source, used, link, homes, assigned, cps, filename, library=None, *, module_exports=None,
              asynchronous=False, futures=None, target=None):
     filename = str(filename or "<javascript>")
     compiler = Compiler(qualname=repr(library) if library else None)
@@ -509,7 +519,7 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
             case ir.GlobalRef(module=None, name=v) if v not in globals_ and v in external:
                 return external[v]
             case ir.GlobalRef(module=m, name=v) if m in homes:
-                slots, original = homes[m]
+                slots, original = homes[m].references, homes[m].bindings
                 if v in slots:
                     return slots[v]
                 if (original.get(v) not in PROCEDURES and original.get(v) not in FFI_PROCEDURES
@@ -525,7 +535,7 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
                 return name(v)
             case ir.GlobalRef(module=None, name=v) if v in globals_:
                 return name(v)
-            case ir.SetGlobal(module=None, name=v, value=value) if library is None and v in globals_:
+            case ir.SetGlobal(module=None, name=v, value=value):
                 return f"({name(v)} = {emit(value)}, void 0)"
             case ir.SetLocal(variable=v, value=value):
                 return f"({name(v)} = {emit(value)}, void 0)"
@@ -560,6 +570,14 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
             )
         raise NotImplementedError(f"JavaScript: unsupported {type(node).__name__}")
 
+    # Library definitions live in the enclosing program closure. Imports,
+    # re-exports and hygienic references share one lexical location.
+    slots = {}
+    if library is not None:
+        for node in nodes:
+            if isinstance(node, ir.Define):
+                slots[node.name] = f"lib{len(homes)}_{len(slots)}"
+        names.update(slots)
     globals_ = {n.name for n in nodes if isinstance(n, ir.Define)}
 
     def resolve(ref):
@@ -567,7 +585,7 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
             case ir.GlobalRef(module=None, name=v) if v not in globals_ and v not in external:
                 return PUBLIC.get(bindings.get(v))
             case ir.GlobalRef(module=m, name=v) if m in homes:
-                slots, original = homes[m]
+                slots, original = homes[m].references, homes[m].bindings
                 if v not in slots:
                     return PUBLIC.get(original.get(v))
             case ir.PyRef():
@@ -582,9 +600,21 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
                 raise NotImplementedError("JavaScript build entry must be a program, not define-library")
         if not cps and (isinstance(node, ir.Scope) or resolve(node) is not None):
             raise NeedsContinuations
-        if isinstance(node, ir.SetGlobal) and (
-                node.module is not None or library is not None or node.name not in globals_):
-            raise NotImplementedError("JavaScript assignment outside program definitions")
+        if isinstance(node, ir.SetGlobal):
+            if node.module is not None:
+                # A macro may write a private variable in its defining library.
+                # Give CPS stores a distinct key even if the caller shadows it.
+                home = homes.get(node.module)
+                if home is None or node.name not in home.owned:
+                    raise NotImplementedError("JavaScript assignment outside defining library")
+                slot = home.owned[node.name]
+                node.name, node.module = (node.module, node.name), None
+                names[node.name] = slot
+                assigned.add(slot)
+            elif node.name not in globals_:
+                raise NotImplementedError("JavaScript assignment outside program definitions")
+            elif library is not None:
+                assigned.add(slots[node.name])
     statements = []
     defined = set()
     for node in nodes[:-1]:
@@ -594,13 +624,13 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
             defined.add(node.name)
             if cps:
                 statements.append(f"let {name(node.name)};")
+            elif library is not None:
+                statements.append((name(node.name), emit(node.value)))
             else:
-                keyword = "const" if library else "let"
-                statements.append(f"{keyword} {name(node.name)} = {emit(node.value)};")
+                statements.append(f"let {name(node.name)} = {emit(node.value)};")
         elif not cps:
             statements.append(f"{emit(node)};")
     exports = {}
-    private = [n.name for n in nodes if isinstance(n, ir.Define)]
     if library is None:
         result = None if cps else emit(nodes[-1])
     else:
@@ -609,7 +639,7 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
         for spec in nodes[-1].specs:
             internal, public = (spec, spec) if isinstance(spec, str) else spec[1:]
             if internal in defined:
-                exports[public] = internal
+                exports[public] = slots[internal]
             elif internal in compiler.module.macros:
                 exports[public] = compiler.module.macros[internal]
             elif internal in external:
@@ -619,9 +649,7 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
                 exports[public] = procedure(bindings[internal])
             else:
                 raise NotImplementedError(f"unsupported library export: {public}")
-        if all(isinstance(item, str) for item in exports.values()):
-            private = [key for key in private if key in exports.values()]
-        result = "[" + ", ".join(map(name, private)) + "]"
+        result = None
     completion = None
     if module_exports is not None:
         keys = [identifiers.munge(public) for public in module_exports]
@@ -655,6 +683,10 @@ def _compile(source, used, link, homes, cps, filename, library=None, *, module_e
             nodes[-1] = ir.Const(None)
         plan = shared.lower_program(nodes, resolve)
         result = render(plan, emit, name, operation, helper, result, completion=completion)
+    if library is not None:
+        if cps:
+            statements.append(f"{'await ' if asynchronous else ''}{result};")
+        return statements, exports, slots, bindings, external
     statements.append(f"return {result};")
     prefix = "(async () => {\n" if asynchronous else "(() => {\n"
-    return prefix + "\n".join(statements) + "\n})()", exports, private, bindings, external
+    return prefix + "\n".join(statements) + "\n})()", exports, slots, bindings, external

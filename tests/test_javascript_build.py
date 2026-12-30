@@ -54,6 +54,40 @@ class JavaScriptBuildTests(unittest.TestCase):
                 (define-syntax answer (identifier-syntax 42))
                 (set! answer 0)""")
 
+    def test_imported_variables_are_read_only(self):
+        for source in ("(import (scheme base) (state)) (set! total 1)",
+                       "(import (scheme base) (prefix (state) s:)) (set! s:total 1)"):
+            with self.assertRaisesRegex(JavaScriptCompileError, "assignment outside"):
+                compile_javascript(source, library_path=[FIXTURES])
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_live_library_bindings(self):
+        source = (FIXTURES / "stateful.scm").read_text()
+        self.assertEqual(Session(library_path=[FIXTURES]).eval(source), 42)
+        for suffix in ("", "(call/cc (lambda (k) (k (+ total 1))))"):
+            module = compile_javascript(source + suffix, library_path=[FIXTURES])
+            (self.root / "state.mjs").write_text(module)
+            self.assertEqual(self.node("""
+                import result from './state.mjs';
+                console.log(String(result));
+            """), "42")
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_reexport_shares_state_within_each_module_instance(self):
+        facade = """(define-library (facade)
+                      (export (rename total current))
+                      (import (state)))"""
+        module = compile_javascript("""
+            (import (scheme base) (state) (facade))
+            (define (next) (advance!) current)
+            0""", libraries={("facade",): facade}, library_path=[FIXTURES], exports=["next"])
+        (self.root / "next.mjs").write_text(module)
+        self.assertEqual(self.node("""
+            import {next} from './next.mjs?a';
+            import {next as other} from './next.mjs?b';
+            console.log(String(next()), String(next()), String(other()));
+        """), "1 3 1")
+
     @unittest.skipUnless(shutil.which("node"), "requires Node.js")
     def test_identifier_syntax_on_both_targets(self):
         source = FIXTURES / "identifier-syntax.scm"
@@ -71,11 +105,11 @@ class JavaScriptBuildTests(unittest.TestCase):
               (export count)
               (import (scheme base) (srfi 211 identifier-syntax))
               (begin
-                (define cell (vector 0))
+                (define cell 0)
                 (define-syntax count
                   (identifier-syntax
-                    (_ (vector-ref cell 0))
-                    ((set! _ value) (vector-set! cell 0 value))))))"""
+                    (_ cell)
+                    ((set! _ value) (set! cell value))))))"""
         module = compile_javascript("""
             (import (scheme base) (prefix (places) p:))
             (define cell (vector 99))

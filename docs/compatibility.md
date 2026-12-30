@@ -46,7 +46,8 @@ programs ahead of time. The [library inventory](javascript-experiment.md#standar
 includes Unicode characters, complex and inexact math, composed pair
 accessors, clocks and [SRFI 180 JSON](javascript-experiment.md#json).
 The compiler expands [SRFI 211 identifier syntax](javascript-experiment.md#library-discovery-and-macros)
-at build time. The target omits runtime evaluation, some R7RS libraries, procedural
+at build time. Scheme imports and re-exports observe assignments made by
+the defining library. The target omits runtime evaluation, some R7RS libraries, procedural
 macros and desktop scheduler/executor adapters. Continuations cannot
 jump across separate JavaScript invocations. Cooperative
 SRFI 290 futures and native Promise adapters are supported; they do not

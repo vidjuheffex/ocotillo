@@ -13,6 +13,8 @@ minor number and anything else raises the patch number.
 
 - Support `(srfi 211 identifier-syntax)` on the standalone JavaScript target.
   Identifier references and assignments expand at compile time.
+- Allow JavaScript builds to update private and exported Scheme library
+  variables. Scheme imports and re-exports observe subsequent changes.
 
 ## [0.16.5] - 2026-12-29
 
