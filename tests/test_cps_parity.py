@@ -12,6 +12,50 @@ from ocotillo.lang.python_cps import compile_module, evaluate_program
 
 # The expression cases can also run inside a selected Python procedure.
 EXPRESSIONS = {
+    "rationalize report examples": (42, """
+        (if (and (eqv? (rationalize (exact .3) 1/10) 1/3)
+                 (eqv? (rationalize .3 1/10) (/ 1.0 3))
+                 (eqv? (rationalize 3/10 .1) (/ 1.0 3))
+                 (eqv? (rationalize -3/10 1/10) -1/3)) 42 0)"""),
+    "rationalize closed endpoints": (42, """
+        (if (and (eqv? (rationalize 5/12 1/12) 1/2)
+                 (eqv? (rationalize 7/12 1/12) 1/2)
+                 (eqv? (rationalize -5/4 1/4) -1)
+                 (eqv? (rationalize 8/5 3/5) 1)
+                 (eqv? (rationalize -3 3) 0)
+                 (eqv? (rationalize 15/7 0) 15/7)
+                 (eqv? (rationalize 15/7 -1/7) 2)
+                 (eqv? (rationalize -0.0 0) 0.0)) 42 0)"""),
+    "rationalize first class and wide arithmetic": (42, """
+        (let ((f rationalize))
+          (if (and (eqv? (+ 1 (apply f '(3/10 1/10))) 4/3)
+                   (eqv? (f 90071992547409931/10 1/20) 63050394783186952/7)
+                   (eqv? (f 90071992547409931/10 0) 90071992547409931/10)) 42 0))"""),
+    "rationalize long continued fraction": (42, """
+        (let loop ((i 1500) (a 0) (b 1))
+          (if (= i 0)
+              (let ((x (/ a b))) (if (eqv? (rationalize x (/ 1 (* 4 b b))) x) 42 0))
+              (loop (- i 1) b (+ a b))))"""),
+    "rationalize special values": (42, """
+        (let ((both (rationalize +inf.0 -inf.0)) (huge (expt 10 400))
+              (nan (rationalize +nan.0 0)))
+          (if (and (not (= both both)) (not (= nan nan))
+                   (eqv? (rationalize -inf.0 2) -inf.0)
+                   (eqv? (rationalize huge +inf.0) 0.0)
+                   (eqv? (rationalize 1.0 huge) 0.0)
+                   (eqv? (rationalize huge 0.0) +inf.0)) 42 0))"""),
+    "IO predicates reject generic errors and lookalikes": (42, """
+        (let ((e (guard (obj (else obj)) (error "read-error" 'file-error))))
+          (if (and (error-object? e) (not (read-error? e)) (not (file-error? e))
+                   (not (file-error? 'file-error)) (not (read-error? '(read-error)))
+                   (not (read-error? (eof-object))) (not (file-error? #f))) 42 0))"""),
+    "IO predicates reject closed port errors": (42, """
+        (let ((p (open-input-string "x")))
+          (close-port p)
+          (guard (e ((read-error? e) 0) ((file-error? e) 0) (else 42)) (read-char p) 0))"""),
+    **{f"reject {expr}": (42, f"(guard (e (else 42)) {expr} 0)")
+       for expr in ("(rationalize #t 1)", "(rationalize 1 2+3i)", "(rationalize 1)",
+                    "(read-error?)", "(file-error? 1 2)")},
     "text port lookahead and line boundaries": (42, r"""
         (let ((p (open-input-string "🌵a\r\nb\rc\n\nlast")))
           (if (and (port? p) (textual-port? p) (input-port-open? p)

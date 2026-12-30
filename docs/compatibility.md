@@ -52,9 +52,11 @@ native redirect limits, and browser-hidden response metadata remain
 [explicit limitations](fetch-futures.md#standalone-javascript-target). The target-only
 `(ocotillo javascript)` library provides automatic scalar conversion, opaque host objects,
 shared dot syntax and static ES module imports, but is not a Python library. Its numeric
-and literal mutation checks remain incomplete. See the [base procedure
-inventory](javascript-base.md) for number conversion, UTF-8, symbols,
-comparison and sequence operations. [String and bytevector ports](javascript-experiment.md#in-memory-ports)
+and literal mutation checks remain incomplete. All 200 procedures in the
+[`(scheme base)` inventory](javascript-base.md) resolve as first-class values.
+The [error predicates](javascript-experiment.md#error-classification) are
+available, but the standalone target lacks the datum reader and file opener
+that would raise those conditions. [String and bytevector ports](javascript-experiment.md#in-memory-ports)
 support synchronous I/O and dynamic redirection. The initial current ports
 are local memory buffers. Files and host streams remain outside this subset.
 The JavaScript compiler uses

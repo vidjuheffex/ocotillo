@@ -41,6 +41,7 @@ def programs():
         ("counter", ()),
         ("conversions", ()),
         ("ports", ()),
+        ("rationalize", ()),
     ):
         path = FIXTURES / (stem + ".scm")
         source = path.read_text(encoding="utf-8")
@@ -59,7 +60,7 @@ def measure(samples=96):
         try:
             code = build().encode()
         except JavaScriptCompileError as exc:
-            if name not in ("counter", "conversions") or "binding not supported" not in str(exc):
+            if name not in ("counter", "conversions", "rationalize") or "binding not supported" not in str(exc):
                 raise
             print(name, "unsupported")
             continue

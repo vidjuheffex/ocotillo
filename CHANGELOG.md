@@ -9,6 +9,17 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Add `rationalize`, `read-error?` and `file-error?` to standalone JavaScript.
+  All 200 `(scheme base)` procedures now resolve. The datum reader and file
+  libraries remain unavailable on this target.
+
+### Fixed
+
+- Avoid Python recursion limits and premature floating-point overflow in
+  `rationalize` for very large exact operands and narrow intervals.
+
 ## [0.16.3] - 2026-12-29
 
 ### Added
