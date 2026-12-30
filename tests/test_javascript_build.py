@@ -56,6 +56,44 @@ class JavaScriptBuildTests(unittest.TestCase):
             console.log(String(result));
         """), expected)
 
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_memory_ports_on_both_targets(self):
+        source = FIXTURES / "ports.scm"
+        expected = "🌵 Ocotillo"
+        self.assertEqual(str(Session().eval(source.read_text())), expected)
+        build_javascript(source, self.root / "ports.mjs")
+        self.assertEqual(self.node("""
+            import result from './ports.mjs';
+            console.log(String(result));
+        """), expected)
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_module_local_current_ports(self):
+        module = compile_javascript("""
+            (import (scheme base))
+            (write-string "answer")
+            (write-string "!" (current-error-port))
+            (and (eof-object? (read-char))
+                 (string=? (get-output-string (current-error-port)) "!")
+                 (get-output-string (current-output-port)))""")
+        (self.root / "defaults.mjs").write_text(module)
+        self.assertEqual(self.node("""
+            import a from './defaults.mjs?a';
+            import b from './defaults.mjs?b';
+            console.log(String(a), String(b));
+        """), "answer answer")
+
+    def test_selective_port_helpers(self):
+        for source in ("(+ 21 21)", "(call/cc (lambda (k) (k 42)))"):
+            module = compile_javascript(source)
+            for unused in ("$port", "$eof", "$readblock", "$writeblock", "$defaultoutput"):
+                self.assertNotIn(unused, module)
+        module = compile_javascript('(call-with-port (open-input-string "hi") read-line)')
+        for unused in ("$control", "$portparameter", "$readblock", "$writeblock", "$requirebytes"):
+            self.assertNotIn(unused, module)
+        self.assertIn("$readline", module)
+        self.assertNotIn("$text", compile_javascript("(read-u8 (open-input-bytevector #u8(42)))"))
+
     def test_no_unused_base_helpers(self):
         source = compile_javascript("(import (scheme base)) (define (twice x) (+ x x)) (twice 21)")
         for helper in ("$formatnumber", "$parsenumber", "$radix", "TextEncoder", "TextDecoder",

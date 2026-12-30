@@ -3,7 +3,7 @@
 import json
 import re
 
-from ocotillo.lang import javascript_base
+from ocotillo.lang import javascript_base, javascript_ports
 from ocotillo.lang.javascript_dynamic import CONTROL, LAZY, RECORDS
 from ocotillo.lang.javascript_fetch import FETCH
 from ocotillo.lang.javascript_features import FEATURES
@@ -17,6 +17,7 @@ _ARITY = {
     **dict.fromkeys(("member", "assoc"), (2, 3)),
     "features": (0, 0),
     **javascript_base.ARITY,
+    **javascript_ports.ARITY,
     "bytevector": (0, None),
     "make-bytevector": (1, 2),
     "bytevector-u8-ref": (2, 2),
@@ -51,6 +52,7 @@ def formals(count, rest, *, cps=False):
 
 HELPERS = {
     **javascript_base.HELPERS,
+    **javascript_ports.HELPERS,
     "arity": """(count,min,max)=>{
     if (count<min || count>max) throw TypeError("wrong number of arguments");
 }""",
@@ -244,6 +246,7 @@ PROCEDURES = {
     "bytevector-copy": "(v,...limits)=>$slice($requirebytes(v),...limits)",
     "features": "()=>$list(" + json.dumps(FEATURES) + ".map(Symbol.for))",
     **javascript_base.PROCEDURES,
+    **javascript_ports.PROCEDURES,
 }
 
 

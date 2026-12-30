@@ -1,0 +1,16 @@
+(import (scheme base))
+
+(define text (open-output-string))
+(define bytes (open-output-bytevector))
+(parameterize ((current-input-port (open-input-string "🌵\r\nOcotillo"))
+               (current-output-port text))
+  (write-string (read-line))
+  (call-with-port bytes
+    (lambda (out)
+      (write-u8 32 out)
+      (write-bytevector (string->utf8 (read-line)) out)))
+  (let ((in (open-input-bytevector (get-output-bytevector bytes))))
+    (if (= (peek-u8 in) 32)
+        (write-string (utf8->string (read-bytevector 64 in)))))
+  (flush-output-port))
+(get-output-string text)

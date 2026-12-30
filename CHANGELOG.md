@@ -11,6 +11,9 @@ minor number and anything else raises the patch number.
 
 ### Added
 
+- Add all 38 `(scheme base)` port and EOF procedures to the JavaScript target
+  for in-memory string and bytevector I/O, including dynamic current ports
+  and continuation-aware `call-with-port`.
 - Support 34 more JavaScript target procedures from `(scheme base)`, including
   `number->string`, `string->number`, UTF-8 conversion, symbol and boolean
   operations, character and string comparisons, pair accessors, association
