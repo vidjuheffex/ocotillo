@@ -11,7 +11,7 @@ from ocotillo import libraries
 from ocotillo.lang import cps_selection as cps, ir
 from ocotillo.lang.module import InteractionProcedure, _ECHO
 from ocotillo.lang.read import SourceReader
-from ocotillo.runtime import base_runtime, control_runtime, cooperative, promises
+from ocotillo.runtime import base_runtime, control_runtime, cooperative, pairs, promises, records
 from ocotillo.runtime.eval_runtime import eval as scheme_eval
 from ocotillo.runtime.load_runtime import load
 
@@ -139,6 +139,22 @@ def _remember(node, env):
             clause._scheme_cps_body = body
 
 
+# Values which can carry a procedure without themselves being callable.
+# Inspect the representation only. Contents can be cyclic, lazy or mutable.
+CALLBACK_CONTAINERS = (pairs.Pair, list, promises.Promise, records.Record)
+
+
+def _container_calls(env, definitions, index, containers):
+    from ocotillo.lang.cps_output import passive_targets, uses_callback
+
+    passive = passive_targets(env, {}, index) - definitions.keys()
+    for key, refs in index.items():
+        if any(isinstance(ref, ir.GlobalRef) and ref.name in containers for ref in refs):
+            # The interactive reference index omits lexical aliases.
+            if uses_callback(cps.children(definitions[key]), passive, containers):
+                yield key
+
+
 def _select(env, definitions, *, companions=False, index=None):
     # Only names actually referenced by this batch can seed selection.
     if index is not None:
@@ -164,6 +180,13 @@ def _select(env, definitions, *, companions=False, index=None):
         return value is control_runtime.call_cc or (not capture and persistent(value))
 
     imported = {key for key, value in bindings.items() if persistent(value)}
+    # A previous submission or a library can supply an aggregate containing
+    # a saved continuation. Seed only forms passing it to a possible callback.
+    if index is not None:
+        containers = {key for key, value in bindings.items()
+                      if key not in definitions and isinstance(value, CALLBACK_CONTAINERS)}
+        if containers:
+            imported.update(_container_calls(env, definitions, index, containers))
     # No unqualified or hygienic source of capture, and no stores needing
     # validation. The reference index already visited every nested form.
     captures = aliases(control_runtime.call_cc)

@@ -30,6 +30,17 @@ class JavascriptTests(unittest.TestCase):
                 )
                 self.assertEqual(result.strip(), str(expected))
 
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_base_numeric_conversions(self):
+        for source, unused in [('(number->string 42)', '$parsenumber'),
+                               ('(string->number "42")', '$formatnumber')]:
+            js = compile_expression(f"(import (scheme base)) {source}")
+            self.assertNotIn(unused, js)
+            result = subprocess.check_output(
+                ["node", "-e", f"console.log(String({js}))"], text=True, timeout=5
+            )
+            self.assertEqual(result.strip(), "42")
+
     def test_unsupported(self):
         for source in ("(import (scheme file)) 1", "(eval 1)", "(import (scheme base)) (unknown 2)"):
             with self.assertRaises(NotImplementedError):

@@ -6,6 +6,12 @@
 (check 'exactness #f (eqv? 1 1.0))
 (check 'numeric #t (= 1 1.0))
 (check 'fraction 3/4 (string->number "#e0.75"))
+(for-each
+ (lambda (base)
+   (for-each (lambda (x)
+               (check 'radix x (string->number (number->string x base) base)))
+             '(0 42 -123456789012345678901 23/17)))
+ '(2 8 10 16))
 (check 'quotient '(-3 1) (call-with-values (lambda () (floor/ -5 2)) list))
 (check 'truth '(0 "" ()) (map (lambda (x) (if x x #f)) '(0 "" ())))
 (check 'mutable-copy '(a b)

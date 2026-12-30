@@ -43,15 +43,15 @@ omits one disputed hexadecimal example. There are no expected failures.
 | --- | --- | --- |
 | 6.1 Equivalence | test_numeric_runtime.py, test_hashing.py, test_cps_parity.py | Identity, exactness, signed zero and cyclic pairs and vectors. Avoid relying on identity of reused immutable constants or a specific NaN identity. |
 | 6.2.1–6.2.4 Numerical types | test_numeric_runtime.py, test_r7rs.scm | Integers, rationals, exact complex numbers and inexact values. Python booleans and arbitrary numeric subclasses stay outside the tower. |
-| 6.2.5–6.2.7 Syntax, operations and conversions | test_scheme_read.scm, test_numeric_runtime.py, r7rs/data.scm | Polar and rectangular forms, radix and exactness prefixes, integer division, infinities and NaNs. Inexact range and transcendental accuracy depend on the host. |
+| 6.2.5–6.2.7 Syntax, operations and conversions | test_scheme_read.scm, test_numeric_runtime.py, test_r7rs.scm, test_cps_parity.py, r7rs/data.scm | Signed-zero logarithms, inverse trig branch cuts, exact radix round trips on both targets. Polar and rectangular forms, radix and exactness prefixes, integer division, infinities and NaNs. Inexact range and transcendental accuracy depend on the host. |
 | 6.3–6.5 Booleans, lists and symbols | test_pairs.py, test_scheme_base.scm, r7rs/data.scm | Truth, proper and cyclic lists, membership, association, equality and interning. |
-| 6.6–6.7 Characters and strings | test_strings.scm, test_mutable_strings.py, test_cps_parity.py | Case operations, fresh storage, UTF-8 and character callbacks. |
+| 6.6–6.7 Characters and strings | test_r7rs.scm, test_strings.scm, test_mutable_strings.py, test_cps_parity.py | Unicode Alphabetic and White_Space shared with SRFI 14, case operations, fresh storage, UTF-8 and character callbacks. |
 | 6.8–6.9 Vectors and bytevectors | test_vector_fast_paths.py, test_bytevectors.scm | Bounds, mutation, contents and independent results after callback re-entry. |
-| 6.10 Control | test_control.scm, test_cps_parity.py, r7rs/control.scm | Escape and repeated re-entry, shortest input, multiple values, wind order, parameters and pending callbacks. A consumer accepting zero values differs from a single-value context receiving the wrong count. |
+| 6.10 Control | test_control.scm, test_cps_parity.py, r7rs/control.scm, r7rs/indirect.scm, test_cps_integration.py | Indirect calls through aggregates, promises and cached libraries. Escape and repeated re-entry, shortest input, multiple values, wind order, parameters and pending callbacks. A consumer accepting zero values differs from a single-value context receiving the wrong count. |
 | 6.11 Exceptions | test_control.scm, test_scheme_read.scm, test_scheme_load.scm | Raised Scheme objects, continuable handlers, guard, file and read errors. Foreign exceptions can also be caught. |
 | 6.12 Evaluation | test_scheme_eval.scm, test_r7rs_conformance.py | Restricted environments, macros, renamed eval via apply, return into the original caller and repeated visits. |
 | 6.13.1 Ports | test_ports.scm, test_scheme_file.scm, test_r7rs_conformance.py | Normal return closes a port and forwards all values. An escape leaves it available for re-entry. Direct host reads bypass Scheme lookahead. |
-| 6.13.2–6.13.3 Input and output | test_scheme_read.scm, test_scheme_write.scm, r7rs/data.scm | Text, binary, EOF, datum labels, error predicates and representation round trips. |
+| 6.13.2–6.13.3 Input and output | test_ports.scm, test_scheme_read.scm, test_scheme_write.scm, r7rs/data.scm | CR, LF and CRLF with lookahead, retrieval after closing accumulating ports, text, binary, EOF, datum labels, error predicates and representation round trips. |
 | 6.14 System interface | test_scheme_load.scm, test_environment.py, test_cli.py | File effects, interaction environment, arguments and process interfaces. The fallback TAI offset requires maintenance when leap seconds change. |
 | 7.1.1–7.1.7 Grammar | test_reader.scm, test_syntax_rules.scm, test_library_imports.scm | Positive and negative examples cover tokens through library declarations. Exhaustive grammar generation remains open. |
 | 7.2.1–7.2.4 Formal semantics | test_shared_cps.py, test_tail_transfers.py | Operational checks on evaluation, stores and continuations. No mechanized equivalence proof. |
@@ -100,10 +100,16 @@ for file in tests/r7rs/*.scm; do
 done
 ```
 
-The two standalone programs require only standard libraries. Each fails
+The three standalone programs require only standard libraries. Each fails
 with a labeled error on a mismatch. The Python tests run both source and
 generated code. The diagnostic scripts also include invalid programs and
 unsupported JavaScript operations. Their output requires interpretation.
+
+The default Scheme suite also runs [SRFI 225](../tests/test_srfi225.scm).
+For each of six dictionary implementations it skips the 15 operation groups
+for the other mutability contract. Those 90 skips are outside the R7RS
+programs. Run the dictionary suite separately when investigating a change
+in the skip count.
 
 The [performance gates](../benchmarks/shared_cps/README.md) remain +2%
 standalone, +5% mixed and +10% escape-only. Compilation uses paired

@@ -14,11 +14,20 @@ minor number and anything else raises the patch number.
 - Preserve reusable continuations in collection callbacks, port procedures,
   Scheme `eval` and `load`, and the Scheme suffix of published library
   initializers. Split long generated continuation bodies into smaller steps.
+- Resume indirect Scheme calls through lists, vectors, records and promises
+  across interactive submissions and precompiled library calls.
+- Recognize Unicode Alphabetic and White_Space consistently with SRFI 14.
+  Handle signed zero in logarithms, real inverse trigonometric branch cuts
+  and infinite real arguments to sine, cosine and tangent.
+- Read CR, LF and CRLF line endings with Scheme lookahead. Retrieve accumulated
+  text and bytes after closing output string and bytevector ports.
 - Support polar numeric syntax in the reader and `string->number`. Reject
   repeated radix prefixes and return `#f` for invalid exact infinities and NaNs.
 
 ### Added
 
+- Compile `number->string` and `string->number` for JavaScript, including
+  exact fractions, complex numbers and radix conversions.
 - Restore Chibi's dynamic-wind re-entry example and add portable R7RS tests
   and a [specification coverage matrix](docs/r7rs-conformance.md).
 

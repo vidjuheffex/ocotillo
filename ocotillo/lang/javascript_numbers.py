@@ -257,6 +257,8 @@ def binary(op, wide):
 
 
 NUMERIC = {
+    "number->string": "$formatnumber",
+    "string->number": "$parsenumber",
     **{op: f"(...xs)=>xs.length===0?{unit}n:xs.length===1?$numbers.requireNumber(xs[0],'{op}')"
            f":xs.reduce((a,b)=>$numbers.op('{op}',a,b))"
        for op, unit in (("+", 0), ("*", 1))},

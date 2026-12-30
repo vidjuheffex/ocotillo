@@ -435,10 +435,28 @@ are tagged by the runtime that constructed them.
 `=` compares numbers. `eqv?` distinguishes exactness and the signs of
 inexact zero. `equal?` also compares strings, pairs and vectors by content
 and terminates on cycles. `eq?` uses identity for boxed values.
+Both number conversions are available from (scheme base). A counter
+can update its label without importing a JavaScript global.
+
+```scheme
+(import (scheme base))
+(define (label count) (string-append "Count: " (number->string count)))
+(label (string->number "2a" 16))  ; "Count: 42"
+```
+
+`number->string` produces a fresh Scheme string. Exact integers,
+fractions and rectangular numbers support radices 2 through 36, including
+the standard 2, 8, 10 and 16. Inexact output requires radix 10.
+`string->number` consumes the entire string, including any radix and
+exactness prefixes. Malformed numbers return `#f`. Invalid argument
+types and radices signal errors. Decimal `#e` input uses integer
+arithmetic. To bound allocation the JavaScript reader declines nonzero
+exact decimals requiring a power of ten beyond 1,000,000.
+
 The backend supports the finite, infinite and NaN predicates from
-`(scheme inexact)`. Transcendental procedures and Scheme number formatting
-remain outside the subset. Extreme inexact and complex calculations can
-still differ with host floating-point behavior.
+`(scheme inexact)`. Transcendental procedures remain outside the subset.
+Polar input uses host trigonometry. Extreme inexact and complex
+calculations can still differ with host floating-point behavior.
 
 ## Other limits
 

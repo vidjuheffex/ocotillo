@@ -29,7 +29,7 @@ class ReportTests(unittest.TestCase):
                 self.assertEqual(expected | extra, actual)
 
     def test_portable_programs(self):
-        for file in ("control.scm", "data.scm"):
+        for file in ("control.scm", "data.scm", "indirect.scm"):
             with self.subTest(file=file):
                 path = FIXTURES / file
                 source = path.read_text(encoding="utf-8")
@@ -50,6 +50,31 @@ def instances(source):
 
 
 class ControlTests(unittest.TestCase):
+    def test_indirect_calls_restore_the_outer_addition(self):
+        for container, invoke in (
+            ("(list grab)", "((car fs))"),
+            ("(vector grab)", "((vector-ref fs 0))"),
+            ("(delay grab)", "((force fs))"),
+            ("(list grab)", "(car (map (lambda (f) (f)) fs))"),
+            ("(vector (list grab))", "(let ((f (car (vector-ref fs 0)))) (f))"),
+            ("(cons grab '())", "(begin (set-cdr! fs fs) ((car fs)))"),
+            ("(box grab)", "((unbox fs))"),
+        ):
+            source = f"""
+              (import (scheme base) (scheme lazy))
+              (define-record-type cell (box value) cell? (value unbox))
+              (define saved #f)
+              (define (grab) (call/cc (lambda (k) (set! saved k) 0)))
+              (define (through fs) (+ 10 {invoke}))
+              (define answer (+ 100 (through {container})))"""
+            with self.subTest(container=container, invoke=invoke):
+                for mode, env in instances(source):
+                    with self.subTest(mode=mode):
+                        self.assertEqual(env["answer"], 110)
+                        for n in (32, 1):
+                            env["saved"](n)
+                            self.assertEqual(env["answer"], 110 + n)
+
     def test_eval_returns_through_original_caller(self):
         source = """
           (import (scheme base) (rename (scheme eval) (eval evaluate)) (scheme repl))

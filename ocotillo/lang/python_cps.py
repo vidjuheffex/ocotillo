@@ -12,7 +12,7 @@ from types import FunctionType
 
 from ocotillo import libraries
 from ocotillo.lang import cps, python_cps_dynamic as dynamic, ir
-from ocotillo.lang.cps_modules import _select, scheme_eval, load, InteractionProcedure
+from ocotillo.lang.cps_modules import CALLBACK_CONTAINERS, _select, scheme_eval, load, InteractionProcedure
 from ocotillo.lang.emit import Emitter, NUMERIC_GLOBALS
 from ocotillo.lang.expand import syntax_template
 from ocotillo.lang.module import EXPORT_TABLE, Compiler, publish
@@ -384,6 +384,21 @@ def _force(node, k):
     return _invoke, (node.payload, resume)
 
 
+def _indirect_callback(fn, args):
+    # Only the active driver needs this guard. Never traverse user data,
+    # force a promise, or run a record accessor to decide how to call.
+    if not any(isinstance(x, CALLBACK_CONTAINERS) for x in args):
+        return False
+    if hasattr(fn, "_scheme_cps_factory") or hasattr(fn, "_scheme_cps_entry"):
+        return True
+    if not hasattr(fn, "_scheme_cps_indirect"):
+        from ocotillo.lang.cps_output import callback_body
+
+        env = getattr(fn, "_scheme_raw", fn).__globals__
+        fn._scheme_cps_indirect = callback_body(fn._scheme_cps_body, env)
+    return fn._scheme_cps_indirect
+
+
 def _invoke(fn, k, *args):
     if isinstance(fn, FunctionType) and getattr(fn, "_scheme_coroutine", False):
         try:
@@ -506,7 +521,7 @@ def _invoke(fn, k, *args):
             and (hasattr(fn, "_scheme_cps_body") or hasattr(fn, "_scheme_cps_entry")
                  or hasattr(fn, "_scheme_cps_factory"))
             and (any(isinstance(arg, (Entry, _Saved)) for arg in args)
-                 or control_runtime.current_handlers())):
+                 or control_runtime.current_handlers() or _indirect_callback(fn, args))):
         # A direct Scheme library can receive a capturing callback long
         # after it was compiled. Lower just the called procedure, in place.
         if hasattr(fn, "_scheme_cps_factory") and not hasattr(fn, "_scheme_cps_entry"):

@@ -52,7 +52,9 @@ native redirect limits, and browser-hidden response metadata remain
 [explicit limitations](fetch-futures.md#standalone-javascript-target). The target-only
 `(ocotillo javascript)` library provides automatic scalar conversion, opaque host objects,
 shared dot syntax and static ES module imports, but is not a Python library. Its numeric
-and literal mutation checks remain incomplete. The JavaScript compiler uses
+and literal mutation checks remain incomplete. Both targets support the
+[Scheme number conversions](javascript-experiment.md) including exact
+fractions and rectangular complex numbers. The JavaScript compiler uses
 its own feature identifiers and library discovery for `cond-expand` and
 `features`; it does not inherit Python or host platform features.
 
@@ -101,7 +103,10 @@ Rebuild old prebuilt directories to get these semantics. A saved continuation re
 computation in memory. You can invoke it repeatedly within one thread and task.
 It compiles direct procedures normally and supports capture in recursive
 local bindings, multiple-value definitions, case-lambda clauses, promises
-and records. A coroutine can escape to its waiting caller. After a library
+and records. A callback obtained through a list, vector, record or promise
+can resume its Scheme caller, including across submissions in one session.
+Selection examines references and argument types without walking cyclic
+data or forcing promises. A coroutine can escape to its waiting caller. After a library
 is published, a saved initializer continuation can revisit the remaining
 Scheme forms in that same instance. Python import machinery is never replayed.
 See the [R7RS coverage matrix](r7rs-conformance.md) for tests and open limits.

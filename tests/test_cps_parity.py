@@ -12,6 +12,44 @@ from ocotillo.lang.python_cps import compile_module, evaluate_program
 
 # The expression cases can also run inside a selected Python procedure.
 EXPRESSIONS = {
+    "counter": (42, """
+        (if (string=? "Count: 42" (string-append "Count: " (number->string (+ 41 1)))) 42 0)"""),
+    "fresh number strings": (42, """
+        (let ((s (number->string 12)))
+          (string-set! s 0 #\\4)
+          (if (string=? "12" (number->string 12)) (string->number s) 0))"""),
+    "read exact numbers": (42, """
+        (if (and (eqv? (string->number "#e0.1") 1/10)
+                 (eqv? (string->number "#e-.12S+2") -12)
+                 (eqv? (string->number "#i#X2A") 42.0)
+                 (eqv? (string->number "#D#e4.2e1" 16) 42)
+                 (eqv? (string->number "3@0") 3)
+                 (eqv? (string->number "1/2-i") 1/2-1i)
+                 (eqv? (string->number "1e-2+2e+1i") 0.01+20.0i)) 42 0)"""),
+    "exact radix round trips": (42, """
+        (let ((x -123456789012345678900000000001/7+11/23i))
+          (if (and (eqv? (string->number (number->string x 16) 16) x)
+                   (string=? (number->string 10-15i 16) "a-fi")
+                   (eqv? (string->number "#xA-Fi") 10-15i)
+                   (string=? (number->string 18 36) "i")
+                   (= (string->number "i" 36) 18)
+                   (= (apply string->number '("101010" 2)) 42)
+                   (equal? (map number->string '(1 2 3)) '("1" "2" "3"))) 42 0))"""),
+    "inexact spelling": (42, """
+        (if (and (string=? (number->string -0.0) "-0.0")
+                 (string=? (number->string +inf.0) "+inf.0")
+                 (string=? (number->string (string->number "-nan.0")) "+nan.0")
+                 (string=? (number->string 1e-7) "1.0e-07")
+                 (string=? (number->string 1e17) "1.0e+17")
+                 (eqv? (string->number "-0.0") -0.0)
+                 (eqv? (string->number "42.") 42.0)) 42 0)"""),
+    "reject partial numeric reads": (42, """
+        (if (or (string->number "") (string->number " 1") (string->number "1 ")
+                (string->number "1/0") (string->number "1/+2") (string->number "3i")
+                (string->number "#x#b10") (string->number "#i#e10")
+                (string->number "#e+inf.0") (string->number "1e+")
+                (string->number "0x10") (string->number "123junk")
+                (string->number "2" 2) (string->number "1..0")) 0 42)"""),
     "shortest list with circular input": (42, """
         (let ((xs (list 20)))
           (set-cdr! xs xs)
@@ -137,6 +175,9 @@ EXPRESSIONS = {
               (if (= x 1) (saved #t) 0))))"""),
     **{f"reject {i}": (42, f"(guard (e ((error-object? e) 42)) {expr} 0)")
        for i, expr in enumerate((
+           '(number->string #t)', '(number->string 1.0 2)', '(number->string 3 37)',
+           '(string->number #f)', '(string->number "42" 1)', '(string->number "42" 10.0)',
+           '(number->string)', '(string->number "1" 2 3)',
            '(= #t 1)', '(= "abc" "abc")', '(+ "a" "b")', '(* "a" 3)', '(+ #t 1)',
            '(< "a" "b")', '(apply + (list #t 1))', '(apply = (list #f 0))',
            '(< 3 2 #t)', '(= 1 2 "x")', '(> 1+2i 2)', '(odd? #t)', '(abs #t)',

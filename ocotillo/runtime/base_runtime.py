@@ -642,7 +642,15 @@ def _real_or_complex(real_function, complex_function):
         try:
             return real_function(value)
         except ValueError:
-            return complex_function(value)
+            if real_function in (math.asin, math.acos):
+                # For real x outside [-1,1], R7RS 6.2.6 uses the principal
+                # sqrt(1-x²). Approach the right cut from below and the left
+                # from above. Explicit complex arguments retain their side.
+                return complex_function(complex(value, -0.0 if value > 0 else 0.0))
+            # Real sin, cos and tan have no limit at either infinity.
+            if math.isinf(value):
+                return math.nan
+            raise
 
     function.__name__ = real_function.__name__
     return function
@@ -665,6 +673,12 @@ def atan(y, x=None):
 def log(value, base=None):
     _check_number(value, "log")
     if base is None:
+        # R7RS 6.2.6 specifies the limit on each side of the branch cut.
+        # Keep exact zero outside the domain. Python rejects both float zeros.
+        if type(value) is float and value == 0:
+            return complex(-math.inf, math.pi) if math.copysign(1, value) < 0 else -math.inf
+        if type(value) is complex and value == 0:
+            return complex(-math.inf, cmath.phase(value))
         if isinstance(value, (complex, ExactComplex)) or value < 0:
             return cmath.log(value)
         return math.log(value)
