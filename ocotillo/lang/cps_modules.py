@@ -140,13 +140,49 @@ def _remember(node, env):
 
 
 # Values which can carry a procedure without themselves being callable.
-# Inspect the representation only. Contents can be cyclic, lazy or mutable.
 CALLBACK_CONTAINERS = (pairs.Pair, list, promises.Promise, records.Record)
+_CAPTURE_SOURCES = (*CALLBACK_CONTAINERS, cooperative.Resumable)
+
+
+def _may_hold_callback(value):
+    """Rule out plain data in a previous submission or an imported constant.
+
+    Inspect only concrete Scheme pairs and vectors at selection time. Stop at
+    opaque containers and large graphs, and never force a promise or call
+    user code. The active driver still uses a constant-time type guard.
+    """
+    remaining = 8192
+    pending = [value]
+    seen = set()
+    while pending:
+        item = pending.pop()
+        kind = type(item)
+        if kind is pairs.Pair or kind is list:
+            if id(item) in seen:
+                continue
+            seen.add(id(item))
+            remaining -= 2 if kind is pairs.Pair else len(item)
+            if remaining < 0:
+                return True
+            if kind is pairs.Pair:
+                pending.extend((item.car, item.cdr))
+            else:
+                pending.extend(item)
+        # A direct procedure in a data table is no more a source of
+        # capture than the same procedure in a module binding.
+        elif (item is control_runtime.call_cc or item is scheme_eval
+              or issubclass(kind, _CAPTURE_SOURCES)
+              or (kind is InteractionProcedure and item.func is load.func)):
+            return True
+    return False
 
 
 def _container_calls(env, definitions, index, containers):
     from ocotillo.lang.cps_output import passive_targets, uses_callback
 
+    containers = {name for name in containers if _may_hold_callback(env[name])}
+    if not containers:
+        return
     passive = passive_targets(env, {}, index) - definitions.keys()
     for key, refs in index.items():
         if any(isinstance(ref, ir.GlobalRef) and ref.name in containers for ref in refs):
@@ -182,6 +218,7 @@ def _select(env, definitions, *, companions=False, index=None):
     imported = {key for key, value in bindings.items() if persistent(value)}
     # A previous submission or a library can supply an aggregate containing
     # a saved continuation. Seed only forms passing it to a possible callback.
+    containers = ()
     if index is not None:
         containers = {key for key, value in bindings.items()
                       if key not in definitions and isinstance(value, CALLBACK_CONTAINERS)}
@@ -207,7 +244,7 @@ def _select(env, definitions, *, companions=False, index=None):
                     break
     return cps.select(definitions, captures,
                       aliases(base_runtime.for_each), imported, qualified=qualified,
-                      companions=companions, index=index)
+                      companions=companions, index=index, aggregates=containers)
 
 
 def _execute(compiler, pending, output, *, suffix=None, defer=False, tail=False, flush=True):

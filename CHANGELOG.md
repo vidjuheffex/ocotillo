@@ -9,6 +9,13 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep ordinary tables of data and direct procedures out of continuation
+  lowering. Preserve the caller when a callback is stored in a pair or
+  vector before use, including across REPL submissions.
+- Preserve a negative zero imaginary component with a rational real part.
+
 ## [0.16.2] - 2026-12-29
 
 ### Fixed
