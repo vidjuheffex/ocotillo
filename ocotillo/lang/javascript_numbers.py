@@ -217,6 +217,37 @@ NUMBERS = """(checkForeign=>{
             requireNumber,requireReal,integer,compare,extreme,divide,component,negate,rounded,common,power,integerSqrt};
 })"""
 
+# Link independently of the numeric tower. As in base_runtime._simplest_between,
+# keep both interval endpoints exact and accumulate the common prefix iteratively.
+RATIONALIZE = """(x,y)=>{
+    $numbers.requireReal(x,'rationalize');
+    $numbers.requireReal(y,'rationalize');
+    const exact=$numbers.exact(x)&&$numbers.exact(y);
+    if (Number.isNaN(x)||Number.isNaN(y)) return NaN;
+    if (!$numbers.isRational(y)) return $numbers.isRational(x)?0:NaN;
+    if (!$numbers.isRational(x)) return x;
+    const center=$numbers.asExact(x), radius=$numbers.asExact(y);
+    const finish=z=>exact?z:$numbers.asInexact(z);
+    if (radius===0n) return finish(center);
+    const abs=n=>n<0n?-n:n;
+    const xn=center.n??center, xd=center.d??1n, yd=radius.d??1n;
+    const mid=abs(xn)*yd, delta=abs(radius.n??radius)*xd;
+    if (mid<=delta) return finish(0n);
+    let ln=mid-delta, ld=xd*yd, hn=mid+delta, hd=ld;
+    // Prefix transform (a*t+b)/(c*t+d). Stop at the first integer
+    // in the closed interval. Otherwise invert the fractional remainders.
+    let a=1n, b=0n, c=0n, d=1n;
+    for (;;) {
+        const k=ln/ld, rem=ln%ld;
+        if (!rem || (k+1n)*hd<=hn) {
+            const t=rem?k+1n:k, n=a*t+b;
+            return finish($numbers.ratio(xn<0n?-n:n,c*t+d));
+        }
+        [ln,ld,hn,hd]=[hd,hn-k*hd,ld,rem];
+        [a,b,c,d]=[a*k+b,a,c*k+d,c];
+    }
+}"""
+
 EQUAL = """(a,b)=>{
     const todo=[[a,b]], seen=new Map();
     while (todo.length) {

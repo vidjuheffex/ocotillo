@@ -436,6 +436,39 @@ are tagged by the runtime that constructed them.
 inexact zero. `equal?` also compares strings, pairs and vectors by content
 and terminates on cycles. `eq?` uses identity for boxed values.
 
+## Rational approximation
+
+`(rationalize x tolerance)` works on real numbers. For finite inputs it
+chooses the simplest rational in the closed interval around `x`. Both
+targets use the magnitude of the tolerance and compute the endpoints
+exactly, including the precise binary values of inexact operands. The
+result is inexact if either operand is inexact.
+
+```scheme
+(import (scheme base))
+(rationalize (exact .3) 1/10)  ; 1/3
+(rationalize .3 1/10)          ; approximately 0.3333333333333333
+(rationalize -5/4 1/4)         ; -1
+```
+
+Both targets follow the same non-finite conventions. NaN propagates.
+An infinite tolerance gives inexact zero for finite input and NaN for
+infinite input. An infinite center with finite tolerance keeps its sign.
+An inexact result beyond the floating-point range rounds to signed infinity.
+
+## Error classification
+
+Portable handlers can test `read-error?` and `file-error?`. Under
+[R7RS §6.11](https://standards.scheme.org/corrected-r7rs/r7rs-Z-H-8.html#node_sec_6.11)
+the distinction depends on where the condition originated. An ordinary
+`error`, reading a closed string port, a Fetch failure or a JavaScript
+exception with a similar name does not qualify.
+
+The standalone target has private condition types for these predicates.
+It does not currently provide `(scheme read)` or `(scheme file)`, so there
+is no Scheme operation on this target that produces a datum-reader or
+file-opening condition. Python provides both libraries.
+
 ## Number conversions
 
 Both number conversions are available from `(scheme base)`. A counter

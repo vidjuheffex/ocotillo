@@ -7,7 +7,8 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from ocotillo import JavaScriptCompileError, Session, build_javascript, compile_javascript
+from ocotillo import JavaScriptCompileError, Session, build_javascript, compile_javascript, libraries, names
+from ocotillo.lang.javascript_runtime import PROCEDURES, prelude
 
 FIXTURES = Path(__file__).parent / "javascript"
 
@@ -82,6 +83,56 @@ class JavaScriptBuildTests(unittest.TestCase):
             import b from './defaults.mjs?b';
             console.log(String(a), String(b));
         """), "answer answer")
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_all_base_procedures_link_as_first_class_values(self):
+        base = libraries.load(("scheme", "base"))
+        exports = sorted(map(names.demunge, base.__scheme_exports__))
+        self.assertEqual(len(exports), 200)
+        source = f"(import (scheme base)) (vector {' '.join(exports)})"
+        (self.root / "base.mjs").write_text(compile_javascript(source))
+        self.assertEqual(self.node("""
+            import procs from './base.mjs';
+            console.log(procs.length, procs.every(p => typeof p === 'function'));
+        """), "200 true")
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_rationalize_and_conditions_on_both_targets(self):
+        source = FIXTURES / "rationalize.scm"
+        self.assertEqual(str(Session().eval(source.read_text())), "1/3 domain")
+        build_javascript(source, self.root / "rationalize.mjs")
+        self.assertEqual(self.node("""
+            import result from './rationalize.mjs';
+            console.log(String(result));
+        """), "1/3 domain")
+
+    @unittest.skipUnless(shutil.which("node"), "requires Node.js")
+    def test_private_io_conditions(self):
+        # The standalone target has no file opener or datum reader yet.
+        # Exercise the actual runtime types and delivery through guard directly.
+        runtime = prelude({"isread": PROCEDURES["read-error?"],
+                           "isfile": PROCEDURES["file-error?"]})
+        self.assertEqual(self.node("\n".join(runtime) + """
+            const classify = obj => $control.invoke($control.GUARD,
+                (k,e) => new $bounce(k, [[$isread(e),$isfile(e)]]),
+                k => new $bounce($control.RAISE, [k,obj]));
+            const objects = [new $readerror("x"), new $fileerror("x"),
+                new $control.SchemeError("x"), new SyntaxError("x"),
+                {name:"FileError",code:"ENOENT"}];
+            console.log(JSON.stringify(objects.map(classify)));
+        """), "[[true,false],[false,true],[false,false],[false,false],[false,false]]")
+
+    def test_selective_numeric_and_condition_helpers(self):
+        for source in ("(+ 1 2)", "(error-object? 1)", '(string->number "1/3")'):
+            module = compile_javascript(source)
+            for unused in ("$rationalize", "$readerror", "$fileerror"):
+                self.assertNotIn(unused, module)
+        direct = compile_javascript("(rationalize 3/10 1/10)")
+        self.assertIn("$rationalize", direct)
+        for unused in ("$control", "$readerror", "$fileerror", "$parsenumber", "$formatnumber"):
+            self.assertNotIn(unused, direct)
+        self.assertNotIn("$fileerror", compile_javascript("(read-error? 0)"))
+        self.assertNotIn("$readerror", compile_javascript("(file-error? 0)"))
 
     def test_selective_port_helpers(self):
         for source in ("(+ 21 21)", "(call/cc (lambda (k) (k 42)))"):

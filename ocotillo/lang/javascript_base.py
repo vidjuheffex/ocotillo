@@ -4,7 +4,7 @@ from ocotillo.lang.javascript_numeric_syntax import FORMAT_NUMBER, PARSE_NUMBER,
 
 # These operations can create or inspect exact fractions and complex numbers.
 # Select wide arithmetic across the program, including imported libraries.
-WIDE = frozenset(("number->string", "string->number", "assv", "memv"))
+WIDE = frozenset(("number->string", "string->number", "assv", "memv", "rationalize"))
 
 HELPERS = {
     "radix": RADIX,

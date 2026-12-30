@@ -9,13 +9,14 @@ from ocotillo.lang.javascript_fetch import FETCH
 from ocotillo.lang.javascript_features import FEATURES
 from ocotillo.lang.javascript_ffi import FFI
 from ocotillo.lang.javascript_futures import FUTURES, PROMISES
-from ocotillo.lang.javascript_numbers import EQUAL, NUMBERS, NUMERIC
+from ocotillo.lang.javascript_numbers import EQUAL, NUMBERS, NUMERIC, RATIONALIZE
 
 # Fixed unary is the most common primitive signature. None means no upper bound.
 _ARITY = {
     **dict.fromkeys(("vector-map", "vector-for-each", "string-map", "string-for-each"), (2, None)),
     **dict.fromkeys(("member", "assoc"), (2, 3)),
     "features": (0, 0),
+    "rationalize": (2, 2),
     **javascript_base.ARITY,
     **javascript_ports.ARITY,
     "bytevector": (0, None),
@@ -76,6 +77,11 @@ HELPERS = {
     "ffi": FFI,
     "equal": EQUAL,
     "control": CONTROL,
+    "rationalize": RATIONALIZE,
+    # Private condition types, distinct from host errors or ordinary
+    # Scheme errors with similar messages. Link only the requested types.
+    "readerror": "class extends $control.SchemeError {}",
+    "fileerror": "class extends $control.SchemeError {}",
     "futures": FUTURES,
     "fetch": FETCH,
     "promises": PROMISES,
@@ -247,6 +253,9 @@ PROCEDURES = {
     "features": "()=>$list(" + json.dumps(FEATURES) + ".map(Symbol.for))",
     **javascript_base.PROCEDURES,
     **javascript_ports.PROCEDURES,
+    "rationalize": "$rationalize",
+    "read-error?": "x=>x instanceof $readerror",
+    "file-error?": "x=>x instanceof $fileerror",
 }
 
 

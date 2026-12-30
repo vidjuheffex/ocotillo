@@ -20,6 +20,7 @@ try {
         ["counter", []],
         ["conversions", []],
         ["ports", []],
+        ["rationalize", []],
         ["ffi-dom", ["click-count", "disconnect"]],
         ["future-dom", ["wait-for-result", "manual-rejected?", "load-json"]],
     ]) {
@@ -68,6 +69,9 @@ try {
     const text = await page.evaluate(async () => String((await import("/ports.mjs")).default));
     assert.equal(text, "🌵 Ocotillo");
     console.log("Scheme string and bytevector ports passed in Chromium");
+    const approximation = await page.evaluate(async () => String((await import("/rationalize.mjs")).default));
+    assert.equal(approximation, "1/3 domain");
+    console.log("Scheme rationalize and condition predicates passed in Chromium");
     const label = await page.evaluate(async () => String((await import("/conversions.mjs")).default));
     assert.equal(label, "Count: 9007199254740993");
     console.log("Scheme counter and shared number conversions passed in Chromium");

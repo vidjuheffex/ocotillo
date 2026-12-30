@@ -515,13 +515,21 @@ def inexact(value):
 def _simplest_between(low, high):
     """Simplest rational in the closed interval [low, high], with 0 <= low."""
 
-    floor = math.floor(low)
-    if floor == low:
-        return Fraction(floor)
-    if floor < math.floor(high):
-        return Fraction(floor + 1)
-    rest = _simplest_between(1 / (high - floor), 1 / (low - floor))
-    return floor + 1 / rest
+    if low == high:
+        return low
+    # The shared continued-fraction prefix maps the remaining solution t
+    # to (a*t + b)/(c*t + d). Accumulate it without a Python recursion limit.
+    a, b, c, d = 1, 0, 0, 1
+    ln, ld = low.numerator, low.denominator
+    hn, hd = high.numerator, high.denominator
+    while True:
+        k, rem = divmod(ln, ld)
+        if not rem or (k + 1) * hd <= hn:
+            t = k if not rem else k + 1
+            return Fraction(a * t + b, c * t + d)
+        # Removing k and reciprocating reverses the two endpoints.
+        ln, ld, hn, hd = hd, hn - k * hd, ld, rem
+        a, b, c, d = a * k + b, a, c * k + d, c
 
 
 def rationalize(x, y):
@@ -530,13 +538,15 @@ def rationalize(x, y):
     check_real(x, "rationalize")
     check_real(y, "rationalize")
     inexact_result = isinstance(x, float) or isinstance(y, float)
-    if inexact_result and (math.isnan(x) or math.isnan(y)):
+    # math.isnan would first coerce a possibly unbounded exact operand to float.
+    if (isinstance(x, float) and math.isnan(x)) or (isinstance(y, float) and math.isnan(y)):
         return math.nan
     if isinstance(y, float) and math.isinf(y):
         return math.nan if isinstance(x, float) and math.isinf(x) else 0.0
     if isinstance(x, float) and math.isinf(x):
         return x
-    low, high = Fraction(x) - abs(Fraction(y)), Fraction(x) + abs(Fraction(y))
+    center, radius = Fraction(x), abs(Fraction(y))
+    low, high = center - radius, center + radius
     if low <= 0 <= high:
         result = Fraction(0)
     elif high < 0:
@@ -544,7 +554,10 @@ def rationalize(x, y):
     else:
         result = _simplest_between(low, high)
     if inexact_result:
-        return float(result)
+        try:
+            return float(result)
+        except OverflowError:
+            return -math.inf if result < 0 else math.inf
     return result.numerator if result.denominator == 1 else result
 
 
