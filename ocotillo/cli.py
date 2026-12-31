@@ -103,7 +103,17 @@ def build(entries, output, *, library_path=(), build_dir=None, target="python", 
     return libraries.build(entries, output)
 
 
+def _failure(error, filename=None):
+    """Print a single Scheme diagnostic after the command has unwound."""
+    from ocotillo.cli_errors import diagnostic
+
+    print(diagnostic(error, filename), file=sys.stderr)
+    return 1
+
+
 def _shared_options(parser):
+    parser.add_argument("--traceback", action="store_true",
+                        help="show the full Python traceback for uncaught errors")
     parser.add_argument(
         "--library-path", action="append", type=Path, default=[], metavar="DIR",
         help="look for libraries in DIR before the program's own directories (repeatable)",
@@ -170,6 +180,8 @@ def _main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.file is None:
+            if args.traceback:
+                parser.error("--traceback requires a program")
             if args.profile or args.profile_compile or args.profile_memory:
                 parser.error("profiling requires a program")
             if args.source_libraries:
@@ -194,6 +206,10 @@ def _main(argv=None):
                     source_libraries=args.source_libraries)
     except libraries.Error as error:
         parser.error(str(error))
+    except Exception as error:
+        if args.traceback or args.file is None:
+            raise
+        return _failure(error, args.file)
     return 0
 
 
@@ -220,21 +236,22 @@ def _build(argv):
     for entry in args.entries:
         if not entry.is_file():
             parser.error(f"can't open {entry}")
-    if args.target == "javascript":
-        from ocotillo.javascript import JavaScriptCompileError
+    if args.target != "javascript" and args.export:
+        parser.error("--export is only supported for JavaScript builds")
+    try:
+        build(args.entries, args.output, library_path=args.library_path, build_dir=args.build_dir,
+              target=args.target, exports=args.export)
+    except libraries.Error as error:
+        parser.error(str(error))
+    except Exception as error:
+        if args.traceback:
+            raise
+        if args.target == "javascript":
+            from ocotillo.javascript import JavaScriptCompileError
 
-        try:
-            build(args.entries, args.output, library_path=args.library_path, build_dir=args.build_dir,
-                  target=args.target, exports=args.export)
-        except (JavaScriptCompileError, OSError) as error:
-            parser.error(str(error))
-    else:
-        if args.export:
-            parser.error("--export is only supported for JavaScript builds")
-        try:
-            build(args.entries, args.output, library_path=args.library_path, build_dir=args.build_dir)
-        except libraries.Error as error:
-            parser.error(str(error))
+            if isinstance(error, (JavaScriptCompileError, OSError)):
+                parser.error(str(error))
+        return _failure(error)
     return 0
 
 

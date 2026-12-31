@@ -9,6 +9,11 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Changed
+
+- Show uncaught command-line errors with Scheme source locations and irritants.
+  Use `--traceback` to see the underlying Python traceback.
+
 ## [0.17.2] - 2026-12-31
 
 ### Fixed

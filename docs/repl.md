@@ -23,8 +23,19 @@ For debugging with Emacs/Dape or another DAP client, see the
 `ocotillo FILE` runs the top-level forms of a file in order. What follows
 the file's name is the program's own command line, so `(command-line)` there
 is `("main.scm" "--level" "forest")`. The status of the command is the one
-the program gives `exit`, or 1 after an error that nothing handled, which
-prints a traceback.
+the program gives `exit`, or 1 after an uncaught error. Ctrl+C lets cleanup
+handlers run and exits quietly with status 130.
+
+Errors go to standard error. Ocotillo shows Scheme irritants in written form
+and up to 20 available Scheme frames, innermost first. A cached procedure
+can show its definition line instead of the failing expression. Use
+`--source-libraries` for more precise library locations. Tail calls and
+continuations can leave no frame to display. Python exceptions from interop
+retain their exception type and message.
+
+For the full Python traceback, run `ocotillo --traceback main.scm` or
+`ocotillo build --traceback main.scm -o build`. Put the option before the
+program filename when running a script.
 
 The program is Python's `__main__` module. It can import the Python modules
 beside it as well as the Scheme libraries.

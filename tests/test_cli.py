@@ -203,18 +203,95 @@ class CommandTests(unittest.TestCase):
               (lambda () (stop) (display "unreachable"))
               (lambda () (display "cleanup")))
         """)
-        for options in ((), ("--source-libraries",)):
+        for options in ((), ("--source-libraries",), ("--traceback",)):
             with self.subTest(options=options):
                 result = self.ocotillo(*options, program, "--dev")
                 self.assertEqual(result.returncode, 130, result.stderr)
                 self.assertEqual(result.stdout, "start cleanup")
                 self.assertEqual(result.stderr, "")
 
+    def test_scheme_diagnostic_from_included_library(self):
+        self.write("project/lib/assets.sld", """(define-library (assets)
+          (import (scheme base))
+          (export load-texture)
+          (include "texture.scm"))""")
+        self.write("project/lib/texture.scm", """(define (load-texture path)
+          (error "missing texture" path '(size #f)))""")
+        program = self.write("project/app/main.scm", """(import (scheme base) (assets))
+(define (load-image path) (load-texture path))
+(load-image "missing.png")""")
+        for options, line in (((), 2), ((), 1), (("--source-libraries",), 2)):
+            with self.subTest(options=options, line=line):
+                result = self.ocotillo(*options, program)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertEqual(result.stderr, (
+                    'Error: missing texture "missing.png" (size #f)\n\n'
+                    f'  at load-texture (project/lib/texture.scm:{line})\n'
+                    '  at load-image (project/app/main.scm:2)\n'
+                    '  at project/app/main.scm:3\n'
+                ).replace("/", os.sep))
+
+    def test_python_interop_diagnostic(self):
+        self.write("project/app/beside.py", """
+def read(path):
+    raise FileNotFoundError(2, "No such file or directory", path)
+""")
+        program = self.write("project/app/main.scm", """(import (scheme base) (only beside read))
+(define (load-image path) (read path))
+(load-image "example.png")""")
+        result = self.ocotillo(program)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr.count("FileNotFoundError"), 1)
+        self.assertIn("No such file or directory: 'example.png'", result.stderr)
+        self.assertIn("at load-image (", result.stderr)
+        self.assertNotIn("beside.py", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+        traced = self.ocotillo("--traceback", program)
+        self.assertEqual(traced.returncode, 1)
+        self.assertIn("beside.py", traced.stderr)
+        self.assertIn("Traceback", traced.stderr)
+        self.assertEqual(traced.stderr.count("FileNotFoundError:"), 1)
+
+    def test_read_and_expansion_diagnostics(self):
+        for form, message in (("(", "end of file"), ("(if)", "if requires")):
+            program = self.write("broken.scm", "(import (scheme base))\n" + form)
+            for args in ((program,), ("build", program, "-o", self.root / "dist")):
+                with self.subTest(form=form, args=args):
+                    result = self.ocotillo(*args)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn("Syntax error:", result.stderr)
+                    self.assertIn(message, result.stderr)
+                    self.assertIn("at broken.scm:2", result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+
+    def test_diagnostic_without_location(self):
+        from ocotillo.cli_errors import diagnostic
+        from ocotillo.runtime.control_runtime import SchemeRaise
+
+        self.assertEqual(diagnostic(SchemeRaise([True, False])), "Uncaught exception: #(#t #f)")
+
+    def test_internal_failure_identifies_diagnostic_option(self):
+        from ocotillo.cli_errors import diagnostic
+
+        try:
+            exec("raise AssertionError('bad node')", {"__name__": "ocotillo.lang.emit"})
+        except AssertionError as error:
+            message = diagnostic(error)
+        self.assertIn("Internal Ocotillo error: AssertionError: bad node", message)
+        self.assertIn("--traceback", message)
+
     def test_an_error_in_the_program_is_reported(self):
         program = self.write("broken.scm", '(import (scheme base))\n(car "x")\n')
         result = self.ocotillo(program)
         self.assertEqual(result.returncode, 1)
+        self.assertIn("car expected a pair", result.stderr)
+        self.assertIn("at broken.scm:2", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        result = self.ocotillo("--traceback", program)
+        self.assertEqual(result.returncode, 1)
         self.assertIn("Traceback", result.stderr)
+        self.assertIn("pairs.py", result.stderr)
         self.assertIn(f'File "{program}", line 2', result.stderr)
 
     def test_what_cannot_be_run(self):
