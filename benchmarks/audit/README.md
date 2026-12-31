@@ -273,3 +273,10 @@ the top five on a cache hit. After 2,000 reloads, fixed symbol names left
 139,064 traced bytes and seven generated helpers. Unique spellings added
 2,000 symbols, leaving 2,072,217 traced bytes and nine helpers. These
 synthetic edits do not establish an application leak.
+
+A separate ten-round comparison on CPython 3.14 with the generated-location
+optimization changed mixed compilation from 34.81 to 28.09 ms (−19%).
+Cold CLI medians were 133.05 and 131.94 ms. Warm medians were 92.98 and
+88.06 ms, but the warm result reversed in another run under load.
+Treat the improvement as specific to compilation. All seven execution
+medians were within 1.2% of the baseline.

@@ -1,11 +1,34 @@
 """Source-preserving compilation of included forms, without a debugger."""
 
+import ast
+import copy
 import traceback
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from ocotillo.lang.module import Compiler
+from ocotillo.lang.emit import NO_COLUMN
+from ocotillo.lang.module import Compiler, _locate_generated
+
+
+class GeneratedLocationTests(unittest.TestCase):
+    def test_inherited_and_overridden_lines(self):
+        inner = ast.Call(ast.Name("f", ast.Load()), [ast.Constant(1)], [])
+        inner.lineno = inner.end_lineno = 17
+        inner.col_offset = inner.end_col_offset = NO_COLUMN
+        tree = ast.Module([
+            ast.If(ast.Name("condition", ast.Load()), [ast.Expr(inner)], [ast.Pass()]),
+            ast.Expr(ast.Constant(42)),
+        ], [])
+        expected = copy.deepcopy(tree)
+        for statement in expected.body:
+            statement.lineno = statement.end_lineno = 9
+            statement.col_offset = statement.end_col_offset = NO_COLUMN
+        ast.fix_missing_locations(expected)
+        _locate_generated(tree, 9)
+        self.assertEqual(ast.dump(tree, include_attributes=True),
+                         ast.dump(expected, include_attributes=True))
+        compile(tree, "<generated>", "exec")
 
 
 class IncludedSourcesTests(unittest.TestCase):

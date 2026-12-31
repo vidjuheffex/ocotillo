@@ -818,13 +818,35 @@ def _execute(units, env):
     return "\n\n".join(python) + "\n" if python else ""
 
 
-def _code(tree, filename, mode, line):
-    """Compile a syntax tree. A node without a source line of its own gets `line`."""
-    for node in [tree.body] if mode == "eval" else tree.body:
-        if not hasattr(node, "lineno"):
+def _locate_generated(node, line):
+    """Propagate emitter locations without walking scalar fields and load contexts.
+
+    Unlike arbitrary Python syntax, emitted nodes have either no location or
+    a complete single-line span with NO_COLUMN. An included form can override
+    the line inherited from its parent.
+    """
+    kind = type(node)
+    if node._attributes:
+        if hasattr(node, "lineno"):
+            line = node.lineno
+        else:
             node.lineno = node.end_lineno = line
             node.col_offset = node.end_col_offset = NO_COLUMN
-    ast.fix_missing_locations(tree)
+    if kind is ast.Name or kind is ast.Constant:
+        return
+    for field in node._fields:
+        child = getattr(node, field, None)
+        if type(child) is list:
+            for item in child:
+                if isinstance(item, ast.AST):
+                    _locate_generated(item, line)
+        elif isinstance(child, ast.AST) and child._fields:
+            _locate_generated(child, line)
+
+
+def _code(tree, filename, mode, line):
+    """Compile a syntax tree. A node without a source line of its own gets `line`."""
+    _locate_generated(tree, line)
     return compile(tree, filename, mode)
 
 
