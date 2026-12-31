@@ -116,6 +116,14 @@ def _shared_options(parser):
 
 
 def main(argv=None):
+    """Translate Ctrl+C to the shell exit status after command cleanup."""
+    try:
+        return _main(argv)
+    except KeyboardInterrupt:
+        return 130
+
+
+def _main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     if argv[:1] == ["docs"]:
         from ocotillo.documentation import main as docs_main

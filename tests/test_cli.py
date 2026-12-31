@@ -187,10 +187,34 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn("requires a program", result.stderr)
 
+    def test_interrupt_during_compilation(self):
+        # The compiler imports beside while expanding the import declaration.
+        self.write("project/app/beside.py", "import _thread\n_thread.interrupt_main()\n")
+        result = self.ocotillo(self.program)
+        self.assertEqual(result.returncode, 130, result.stderr)
+        self.assertEqual(result.stderr, "")
+
+    def test_interrupt_unwinds_before_cli_exit(self):
+        self.write("project/app/interrupt.py", "from _thread import interrupt_main as stop\n")
+        program = self.write("project/app/run.scm", """
+            (import (scheme base) (scheme write) (only interrupt stop))
+            (dynamic-wind
+              (lambda () (display "start "))
+              (lambda () (stop) (display "unreachable"))
+              (lambda () (display "cleanup")))
+        """)
+        for options in ((), ("--source-libraries",)):
+            with self.subTest(options=options):
+                result = self.ocotillo(*options, program, "--dev")
+                self.assertEqual(result.returncode, 130, result.stderr)
+                self.assertEqual(result.stdout, "start cleanup")
+                self.assertEqual(result.stderr, "")
+
     def test_an_error_in_the_program_is_reported(self):
         program = self.write("broken.scm", '(import (scheme base))\n(car "x")\n')
         result = self.ocotillo(program)
         self.assertEqual(result.returncode, 1)
+        self.assertIn("Traceback", result.stderr)
         self.assertIn(f'File "{program}", line 2', result.stderr)
 
     def test_what_cannot_be_run(self):

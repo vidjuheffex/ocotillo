@@ -9,6 +9,11 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Fixed
+
+- Exit quietly with status 130 when Ctrl+C interrupts compilation or execution
+  at the command line.
+
 ## [0.17.1] - 2026-12-31
 
 ### Changed
