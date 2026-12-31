@@ -744,12 +744,22 @@ def _part(text):
 class _Loader:
     def __init__(self, library):
         self.library = library
+        self.locations = {}
 
     def create_module(self, spec):
         return None
 
     def exec_module(self, module):
         _load(module, self.library)
+
+
+def cached_location(frame):
+    """Find the Scheme definition behind a cached library frame, if known."""
+    loader = frame.f_globals.get("__loader__")
+    if not isinstance(loader, _Loader):
+        return None
+    outer = frame.f_code.co_qualname.split(".<locals>.", 1)[0]
+    return loader.locations.get(outer, (loader.library.path, None))
 
 
 def _module_spec(library, configuration=None):
@@ -879,6 +889,9 @@ def _load(module, library):
                     keys[name] = _compile(module, library, file)
                     return
         key, output, record = cached
+        # Keep the validated source map with the code even if another process
+        # replaces the cache before an exception reaches the CLI.
+        module.__spec__.loader.locations = record.locations
         _run(module, file, output if registry else None, locations=record.locations)
         keys[name] = key
         if registry is not None:
