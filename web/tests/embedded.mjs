@@ -29,6 +29,11 @@ with TemporaryDirectory() as root:
     assert panel["title"] == "A" and panel.dependencies() == (lib.resolve(),)
     lib.write_text(source.replace('"A"', '"B"'))
     assert panel.reload() and panel["title"] == "B"
+    panel.eval("(import (scheme base) (ocotillo reload)) (define (current-title) title)")
+    saved = panel["current-title"]
+    panel["edited"] = source.replace('"A"', '"C"')
+    panel.eval("(reload-library-from-string! '(title) edited)")
+    assert saved() == "C" and lib.read_text() == source.replace('"A"', '"B"')
 session = Session()
 session.eval("(import (scheme base) (ocotillo workers) (ocotillo futures))")
 def run(source):

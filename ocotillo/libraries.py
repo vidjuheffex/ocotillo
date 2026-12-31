@@ -448,6 +448,13 @@ def find(spec, *, configuration=None, watch=None, portable=False):
 # Stored in Scheme module globals so a procedure keeps its imports even after
 # its Python caller drops the session or starts another one.
 REGISTRY = names.PRIVATE + "library_registry"
+CODE_TRACKER = names.PRIVATE + "reload_code_tracker"
+
+
+def track_code(env, code):
+    """Record code dependencies only in modules using in-place reload."""
+    if (track := env.get(CODE_TRACKER)) is not None:
+        track(code)
 
 
 class LibraryProcedure(partial):
@@ -952,14 +959,15 @@ def _key(module):
     return key
 
 
-def _compile(module, library, file, *, write_cache=True):
+def _compile(module, library, file, *, write_cache=True, source=None):
     # This comes first: it has to see the compiler's files before they're loaded.
-    cache = write_cache and _compiler_as_written()
+    cache = write_cache and source is None and _compiler_as_written()
     from ocotillo.lang.module import compile_library
 
     with recording() as record:
         python = compile_library(
             module, library.path, library.declaration, source_locations=not write_cache,
+            source=source,
         )
     if cache:
         # Where the cache can't be written, the library is compiled on each run.

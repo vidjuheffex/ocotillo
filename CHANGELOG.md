@@ -9,6 +9,13 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Recompile loaded libraries from files or strings with `(ocotillo reload)`.
+  Retained callbacks keep their lexical state and cooperative execution
+  support. Group dependent edits in a transaction with commit and rollback
+  hooks. Later reloads reclaim unused generated helpers.
+
 ## [0.16.6] - 2026-12-29
 
 ### Added

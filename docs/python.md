@@ -431,3 +431,75 @@ To reload a Scheme library already imported into Python, call
 `importlib.reload(library_module)`. Importers of that Python module see
 its new exports. Embedded sessions keep their own library instances. Forms that use a changed
 macro need to be compiled again.
+
+### Reload libraries with retained callbacks
+
+For a host that keeps Scheme callbacks between edits, import
+`(ocotillo reload)` in the same session as the application. Load the
+libraries normally first. Between event-loop turns, after editing their
+source, evaluate a reload in dependency order.
+
+```scheme
+(import (ocotillo reload))
+(call-with-reload-transaction
+  (lambda ()
+    (reload-library! '(world animation))
+    (reload-library! '(world player))
+    (reload-library! '(world game))))
+```
+
+A single `reload-library!` has its own rollback boundary. A transaction
+returns the thunk's result. Keep the thunk synchronous and run it on the
+owner thread with other users of the session paused. The host chooses
+which libraries to reload and when to refresh application state.
+
+Old callbacks keep their compiled bodies and captured cells. Global reads
+use the same module dictionary, so an initializer calling a saved procedure
+sees new definitions already installed and previous definitions awaiting
+replacement. A suspended callback keeps values it already evaluated,
+including a callee selected before a wait. Global lookups after the wait
+see the new bindings. Store snapshots in a separate state library. After success,
+removed definitions and macros disappear. Reload consumers of changed
+macros, re-exports or interfaces as well. Existing compiled code keeps its
+macro expansions and optimizations. An explicit import set that requires
+a removed export can prevent the reload.
+
+If compilation or initialization raises, Ocotillo restores module bindings,
+imports and compiler records. Mutations inside captured cells or shared
+objects, I/O and scheduled work survive rollback. Capture application state
+in the coordinator and register thunks for the actions the host controls.
+
+```scheme
+(call-with-reload-transaction
+  (lambda ()
+    (let ((snapshot (save-scene)))
+      (reload-on-rollback! (lambda () (restore-scene! snapshot)))
+      (reload-on-commit! (lambda () (refresh-scene!)))
+      (reload-library-from-string! '(world game) edited-source))))
+```
+
+Both kinds of hooks run synchronously in reverse registration order after
+the transaction closes. Rollback hooks see the restored bindings. Commit
+hooks see the published revision. If a hook raises, remaining hooks still
+run and the error propagates. A commit hook error leaves the revision in
+place. Register hooks inside a transaction and keep their dependencies in
+the coordinator or an unchanged library.
+
+`reload-library-from-string!` takes a complete library declaration. It
+uses the loaded library's filename for diagnostics and relative includes
+and leaves the source file and compiled cache untouched. This works in
+Pyodide with a project library loaded from the virtual filesystem. A
+subsequent `reload-library!` reads the file again.
+
+Successful reloads reclaim tracked literals, factory aliases, and scheduler
+guards once no live compiled code needs them. Collection can lag until a
+later reload and a Python garbage collection cycle. Ocotillo conservatively
+keeps helpers present before tracking began and names that macros or
+library bindings can reach indirectly.
+
+Python hosts can use `ocotillo.runtime.reload.missing_bindings(callback)`
+to list unresolved global reads, including those in a cached cooperative
+entry. This check includes untaken branches and excludes indirect callees.
+`ocotillo.runtime.reload.runtime_bindings(module)` returns the generated
+names Ocotillo conservatively retains. Applications can leave all binding
+management to the reload procedures.

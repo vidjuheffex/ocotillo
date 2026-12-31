@@ -149,3 +149,11 @@ For additional library-specific behavior, see the corresponding
 [Python interoperability](python.md) explains host data representations and
 extensions. [Fetch, Futures & Executors](fetch-futures.md) covers networking and concurrency,
 including browser restrictions.
+
+## In-place library reload
+
+`(ocotillo reload)` supports already loaded project source libraries on
+Python, including in-memory edits under Pyodide. Bundled and prebuilt-only libraries are excluded.
+A retained procedure that still reads a deleted global can fail. Reload
+dependent code when changing interfaces. See the [host guide](python.md#reload-libraries-with-retained-callbacks)
+for transaction and callback semantics.

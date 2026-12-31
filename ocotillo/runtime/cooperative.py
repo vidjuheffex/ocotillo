@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from types import BuiltinFunctionType, CellType, CodeType, FunctionType
 from weakref import ref
 
+from ocotillo import libraries
 from ocotillo.runtime import base_runtime, booleans, pairs
 from ocotillo.runtime import control_runtime as control
 from ocotillo.runtime.notifications import ReadyCallbacks
@@ -84,6 +85,7 @@ def _entry_code(direct, group, path, env):
         from ocotillo.lang.cooperative import lower
 
         group[0] = lower(group[0], direct.co_filename, lambda name: _specialize(env, name))
+        libraries.track_code(env, group[0])
     alternate = group[0]
     for index in path:
         alternate = tuple(_children(alternate))[index]
@@ -102,6 +104,7 @@ def _entry_code(direct, group, path, env):
     if next(children, None) is not None:
         raise RuntimeError("inconsistent nested procedures")
     code = alternate.replace(co_consts=tuple(constants))
+    libraries.track_code(env, code)
     reference, _, _, leaf = _entries[id(direct)]
     _entries[id(direct)] = reference, code, None, leaf
     return code

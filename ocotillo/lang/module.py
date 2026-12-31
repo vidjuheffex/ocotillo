@@ -665,6 +665,7 @@ class Compiler:
         except BaseException:
             emitter.discard()
             raise
+        libraries.track_code(self.env, code)
         exec(code, self.env)
 
     def _value(self, node, filename, *, tail=False):
@@ -672,7 +673,9 @@ class Compiler:
         statements, expression = self._evaluation_emitter.expression(node, tail=tail)
         # The definitions the expression needs: its constants and procedures.
         self._run(statements, filename, self._evaluation_emitter)
-        return eval(_code(ast.Expression(expression), filename, "eval", 1), self.env)
+        code = _code(ast.Expression(expression), filename, "eval", 1)
+        libraries.track_code(self.env, code)
+        return eval(code, self.env)
 
     def units(self, source, filename=None, mode="exec", name=None):
         """Yield each top-level form compiled. The caller runs one before the next.
@@ -709,6 +712,7 @@ class Compiler:
         except BaseException:
             emitter.discard()
             raise
+        libraries.track_code(self.env, code)
         return Unit(tree, code), value
 
     def _compile(self, forms, reader, mode="exec", name=None):
@@ -860,7 +864,7 @@ def evaluate_scheme_file(path, env):
     Compiler(env).execute(source_text(path), str(path))
 
 
-def compile_library(module, path, declaration=None, *, source_locations=False):
+def compile_library(module, path, declaration=None, *, source_locations=False, source=None):
     """Compile a library's source in `module`'s namespace. Returns the Python it makes.
 
     While it's compiled, the module's `__file__` is the source, which
@@ -872,7 +876,11 @@ def compile_library(module, path, declaration=None, *, source_locations=False):
     compiler = Compiler(
         env, filename=str(path), qualname=module.__name__, source_locations=source_locations,
     )
-    reader = SourceReader(source_text(path), str(path))
+    if source is None:
+        source = source_text(path)
+    else:
+        libraries.note_source(path, source)
+    reader = SourceReader(source, str(path))
     forms = list(reader)
     if declaration is not None:
         declared = None
