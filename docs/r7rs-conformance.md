@@ -5,7 +5,6 @@ Scope is the default persistent Python implementation of the
 The [JavaScript target](javascript-experiment.md) supports a subset. The
 [parity suite](../tests/test_cps_parity.py) runs the same programs against
 independent expected results wherever both targets implement the operations.
-The explicit escape-only switch deliberately restricts continuations.
 
 **How to read the tables.** A test name points to executable evidence in
 [tests](../tests/). Each example exercises part of a requirement. Green tests

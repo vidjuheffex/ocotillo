@@ -9,6 +9,16 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Changed
+
+- Reduce compilation overhead when assigning Scheme source lines to generated Python.
+
+### Removed
+
+- **Breaking change.** Remove `--escape-only` and the Python `persistent`
+  keyword. All public entry points use selective continuation compilation.
+  See the [migration guide](docs/compatibility.md#migrating-from-escape-only-execution).
+
 ## [0.16.9] - 2026-12-31
 
 ### Added

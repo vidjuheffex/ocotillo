@@ -33,7 +33,7 @@ class NumericRuntimeTests(unittest.TestCase):
             for name, expr in (("binary", f"({op} x 1)"), ("reverse", f"({op} 1 x)"),
                                ("higher", f"(apply {op} (list x 1))")):
                 with self.subTest(op=op, expr=expr):
-                    compiler.run(f"(define ({name} x) {expr})", persistent=False)
+                    compiler._run_direct(f"(define ({name} x) {expr})")
                     with self.assertRaises(TypeError):
                         compiler.env[name](x)
                     env, selected = compile_module(f"""
@@ -70,7 +70,8 @@ class NumericRuntimeTests(unittest.TestCase):
         for persistent in (False, True):
             compiler = Compiler()
             compiler.bootstrap()
-            compiler.run("""
+            run = compiler.run if persistent else compiler._run_direct
+            run("""
                 (define (square-plus x y)
                   (let loop ((n 2) (z y))
                     (if (= n 0) z (loop (- n 1) (+ (* x x) z)))))
@@ -78,7 +79,7 @@ class NumericRuntimeTests(unittest.TestCase):
                   (let loop ((n 2))
                     (if (= n 0) #t
                         (if (< (+ (* x x) (* y y)) 4.0) (loop (- n 1)) #f))))
-            """, persistent=persistent)
+            """)
             square = compiler.env["square__plus"]
             inside = compiler.env["inside_Zq_"]
             self.assertTrue(inside(1, 0.5))

@@ -11,9 +11,10 @@ def measure(source, emit, selective):
     compiler.bootstrap()
     start = process_time_ns()
     if emit:
-        compiler.run(source, "<bench>", persistent=selective)
+        run = compiler.run if selective else compiler._run_direct
     else:
-        compiler.evaluate_source(source, "<bench>", persistent=selective)
+        run = compiler.evaluate_source if selective else compiler._evaluate_direct
+    run(source, "<bench>")
     elapsed = process_time_ns() - start
     assert callable(compiler.env["run"])
     return elapsed / 1e6

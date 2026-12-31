@@ -43,7 +43,6 @@ class SchemeREPL(InteractiveConsole):
         filename: str = DEFAULT_FILENAME,
         *,
         show_python: bool = False, show_ir: bool = False, show_cps: bool = False,
-        persistent: bool = True,
     ) -> None:
         env = {} if locals is None else locals
         super().__init__(env, filename)
@@ -52,7 +51,6 @@ class SchemeREPL(InteractiveConsole):
         self.show_python = show_python
         self.show_ir = show_ir
         self.show_cps = show_cps
-        self.persistent = persistent
 
     def runsource(
         self, source: str, filename: str = "<input>", symbol: str = "single"
@@ -78,7 +76,7 @@ class SchemeREPL(InteractiveConsole):
         # inside a datum here is retried with another line. The same error
         # later comes from the program, from `read` or an included file.
         try:
-            selective = self.persistent and symbol == "single"
+            selective = symbol == "single"
             if selective:
                 reader = SourceReader(source, filename)
                 forms = list(reader)
@@ -159,7 +157,6 @@ def create_console(
     *,
     import_base: bool = True,
     show_python: bool = False, show_ir: bool = False, show_cps: bool = False,
-    persistent: bool = True,
 ) -> SchemeREPL:
     """Create an interactive console."""
     if locals is None:
@@ -167,7 +164,7 @@ def create_console(
 
     locals["__file__"] = DEFAULT_FILENAME
     console = SchemeREPL(locals=locals, filename=DEFAULT_FILENAME, show_python=show_python,
-                         show_ir=show_ir, show_cps=show_cps, persistent=persistent)
+                         show_ir=show_ir, show_cps=show_cps)
     console.compiler.bootstrap(import_base=import_base)
     return console
 
@@ -184,7 +181,6 @@ def interact(
     build_dir: Path | str | None = None,
     import_base: bool = True,
     show_python: bool = False, show_ir: bool = False, show_cps: bool = False,
-    persistent: bool = True,
     library_path=(),
 ) -> None:
     """Start the interactive Scheme REPL in the project around the working directory."""
@@ -192,7 +188,7 @@ def interact(
     # The working directory is to the REPL what a program's directory is to it.
     libraries.discover(library_path=[*library_path, Path.cwd()], build_dir=build_dir)
     console = create_console(locals, import_base=import_base, show_python=show_python,
-                             show_ir=show_ir, show_cps=show_cps, persistent=persistent)
+                             show_ir=show_ir, show_cps=show_cps)
     base_status = "(scheme base) imported" if import_base else "no libraries imported"
     banner = (
         f"Ocotillo {__version__} REPL on {_python_version()}\n{base_status}; build cache: {libraries.build_dir()}\nCtrl-D exits."

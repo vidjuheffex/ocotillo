@@ -1016,7 +1016,7 @@ def evaluate_program(source, *, filename="<shared-cps>", library_path=()):
     compiler = Compiler()
     if _implicit_base(source):
         compiler.bootstrap()
-    return compiler.evaluate_source(source, filename, persistent=True, library_path=library_path)
+    return compiler.evaluate_source(source, filename, library_path=library_path)
 
 
 def compile_module(source, *, regions=True, compact=True, loops=True, outer=True,

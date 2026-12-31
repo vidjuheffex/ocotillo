@@ -17,14 +17,10 @@ fi
 export HOME="$root/home" XDG_CACHE_HOME="$root/home/cache"
 export PYTHONPATH="$repo:$root/bamboo/src:$root/deps" PYTHONDONTWRITEBYTECODE=1
 cd "$root/game"
-for mode in default escape; do
-    set --
-    if [ "$mode" = escape ]; then set -- --escape-only; fi
-    for name in dispatch mesh; do
-        file="$repo/benchmarks/audit/mesh.scm"
-        if [ "$name" = dispatch ]; then file="$root/bamboo/benchmarks/dispatch.scm"; fi
-        "$python" -m ocotillo "$@" --library-path "$root/bamboo/src/ocotillo_bamboo/scheme" \
-            --library-path "$root/game/src" --build-dir "$root/game/.scheme-build" "$file" \
-            > "$out/$prefix$name-$mode.txt"
-    done
+for name in dispatch mesh; do
+    file="$repo/benchmarks/audit/mesh.scm"
+    if [ "$name" = dispatch ]; then file="$root/bamboo/benchmarks/dispatch.scm"; fi
+    "$python" -m ocotillo --library-path "$root/bamboo/src/ocotillo_bamboo/scheme" \
+        --library-path "$root/game/src" --build-dir "$root/game/.scheme-build" "$file" \
+        > "$out/$prefix$name-default.txt"
 done

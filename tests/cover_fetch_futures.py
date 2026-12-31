@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import coverage
 
@@ -40,16 +41,15 @@ def main():
             include=[str(path) for path in compiled + runtime_files],
         )
         with cov.collect():
-            result = test.run_suites(
-                [
-                    test.TEST_DIR / "test_futures.scm",
-                    test.TEST_DIR / "test_executors.scm",
-                    test.TEST_DIR / "test_ocotillo_fetch.scm",
-                ],
-                # Measure the generated files above. The default suite separately
-                # exercises the same programs with live source-library entries.
-                persistent=False,
-            )
+            # Trace generated libraries directly, outside the continuation driver.
+            with patch.object(test.Compiler, "evaluate_source", test.Compiler._run_direct):
+                result = test.run_suites(
+                    [
+                        test.TEST_DIR / "test_futures.scm",
+                        test.TEST_DIR / "test_executors.scm",
+                        test.TEST_DIR / "test_ocotillo_fetch.scm",
+                    ]
+                )
             boundary = unittest.defaultTestLoader.discover(
                 str(test.TEST_DIR), "test_fetch_transport.py"
             )

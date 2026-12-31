@@ -73,9 +73,8 @@ class TailTransfers(unittest.TestCase):
                         env = {"__name__": "replay", "sample": sample}
                         exec(compiler.run(source), env)
                     else:
-                        compiler.evaluate_source(
-                            source, "<tail>", persistent=mode != "direct"
-                        )
+                        evaluate = compiler._evaluate_direct if mode == "direct" else compiler.evaluate_source
+                        evaluate(source, "<tail>")
                         env = compiler.env
                     peaks = []
                     for n in (8, 512):
@@ -144,7 +143,7 @@ class TailTransfers(unittest.TestCase):
             c = Compiler()
 
             def evaluate(text):
-                return c.evaluate_source(text, "<repl>", persistent=persistent)
+                return (c.evaluate_source if persistent else c._evaluate_direct)(text, "<repl>")
 
             evaluate("""(import (scheme base))
                         (define (target n) n)
@@ -215,6 +214,6 @@ class TailTransfers(unittest.TestCase):
             (if (= n 0) (saved 40 2) (loop (- n 1))))))
         (call-with-values (lambda () (loop 5000)) +)
         """
-        self.assertEqual(c.evaluate_source(source, "<tail>", persistent=False), 42)
+        self.assertEqual(c._evaluate_direct(source, "<tail>"), 42)
         with self.assertRaises(ContinuationError):
             c.env["saved"](0)

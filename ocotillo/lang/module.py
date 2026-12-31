@@ -592,7 +592,7 @@ class Compiler:
         if import_base:
             self.run("(import (scheme base))", "<scheme-imports>")
 
-    def run(self, source, filename=None, *, persistent=True):
+    def run(self, source, filename=None):
         """Compile a source text, evaluating each form before compiling the next.
 
         Returns the Python it compiled to.
@@ -600,11 +600,15 @@ class Compiler:
         if filename is not None:
             self.filename = str(filename)
             self.env["__file__"] = str(filename)
-        if persistent:
-            from ocotillo.lang.cps_modules import emit_source
-            return emit_source(self, source)
+        from ocotillo.lang.cps_modules import emit_source
+        return emit_source(self, source)
+
+    def _run_direct(self, source, filename=None):
+        """Emit direct Python for compiler comparisons and coverage instrumentation."""
+        if filename is not None:
+            self.env["__file__"] = str(filename)
         with libraries.compilation_mode(False):
-            return _execute(self.units(source), self.env)
+            return _execute(self.units(source, filename), self.env)
 
     def execute(self, source, filename=None):
         """Evaluate a source text, reading each form after running the one before.
@@ -617,18 +621,19 @@ class Compiler:
         for unit in self._compile(reader, reader):
             exec(unit.code, self.env)
 
-    def evaluate_source(self, source, filename, *, persistent=True, library_path=()):
+    def evaluate_source(self, source, filename, *, library_path=()):
         """Evaluate text and return its final result.
 
-        In persistent mode, select capturing forms for CPS and compile
-        ordinary procedures directly. The first call creates the library registry.
+        Select capturing forms for CPS and compile ordinary procedures directly.
+        The first call creates the library registry.
         """
-        if persistent:
-            from ocotillo.lang import cps_modules
-            cps_modules.attach(self, filename, library_path)
-            return cps_modules.evaluate(self, source, str(filename))
-        if library_path:
-            raise ValueError("library_path requires persistent evaluation")
+        from ocotillo.lang import cps_modules
+
+        cps_modules.attach(self, filename, library_path)
+        return cps_modules.evaluate(self, source, str(filename))
+
+    def _evaluate_direct(self, source, filename):
+        """Evaluate a benchmark or test harness outside the continuation driver."""
         result = None
         with libraries.compilation_mode(False):
             for unit in self.units(source, filename, mode="eval"):

@@ -37,7 +37,13 @@ from ocotillo import Session
 session = Session()
 report = {"first_session": (time.perf_counter() - start) * 1000}
 for flag in (first, not first):
-    session = Session(persistent=flag)
+    if hasattr(session._compiler, "_evaluate_direct"):
+        session = Session(import_base=False)
+        if not flag:
+            session._compiler.evaluate_source = session._compiler._evaluate_direct
+        session.eval("(import (scheme base))")
+    else:
+        session = Session(persistent=flag)
     samples = []
     for _ in range(11):
         start = time.perf_counter()

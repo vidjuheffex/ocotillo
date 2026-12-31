@@ -30,9 +30,21 @@ def time_call(fn, expected, count=1000):
     return round(median(samples[2:]))
 
 
+def _session(persistent):
+    """Retain a direct-emitter control for comparisons with older snapshots."""
+    if persistent:
+        return Session()
+    session = Session(import_base=False)
+    if not hasattr(session._compiler, "_evaluate_direct"):
+        return Session(persistent=False)
+    session._compiler.evaluate_source = session._compiler._evaluate_direct
+    session.eval("(import (scheme base))")
+    return session
+
+
 def turns(persistent):
     """Separate the direct host call from one-shot execution and future suspension."""
-    s = Session(persistent=persistent)
+    s = _session(persistent)
     s["host"] = lambda x: x + 1
     s.eval("""(import (srfi 290) (only (ocotillo future core) make-pending-future))
         (define (leaf x) (+ x 1))
@@ -96,7 +108,7 @@ def profile(persistent):
     """Attribute exclusive CPU time to compiler stages for a mixed module."""
     source = "(define saved #f) (define (take) (call/cc (lambda (k) (set! saved k) 1)))"
     source += "".join(f"(define (f{i} x) (if (> x 1) (* x x) (+ x 1)))" for i in range(200))
-    session = Session(persistent=persistent)
+    session = _session(persistent)
     session.eval(source)
     profiler = cProfile.Profile(timer=process_time_ns, timeunit=1e-9)
     profiler.runcall(session.eval, source)

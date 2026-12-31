@@ -4,8 +4,7 @@
         (srfi 64)
         (srfi 177)
         (only (srfi 18) current-exception-handler)
-        (only weakref ref)
-        (only ocotillo.runtime.control_runtime ContinuationError))
+        (only weakref ref))
 
 ;; ---------------------------------------------------------------------------
 ;; Tail calls
@@ -380,15 +379,9 @@
               (call-with-values
                 (lambda () (call/cc (lambda (k) (k 1 2))))
                 list))
-  (if ((getattr (globals) "get") "persistent__test__mode" #f)
-      (test-equal "re-enter an exited continuation twice" 3
-        (let ((n (call/cc (lambda (k) (set! tc-saved-k k) 1))))
-          (if (< n 3) (tc-saved-k (+ n 1)) n)))
-      (test-error "re-entering an exited continuation"
-                  ContinuationError
-                  (begin
-                    (call/cc (lambda (k) (set! tc-saved-k k) 1))
-                    (tc-saved-k 2)))))
+  (test-equal "re-enter an exited continuation twice" 3
+    (let ((n (call/cc (lambda (k) (set! tc-saved-k k) 1))))
+      (if (< n 3) (tc-saved-k (+ n 1)) n))))
 
 ;; ---------------------------------------------------------------------------
 ;; values

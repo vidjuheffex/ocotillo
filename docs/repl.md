@@ -53,8 +53,7 @@ Try `ocotillo --show-cps --show-python` with these forms.
 The addition returns `100`. The compiler selects CPS because the continuation
 can escape. Invoking it later returns `142`. A call such as
 `(call/cc (lambda (k) (k 7)))` can run directly because the continuation
-stays inside the call. Only `--escape-only` explicitly requests the older
-continuation behavior. Generated snippets depend on the live REPL namespace
+stays inside the call. Generated snippets depend on the live REPL namespace
 and runtime helpers. The display omits REPL result handling and the internals
 of imported libraries.
 

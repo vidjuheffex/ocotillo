@@ -1,6 +1,6 @@
 """Semantic and routing checks for the private shared control pass.
 
-Use persistent=False for the SRFI 64 harness around already compiled entries.
+Use the direct emitter for the SRFI 64 harness around already compiled entries.
 Each assertion starts a separate call. Capturing the harness itself would
 repeat the subsequent assertions each time they invoke a saved continuation.
 """
@@ -45,7 +45,7 @@ class SharedControl(unittest.TestCase):
         from benchmarks.shared_cps.outer import workload
 
         env, _ = compile_module(workload("(= i 250)"), regions=False)
-        result = Compiler(env).evaluate_source("""
+        result = Compiler(env)._evaluate_direct("""
           (import (srfi 64))
           (test-begin "outer loop re-entry")
           (define runner (test-runner-current))
@@ -59,7 +59,7 @@ class SharedControl(unittest.TestCase):
           (test-equal 124499 (saved -1))
           (test-equal 1747 visits)
           (test-end "outer loop re-entry")
-          (test-runner-fail-count runner)""", "<outer-loop>", persistent=False)
+          (test-runner-fail-count runner)""", "<outer-loop>")
         self.assertEqual(result, 0)
 
     def test_outer_loop_distinct_sites_and_depth_fallback(self):
@@ -187,7 +187,7 @@ class SharedControl(unittest.TestCase):
             (if (= n 0)
                 (call/cc (lambda (k) (set! saved k) 1))
                 (- y (left (- n 1) (+ x 2)))))""", regions=False)
-        result = Compiler(env).evaluate_source("""
+        result = Compiler(env)._evaluate_direct("""
           (import (srfi 64))
           (test-begin "pending return operands")
           (define runner (test-runner-current))
@@ -200,7 +200,7 @@ class SharedControl(unittest.TestCase):
           (test-equal 7 visits)
           (test-equal 0 (p))
           (test-end "pending return operands")
-          (test-runner-fail-count runner)""", "<fold-loops>", persistent=False)
+          (test-runner-fail-count runner)""", "<fold-loops>")
         self.assertEqual(result, 0)
 
     def test_loop_freezes_reads_and_preserves_association(self):
@@ -344,7 +344,7 @@ class SharedControl(unittest.TestCase):
                       (call/cc (lambda (k) (set! after k) 0))
                       (mark 3))))
                 (lambda () (mark 4))))))""")
-        result = Compiler(env).evaluate_source("""
+        result = Compiler(env)._evaluate_direct("""
           (import (srfi 64))
           (test-begin "captured hooks")
           (define runner (test-runner-current))
@@ -359,7 +359,7 @@ class SharedControl(unittest.TestCase):
           ;; Re-entering the inner after first runs the outer before.
           (test-equal 1234123412341234134134 log)
           (test-end "captured hooks")
-          (test-runner-fail-count runner)""", "<hooks>", persistent=False)
+          (test-runner-fail-count runner)""", "<hooks>")
         self.assertEqual(result, 0)
 
     def test_compact_return_to_dynamic_scope(self):
@@ -460,7 +460,7 @@ class SharedControl(unittest.TestCase):
                         (lambda xs (values (p) xs))))
                     (lambda () (values 1 2)))))
               (lambda (n xs) (list n xs (p)))))""")
-        result = Compiler(env).evaluate_source("""
+        result = Compiler(env)._evaluate_direct("""
           (import (srfi 64))
           (test-begin "dynamic returns")
           (define runner (test-runner-current))
@@ -469,7 +469,7 @@ class SharedControl(unittest.TestCase):
           (test-equal '(8 (1) 2) (saved 1))
           (test-equal '(9 () 2) (saved))
           (test-end "dynamic returns")
-          (test-runner-fail-count runner)""", "<dynamic-checks>", persistent=False)
+          (test-runner-fail-count runner)""", "<dynamic-checks>")
         self.assertEqual(result, 0)
 
     def test_nested_handlers_and_guard(self):
@@ -516,7 +516,7 @@ class SharedControl(unittest.TestCase):
         self.assertEqual(resume(3), 16)
         stock = Compiler()
         stock.bootstrap()
-        stock.run(source, persistent=False)
+        stock._run_direct(source)
         self.assertEqual(stock.env["run"](), 11)
         with self.assertRaises(ContinuationError):
             stock.env["saved"](2)
@@ -564,7 +564,7 @@ class SharedControl(unittest.TestCase):
         self.assertEqual(env["other"]()(5), 5)
         stock = Compiler()
         stock.bootstrap()
-        stock.run(source, persistent=False)
+        stock._run_direct(source)
         for name in ("hot", "search", "run"):
             self.assertEqual(env[name].__code__.co_code, stock.env[name].__code__.co_code)
 
@@ -587,7 +587,7 @@ class SharedControl(unittest.TestCase):
                 (set! x (+ x n))
                 x)))""")
         check = Compiler(env)
-        result = check.evaluate_source("""
+        result = check._evaluate_direct("""
           (import (srfi 64))
           (test-begin "shared CPS")
           (define runner (test-runner-current))
@@ -595,7 +595,7 @@ class SharedControl(unittest.TestCase):
           (test-equal "first re-entry" 3 (saved 2))
           (test-equal "second re-entry" 6 (saved 3))
           (test-end "shared CPS")
-          (test-runner-fail-count runner)""", "<cps-checks>", persistent=False)
+          (test-runner-fail-count runner)""", "<cps-checks>")
         self.assertEqual(result, 0)
 
     def test_guarded_cycle_and_actual_capture(self):

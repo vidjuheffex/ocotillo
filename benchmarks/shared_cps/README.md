@@ -2,9 +2,8 @@
 
 Run `python -m benchmarks.shared_cps.compare` from the checkout. Use trusted
 source for both backends. Python scripts and the REPL use selective CPS by
-default. Pass `--escape-only` to restrict captures to their dynamic extent.
-Python callers can pass `persistent=False` to `Session`, `load`, `eval` or
-`Compiler.evaluate_source` or `Compiler.run`.
+default. The comparison uses private compiler methods to measure direct
+emission without exposing a second continuation policy to applications.
 
 ## Compilation budget
 
@@ -98,8 +97,7 @@ of definitions can use the same guarded integer specialization as the
 benchmark harness. Rebinding a member invalidates that fast path.
 
 Run `make test` for the default, including the bounded multi-shot check
-and six SRFI 225 fold re-entry groups. Run
-`uv run python -m ocotillo.test --escape-only` for the previous behavior.
+and six SRFI 225 fold re-entry groups.
 
 ## Python callbacks and cooperative tasks
 
@@ -281,7 +279,7 @@ libraries. See
 ## Public evaluator measurements
 
 The standalone and mixed pairs in `compare.py` and `mapfold.py` now use
-`Compiler.evaluate_source(..., persistent=True)`. The guarded recursion
+`Compiler.evaluate_source(...)`. The guarded recursion
 and saved-return probes in `compare.py` also use this entry. Forced
 recursion and the frame comparison use the private compiler to disable
 individual optimizations. Loading and steady-state execution are timed

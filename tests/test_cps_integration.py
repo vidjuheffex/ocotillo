@@ -30,26 +30,18 @@ class DefaultTests(unittest.TestCase):
             self.assertEqual(evaluate("(saved 42)"), 142)
             self.assertEqual(evaluate("(saved 3)"), 103)
 
-    def test_explicit_escape_only(self):
-        session = Session(persistent=False)
-        compiler = Compiler()
-        for evaluate in (lambda code: compiler.evaluate_source(code, "<direct>", persistent=False),
-                         session.eval):
-            self.assertEqual(evaluate(self.source), 100)
-            with self.assertRaises(control.ContinuationError):
-                evaluate("(saved 42)")
+    def test_removed_mode_is_rejected(self):
+        for call in (Session, lambda **kw: Compiler().evaluate_source(self.source, "<test>", **kw)):
+            with self.assertRaisesRegex(TypeError, "persistent"):
+                call(persistent=False)
 
     def test_interactive_submissions(self):
-        for options in ([], ["--escape-only"]):
-            result = subprocess.run(
-                [sys.executable, "-m", "ocotillo", *options],
-                input=self.source + "\n(saved 42)\n(saved 3)\n", text=True,
-                capture_output=True, check=True, timeout=30)
-            if options:
-                self.assertIn("ContinuationError", result.stderr)
-            else:
-                self.assertIn("scm> 142", result.stdout)
-                self.assertIn("scm> 103", result.stdout)
+        result = subprocess.run(
+            [sys.executable, "-m", "ocotillo"],
+            input=self.source + "\n(saved 42)\n(saved 3)\n", text=True,
+            capture_output=True, check=True, timeout=30)
+        self.assertIn("scm> 142", result.stdout)
+        self.assertIn("scm> 103", result.stdout)
 
 
 class LibraryTests(unittest.TestCase):
@@ -85,8 +77,8 @@ class LibraryTests(unittest.TestCase):
         command = [sys.executable, "-m", "ocotillo", "--build-dir", str(self.path / "cache")]
         direct = subprocess.run([*command, "--escape-only", str(program)],
                                 capture_output=True, text=True, timeout=30)
-        self.assertNotEqual(direct.returncode, 0)
-        self.assertIn("ContinuationError", direct.stderr)
+        self.assertEqual(direct.returncode, 2)
+        self.assertIn("--escape-only", direct.stderr)
         for _ in range(2):
             result = subprocess.run([*command, str(program)],
                                     capture_output=True, text=True, timeout=30)
@@ -315,7 +307,7 @@ class LibraryTests(unittest.TestCase):
             (define (calculate) (+ 100 (start)))
             (define (unrelated x) (+ 1 x))""", library_path=[self.path])
         self.assertEqual(selected, {"calculate"})
-        failures = Compiler(env).evaluate_source("""
+        failures = Compiler(env)._evaluate_direct("""
             (import (srfi 64))
             (test-begin "library capture")
             (define runner (test-runner-current))
@@ -325,7 +317,7 @@ class LibraryTests(unittest.TestCase):
             (test-equal 1 count)
             (test-equal 42 (unrelated 41))
             (test-end "library capture")
-            (test-runner-fail-count runner)""", "<library checks>", persistent=False)
+            (test-runner-fail-count runner)""", "<library checks>")
         self.assertEqual(failures, 0)
 
     def test_selected_macro_keeps_callers_pending_addition(self):
@@ -353,9 +345,9 @@ class LibraryTests(unittest.TestCase):
           (define (take) 99)
           (define (go) (+ 100 (via)))
           (let ((x (go))) (if (= x 100) (resume 42) x))""",
-          "<program>", persistent=True, library_path=[self.path])
+          "<program>", library_path=[self.path])
         self.assertEqual(result, 142)
-        self.assertEqual(compiler.evaluate_source("(resume 5)", "<next>", persistent=True), 105)
+        self.assertEqual(compiler.evaluate_source("(resume 5)", "<next>"), 105)
         self.assertEqual(compiler.env["visits"], 1)
         self.assertEqual(evaluate_program("(import (example control)) visits",
                                          library_path=[self.path]), 0)
@@ -375,11 +367,10 @@ class LibraryTests(unittest.TestCase):
         compiler = Compiler()
         with self.assertRaises(ImportError):
             compiler.evaluate_source("(import (example bad))", "<program>",
-                                     persistent=True, library_path=[self.path])
+                                     library_path=[self.path])
         library.write_text("""(define-library (example bad)
             (import (scheme base)) (export n) (begin (define n 42)))""")
-        self.assertEqual(compiler.evaluate_source("(import (example bad)) n", "<again>",
-                                                  persistent=True), 42)
+        self.assertEqual(compiler.evaluate_source("(import (example bad)) n", "<again>"), 42)
 
     def test_library_initializer_resumes_only_its_scheme_suffix(self):
         (self.directory / "init.sld").write_text("""
@@ -412,7 +403,7 @@ class HostTests(unittest.TestCase):
         self.evaluate("(import (scheme base))")
 
     def evaluate(self, source):
-        return self.compiler.evaluate_source(source, "<host>", persistent=True)
+        return self.compiler.evaluate_source(source, "<host>")
 
     def test_ordinary_compilation_retains_pure_guard_until_redefinition(self):
         from benchmarks.shared_cps.compare import COLD
@@ -564,7 +555,7 @@ class CooperativeTests(unittest.IsolatedAsyncioTestCase):
         return self.env[names.munge(name)]
 
     def evaluate(self, source):
-        return self.compiler.evaluate_source(source, "<task>", persistent=True)
+        return self.compiler.evaluate_source(source, "<task>")
 
     async def result(self, future):
         loop = asyncio.get_running_loop()

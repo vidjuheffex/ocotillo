@@ -124,8 +124,8 @@ def default(expr):
 
 
 def escape_only(expr):
-    return Compiler().evaluate_source(
-        "(import (scheme base)) " + expr, "<audit>", persistent=False
+    return Compiler()._evaluate_direct(
+        "(import (scheme base)) " + expr, "<audit>"
     )
 
 

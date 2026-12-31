@@ -125,7 +125,7 @@ See the [R7RS coverage matrix](r7rs-conformance.md) for tests and open limits.
 
 | Area | Compatibility or portability caveat |
 | --- | --- |
-| Continuations | Capture ends at an evaluation boundary. A jump across an opaque Python frame, thread or task raises `ContinuationError`. Use `--escape-only` or `persistent=False` to restrict continuations to their dynamic extent. Scheme `eval` and `load` share the calling driver in persistent mode. REPL diagnostics preserve the selected execution mode. Prebuilt modules retain the compilation mode used to build them. Selected Scheme keyword procedures can resume. Long CPS bodies are split into steps. Exceptionally deep input syntax can still exhaust compiler resources. |
+| Continuations | Capture ends at an evaluation boundary. A jump across an opaque Python frame, thread or task raises `ContinuationError`. Scheme `eval` and `load` share the calling driver. REPL diagnostics preserve continuation behavior. Prebuilt modules retain the compilation mode used to build them. Selected Scheme keyword procedures can resume. Long CPS bodies are split into steps. Exceptionally deep input syntax can still exhaust compiler resources. |
 | Tail calls | Scheme tail transfers include receivers of `call/cc`, the consumer of `call-with-values`, `apply`, the final expression of `eval`, calls through rebound procedures and keyword calls. A Python function that calls back into Scheme before returning still owns a host frame. See [compiler internals](internals.md#what-the-compiler-emits). |
 | Recursion | The compiler can loop over [direct self calls in the second argument of a final `cons`](internals.md). Other non-tail recursion remains bounded by the host Python stack. Standalone programs raise the recursion limit to at least 100,000. Embedded sessions respect the host limit. WebAssembly has its own stack constraints. |
 | Numeric operations | Integer division takes integers, including finite integral floats. Ordered comparisons take reals. Arithmetic and numeric `=` reject booleans and foreign operands. Convert Python numeric subclasses explicitly. Host floating-point range still limits mixed and transcendental results. |
@@ -149,6 +149,17 @@ For additional library-specific behavior, see the corresponding
 [Python interoperability](python.md) explains host data representations and
 extensions. [Fetch, Futures & Executors](fetch-futures.md) covers networking and concurrency,
 including browser restrictions.
+
+## Migrating from escape-only execution
+
+Remove `--escape-only` from launch commands and omit the `persistent`
+keyword from Python calls to `Session`, `load`, `eval`, the compiler and
+the console. The compiler still emits direct calls where it can prove
+the continuation stays local. A saved continuation can now run after its
+receiver returns. If an application relied on a later call raising
+`ContinuationError`, keep that continuation private and expose a callback
+that checks an explicit active flag. Clear the flag on exit with
+`dynamic-wind`. Rebuild precompiled libraries when upgrading.
 
 ## Profiling
 

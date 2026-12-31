@@ -236,13 +236,6 @@ visits
         self.assertIn("resumable reference to saved", result.stderr)
         self.assertIn("continuation used only within call/cc", result.stderr)
 
-    def test_escape_only_remains_explicit(self):
-        result = self.run_console("--escape-only", "--show-python", "--show-cps", "--show-ir")
-        self.assertIn("ContinuationError", result.stderr)
-        self.assertIn("direct compilation requested", result.stderr)
-        self.assertNotIn("[CPS]", result.stderr)
-        self.assertIn("def square(", result.stderr)
-
     def test_diagnostics_require_repl(self):
         for option in ("--show-ir", "--show-cps", "--show-python"):
             result = subprocess.run([sys.executable, "-m", "ocotillo", option, "file.scm"],

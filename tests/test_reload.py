@@ -93,9 +93,9 @@ class Reload(unittest.TestCase):
         self.assertEqual(self.session["gone"], 42)
         self.assertEqual(self.session["x"], 1)
 
-    def test_cached_direct_library(self):
+    def test_cached_library(self):
         for _ in range(2):
-            session = Session(library_path=[self.root], persistent=False)
+            session = Session(library_path=[self.root])
             session.eval("(import (demo) (state) (ocotillo reload)) (define f (make-counter 3))")
         self.write(4)
         session.eval("(reload-library! '(demo))")
