@@ -30,12 +30,18 @@ ocotillo --profile-compile --profile-memory program.scm 2> startup.txt
   Native allocations can be absent. An existing Python trace keeps its
   original peak. Timing profiles cover the calling thread.
 
-Newly compiled procedures appear under their enclosing Scheme definition
-or top-level form, marked `[direct]` or `[CPS]` for continuation-passing
-style. Anonymous helpers share that location. A library loaded from cache
-uses the generated Python file and line, marked `[cached]`. For source
-locations in libraries, use `--source-libraries`. That debugging mode
-changes compilation and bypasses caches. To compare cold and warm compilation
+Direct procedures use qualified names such as `sample/read-field` and
+the enclosing Scheme definition's location, including definitions read
+by `include`. The markers distinguish fresh `[direct]` code, continuation
+code `[CPS]` and warm `[cached]` code. Cached procedures without a source
+mapping use the generated Python location. CPS helpers can share a row.
+
+The Scheme to runtime table breaks down direct calls by caller and callee.
+Its self times overlap the Runtime table. Each timing session covers one
+thread. Invoke `with-profile` inside a worker to record that worker separately.
+Worker headers include the thread name and identifier.
+
+To compare cold and warm compilation
 under normal settings, run twice with the same initially empty `--build-dir`.
 
 To isolate an operation after startup, import the profiler before defining

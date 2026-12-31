@@ -1205,8 +1205,7 @@ class Emitter:
     def _numeric_guard(self, values, *, allow_float=False):
         kind = self._runtime("builtins", "type")
         integer = self._runtime("builtins", "int")
-        # A loop can amortize emitting the extra type test. Keep exact type
-        # identity checks so bool and Python numeric subclasses never qualify.
+        # Exact type checks exclude bool and Python numeric subclasses.
         floating = self._runtime("builtins", "float") if allow_float else None
         tests = []
         for value in values:
@@ -1234,7 +1233,7 @@ class Emitter:
             return fast
         # Only pure arithmetic trees can widen their guard. Specialized
         # recursion, vector indexes and accumulator paths still need integers.
-        guard = self._numeric_guard(unknown.values(), allow_float=self.depth > 0)
+        guard = self._numeric_guard(unknown.values(), allow_float=True)
         return ast.IfExp(guard, fast, self._checked_tree(node))
 
     def _native_tree(self, node, unknown):

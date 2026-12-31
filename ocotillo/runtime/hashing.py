@@ -90,8 +90,23 @@ def _equal_atom_hash(obj):
 
 def equal_hash(obj, bound=None):
     """The generic SRFI 69 hash, compatible with equal?."""
-    result = structural_hash(obj, _equal_atom_hash, HASH_SALT, HASH_BOUND,
-                             native_only=True)
+    # Coordinate keys use the same folds as the general traversal, without
+    # allocating frames or cycle tables for these known acyclic shapes.
+    result = None
+    if type(obj) is Pair and type(obj.car) is int:
+        tail = obj.cdr
+        if type(tail) is int:
+            result = _equal_atom_hash(tail)
+        elif (type(tail) is Pair and type(tail.car) is int
+              and type(tail.cdr) is tuple and not tail.cdr):
+            second = (HASH_SALT * 33) % HASH_BOUND + _equal_atom_hash(tail.car)
+            result = (second * 33) % HASH_BOUND  # The empty list hashes to zero.
+    if result is None:
+        result = structural_hash(obj, _equal_atom_hash, HASH_SALT, HASH_BOUND,
+                                 native_only=True)
+    else:
+        first = (HASH_SALT * 33) % HASH_BOUND + _equal_atom_hash(obj.car)
+        result += (first * 33) % HASH_BOUND
     return result % (sys.maxsize if bound is None else bound)
 
 

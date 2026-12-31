@@ -139,8 +139,12 @@ class HashTableStorage:
         return ((_original(key), value) for key, value in self._entries.values())
 
     def lookup(self, key):
-        with self.reading():
+        # Keep the mutation guard around both hash and equality callbacks.
+        self._reading += 1
+        try:
             entry = self._entries.get(self._wrapped(key), MISSING)
+        finally:
+            self._reading -= 1
         return MISSING if entry is MISSING else entry[1]
 
     def contains(self, key):

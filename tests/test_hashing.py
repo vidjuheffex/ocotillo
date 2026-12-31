@@ -5,6 +5,7 @@ import subprocess
 import sys
 import unittest
 
+from ocotillo.runtime import hashing
 from ocotillo.runtime.base_runtime import equal_q
 from ocotillo.runtime.exact_complex import ExactComplex
 from ocotillo.runtime.hashing import equal_hash, initial_hash_salt, number_hash
@@ -30,6 +31,16 @@ class UnhashableValue:
 
 
 class HashingTests(unittest.TestCase):
+    def test_integer_pair_folds(self):
+        for tail in (-3, Pair(-3, ()), Pair(-3, 4), Pair(False, ())):
+            key = Pair(2**100, tail)
+            expected = hashing.structural_hash(
+                key, hashing._equal_atom_hash, hashing.HASH_SALT, hashing.HASH_BOUND,
+                native_only=True,
+            )
+            for bound in (7, 65537, sys.maxsize):
+                self.assertEqual(equal_hash(key, bound), expected % bound)
+
     def test_numeric_equivalence(self):
         groups = (
             (0, 0.0, -0.0, Fraction(0), 0j, ExactComplex(0, 0)),

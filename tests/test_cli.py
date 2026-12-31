@@ -95,7 +95,29 @@ class CommandTests(unittest.TestCase):
         result = self.ocotillo("--profile", self.program, "world")
         self.assertEqual(result.returncode, 3, result.stderr)
         self.assertIn("greet [cached]", result.stderr)
-        self.assertIn("greeting.py:", result.stderr)
+        self.assertIn("greeting.sld:5", result.stderr)
+
+    def test_profile_nested_library_counts(self):
+        self.write("project/lib/outer.sld", """(define-library (outer)
+          (export sample other)
+          (import (scheme base))
+          (include "helpers.scm"))""")
+        source = self.write("project/lib/helpers.scm", """(define (sample x)
+          (define (read-field i) (vector-ref x i))
+          (+ (read-field 0) (read-field 1) (read-field 2)))
+        (define (other x)
+          (define (read-field i) (vector-ref x i))
+          (read-field 0))""")
+        program = self.write("project/app/count.scm", """(import (scheme base) (outer))
+        (do ((i 0 (+ i 1))) ((= i 10))
+          (sample '#(1 2 3)) (other '#(1)))""")
+        for kind in ("direct", "cached"):
+            result = self.ocotillo("--profile", program)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertRegex(result.stderr, r"10  sample .* -> arithmetic.py:\d+ add")
+            for name, calls, line in (("sample", 10, 1), ("sample/read-field", 30, 1),
+                                      ("other/read-field", 10, 4)):
+                self.assertIn(f" {calls}  {name} [{kind}] {source}:{line}", result.stderr)
 
     def test_profile_exit_and_arguments(self):
         result = self.ocotillo("--profile-compile", "--profile-memory", self.program,
