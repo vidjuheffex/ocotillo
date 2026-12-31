@@ -807,6 +807,15 @@ def _assoc(key, alist, same):
 
 
 def assq(key, alist):
+    # For a symbol key eq? can only succeed by identity. Avoid a Python
+    # comparator call for every property skipped in a symbol-keyed alist.
+    if type(key) is Symbol:
+        while alist.__class__ is Pair:
+            entry = alist.car
+            if key is entry.car:
+                return entry
+            alist = alist.cdr
+        return False
     return _assoc(key, alist, eq_q)
 
 

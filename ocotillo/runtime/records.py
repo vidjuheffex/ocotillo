@@ -103,7 +103,8 @@ def record_accessor(record_type, name, field):
     procedure = name.name
 
     def accessor(obj):
-        _check(record_type, obj, procedure)
+        if type(obj) is not record_type:
+            _check(record_type, obj, procedure)
         return getattr(obj, slot)
 
     accessor.__name__ = accessor.__qualname__ = str(name)

@@ -7,7 +7,7 @@ from types import BuiltinFunctionType, CellType, CodeType, FunctionType
 from weakref import ref
 
 from ocotillo import libraries
-from ocotillo.runtime import base_runtime, booleans, pairs
+from ocotillo.runtime import base_runtime, booleans, pairs, records
 from ocotillo.runtime import control_runtime as control
 from ocotillo.runtime.notifications import ReadyCallbacks
 from ocotillo.runtime.pairs import Pair, py_to_list
@@ -69,7 +69,9 @@ def _specialize(env, name):
         if id(raw.__code__) in _entries and raw.__globals__ is env and not raw.__closure__:
             strategy = "scheme"
             target.__dict__.setdefault("_scheme_resume", None)
-        elif raw is target and any(raw.__globals__ is vars(m) for m in (base_runtime, booleans, pairs)):
+        elif raw is target and any(
+            raw.__globals__ is vars(m) for m in (base_runtime, booleans, pairs, records)
+        ):
             strategy = "primitive"
         else:
             return None
@@ -345,7 +347,7 @@ def _dispatch(call):
         if wait is not None:
             return True, _touch(p, *wait, *args, **kwargs)
         original = p
-        if control.is_trampoline(p):
+        if "_scheme_trampoline_code" in p.__dict__ and control.is_trampoline(p):
             tag = p.__dict__.get("_scheme_named_let")
             if tag is not None:
                 raw, assigned = tag

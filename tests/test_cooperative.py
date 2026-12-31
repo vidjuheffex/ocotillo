@@ -185,6 +185,24 @@ class Cooperative(unittest.IsolatedAsyncioTestCase):
         self.env["inner"] = lambda n, f: n * 2
         self.assertEqual(host.Machine(outer, 4, False).advance().value, 9)
 
+    def test_record_accessor_rebound_to_suspending_procedure(self):
+        self.compiler.run("""
+          (define-record-type <box> (box value) box? (value unbox))
+          (define (read-box b) (+ 1 (unbox b)))
+          (define (replacement b) (await job))
+        """)
+        read = self.proc("read-box")
+        box = self.proc("box")(41)
+        self.assertEqual(host.Machine(read, box).advance().value, 42)
+        self.assertIs(self.env["_Z_guard_unbox"], self.proc("unbox"))
+        with self.assertRaisesRegex(TypeError, "unbox expected"):
+            host.Machine(read, False).advance()
+        self.env["unbox"] = self.proc("replacement")
+        parked = host.Machine(read, box).advance()
+        self.assertIsInstance(parked, host.Parked)
+        self.state.publish(lambda: 22)
+        self.assertEqual(parked.resume().value, 23)
+
     async def test_deep_non_tail_suspension(self):
         self.compiler.run("""
           (define (left n) (if (= n 0) (await job) (+ 1 (right (- n 1)))))

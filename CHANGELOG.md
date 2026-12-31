@@ -12,6 +12,8 @@ minor number and anything else raises the patch number.
 ### Changed
 
 - Reduce compilation overhead when assigning Scheme source lines to generated Python.
+- Speed up symbol-keyed `assq`, record reads and cooperative calls to record
+  procedures. Rebinding a record operation still allows it to suspend.
 
 ### Removed
 

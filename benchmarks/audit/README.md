@@ -280,3 +280,43 @@ Cold CLI medians were 133.05 and 131.94 ms. Warm medians were 92.98 and
 88.06 ms, but the warm result reversed in another run under load.
 Treat the improvement as specific to compilation. All seven execution
 medians were within 1.2% of the baseline.
+
+## Bamboo Atlas on the desktop
+
+The 360-material workbench used the in-progress Bamboo sources based on
+`4269925`, including its layout and preview changes, Reactive 0.9.0 and
+TinyDisplay on macOS arm64 with CPython 3.14.7. A single temporary copy of
+the Bamboo tree kept the application fixed. Use the same native environment
+for both Ocotillo trees and separate build directories. From that copy run
+the following for each tree, setting `PYTHONPATH` to put its checkout first.
+
+```sh
+python -m ocotillo --build-dir "$cache" demos/workbench.scm --check --benchmark --trace
+python -m ocotillo --source-libraries demos/workbench.scm --check --benchmark --profile-frames --trace
+```
+
+The table gives medians of four unprofiled process runs per version, in ms.
+The order was control, candidate, control, candidate, candidate, control,
+control, candidate. Each process passed the workbench checks and all 18
+paint traces had identical frame numbers and rendering counters. Scroll
+had four paints and 56 slides. All 12 hovers painted. Drag and resize
+each painted once in 30 frames.
+
+| Interaction | 0.16.9 mean | Candidate mean | 0.16.9 p95 | Candidate p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Scroll | 6.77 | 5.83 | 57.99 | 49.14 |
+| Hover | 55.88 | 50.10 | 82.05 | 79.52 |
+| Drag | 2.79 | 2.50 | 2.09 | 1.86 |
+| Resize | 2.41 | 2.14 | 1.92 | 1.63 |
+
+Compared with Bamboo's supplied 0.16.9 profile, the instrumented candidate
+reduced calls to `eq_q` from 51,124 to 9,638 on scroll frame 18 and from
+49,994 to 13,685 on hover frame 4. Symbol keys allow `assq` to compare by
+identity. Guarded record operations reduced scheduler dispatches from
+19,436 to 13,963 and 13,373 to 8,812 respectively. Accessor counts stayed
+at 24,741 and 27,366. Exact record instances now avoid a separate check
+call. Subclasses and other values still go through the existing validator.
+
+These short samples measure the combined changes. Hover p95 is the single
+slowest frame per run. Both hover and scroll refills still exceed a 16.7 ms
+frame budget. Use unprofiled runs for timing comparisons.

@@ -242,5 +242,13 @@
   (test-equal "named character" 32 (char->integer #\space))
   (test-equal "hex character" #\A #\x41)
 
+  (let* ((entry (cons 'key 42))
+         (table (list (cons "key" 0) entry (cons 'key 99))))
+    (test-eq "assq returns the first matching pair" entry
+             (assq (string->symbol "key") table))
+    (test-eq "assq missing symbol" #f (assq 'absent table))
+    (test-equal "assq non-symbol eq? fallback" 42
+                (cdr (assq (string->number "1048576") (list (cons 1048576 42))))))
+
   (set-car! mutable-pair "new")
   (test-equal "set-car!" (cons "new" "tail") mutable-pair))
