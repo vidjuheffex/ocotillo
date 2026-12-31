@@ -250,3 +250,26 @@ The local run supplied platformdirs 4.14.9 in `$app/deps`. The two
 single-mode terrain runs reused the same temporary game directory.
 The paired script creates separate cache directories and requires both
 to be absent when it starts.
+
+## 0.16.9 profiling baseline
+
+Use Python 3.14 and the same machine for both trees. This probe alternates
+the order of the trees over ten rounds. Each round uses a fresh Scheme
+library cache, then reuses it from a new process. Startup is wall time.
+The mixed module (200 definitions and a capture) and the seven checked
+execution workloads use process CPU time in milliseconds.
+
+```sh
+base=$(mktemp -d)
+git archive v0.16.9 ocotillo | tar -xf - -C "$base"
+python3.14 benchmarks/audit/startup.py "$base" .
+```
+
+The initial 0.16.9 mixed module profile from `runtime.py` attributed 26.2%
+of exclusive CPU time to Python AST helpers and 1.7% to selection.
+`--profile-compile` on a cold base and write import showed 6,779
+`iter_child_nodes` calls and 3,497 location visits. Both dropped out of
+the top five on a cache hit. After 2,000 reloads, fixed symbol names left
+139,064 traced bytes and seven generated helpers. Unique spellings added
+2,000 symbols, leaving 2,072,217 traced bytes and nine helpers. These
+synthetic edits do not establish an application leak.
