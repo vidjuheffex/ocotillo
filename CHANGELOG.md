@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.17.3] - 2026-12-31
+
 ### Changed
 
 - Show uncaught command-line errors with Scheme source locations and irritants.
@@ -1278,7 +1280,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.17.2...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.17.3...HEAD
+[0.17.3]: https://github.com/vidjuheffex/ocotillo/compare/v0.17.2...v0.17.3
 [0.17.2]: https://github.com/vidjuheffex/ocotillo/compare/v0.17.1...v0.17.2
 [0.17.1]: https://github.com/vidjuheffex/ocotillo/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.9...v0.17.0
