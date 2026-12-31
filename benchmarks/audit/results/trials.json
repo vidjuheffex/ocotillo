@@ -1,0 +1,515 @@
+{
+  "v0.15.14/default": [
+    {
+      "cold": 321.427083,
+      "warm": 104.93325,
+      "mandelbrot": 2.633,
+      "callbacks": 1.434,
+      "callcc": 8.892,
+      "interop": 5.289,
+      "fib": 4.23,
+      "lists": 10.169,
+      "closures": 3.642
+    },
+    {
+      "cold": 135.102875,
+      "warm": 87.858833,
+      "mandelbrot": 2.648,
+      "callbacks": 1.397,
+      "callcc": 8.606,
+      "interop": 4.997,
+      "fib": 3.942,
+      "lists": 9.665,
+      "closures": 3.879
+    },
+    {
+      "cold": 106.254458,
+      "warm": 84.69075,
+      "mandelbrot": 2.679,
+      "callbacks": 1.409,
+      "callcc": 8.854,
+      "interop": 5.129,
+      "fib": 4.503,
+      "lists": 10.07,
+      "closures": 3.912
+    },
+    {
+      "cold": 198.645334,
+      "warm": 123.763958,
+      "mandelbrot": 2.759,
+      "callbacks": 1.515,
+      "callcc": 9.059,
+      "interop": 5.003,
+      "fib": 4.354,
+      "lists": 9.892,
+      "closures": 3.725
+    },
+    {
+      "cold": 104.195541,
+      "warm": 82.654583,
+      "mandelbrot": 2.474,
+      "callbacks": 1.421,
+      "callcc": 7.992,
+      "interop": 4.62,
+      "fib": 4.032,
+      "lists": 10.099,
+      "closures": 3.72
+    }
+  ],
+  "b3b3ea0/default": [
+    {
+      "cold": 288.616375,
+      "warm": 110.71375,
+      "mandelbrot": 2.59,
+      "callbacks": 1.61,
+      "callcc": 9.699,
+      "interop": 4.508,
+      "fib": 3.919,
+      "lists": 9.47,
+      "closures": 3.942
+    },
+    {
+      "cold": 145.487541,
+      "warm": 88.969375,
+      "mandelbrot": 2.714,
+      "callbacks": 1.446,
+      "callcc": 8.499,
+      "interop": 4.874,
+      "fib": 4.174,
+      "lists": 9.445,
+      "closures": 3.763
+    },
+    {
+      "cold": 150.376875,
+      "warm": 99.442167,
+      "mandelbrot": 2.717,
+      "callbacks": 1.484,
+      "callcc": 9.216,
+      "interop": 5.213,
+      "fib": 4.768,
+      "lists": 10.002,
+      "closures": 3.857
+    },
+    {
+      "cold": 160.53725,
+      "warm": 98.629458,
+      "mandelbrot": 2.709,
+      "callbacks": 1.308,
+      "callcc": 8.051,
+      "interop": 4.577,
+      "fib": 3.763,
+      "lists": 8.903,
+      "closures": 3.455
+    },
+    {
+      "cold": 167.422458,
+      "warm": 124.311875,
+      "mandelbrot": 2.6,
+      "callbacks": 1.422,
+      "callcc": 8.768,
+      "interop": 5.168,
+      "fib": 4.158,
+      "lists": 9.663,
+      "closures": 3.894
+    }
+  ],
+  "b3b3ea0/escape": [
+    {
+      "cold": 125.690166,
+      "warm": 574.770583,
+      "mandelbrot": 4.352,
+      "callbacks": 1.838,
+      "callcc": 11.287,
+      "interop": 5.661,
+      "fib": 4.767,
+      "lists": 11.495,
+      "closures": 3.918
+    },
+    {
+      "cold": 111.99625,
+      "warm": 87.970458,
+      "mandelbrot": 2.933,
+      "callbacks": 1.463,
+      "callcc": 9.699,
+      "interop": 5.365,
+      "fib": 4.518,
+      "lists": 10.351,
+      "closures": 4.001
+    },
+    {
+      "cold": 114.205125,
+      "warm": 91.706541,
+      "mandelbrot": 2.846,
+      "callbacks": 1.542,
+      "callcc": 8.902,
+      "interop": 5.066,
+      "fib": 4.318,
+      "lists": 10.066,
+      "closures": 4.208
+    },
+    {
+      "cold": 98.236416,
+      "warm": 81.038208,
+      "mandelbrot": 2.537,
+      "callbacks": 1.42,
+      "callcc": 8.57,
+      "interop": 4.755,
+      "fib": 4.333,
+      "lists": 10.633,
+      "closures": 3.712
+    },
+    {
+      "cold": 129.276958,
+      "warm": 83.488334,
+      "mandelbrot": 2.695,
+      "callbacks": 1.541,
+      "callcc": 9.045,
+      "interop": 4.896,
+      "fib": 4.893,
+      "lists": 13.081,
+      "closures": 4.402
+    }
+  ],
+  "67adcba/default": [
+    {
+      "cold": 391.659875,
+      "warm": 95.071583,
+      "mandelbrot": 41.463,
+      "callbacks": 0.501,
+      "callcc": 10.191,
+      "interop": 9.309,
+      "fib": 4.658,
+      "lists": 12.805,
+      "closures": 1.383
+    },
+    {
+      "cold": 228.677709,
+      "warm": 130.800667,
+      "mandelbrot": 41.0,
+      "callbacks": 0.511,
+      "callcc": 9.301,
+      "interop": 9.6,
+      "fib": 4.636,
+      "lists": 14.154,
+      "closures": 1.457
+    },
+    {
+      "cold": 168.015333,
+      "warm": 100.555041,
+      "mandelbrot": 40.302,
+      "callbacks": 0.513,
+      "callcc": 9.288,
+      "interop": 9.161,
+      "fib": 4.422,
+      "lists": 11.97,
+      "closures": 1.238
+    },
+    {
+      "cold": 133.407209,
+      "warm": 103.946833,
+      "mandelbrot": 36.746,
+      "callbacks": 0.473,
+      "callcc": 8.458,
+      "interop": 8.22,
+      "fib": 4.19,
+      "lists": 10.832,
+      "closures": 1.229
+    },
+    {
+      "cold": 233.014292,
+      "warm": 153.675917,
+      "mandelbrot": 43.186,
+      "callbacks": 0.47,
+      "callcc": 10.087,
+      "interop": 9.284,
+      "fib": 4.501,
+      "lists": 14.184,
+      "closures": 1.537
+    }
+  ],
+  "67adcba/escape": [
+    {
+      "cold": 139.524875,
+      "warm": 122.785625,
+      "mandelbrot": 42.754,
+      "callbacks": 0.509,
+      "callcc": 10.13,
+      "interop": 10.391,
+      "fib": 4.607,
+      "lists": 12.563,
+      "closures": 1.392
+    },
+    {
+      "cold": 167.505833,
+      "warm": 145.274209,
+      "mandelbrot": 38.662,
+      "callbacks": 0.496,
+      "callcc": 9.123,
+      "interop": 8.704,
+      "fib": 4.334,
+      "lists": 11.622,
+      "closures": 1.24
+    },
+    {
+      "cold": 113.739,
+      "warm": 87.7355,
+      "mandelbrot": 40.449,
+      "callbacks": 0.527,
+      "callcc": 9.261,
+      "interop": 9.214,
+      "fib": 4.319,
+      "lists": 11.753,
+      "closures": 1.336
+    },
+    {
+      "cold": 98.139417,
+      "warm": 79.945083,
+      "mandelbrot": 36.34,
+      "callbacks": 0.465,
+      "callcc": 8.457,
+      "interop": 8.164,
+      "fib": 4.273,
+      "lists": 11.82,
+      "closures": 1.356
+    },
+    {
+      "cold": 146.051041,
+      "warm": 90.556125,
+      "mandelbrot": 42.458,
+      "callbacks": 0.527,
+      "callcc": 9.691,
+      "interop": 9.384,
+      "fib": 4.649,
+      "lists": 15.587,
+      "closures": 1.756
+    }
+  ],
+  "v0.16.7/default": [
+    {
+      "cold": 381.934458,
+      "warm": 119.740708,
+      "mandelbrot": 48.947,
+      "callbacks": 0.529,
+      "callcc": 12.157,
+      "interop": 9.564,
+      "fib": 4.581,
+      "lists": 12.425,
+      "closures": 1.35
+    },
+    {
+      "cold": 130.804042,
+      "warm": 93.183708,
+      "mandelbrot": 37.622,
+      "callbacks": 0.469,
+      "callcc": 9.365,
+      "interop": 9.087,
+      "fib": 4.301,
+      "lists": 11.728,
+      "closures": 1.354
+    },
+    {
+      "cold": 155.658875,
+      "warm": 91.165041,
+      "mandelbrot": 39.583,
+      "callbacks": 0.456,
+      "callcc": 9.367,
+      "interop": 9.086,
+      "fib": 4.453,
+      "lists": 12.25,
+      "closures": 1.419
+    },
+    {
+      "cold": 123.48825,
+      "warm": 89.996916,
+      "mandelbrot": 38.297,
+      "callbacks": 0.496,
+      "callcc": 9.031,
+      "interop": 8.148,
+      "fib": 4.203,
+      "lists": 11.102,
+      "closures": 1.249
+    },
+    {
+      "cold": 231.642834,
+      "warm": 190.960625,
+      "mandelbrot": 43.446,
+      "callbacks": 0.503,
+      "callcc": 10.386,
+      "interop": 9.1,
+      "fib": 4.645,
+      "lists": 12.365,
+      "closures": 1.391
+    }
+  ],
+  "v0.16.7/escape": [
+    {
+      "cold": 118.939875,
+      "warm": 94.8985,
+      "mandelbrot": 40.581,
+      "callbacks": 0.499,
+      "callcc": 9.95,
+      "interop": 9.086,
+      "fib": 4.339,
+      "lists": 11.903,
+      "closures": 1.329
+    },
+    {
+      "cold": 109.670167,
+      "warm": 84.047583,
+      "mandelbrot": 39.328,
+      "callbacks": 0.461,
+      "callcc": 9.359,
+      "interop": 8.811,
+      "fib": 4.399,
+      "lists": 11.878,
+      "closures": 1.326
+    },
+    {
+      "cold": 131.507375,
+      "warm": 116.063875,
+      "mandelbrot": 39.211,
+      "callbacks": 0.47,
+      "callcc": 9.161,
+      "interop": 8.845,
+      "fib": 4.342,
+      "lists": 11.585,
+      "closures": 1.298
+    },
+    {
+      "cold": 103.067292,
+      "warm": 97.13,
+      "mandelbrot": 37.726,
+      "callbacks": 0.472,
+      "callcc": 8.538,
+      "interop": 7.669,
+      "fib": 4.42,
+      "lists": 10.8,
+      "closures": 1.231
+    },
+    {
+      "cold": 111.806791,
+      "warm": 92.161125,
+      "mandelbrot": 40.568,
+      "callbacks": 0.519,
+      "callcc": 9.881,
+      "interop": 9.397,
+      "fib": 4.424,
+      "lists": 13.144,
+      "closures": 1.462
+    }
+  ],
+  "6094b6b/default": [
+    {
+      "cold": 353.201958,
+      "warm": 93.99,
+      "mandelbrot": 41.506,
+      "callbacks": 0.814,
+      "callcc": 9.755,
+      "interop": 9.127,
+      "fib": 4.555,
+      "lists": 12.289,
+      "closures": 1.4
+    },
+    {
+      "cold": 131.124916,
+      "warm": 101.114375,
+      "mandelbrot": 39.646,
+      "callbacks": 0.521,
+      "callcc": 8.664,
+      "interop": 8.121,
+      "fib": 3.978,
+      "lists": 13.979,
+      "closures": 1.238
+    },
+    {
+      "cold": 147.972042,
+      "warm": 86.113792,
+      "mandelbrot": 38.049,
+      "callbacks": 0.482,
+      "callcc": 9.259,
+      "interop": 9.089,
+      "fib": 4.521,
+      "lists": 11.936,
+      "closures": 1.294
+    },
+    {
+      "cold": 124.220208,
+      "warm": 87.234791,
+      "mandelbrot": 36.977,
+      "callbacks": 0.507,
+      "callcc": 9.127,
+      "interop": 9.044,
+      "fib": 4.464,
+      "lists": 12.491,
+      "closures": 1.366
+    },
+    {
+      "cold": 150.002084,
+      "warm": 88.913583,
+      "mandelbrot": 38.569,
+      "callbacks": 0.508,
+      "callcc": 9.332,
+      "interop": 8.733,
+      "fib": 4.27,
+      "lists": 11.673,
+      "closures": 1.345
+    }
+  ],
+  "6094b6b/escape": [
+    {
+      "cold": 110.247667,
+      "warm": 87.04975,
+      "mandelbrot": 40.183,
+      "callbacks": 0.527,
+      "callcc": 9.365,
+      "interop": 8.544,
+      "fib": 4.334,
+      "lists": 11.843,
+      "closures": 1.342
+    },
+    {
+      "cold": 126.28375,
+      "warm": 92.143708,
+      "mandelbrot": 38.906,
+      "callbacks": 0.475,
+      "callcc": 9.015,
+      "interop": 9.018,
+      "fib": 4.373,
+      "lists": 11.52,
+      "closures": 1.241
+    },
+    {
+      "cold": 163.399917,
+      "warm": 168.758167,
+      "mandelbrot": 41.924,
+      "callbacks": 0.524,
+      "callcc": 9.822,
+      "interop": 9.171,
+      "fib": 4.506,
+      "lists": 12.044,
+      "closures": 1.351
+    },
+    {
+      "cold": 173.298375,
+      "warm": 110.047875,
+      "mandelbrot": 39.731,
+      "callbacks": 1.05,
+      "callcc": 12.012,
+      "interop": 11.365,
+      "fib": 4.597,
+      "lists": 12.793,
+      "closures": 1.37
+    },
+    {
+      "cold": 105.124292,
+      "warm": 87.319333,
+      "mandelbrot": 45.019,
+      "callbacks": 0.614,
+      "callcc": 12.426,
+      "interop": 11.294,
+      "fib": 4.409,
+      "lists": 12.65,
+      "closures": 1.241
+    }
+  ]
+}

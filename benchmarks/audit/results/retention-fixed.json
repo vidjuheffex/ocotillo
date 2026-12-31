@@ -1,0 +1,26 @@
+{
+  "100": {
+    "live": 117372,
+    "peak": 1089180,
+    "symbols": 0,
+    "helpers": 7
+  },
+  "500": {
+    "live": 132439,
+    "peak": 1205587,
+    "symbols": 0,
+    "helpers": 7
+  },
+  "1000": {
+    "live": 134432,
+    "peak": 1250058,
+    "symbols": 0,
+    "helpers": 7
+  },
+  "2000": {
+    "live": 135573,
+    "peak": 1348122,
+    "symbols": 0,
+    "helpers": 7
+  }
+}

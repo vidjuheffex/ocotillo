@@ -1,0 +1,92 @@
+{
+  "python": "3.14.7",
+  "retention": {
+    "50": {
+      "live_bytes": 83270,
+      "peak_bytes": 922906,
+      "helpers": 7,
+      "held": 1
+    },
+    "100": {
+      "live_bytes": 107935,
+      "peak_bytes": 959346,
+      "helpers": 8,
+      "held": 2
+    },
+    "250": {
+      "live_bytes": 170965,
+      "peak_bytes": 1208757,
+      "helpers": 11,
+      "held": 5
+    },
+    "500": {
+      "live_bytes": 376811,
+      "peak_bytes": 1374471,
+      "helpers": 16,
+      "held": 10
+    },
+    "503": {
+      "live_bytes": 360401,
+      "peak_bytes": 1374471,
+      "helpers": 7,
+      "held": 0
+    },
+    "reload_ns": 716000
+  },
+  "default": {
+    "turn_ns": {
+      "host_to_scheme": 34,
+      "host_to_scheme_to_host": 254,
+      "machine_leaf": 7834,
+      "first_park": 230000,
+      "park": 13000.0,
+      "resume": 10000.0
+    },
+    "compile_pct": {
+      "ast.py": 26.14,
+      "emit.py": 13.27,
+      "read.py": 10.73,
+      "expand.py": 7.48,
+      "syntax.py": 5.53,
+      "<built-in method builtins.isinstance>": 4.99,
+      "numeric_syntax.py": 4.93,
+      "<built-in method builtins.getattr>": 3.96,
+      "<built-in method builtins.len>": 2.23,
+      "<method 'get' of 'dict' objects>": 1.99,
+      "<built-in method builtins.compile>": 1.88,
+      "<built-in method builtins.hasattr>": 1.69,
+      "cps_selection.py": 1.65,
+      "<method 'append' of 'list' objects>": 1.46,
+      "text.py": 1.46,
+      "symbols.py": 1.22,
+      "cps_modules.py": 1.19
+    }
+  },
+  "escape": {
+    "turn_ns": {
+      "host_to_scheme": 37,
+      "host_to_scheme_to_host": 250,
+      "machine_leaf": 7971,
+      "first_park": 332000,
+      "park": 13000.0,
+      "resume": 10000.0
+    },
+    "compile_pct": {
+      "ast.py": 26.82,
+      "emit.py": 15.0,
+      "read.py": 10.73,
+      "expand.py": 8.08,
+      "syntax.py": 5.91,
+      "numeric_syntax.py": 4.96,
+      "<built-in method builtins.getattr>": 4.04,
+      "<built-in method builtins.isinstance>": 4.02,
+      "<built-in method builtins.compile>": 2.51,
+      "<built-in method builtins.len>": 2.23,
+      "<method 'get' of 'dict' objects>": 2.07,
+      "<built-in method builtins.hasattr>": 1.75,
+      "text.py": 1.48,
+      "<method 'append' of 'list' objects>": 1.37,
+      "symbols.py": 1.2
+    }
+  }
+}

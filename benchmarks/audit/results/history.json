@@ -1,0 +1,254 @@
+{
+    "all_workload_outputs_identical": false,
+    "cold_base": {
+        "change_percent": 80.43,
+        "current_ms": 133.405,
+        "reference_ms": 73.936
+    },
+    "machine": "arm64",
+    "macro_compile": {
+        "change_percent": 54.45,
+        "current_ms": 122.771,
+        "reference_ms": 79.49
+    },
+    "macro_output_identical": false,
+    "median_compile_change_percent": 52.97,
+    "median_runtime_change_percent": 14.5,
+    "previous_lsp_comparison": {
+        "cold_base": {
+            "change_percent": 5.02,
+            "current_ms": 133.405,
+            "reference_ms": 127.03
+        },
+        "macro_compile": {
+            "change_percent": 10.08,
+            "current_ms": 122.771,
+            "reference_ms": 111.527
+        },
+        "median_compile_change_percent": 4.7
+    },
+    "python": "3.14.7",
+    "workloads": {
+        "buildlist": {
+            "compile": {
+                "change_percent": 7.05,
+                "current_ms": 1.377,
+                "reference_ms": 1.287
+            },
+            "python_identical": false,
+            "runtime": {
+                "change_percent": 38.45,
+                "current_ms": 2.578,
+                "reference_ms": 1.862
+            }
+        },
+        "callbacks": {
+            "compile": {
+                "change_percent": 88.46,
+                "current_ms": 4.41,
+                "reference_ms": 2.34
+            },
+            "python_identical": false,
+            "runtime": {
+                "change_percent": -71.41,
+                "current_ms": 0.598,
+                "reference_ms": 2.093
+            }
+        },
+        "callcc": {
+            "compile": {
+                "change_percent": 147.7,
+                "current_ms": 3.352,
+                "reference_ms": 1.353
+            },
+            "python_identical": false,
+            "runtime": {
+                "change_percent": -9.08,
+                "current_ms": 10.974,
+                "reference_ms": 12.07
+            }
+        },
+        "closures": {
+            "compile": {
+                "change_percent": 46.94,
+                "current_ms": 1.043,
+                "reference_ms": 0.71
+            },
+            "python_identical": false,
+            "runtime": {
+                "change_percent": -67.11,
+                "current_ms": 1.41,
+                "reference_ms": 4.286
+            }
+        },
+        "deriv": {
+            "compile": {
+                "change_percent": 36.37,
+                "current_ms": 4.103,
+                "reference_ms": 3.009
+            },
+            "python_identical": false,
+            "runtime": {
+                "change_percent": 29.29,
+                "current_ms": 26.096,
+                "reference_ms": 20.184
+            }
+        },
+        "fib": {
+            "compile": {
+                "change_percent": 235.58,
+                "current_ms": 0.937,
+                "reference_ms": 0.279
+            },
+            "python_identical": false,
+            "runtime": {
+                "change_percent": 0.75,
+                "current_ms": 4.565,
+                "reference_ms": 4.531
+            }
+        },
+        "interop": {
+            "compile": {
+                "change_percent": 31.78,
+                "current_ms": 0.52,
+                "reference_ms": 0.395
+            },
+            "python_identical": false,
+            "runtime": {
+                "change_percent": 91.73,
+                "current_ms": 9.862,
+                "reference_ms": 5.144
+            }
+        },
+        "lists": {
+            "compile": {
+                "change_percent": 5.89,
+                "current_ms": 1.541,
+                "reference_ms": 1.456
+            },
+            "python_identical": false,
+            "runtime": {
+                "change_percent": 29.38,
+                "current_ms": 13.878,
+                "reference_ms": 10.727
+            }
+        },
+        "mandelbrot": {
+            "compile": {
+                "change_percent": 56.11,
+                "current_ms": 1.794,
+                "reference_ms": 1.149
+            },
+            "python_identical": false,
+            "runtime": {
+                "change_percent": 1398.73,
+                "current_ms": 43.9,
+                "reference_ms": 2.929
+            }
+        },
+        "mapfold": {
+            "compile": {
+                "change_percent": 70.94,
+                "current_ms": 2.935,
+                "reference_ms": 1.717
+            },
+            "python_identical": false,
+            "runtime": {
+                "change_percent": -5.9,
+                "current_ms": 12.109,
+                "reference_ms": 12.868
+            }
+        },
+        "mutual": {
+            "compile": {
+                "change_percent": 52.97,
+                "current_ms": 0.722,
+                "reference_ms": 0.472
+            },
+            "python_identical": false,
+            "runtime": {
+                "change_percent": 15.54,
+                "current_ms": 24.181,
+                "reference_ms": 20.928
+            }
+        },
+        "nqueens": {
+            "compile": {
+                "change_percent": 29.53,
+                "current_ms": 2.854,
+                "reference_ms": 2.204
+            },
+            "python_identical": false,
+            "runtime": {
+                "change_percent": 49.29,
+                "current_ms": 7.698,
+                "reference_ms": 5.156
+            }
+        },
+        "selftail": {
+            "compile": {
+                "change_percent": 149.57,
+                "current_ms": 1.047,
+                "reference_ms": 0.419
+            },
+            "python_identical": false,
+            "runtime": {
+                "change_percent": 7.6,
+                "current_ms": 9.558,
+                "reference_ms": 8.883
+            }
+        },
+        "sieve": {
+            "compile": {
+                "change_percent": 19.91,
+                "current_ms": 1.874,
+                "reference_ms": 1.563
+            },
+            "python_identical": false,
+            "runtime": {
+                "change_percent": 14.5,
+                "current_ms": 8.578,
+                "reference_ms": 7.492
+            }
+        },
+        "strings": {
+            "compile": {
+                "change_percent": 38.42,
+                "current_ms": 0.711,
+                "reference_ms": 0.514
+            },
+            "python_identical": false,
+            "runtime": {
+                "change_percent": -2.21,
+                "current_ms": 27.293,
+                "reference_ms": 27.911
+            }
+        },
+        "tailcall": {
+            "compile": {
+                "change_percent": 123.21,
+                "current_ms": 0.723,
+                "reference_ms": 0.324
+            },
+            "python_identical": false,
+            "runtime": {
+                "change_percent": -0.68,
+                "current_ms": 7.829,
+                "reference_ms": 7.883
+            }
+        },
+        "tak": {
+            "compile": {
+                "change_percent": 77.4,
+                "current_ms": 1.02,
+                "reference_ms": 0.575
+            },
+            "python_identical": false,
+            "runtime": {
+                "change_percent": 36.24,
+                "current_ms": 7.358,
+                "reference_ms": 5.401
+            }
+        }
+    }
+}

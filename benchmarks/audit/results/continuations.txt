@@ -1,0 +1,25 @@
+3.14.7 arm64
+group workload stock_ms selected_ms paired_ratio stock_load_ms selected_load_ms
+alone fib 4.5444 4.4632 0.9898 1.1665 0.8645
+mixed fib 4.3124 4.3191 0.9896 18.6193 15.9835
+alone selftail 9.5991 9.5016 0.9952 1.4833 1.2498
+mixed selftail 9.2685 9.2774 0.992 1.7651 1.7055
+alone sieve 7.5473 7.6086 1.0071 1.6517 1.4529
+mixed sieve 7.4981 7.5347 0.9951 2.3102 2.2429
+alone closures 1.4099 1.3757 1.0026 1.0442 1.1912
+mixed closures 1.6488 1.4354 1.0048 1.8184 1.7263
+alone callbacks 0.552 0.609 1.1082 7.0669 6.9232
+mixed callbacks 0.5171 0.5265 0.9892 4.5505 4.1283
+alone mapfold 12.6035 12.5657 0.9936 2.5448 2.4909
+mixed mapfold 12.4432 12.1566 1.0177 3.1497 3.5882
+alone callcc 11.0685 10.6939 1.0477 1.7783 1.7296
+mixed callcc 13.1594 12.2157 0.995 2.4362 3.0057
+cold recursive 0.503 0.5119 1.0048 1.4914 2.1264
+forced recursive 0.468 1.0065 1.9689 1.7788 3.1372
+resume_ns 889.75
+phase depth ordinary_cps_ns compact_cps_ns paired_ratio
+walk 12 7938.9 4601.6 0.5857
+saved 12 2047.8 1153.3 0.5694
+walk 100 55145.8 24394.6 0.4408
+saved 100 13356.0 5229.2 0.3911
+dynamic_resume_ns 7985.541
