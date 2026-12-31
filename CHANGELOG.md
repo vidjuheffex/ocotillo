@@ -9,6 +9,16 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Inspect expanded REPL forms with `--show-ir` and see why the compiler
+  chooses direct Python or continuation-passing style with `--show-cps`.
+
+### Fixed
+
+- `--show-python` now follows the normal REPL compiler and displays generated
+  continuation code. Use `--escape-only` to request the previous restriction.
+
 ## [0.16.7] - 2026-12-30
 
 ### Added

@@ -28,6 +28,12 @@ def _sys_ps2() -> str:
     return str(getattr(sys, "ps2", PS2))
 
 
+def _echo_python(source):
+    """Echo one generated unit using the interactive prompts."""
+    if source:
+        print(_sys_ps1(), source.replace("\n", f"\n{_sys_ps2()}"), sep="", file=sys.stderr)
+
+
 class SchemeREPL(InteractiveConsole):
     """Read-evaluate-print loop for Scheme source."""
 
@@ -36,13 +42,16 @@ class SchemeREPL(InteractiveConsole):
         locals: dict[str, object] | None = None,
         filename: str = DEFAULT_FILENAME,
         *,
-        show_python: bool = False, persistent: bool = True,
+        show_python: bool = False, show_ir: bool = False, show_cps: bool = False,
+        persistent: bool = True,
     ) -> None:
         env = {} if locals is None else locals
         super().__init__(env, filename)
         self.compiler = Compiler(env, filename=filename)
         self.locals = self.compiler.env
         self.show_python = show_python
+        self.show_ir = show_ir
+        self.show_cps = show_cps
         self.persistent = persistent
 
     def runsource(
@@ -69,7 +78,7 @@ class SchemeREPL(InteractiveConsole):
         # inside a datum here is retried with another line. The same error
         # later comes from the program, from `read` or an included file.
         try:
-            selective = self.persistent and not self.show_python and symbol == "single"
+            selective = self.persistent and symbol == "single"
             if selective:
                 reader = SourceReader(source, filename)
                 forms = list(reader)
@@ -81,6 +90,12 @@ class SchemeREPL(InteractiveConsole):
             self.showsyntaxerror()
             selective = False
             units = ()
+        previous_diagnostics = self.compiler.diagnostics
+        if self.show_python or self.show_ir or self.show_cps:
+            from ocotillo.lang.diagnostics import Diagnostics
+            self.compiler.diagnostics = Diagnostics(
+                self.show_python, self.show_ir, self.show_cps, _echo_python,
+            )
         previous_hook = sys.displayhook
         sys.displayhook = _scheme_displayhook
         try:
@@ -96,7 +111,7 @@ class SchemeREPL(InteractiveConsole):
                 yield submissions()
             else:
                 with libraries.compilation_mode(False):
-                    yield self._compile_forms(units)
+                    yield (unit.code for unit in units)
         except SyntaxError:
             self.showsyntaxerror()
         except SystemExit:
@@ -104,18 +119,8 @@ class SchemeREPL(InteractiveConsole):
         except BaseException:
             self.showtraceback()
         finally:
+            self.compiler.diagnostics = previous_diagnostics
             sys.displayhook = previous_hook
-
-    def _compile_forms(self, units):
-        for unit in units:
-            if self.show_python and unit.python:
-                print(
-                    _sys_ps1(),
-                    unit.python.replace("\n", f"\n{_sys_ps2()}"),
-                    sep="",
-                    file=sys.stderr,
-                )
-            yield unit.code
 
     def showtraceback(self) -> None:
         error = sys.exc_info()[1]
@@ -153,14 +158,16 @@ def create_console(
     locals: dict[str, object] | None = None,
     *,
     import_base: bool = True,
-    show_python: bool = False, persistent: bool = True,
+    show_python: bool = False, show_ir: bool = False, show_cps: bool = False,
+    persistent: bool = True,
 ) -> SchemeREPL:
     """Create an interactive console."""
     if locals is None:
         locals = main_module().__dict__
 
     locals["__file__"] = DEFAULT_FILENAME
-    console = SchemeREPL(locals=locals, filename=DEFAULT_FILENAME, show_python=show_python, persistent=persistent)
+    console = SchemeREPL(locals=locals, filename=DEFAULT_FILENAME, show_python=show_python,
+                         show_ir=show_ir, show_cps=show_cps, persistent=persistent)
     console.compiler.bootstrap(import_base=import_base)
     return console
 
@@ -176,14 +183,16 @@ def interact(
     *,
     build_dir: Path | str | None = None,
     import_base: bool = True,
-    show_python: bool = False, persistent: bool = True,
+    show_python: bool = False, show_ir: bool = False, show_cps: bool = False,
+    persistent: bool = True,
     library_path=(),
 ) -> None:
     """Start the interactive Scheme REPL in the project around the working directory."""
 
     # The working directory is to the REPL what a program's directory is to it.
     libraries.discover(library_path=[*library_path, Path.cwd()], build_dir=build_dir)
-    console = create_console(locals, import_base=import_base, show_python=show_python, persistent=persistent)
+    console = create_console(locals, import_base=import_base, show_python=show_python,
+                             show_ir=show_ir, show_cps=show_cps, persistent=persistent)
     base_status = "(scheme base) imported" if import_base else "no libraries imported"
     banner = (
         f"Ocotillo {__version__} REPL on {_python_version()}\n{base_status}; build cache: {libraries.build_dir()}\nCtrl-D exits."

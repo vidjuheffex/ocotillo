@@ -33,8 +33,30 @@ beside it as well as the Scheme libraries.
 
 `ocotillo` alone imports `(scheme base)` and evaluates Scheme forms
 interactively. Use `--no-base` to start with only `import` and
-`define-library`, or `--show-python` to echo compiled Python before each form
-is evaluated.
+`define-library`. To inspect a submission, combine any of these REPL options.
+Diagnostics go to standard error. Results still go to standard output.
+
+| Option | What it shows |
+| --- | --- |
+| `--show-ir` | Expanded intermediate forms after resolving identifiers and macros |
+| `--show-cps` | Which top-level forms use direct Python or continuation-passing style (CPS) and why |
+| `--show-python` | Generated Python for each compiled unit before it runs |
+
+Try `ocotillo --show-cps --show-python` with these forms.
+
+```scheme
+(define saved #f)
+(+ 100 (call/cc (lambda (k) (set! saved k) 0)))
+(saved 42)
+```
+
+The addition returns `100`. The compiler selects CPS because the continuation
+can escape. Invoking it later returns `142`. A call such as
+`(call/cc (lambda (k) (k 7)))` can run directly because the continuation
+stays inside the call. Only `--escape-only` explicitly requests the older
+continuation behavior. Generated snippets depend on the live REPL namespace
+and runtime helpers. The display omits REPL result handling and the internals
+of imported libraries.
 
 ### Where libraries are found
 

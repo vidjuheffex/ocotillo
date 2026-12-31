@@ -56,7 +56,8 @@ def run(path, argv=None, *, library_path=(), build_dir=None, prebuilt=None,
             compiler.run(source, persistent=False)
 
 
-def repl(*, library_path=(), build_dir=None, import_base=True, show_python=False, persistent=True):
+def repl(*, library_path=(), build_dir=None, import_base=True, show_python=False,
+         show_ir=False, show_cps=False, persistent=True):
     """Start the interactive REPL, in the project around the working directory."""
     from ocotillo.console import interact
 
@@ -64,7 +65,7 @@ def repl(*, library_path=(), build_dir=None, import_base=True, show_python=False
         library_path=library_path,
         build_dir=build_dir,
         import_base=import_base,
-        show_python=show_python, persistent=persistent,
+        show_python=show_python, show_ir=show_ir, show_cps=show_cps, persistent=persistent,
     )
 
 
@@ -149,6 +150,10 @@ def main(argv=None):
         "--show-python", action="store_true",
         help="in the REPL, print the Python each form compiles to before running it",
     )
+    parser.add_argument("--show-ir", action="store_true",
+                        help="in the REPL, print expanded intermediate forms")
+    parser.add_argument("--show-cps", action="store_true",
+                        help="in the REPL, explain direct and continuation compilation decisions")
     parser.add_argument(
         "--source-libraries", action="store_true",
         help="compile libraries from source without using their caches (for debugging)",
@@ -166,10 +171,11 @@ def main(argv=None):
                 library_path=args.library_path,
                 build_dir=args.build_dir,
                 import_base=not args.no_base,
-                show_python=args.show_python, persistent=not args.escape_only,
+                show_python=args.show_python, show_ir=args.show_ir, show_cps=args.show_cps,
+                persistent=not args.escape_only,
             )
-        elif args.no_base or args.show_python:
-            parser.error("--no-base and --show-python are for the REPL")
+        elif args.no_base or args.show_python or args.show_ir or args.show_cps:
+            parser.error("--no-base, --show-python, --show-ir and --show-cps are for the REPL")
         elif not Path(args.file).is_file():
             parser.error(f"can't open {args.file}")
         else:

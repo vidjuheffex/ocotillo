@@ -2,6 +2,7 @@
 
 from enum import Enum, auto
 
+from ocotillo import names
 from ocotillo.lang import ir
 
 
@@ -92,7 +93,7 @@ def _escape_only(call, iterators):
 
 
 def select(definitions, captures, iterators, persistent=(), *, qualified=None,
-           companions=False, index=None, aggregates=()):
+           companions=False, index=None, aggregates=(), reasons=None):
     """Propagate capture through references, including recursive components.
 
     Group definitions connected by calls or shared globals. Any member could
@@ -102,6 +103,9 @@ def select(definitions, captures, iterators, persistent=(), *, qualified=None,
     dependencies = {}
     stores = set()
     selected = set(persistent).intersection(definitions)
+    if reasons is not None:
+        for key in selected:
+            reasons[key] = "resumable callback or handler"
     assigned = set()
     for name, value in definitions.items():
         refs = set()
@@ -114,15 +118,22 @@ def select(definitions, captures, iterators, persistent=(), *, qualified=None,
                              else qualified and qualified(fn, capture=True))
                         and _escape_only(node, iterators)):
                     escaped.add(fn)
+                    if reasons is not None:
+                        reasons.setdefault(name, "continuation used only within call/cc")
             elif isinstance(node, ir.GlobalRef):
                 if node.module is not None:
                     # An imported macro can refer to a private procedure in its
                     # defining library, even when no local alias was imported.
                     if node not in escaped and (qualified is None or qualified(node)):
                         selected.add(name)
+                        if reasons is not None:
+                            reasons[name] = f"resumable reference to {node.module}.{names.demunge(node.name)}"
                     continue
                 if node.name in persistent or (node.name in captures and node not in escaped):
                     selected.add(name)
+                    if reasons is not None:
+                        reasons[name] = ("call/cc may escape" if node.name in captures
+                                         else f"resumable reference to {names.demunge(node.name)}")
                 if node.name in definitions or node.name in aggregates:
                     refs.add(node.name)
             elif isinstance(node, ir.SetGlobal):
@@ -159,7 +170,11 @@ def select(definitions, captures, iterators, persistent=(), *, qualified=None,
             adjacent[ref].add(name)
     pending = list(selected)
     while pending:
-        for other in adjacent[pending.pop()] - selected:
+        source = pending.pop()
+        for other in adjacent[source] - selected:
+            if reasons is not None:
+                origin = names.demunge(source) if isinstance(source, str) else "a resumable expression"
+                reasons[other] = f"connected to {origin}"
             selected.add(other)
             pending.append(other)
     return frozenset(name for name in selected

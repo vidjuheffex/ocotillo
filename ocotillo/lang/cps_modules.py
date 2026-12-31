@@ -97,6 +97,8 @@ def _evaluate_forms(compiler, reader, forms, filename, bundled, output):
                 _execute(compiler, pending, output)
                 pending = []
             compiler._emitter.locate = locate
+            if compiler.diagnostics and compiler.diagnostics.show_cps:
+                compiler.diagnostics.selection(node, False, "compile-time declaration")
             unit, _ = compiler._unit(node, path, line, "eval")
             exec(unit.code, env)
             if isinstance(node, ir.Import):
@@ -191,7 +193,7 @@ def _container_calls(env, definitions, index, containers):
                 yield key
 
 
-def _select(env, definitions, *, companions=False, index=None):
+def _select(env, definitions, *, companions=False, index=None, reasons=None):
     # Only names actually referenced by this batch can seed selection.
     if index is not None:
         names = {ref.name for nodes in index.values() for ref in nodes
@@ -244,7 +246,7 @@ def _select(env, definitions, *, companions=False, index=None):
                     break
     return cps.select(definitions, captures,
                       aliases(base_runtime.for_each), imported, qualified=qualified,
-                      companions=companions, index=index, aggregates=containers)
+                      companions=companions, index=index, aggregates=containers, reasons=reasons)
 
 
 def _execute(compiler, pending, output, *, suffix=None, defer=False, tail=False, flush=True):
@@ -281,12 +283,19 @@ def _execute(compiler, pending, output, *, suffix=None, defer=False, tail=False,
     # caller without nesting a second driver (R7RS 3.5).
     # Loaded expressions also need a return point when an outer Scheme
     # handler may resume them. Declarations still install through the emitter.
+    diagnostics = compiler.diagnostics
+    reasons = {} if diagnostics and diagnostics.show_cps else None
     if defer and isinstance(pending[0][0], (ir.Import, ir.DefineSyntax, ir.DefineAlias, ir.Exports)):
         selected = frozenset()
     elif tail or (defer and control_runtime.current_handlers()):
         selected = local
+        if reasons is not None:
+            reasons.update(dict.fromkeys(local, "tail transfer or active handler"))
     else:
-        selected = _select(env, definitions, companions=True, index=references)
+        selected = _select(env, definitions, companions=True, index=references, reasons=reasons)
+    if reasons is not None:
+        for key, (node, *_) in zip(keys, pending):
+            diagnostics.selection(node, key in selected, reasons.get(key))
     if output is not None:
         from ocotillo.lang.cps_output import passive_targets
         passive = passive_targets(env, definitions, references)
@@ -314,7 +323,8 @@ def _execute(compiler, pending, output, *, suffix=None, defer=False, tail=False,
                         index += 1
                         continue
                     if output is None:
-                        unit = _compile(plan, env, frozenset(), True)
+                        unit = _compile(plan, env, frozenset(), True,
+                                        trace=diagnostics.python if diagnostics else None)
                     else:
                         unit = _compile(plan, env, frozenset(), True, record=partial(output.selected, node))
                     units[index] = unit

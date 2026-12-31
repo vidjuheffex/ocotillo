@@ -195,3 +195,77 @@ answer
                 )
                 self.assertEqual(result.returncode, 23, result.stderr)
                 self.assertEqual("cleanup ran" in result.stdout, cleanup)
+
+
+class DiagnosticsTests(unittest.TestCase):
+    source = """(define saved #f)
+(define visits 0)
+(define (square n) (* n n))
+(define-syntax once (syntax-rules () ((_) (set! visits (+ visits 1)))))
+(once)
+(+ 100 (call/cc (lambda (k) (set! saved k) 0)))
+(saved (square 6))
+(saved 42)
+(call/cc (lambda (k) (k 7)))
+visits
+"""
+
+    def run_console(self, *options):
+        return subprocess.run(
+            [sys.executable, "-m", "ocotillo", *options],
+            input=self.source, text=True, capture_output=True, check=True, timeout=30,
+        )
+
+    def test_diagnostics_preserve_results_and_reentry(self):
+        normal = self.run_console()
+        self.assertIn("scm> 136", normal.stdout)
+        self.assertIn("scm> 142", normal.stdout)
+        self.assertIn("scm> 1\n", normal.stdout)
+        flags = ("--show-python", "--show-ir", "--show-cps")
+        for options in [(flag,) for flag in flags] + [flags]:
+            with self.subTest(options=options):
+                result = self.run_console(*options)
+                self.assertEqual(result.stdout, normal.stdout, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                for flag, marker in zip(flags, ("def square(", "[IR]", "[CPS]")):
+                    self.assertEqual(marker in result.stderr, flag in options)
+        self.assertIn("return capture,", result.stderr)
+        self.assertIn("[IR] SetGlobal(name=visits", result.stderr)
+        self.assertIn("[direct] square", result.stderr)
+        self.assertIn("call/cc may escape", result.stderr)
+        self.assertIn("resumable reference to saved", result.stderr)
+        self.assertIn("continuation used only within call/cc", result.stderr)
+
+    def test_escape_only_remains_explicit(self):
+        result = self.run_console("--escape-only", "--show-python", "--show-cps", "--show-ir")
+        self.assertIn("ContinuationError", result.stderr)
+        self.assertIn("direct compilation requested", result.stderr)
+        self.assertNotIn("[CPS]", result.stderr)
+        self.assertIn("def square(", result.stderr)
+
+    def test_diagnostics_require_repl(self):
+        for option in ("--show-ir", "--show-cps", "--show-python"):
+            result = subprocess.run([sys.executable, "-m", "ocotillo", option, "file.scm"],
+                                    text=True, capture_output=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("for the REPL", result.stderr)
+
+    def test_report_precedes_execution_and_effects_run_once(self):
+        source = """(import (scheme write) (srfi 64))
+(test-begin "diagnostics")
+(define count 0)
+(define saved #f)
+(begin (set! count (+ 1 count)) (display "EXECUTED\\n" (current-error-port)))
+(+ 100 (call/cc (lambda (k) (set! saved k) 0)))
+(saved 42)
+(test-equal 1 count)
+(test-end "diagnostics")
+"""
+        result = subprocess.run(
+            [sys.executable, "-m", "ocotillo", "--show-python", "--show-cps"],
+            input=source, text=True, capture_output=True, check=True, timeout=30,
+        )
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertIn("1 passed, 0 failed", result.stdout)
+        self.assertLess(result.stderr.index("display("), result.stderr.index("\nEXECUTED\n"))
+        self.assertEqual(result.stderr.count("return capture,"), 1)

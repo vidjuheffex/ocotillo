@@ -582,6 +582,7 @@ class Compiler:
         self.env = env
         self.filename = filename
         self.source_locations = source_locations
+        self.diagnostics = None
         self.module = ModuleEnv.of(env)
         self._emitter = Emitter(self.module, debug_names=source_locations)
         self._evaluation_emitter = Emitter(self.module, immediate=True)
@@ -713,7 +714,10 @@ class Compiler:
             emitter.discard()
             raise
         libraries.track_code(self.env, code)
-        return Unit(tree, code), value
+        unit = Unit(tree, code)
+        if self.diagnostics is not None:
+            self.diagnostics.direct(unit)
+        return unit, value
 
     def _compile(self, forms, reader, mode="exec", name=None):
         emitter = self._emitter
@@ -747,6 +751,8 @@ class Compiler:
                 value = False
                 try:
                     for node in expander.toplevel(form):
+                        if self.diagnostics is not None:
+                            self.diagnostics.expanded(node, mode)
                         unit_filename, unit_line = filename, line
                         if self.source_locations:
                             unit_reader, offset = expander.resolve(node.pos)
