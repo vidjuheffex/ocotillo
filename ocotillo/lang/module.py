@@ -714,6 +714,8 @@ class Compiler:
             emitter.discard()
             raise
         libraries.track_code(self.env, code)
+        if (observe := libraries.profile_code.get()) is not None:
+            observe(code, node, filename, line, "direct")
         unit = Unit(tree, code)
         if self.diagnostics is not None:
             self.diagnostics.direct(unit)

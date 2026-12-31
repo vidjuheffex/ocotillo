@@ -304,6 +304,7 @@ without it. Calysto with its JIT was faster than Ocotillo on `tak` and
 - [Fetch, Futures & Executors](docs/fetch-futures.md), including [isolated workers](docs/fetch-futures.md#workers)
 - [Standards & Compatibility](docs/compatibility.md): what is implemented and where it differs, including the boundaries of multi-shot `call/cc`
 - [Internals](docs/internals.md): the compiler pipeline, the Python it emits, and the repository layout
+- [Profiling](docs/benchmarks.md#profiling-a-program) for Scheme, compiler and memory hotspots
 - [Benchmarks](docs/benchmarks.md): timings against hand-written Python and Calysto Scheme
 - [Development](docs/development.md): tests, releases, and building the browser REPL
 - [Changelog](CHANGELOG.md)

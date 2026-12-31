@@ -4,6 +4,58 @@
 [Calysto Scheme](https://github.com/Calysto/calysto_scheme) 2.1.9 with its JIT
 on and off. A full run from the repository root takes about three minutes.
 
+## Profiling a program
+
+On desktop Python, put any combination of the profiling options before
+the filename. Reports go to standard error, leaving standard output and
+program arguments available to the application.
+
+```sh
+ocotillo --profile program.scm 2> runtime.txt
+ocotillo --profile-compile --profile-memory program.scm 2> startup.txt
+```
+
+- `--profile` lists the 25 most expensive Scheme locations and 25 runtime
+  functions by self time. Self time excludes time in callees. The calls
+  column counts generated Python calls. A tail loop can run many iterations
+  in one call, and a single continuation can invoke several helpers.
+- `--profile-compile` lists 25 compiler hotspots, including expansion,
+  continuation lowering, Python AST processing and Python compilation.
+  Groups follow the implementation functions. For example, runtime routines
+  invoked by the reader appear under Runtime. Python compilation can include
+  imports. The tables omit unrelated host code and do not sum to elapsed time.
+- `--profile-memory` shows current and peak traced Python bytes and up to
+  15 allocation sites with the largest positive change in live bytes since
+  program startup. Tracing covers the process, including profiler overhead.
+  Native allocations can be absent. An existing Python trace keeps its
+  original peak. Timing profiles cover the calling thread.
+
+Newly compiled procedures appear under their enclosing Scheme definition
+or top-level form, marked `[direct]` or `[CPS]` for continuation-passing
+style. Anonymous helpers share that location. A library loaded from cache
+uses the generated Python file and line, marked `[cached]`. For source
+locations in libraries, use `--source-libraries`. That debugging mode
+changes compilation and bypasses caches. To compare cold and warm compilation
+under normal settings, run twice with the same initially empty `--build-dir`.
+
+To isolate an operation after startup, import the profiler before defining
+the procedures of interest and run the program without CLI timing flags.
+
+```scheme
+(import (scheme base) (scheme write) (ocotillo profile))
+(define (sum-to n)
+  (let loop ((i n) (total 0))
+    (if (zero? i) total (loop (- i 1) (+ total i)))))
+(write (with-profile (lambda () (sum-to 100000))))
+```
+
+`with-profile` returns the thunk's values and propagates exceptions.
+Nested calls share the outer timing report, including a CLI timing report.
+Previously compiled code may show generated names. The thunk runs
+synchronously across a Python callback boundary. Use whole-program profiling
+when a continuation must resume outside the thunk. Confirm improvements
+with unprofiled timings because tracing changes execution costs.
+
 ## Results
 
 These measurements are from [Ocotillo `d635d31`](https://github.com/vidjuheffex/ocotillo/commit/d635d314658a9969d402aa5c19172a0920315ddb)

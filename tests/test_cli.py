@@ -74,6 +74,41 @@ class CommandTests(unittest.TestCase):
             if file.suffix in (".py", ".json")
         }
 
+    def test_profile_generated_procedures(self):
+        program = self.write("project/app/procedures.scm", """(import (scheme base) (scheme write))
+(define saved #f)
+(define (go-one x) (call/cc (lambda (k) (set! saved k) x)))
+(define (go-two x) (call/cc (lambda (k) (set! saved k) x)))
+(define (add-two x) (+ x 2))
+(write (add-two (+ (go-one 20) (go-two 20))))""")
+        result = self.ocotillo("--profile", program)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "42")
+        for name, kind, line in (("go-one", "CPS", 3), ("go-two", "CPS", 4),
+                                 ("add-two", "direct", 5)):
+            self.assertIn(f"{name} [{kind}] {program}:{line}", result.stderr)
+        self.assertNotIn("[Compiler]", result.stderr)
+        self.assertNotIn("[Memory]", result.stderr)
+
+    def test_profile_cached_library(self):
+        self.assertEqual(self.ocotillo(self.program, "world").returncode, 3)
+        result = self.ocotillo("--profile", self.program, "world")
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertIn("greet [cached]", result.stderr)
+        self.assertIn("greeting.py:", result.stderr)
+
+    def test_profile_exit_and_arguments(self):
+        result = self.ocotillo("--profile-compile", "--profile-memory", self.program,
+                               "world", "--profile")
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertIn('("--profile")', result.stdout)
+        self.assertIn("[Compiler]", result.stderr)
+        self.assertIn("[Memory]", result.stderr)
+        self.assertNotIn("[Scheme]", result.stderr)
+
+    def test_profile_requires_program(self):
+        self.assertEqual(self.ocotillo("--profile").returncode, 2)
+
     def test_srfi193_preserves_relative_command_and_resolves_script(self):
         program = self.write("project/app/info.scm", """
 (import (scheme base) (scheme write) (srfi 193))

@@ -9,6 +9,12 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Profile desktop Scheme programs with `--profile`, `--profile-compile` and
+  `--profile-memory`. Use `with-profile` from `(ocotillo profile)` to time
+  one synchronous operation. Reports go to standard error.
+
 ## [0.16.8] - 2026-12-31
 
 ### Changed

@@ -150,6 +150,13 @@ For additional library-specific behavior, see the corresponding
 extensions. [Fetch, Futures & Executors](fetch-futures.md) covers networking and concurrency,
 including browser restrictions.
 
+## Profiling
+
+The [profiling options](benchmarks.md#profiling-a-program) and
+`(ocotillo profile)` target desktop CPython. A call to `with-profile`
+is a synchronous Python callback boundary. Continuations captured inside
+the thunk cannot resume the surrounding profiler or its caller after return.
+
 ## In-place library reload
 
 `(ocotillo reload)` supports already loaded project source libraries on

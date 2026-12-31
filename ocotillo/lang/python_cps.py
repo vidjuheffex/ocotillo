@@ -630,7 +630,7 @@ def run_entries(module, steps):
     return _drive(advance(0))
 
 
-def _compile(plan, globals_, fixed, compact, *, factory=None, record=None, trace=None):
+def _compile(plan, globals_, fixed, compact, *, factory=None, record=None, trace=None, report=None):
     """Emit Python blocks. Inline administrative joins, retaining real return
     points as immutable frames or reusable Python closures. Only mutable locations need boxes.
     All generated identifiers are internal. Nontrivial constants stay in the pool.
@@ -880,6 +880,8 @@ def _compile(plan, globals_, fixed, compact, *, factory=None, record=None, trace
                 pool[i] = (value.datum, value.env)
     source = "\n".join(lines)
     code = compile(source, "<python-cps>", "exec")
+    if report is not None:
+        report(code)
     if trace is not None:
         trace(source)
     exec(code, namespace)

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 from ocotillo import __version__, libraries
@@ -158,6 +158,9 @@ def main(argv=None):
         "--source-libraries", action="store_true",
         help="compile libraries from source without using their caches (for debugging)",
     )
+    parser.add_argument("--profile", action="store_true", help="report Scheme and runtime hotspots")
+    parser.add_argument("--profile-compile", action="store_true", help="report compiler hotspots")
+    parser.add_argument("--profile-memory", action="store_true", help="report traced Python memory")
     parser.add_argument("file", nargs="?", metavar="FILE", help="the program to run")
     parser.add_argument(
         "args", nargs=argparse.REMAINDER, metavar="ARG", help="the program's command line"
@@ -165,6 +168,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.file is None:
+            if args.profile or args.profile_compile or args.profile_memory:
+                parser.error("profiling requires a program")
             if args.source_libraries:
                 parser.error("--source-libraries requires a program")
             repl(
@@ -179,8 +184,13 @@ def main(argv=None):
         elif not Path(args.file).is_file():
             parser.error(f"can't open {args.file}")
         else:
-            run(args.file, args.args, library_path=args.library_path, build_dir=args.build_dir,
-                source_libraries=args.source_libraries, persistent=not args.escape_only)
+            report = nullcontext()
+            if args.profile or args.profile_compile or args.profile_memory:
+                from ocotillo.runtime.profile import profile
+                report = profile(args.profile, args.profile_compile, args.profile_memory)
+            with report:
+                run(args.file, args.args, library_path=args.library_path, build_dir=args.build_dir,
+                    source_libraries=args.source_libraries, persistent=not args.escape_only)
     except libraries.Error as error:
         parser.error(str(error))
     return 0

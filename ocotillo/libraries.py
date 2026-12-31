@@ -448,6 +448,8 @@ def find(spec, *, configuration=None, watch=None, portable=False):
 # Stored in Scheme module globals so a procedure keeps its imports even after
 # its Python caller drops the session or starts another one.
 REGISTRY = names.PRIVATE + "library_registry"
+# Installed lazily by the desktop profiler for newly emitted procedures.
+profile_code = ContextVar("profile_code", default=None)
 CODE_TRACKER = names.PRIVATE + "reload_code_tracker"
 
 
@@ -901,6 +903,8 @@ def _run(module, file, output=None, *, record=None):
         code = _embedded_code(str(file), output)
     # What the module reads as it runs is none of the business of a module
     # that is being compiled and imports it.
+    if (observe := profile_code.get()) is not None:
+        observe(code, None, file, None, "cached")
     with recording(record):
         exec(code, vars(module))
 

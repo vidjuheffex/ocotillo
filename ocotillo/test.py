@@ -118,6 +118,7 @@ TEST_FILES = (
     TEST_DIR / "test_reader.scm",
     TEST_DIR / "test_control.scm",
     TEST_DIR / "test_r7rs.scm",
+    TEST_DIR / "test_ocotillo_profile.scm",
 )
 
 COMPILE_ERROR_CASES = (

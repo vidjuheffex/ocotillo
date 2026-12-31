@@ -322,11 +322,15 @@ def _execute(compiler, pending, output, *, suffix=None, defer=False, tail=False,
                         _compile(plan, env, frozenset(), True, factory=partial(output.selected, node))
                         index += 1
                         continue
+                    observe = libraries.profile_code.get()
+                    report = (partial(observe, node=node, path=path, line=line, kind="CPS")
+                              if observe else None)
                     if output is None:
                         unit = _compile(plan, env, frozenset(), True,
-                                        trace=diagnostics.python if diagnostics else None)
+                                        trace=diagnostics.python if diagnostics else None, report=report)
                     else:
-                        unit = _compile(plan, env, frozenset(), True, record=partial(output.selected, node))
+                        unit = _compile(plan, env, frozenset(), True, report=report,
+                                        record=partial(output.selected, node))
                     units[index] = unit
 
                 # An immutable index keeps this suffix reusable across jumps.
