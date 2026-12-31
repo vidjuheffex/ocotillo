@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.16.7] - 2026-12-30
+
 ### Added
 
 - Recompile loaded libraries from files or strings with `(ocotillo reload)`.
@@ -1212,7 +1214,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.6...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.7...HEAD
+[0.16.7]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.6...v0.16.7
 [0.16.6]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.5...v0.16.6
 [0.16.5]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.4...v0.16.5
 [0.16.4]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.3...v0.16.4
