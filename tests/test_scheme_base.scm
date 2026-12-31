@@ -30,6 +30,14 @@
 
   (define mutable-pair (cons "old" "tail"))
 
+  (define (distance-squared x y)
+    (let loop ((items (list x y)) (total 0))
+      (if (null? items) total
+          (let ((v (car items))) (loop (cdr items) (+ total (* v v)))))))
+  (test-equal "mixed float and integer operands" 6.25 (distance-squared 1.5 2))
+  (test-equal "rational operands stay exact" 1/2 (distance-squared 1/2 1/2))
+  (test-error "booleans are not numeric operands" TypeError (distance-squared #f 1.0))
+
   (test-equal "define function" 15 (my-func 5))
 
   (test-equal "lambda" 5 (inc 4))

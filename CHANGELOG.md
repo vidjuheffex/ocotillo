@@ -9,6 +9,11 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Changed
+
+- Speed up arithmetic and comparisons on built-in floats in compiled Python
+  loops. Other numeric types continue to use Scheme arithmetic checks.
+
 ### Added
 
 - Inspect expanded REPL forms with `--show-ir` and see why the compiler

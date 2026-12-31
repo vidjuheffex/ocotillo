@@ -62,6 +62,39 @@ class NumericRuntimeTests(unittest.TestCase):
         self.assertEqual(compiler.env["sum"](10, 0, 0), 45)
         self.assertEqual(compiler.env["sum"](10, 0, 0.5), 45.5)
 
+    def test_guarded_float_tree(self):
+        class ForeignFloat(float):
+            def __mul__(self, other):
+                raise AssertionError("implicit Python multiplication")
+
+        for persistent in (False, True):
+            compiler = Compiler()
+            compiler.bootstrap()
+            compiler.run("""
+                (define (square-plus x y)
+                  (let loop ((n 2) (z y))
+                    (if (= n 0) z (loop (- n 1) (+ (* x x) z)))))
+                (define (inside? x y)
+                  (let loop ((n 2))
+                    (if (= n 0) #t
+                        (if (< (+ (* x x) (* y y)) 4.0) (loop (- n 1)) #f))))
+            """, persistent=persistent)
+            square = compiler.env["square__plus"]
+            inside = compiler.env["inside_Zq_"]
+            self.assertTrue(inside(1, 0.5))
+            self.assertFalse(inside(0.0, math.nan))
+            self.assertEqual(square(Fraction(1, 2), 1), Fraction(3, 2))
+            for value in (True, ForeignFloat(1.5)):
+                with self.assertRaises(TypeError):
+                    square(value, 1)
+            # A checked fallback would call this binding for either product.
+            def unexpected(*args):
+                raise AssertionError("built-in float reached the checked fallback")
+
+            compiler.env["_Z_arithmetic_mul"] = unexpected
+            self.assertEqual(square(1.5, 2), 6.5)
+            self.assertFalse(inside(2.0, 1.0))
+
     def test_integral_and_fractional_floats(self):
         for value in (
             0.0, -0.0, -257.0, 2.0**53, 2.0**100, sys.float_info.max,

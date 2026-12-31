@@ -82,7 +82,7 @@ _MAX_LOOP_DEPTH = 12
 # These immutable compiler imports can also run in private direct CPS
 # regions and in cooperative leaves without introducing suspension points.
 NUMERIC_GLOBALS = {
-    "_Z_builtins_type": type, "_Z_builtins_int": int,
+    "_Z_builtins_type": type, "_Z_builtins_int": int, "_Z_builtins_float": float,
     **{"_Z_arithmetic_" + fn.__name__: fn
        for fn in (*PRIMITIVES.values(), check_number, check_real)},
 }
@@ -239,7 +239,7 @@ class _SelfTail(_Return):
         """Check once, then use native arithmetic throughout a closed region."""
         parameters = self.procedure.parameters
         args = [emitter._reference(p) for p in parameters]
-        guard = emitter._integer_guard(args)
+        guard = emitter._numeric_guard(args)
         self.self_ref = emitter._temporary("_Z_self_ref")
         fast = []
         emitter.integer_region = region
@@ -1202,10 +1202,20 @@ class Emitter:
             [],
         )
 
-    def _integer_guard(self, values):
+    def _numeric_guard(self, values, *, allow_float=False):
         kind = self._runtime("builtins", "type")
         integer = self._runtime("builtins", "int")
-        tests = [ast.Compare(_call(kind, value), [ast.Is()], [integer]) for value in values]
+        # A loop can amortize emitting the extra type test. Keep exact type
+        # identity checks so bool and Python numeric subclasses never qualify.
+        floating = self._runtime("builtins", "float") if allow_float else None
+        tests = []
+        for value in values:
+            test = ast.Compare(_call(kind, value), [ast.Is()], [integer])
+            if allow_float:
+                test = ast.BoolOp(ast.Or(), [
+                    test, ast.Compare(_call(kind, value), [ast.Is()], [floating]),
+                ])
+            tests.append(test)
         return tests[0] if len(tests) == 1 else ast.BoolOp(ast.And(), tests)
 
     def _primitive(self, node):
@@ -1222,7 +1232,10 @@ class Emitter:
             return self._checked(node, self.emit)
         if not unknown:
             return fast
-        return ast.IfExp(self._integer_guard(unknown.values()), fast, self._checked_tree(node))
+        # Only pure arithmetic trees can widen their guard. Specialized
+        # recursion, vector indexes and accumulator paths still need integers.
+        guard = self._numeric_guard(unknown.values(), allow_float=self.depth > 0)
+        return ast.IfExp(guard, fast, self._checked_tree(node))
 
     def _native_tree(self, node, unknown):
         # Keep the traversal on the emitter. Recursive closures here would
@@ -1304,7 +1317,7 @@ class Emitter:
         finally:
             self.native_numbers = saved
         checked = self._checked_tree(plan.body)
-        test = self._integer_guard([self._reference(plan.item)])
+        test = self._numeric_guard([self._reference(plan.item)])
         work.append(ast.If(test, [ast.Expr(_call(append, fast))], [
             ast.Assign([self.target(valid)], ast.Constant(False)),
             ast.Expr(_call(append, checked)),
@@ -1879,7 +1892,7 @@ class Emitter:
                             branch.append(ast.Assign([self.target(value)], result))
             finally:
                 self.native_numbers = saved
-            work.append(ast.If(self._integer_guard([self._reference(value)]), fast, checked))
+            work.append(ast.If(self._numeric_guard([self._reference(value)]), fast, checked))
 
         fused = self._function([value], None, None, doc, body)
         # Match the original trampoline's positional-only call contract.
