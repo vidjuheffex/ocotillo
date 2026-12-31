@@ -284,10 +284,11 @@ def _extremum(who, operation, values):
     inexact = False
     nan = False
     for value in values:
-        check_real(value, who)
         if type(value) is float:
             inexact = True
             nan |= math.isnan(value)
+        elif type(value) is not int:
+            check_real(value, who)
     if nan:
         return math.nan
     result = operation(values)

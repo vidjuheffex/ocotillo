@@ -72,6 +72,7 @@ class NumericRuntimeTests(unittest.TestCase):
             compiler.bootstrap()
             run = compiler.run if persistent else compiler._run_direct
             run("""
+                (define (blend a b u) (+ a (* (- b a) u)))
                 (define (square-plus x y)
                   (let loop ((n 2) (z y))
                     (if (= n 0) z (loop (- n 1) (+ (* x x) z)))))
@@ -80,19 +81,27 @@ class NumericRuntimeTests(unittest.TestCase):
                     (if (= n 0) #t
                         (if (< (+ (* x x) (* y y)) 4.0) (loop (- n 1)) #f))))
             """)
+            blend = compiler.env["blend"]
             square = compiler.env["square__plus"]
             inside = compiler.env["inside_Zq_"]
+            self.assertEqual(blend(1, Fraction(3, 2), 0.5), 1.25)
+            self.assertTrue(math.isnan(blend(math.inf, math.inf, 0.5)))
+            # Computing the subtraction separately rounds away the unit.
+            self.assertEqual(blend(1e20, 1.0, 1.0), 0.0)
             self.assertTrue(inside(1, 0.5))
             self.assertFalse(inside(0.0, math.nan))
             self.assertEqual(square(Fraction(1, 2), 1), Fraction(3, 2))
             for value in (True, ForeignFloat(1.5)):
                 with self.assertRaises(TypeError):
                     square(value, 1)
+                with self.assertRaises(TypeError):
+                    blend(1.0, 2.0, value)
             # A checked fallback would call this binding for either product.
             def unexpected(*args):
                 raise AssertionError("built-in float reached the checked fallback")
 
             compiler.env["_Z_arithmetic_mul"] = unexpected
+            self.assertEqual(blend(1.0, 2.0, 0.25), 1.25)
             self.assertEqual(square(1.5, 2), 6.5)
             self.assertFalse(inside(2.0, 1.0))
 

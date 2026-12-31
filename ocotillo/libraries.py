@@ -782,9 +782,10 @@ def install():
 class _Record:
     """What compiling one module read: its sources' digests and its libraries' keys."""
 
-    __slots__ = ("sources", "imports", "available")
+    __slots__ = ("sources", "imports", "available", "locations")
 
     def __init__(self):
+        self.locations = {}
         self.sources = {}
         self.imports = {}
         # What `cond-expand` was told of each library it asked about.
@@ -794,6 +795,7 @@ class _Record:
     def from_manifest(cls, entry):
         """Reconstruct the same source and import data as a fresh compilation."""
         record = cls()
+        record.locations = entry.get("locations", {})
         record.sources = entry["sources"]
         record.imports = entry["imports"]
         record.available = entry["available"]
@@ -877,7 +879,7 @@ def _load(module, library):
                     keys[name] = _compile(module, library, file)
                     return
         key, output, record = cached
-        _run(module, file, output if registry else None)
+        _run(module, file, output if registry else None, locations=record.locations)
         keys[name] = key
         if registry is not None:
             registry.records[name] = record
@@ -893,7 +895,7 @@ def _embedded_code(filename, output):
     return compile(output, filename, "exec", dont_inherit=True)
 
 
-def _run(module, file, output=None, *, record=None):
+def _run(module, file, output=None, *, record=None, locations=None):
     if output is None:
         loader = SourcelessFileLoader if file.suffix == ".pyc" else SourceFileLoader
         code = loader(module.__name__, str(file)).get_code(module.__name__)
@@ -904,7 +906,7 @@ def _run(module, file, output=None, *, record=None):
     # What the module reads as it runs is none of the business of a module
     # that is being compiled and imports it.
     if (observe := profile_code.get()) is not None:
-        observe(code, None, file, None, "cached")
+        observe(code, None, file, None, "cached", locations=locations)
     with recording(record):
         exec(code, vars(module))
 
@@ -971,7 +973,7 @@ def _compile(module, library, file, *, write_cache=True, source=None):
     with recording() as record:
         python = compile_library(
             module, library.path, library.declaration, source_locations=not write_cache,
-            source=source,
+            source=source, locations=record.locations if cache else None,
         )
     if cache:
         # Where the cache can't be written, the library is compiled on each run.
@@ -1006,6 +1008,7 @@ def store(file, source, python, record, *, manifest, selective=False):
             "selective": selective,
             "source": str(source),
             "sources": record.sources,
+            "locations": record.locations,
             "output": sha256(data).hexdigest(),
             "imports": record.imports,
             "available": record.available,

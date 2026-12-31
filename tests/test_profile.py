@@ -1,7 +1,9 @@
 """Isolation of desktop profiling sessions."""
 
 import io
+import threading
 import tracemalloc
+from contextvars import copy_context
 import unittest
 from contextlib import redirect_stderr
 
@@ -21,6 +23,19 @@ class ProfileTests(unittest.TestCase):
             with profile():
                 pass
         self.assertEqual(output.getvalue().count("[Scheme]"), 2)
+
+    def test_worker_with_inherited_context(self):
+        def record():
+            with profile():
+                pass
+
+        output = io.StringIO()
+        with redirect_stderr(output), profile():
+            worker = threading.Thread(target=copy_context().run, args=(record,), name="mesh")
+            worker.start()
+            worker.join()
+        self.assertEqual(output.getvalue().count("[Scheme]"), 2)
+        self.assertIn(f"(mesh {worker.ident})", output.getvalue())
 
     def test_respects_host_tracing(self):
         if not tracemalloc.is_tracing():

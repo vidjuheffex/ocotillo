@@ -9,6 +9,17 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Changed
+
+- Speed up guarded float arithmetic, numeric extrema, integer coordinate
+  hashes, hash table reads and repeated Python attribute access.
+- Show direct Scheme callers of runtime operations and identify worker profiles.
+
+### Fixed
+
+- Count nested direct procedures separately from their parents and preserve
+  Scheme definition locations across library cache hits.
+
 ## [0.17.0] - 2026-12-31
 
 ### Changed

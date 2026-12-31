@@ -4,6 +4,14 @@
 
 (include "include_top_level.scm")
 
+(test-group "guarded arithmetic"
+  (define (blend a b u) (+ a (* (- b a) u)))
+  (test-equal 1.25 (blend 1.0 2.0 0.25))
+  (test-equal 5/4 (blend 1 2 1/4))
+  (test-assert (inexact? (blend 1 2 0.25)))
+  (test-error (blend #t 2.0 0.25))
+  (test-assert (eqv? -0.0 (blend -0.0 0.0 -1.0))))
+
 (test-group "scheme base"
   (define (my-func x)
     (+ x 10))

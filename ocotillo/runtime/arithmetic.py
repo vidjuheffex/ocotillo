@@ -33,6 +33,8 @@ def check_real(value, who):
 def add(first=0, second=_NO_ARGUMENT, *rest):
     if type(first) is int and type(second) is int and not rest:
         return first + second
+    if type(first) is float and type(second) is float and not rest:
+        return first + second
     if type(first) is not int and type(first) is not float:
         check_number(first, "+")
     if second is _NO_ARGUMENT:
@@ -48,12 +50,14 @@ def add(first=0, second=_NO_ARGUMENT, *rest):
 def sub(first, second=_NO_ARGUMENT, *rest):
     if type(first) is int and type(second) is int and not rest:
         return first - second
+    if type(first) is float and type(second) is float and not rest:
+        return first - second
     if type(first) is not int and type(first) is not float:
         check_number(first, "-")
     if second is _NO_ARGUMENT:
         result = -first
     else:
-        if type(second) is not int:
+        if type(second) is not int and type(second) is not float:
             check_number(second, "-")
         result = first - second
         for value in rest:
@@ -63,6 +67,8 @@ def sub(first, second=_NO_ARGUMENT, *rest):
 
 def mul(first=1, second=_NO_ARGUMENT, *rest):
     if type(first) is int and type(second) is int and not rest:
+        return first * second
+    if type(first) is float and type(second) is float and not rest:
         return first * second
     if type(first) is not int and type(first) is not float:
         check_number(first, "*")

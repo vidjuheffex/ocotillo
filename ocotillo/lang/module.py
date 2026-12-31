@@ -581,6 +581,7 @@ class Compiler:
             env = {"__name__": qualname or "__main__"}
         self.env = env
         self.filename = filename
+        self.library_locations = None
         self.source_locations = source_locations
         self.diagnostics = None
         self.module = ModuleEnv.of(env)
@@ -718,6 +719,8 @@ class Compiler:
         except BaseException:
             emitter.discard()
             raise
+        if isinstance(node, ir.Define) and self.library_locations is not None:
+            self.library_locations[node.name] = (str(filename), line)
         libraries.track_code(self.env, code)
         if (observe := libraries.profile_code.get()) is not None:
             observe(code, node, filename, line, "direct")
@@ -899,7 +902,8 @@ def evaluate_scheme_file(path, env):
     Compiler(env).execute(source_text(path), str(path))
 
 
-def compile_library(module, path, declaration=None, *, source_locations=False, source=None):
+def compile_library(module, path, declaration=None, *, source_locations=False, source=None,
+                    locations=None):
     """Compile a library's source in `module`'s namespace. Returns the Python it makes.
 
     While it's compiled, the module's `__file__` is the source, which
@@ -911,6 +915,10 @@ def compile_library(module, path, declaration=None, *, source_locations=False, s
     compiler = Compiler(
         env, filename=str(path), qualname=module.__name__, source_locations=source_locations,
     )
+    if locations is not None:
+        # Resolve includes without enabling the debugger's unoptimized emitter.
+        compiler.source_locations = True
+        compiler.library_locations = locations
     if source is None:
         source = source_text(path)
     else:

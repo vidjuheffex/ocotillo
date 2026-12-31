@@ -8,11 +8,13 @@ operations, and the shared hash-table runtime owns Scheme maps.
 from __future__ import annotations
 
 import builtins
+from functools import lru_cache
 
 from ocotillo import names
-from ocotillo.runtime.pairs import cons, list_to_py, py_to_list
-from ocotillo.runtime.text import MutableString
 from ocotillo.runtime.hash_tables import hash_table_q
+from ocotillo.runtime.pairs import cons, list_to_py, py_to_list
+from ocotillo.runtime.symbols import Symbol
+from ocotillo.runtime.text import MutableString
 
 
 _MISSING = object()
@@ -25,9 +27,16 @@ def run_asyncio(thunk):
     return _run_asyncio(thunk)
 
 
+@lru_cache(maxsize=512, typed=True)
+def _attribute_name(name):
+    return names.demunge_symbol(name).replace("-", "_")
+
+
 def _python_name(name):
     """Normalize a Scheme symbol/string into a Python attribute name."""
 
+    if type(name) is Symbol or type(name) is str:
+        return _attribute_name(name)
     if isinstance(name, MutableString):
         name = str(name)
     if not isinstance(name, str):
