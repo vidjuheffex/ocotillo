@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-31
+
 ### Changed
 
 - Reduce compilation overhead when assigning Scheme source lines to generated Python.
@@ -1251,7 +1253,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.9...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.9...v0.17.0
 [0.16.9]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.8...v0.16.9
 [0.16.8]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.7...v0.16.8
 [0.16.7]: https://github.com/vidjuheffex/ocotillo/compare/v0.16.6...v0.16.7
