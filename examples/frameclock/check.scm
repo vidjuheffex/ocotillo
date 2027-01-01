@@ -1,0 +1,10 @@
+(import (scheme base) (scheme process-context) (srfi 64) (frameclock))
+
+(test-begin "frameclock")
+(define runner (test-runner-current))
+(test-equal "last frame of a minute" "00:00:59:23" (timecode 1439))
+(test-equal "next minute" "00:01:00:00" (timecode 1440))
+(test-error "negative frame" #t (timecode -1))
+(test-error "fractional frame" #t (timecode 1/2))
+(test-end "frameclock")
+(exit (zero? (test-runner-fail-count runner)))

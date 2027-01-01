@@ -181,6 +181,68 @@ Use the consumer's Python environment for `ocotillo lsp` as well.
 A regular wheel installation is the best way to verify that the package
 contains all its Scheme files and that installed discovery works.
 
+## Run the frame clock example
+
+The [frame clock project](https://github.com/vidjuheffex/ocotillo/tree/main/examples/frameclock)
+ships one Scheme library in a Python wheel. A desktop app and a web server
+use it to convert a zero-based frame number to hours, minutes, seconds and
+frames at exactly 24 fps. Hours keep increasing past 23.
+
+### Install the wheel and call Scheme from Python
+
+From the repository root, use uv and Python 3.12–3.14. These commands use
+a POSIX shell.
+
+```sh
+cd examples/frameclock
+uv build --wheel
+uv venv --python 3.12
+. .venv/bin/activate
+uv pip install dist/ocotillo_example_frameclock-0.1.0-py3-none-any.whl
+python -I -c 'from ocotillo_frameclock import timecode; print(timecode(1500))'
+```
+
+Expect `00:01:02:12`. The isolated Python invocation leaves the checkout
+off the import path. The example has no local `library-path`. Its
+`ocotillo.library_sources` entry point tells Ocotillo where to find
+`frameclock.sld` in the installed package.
+
+The Python adapter in `src/ocotillo_frameclock/__init__.py` loads
+`(import (frameclock))` once with [ocotillo.load](python.md#using-scheme-from-python).
+It calls the exported `timecode` procedure and converts the Scheme string
+to a Python `str`. Both apps reuse this adapter. After changing the
+library or adapter, rebuild the wheel and install it again with
+`uv pip install --reinstall-package ocotillo-example-frameclock dist/*.whl`.
+
+Run the Scheme tests and the Python and HTTP handler checks in the same
+environment. These checks need neither Qt nor a running server.
+
+```sh
+ocotillo check.scm
+python smoke.py
+```
+
+### Serve timecodes over HTTP
+
+Run `python server.py` and open
+[http://127.0.0.1:8000/timecode/1500](http://127.0.0.1:8000/timecode/1500)
+in a browser. Expect the same `00:01:02:12`. Try `/timecode/-1` for an
+HTTP 400 response. Stop the server with Ctrl-C. The example uses Python's
+single-threaded WSGI reference server for local testing.
+
+### Try the desktop app
+
+Only the desktop example needs Qt. In the activated environment, run
+
+```sh
+uv pip install PySide6-Essentials==6.10.1
+python desktop.py
+```
+
+Enter `1500` in the spin box. Its `valueChanged` signal calls the adapter
+and the label updates to `00:01:02:12`. To check the signal and label
+without a display, run `QT_QPA_PLATFORM=offscreen python smoke.py --desktop`.
+
 ## Publishing and consuming packages
 
 When your real package is ready to publish, choose an available distribution
