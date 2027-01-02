@@ -203,6 +203,10 @@ class MixedReload(unittest.TestCase):
             "(define handle (dict))", "(define handle ((allocate)))")
         self.start(text)
         self.assertIs(self.run_scheme("app"), calls[0])
+        self.run_scheme("(prepare-procedures! '(mixed))")
+        self.replace(text.replace("+ count 1", "+ count 2"), "(revise-procedures! '(mixed))")
+        self.assertEqual(len(calls), 1)
+        self.assertIs(self.run_scheme("app"), calls[0])
         added = text.replace("(define count", "(define fresh ((allocate))) (define count")
         self.replace(added)
         self.assertEqual(len(calls), 3)
@@ -211,6 +215,193 @@ class MixedReload(unittest.TestCase):
             self.replace(added.replace("(set! app handle)", '(error "failed")'))
         self.assertEqual(len(calls), 5)
         self.assertIs(self.run_scheme("app"), calls[2])
+
+    def test_selective(self):
+        self.start(source(1), "(srfi 64)")
+        self.run_scheme("""
+          (prepare-procedures! '(mixed))
+          (define old-run run)
+          (define old-record (gesture 3))
+          (tick!)
+          (set! shot (vector 7))
+        """)
+        saved = {key: self.session[key] for key in
+                 ("gesture", "gesture?", "left", "items", "cache", "tick!")}
+        self.replace(source(2), "(define changed (revise-procedures! '(mixed)))")
+        self.run_scheme("""
+          (test-begin "selective procedures")
+          (test-equal '(run) changed)
+          (test-equal 3 (run))
+          (test-equal 2 (old-run))
+          (test-equal 1 count)
+          (test-equal 7 (vector-ref shot 0))
+          (test-assert (gesture? old-record))
+          (test-equal 3 (left old-record))
+          (define failures (test-runner-fail-count (test-runner-current)))
+          (test-end "selective procedures")
+        """)
+        self.assertEqual(self.session["failures"], 0)
+        for key, obj in saved.items():
+            self.assertIs(self.session[key], obj)
+        self.assertFalse(self.session.reload())
+        self.assertTrue(self.run_scheme("(null? (revise-procedures! '(mixed)))"))
+
+    def test_selective_group(self):
+        part = self.root / "logic.scm"
+        part.write_text("""
+          (define private 9)
+          (define (a n) (if (zero? n) 0 (b (- n 1))))
+          (define (b n) (if (zero? n) 1 (a (- n 1))))""")
+        self.start(source(1, '(include "logic.scm")').replace("app shot", "a b app shot"))
+        self.run_scheme("(prepare-procedures! '(mixed)) (set! shot 11)")
+        part.write_text(part.read_text().replace("n) 0", "n) private").replace("n) 1", "n) shot"))
+        self.run_scheme("(revise-procedures! '(mixed))")
+        self.assertEqual(self.run_scheme("(a 6)"), 9)
+        self.assertEqual(self.run_scheme("(b 6)"), 11)
+        self.run_scheme("(set! shot 13)")
+        self.assertEqual(self.run_scheme("(a 5)"), 13)
+
+    def test_selective_refusals(self):
+        self.start(source(1))
+        action = "(revise-procedures! '(mixed))"
+        with self.assertRaisesRegex(SchemeError, "prepare"):
+            self.replace(source(1), action)
+        with self.assertRaisesRegex(SchemeError, "before editing"):
+            self.replace(source(2), "(prepare-procedures! '(mixed))")
+        self.replace(source(1), "(prepare-procedures! '(mixed))")
+        old = self.session["run"]
+        for bad in [
+            "(", source(2, '(error "do not run")'),
+            source(2).replace("count 0", "count 99"),
+            source(2).replace("run)", "run arg)"),
+            source(2).replace("vector initial", "vector 42"),
+            source(2).replace("x left", "y left"),
+            source(2).replace("app shot", "app"),
+            source(2).replace("(srfi 69)", "(scheme write)"),
+            source(2).replace("+ count 2", "+ missing 2"),
+            source(2).replace("+ count 2", "if"),
+        ]:
+            with self.subTest(bad=bad), self.assertRaises(SchemeError) as failure:
+                self.replace(bad, action)
+            self.assertNotIn("do not run", str(failure.exception))
+            self.assertIs(old, self.session["run"])
+        self.replace(source(3), action)
+        self.assertEqual(self.session["run"](), 3)
+
+    def test_selective_never_invokes_transformer_or_initializer(self):
+        text = source(1, """
+          (define-syntax effect
+            (er-macro-transformer
+              (lambda (form rename compare) (vector-set! items 0 99) 42)))""")
+        text = text.replace("(srfi 69)", "(srfi 69) (only ocotillo.lang.core er-macro-transformer)")
+        self.start(text)
+        self.run_scheme("(prepare-procedures! '(mixed)) (vector-set! items 0 7)")
+        old = self.session["run"]
+        self.path.write_text(text.replace("(define (run) (+ count 1))", "(define (run) (effect))"))
+        self.assertTrue(self.run_scheme("""
+          (guard (e (else (let ((info (error-object-irritants e)))
+                            (and (eq? (car info) 'body)
+                                 (eq? (car (cddr info)) 'run)))))
+            (revise-procedures! '(mixed)) #f)"""))
+        self.assertIs(self.session["run"], old)
+        self.assertEqual(self.run_scheme("(vector-ref items 0)"), 7)
+        self.replace(text.replace("+ count 1", "+ count 3"), "(revise-procedures! '(mixed))")
+        self.assertEqual(self.run_scheme("(vector-ref items 0)"), 7)
+        self.assertEqual(self.run_scheme("(tick!)"), 3)
+
+    def test_selective_cached_alias(self):
+        self.start(source(1))
+        (self.root / "api.sld").write_text("""
+          (define-library (api) (import (rename (only (mixed) run) (run go)))
+            (export go))""")
+        other = Session(library_path=[self.root])
+        other.load(source="(import (prefix (api) ui:) (ocotillo reload))")
+        other.eval("(prepare-procedures! '(mixed))")
+        self.path.write_text(source(2))
+        other.eval("(revise-procedures! '(mixed))")
+        self.assertEqual(other.eval("(ui:go)"), 2)
+        self.assertEqual(self.session["run"](), 1)
+
+    def test_full_reload_retained_transformer(self):
+        """An escaped identifier transformer can still compile a new old-slot read."""
+        self.start(source(0))
+        self.run_scheme("(set! shot 17)")
+        macros = self.session._compiler.module.macros
+        macros["previous"] = macros["shot"]
+        self.replace(source(1))
+        self.assertIs(self.run_scheme("shot"), False)
+        self.assertEqual(self.run_scheme("previous"), 17)
+        self.run_scheme("(set! previous 19)")
+        self.assertIs(self.run_scheme("shot"), False)
+        self.assertEqual(self.run_scheme("previous"), 19)
+
+    def test_selective_macro_redefinition(self):
+        text = source(0, """
+          (define-syntax overwrite
+            (syntax-rules () ((_ f) (define (f) 91))))
+          (overwrite run)""")
+        self.start(text)
+        cached = Session(library_path=[self.root])
+        cached.load(source="(import (mixed) (ocotillo reload))")
+        for app in (self.session, cached):
+            app.eval("(prepare-procedures! '(mixed))")
+        self.path.write_text(text.replace("+ count 0", "+ count 1"))
+        for app in (self.session, cached):
+            with self.assertRaisesRegex(SchemeError, "not stable"):
+                app.eval("(revise-procedures! '(mixed))")
+            self.assertEqual(app["run"](), 91)
+
+    def test_consecutive_rejections_discard_literal_tracking(self):
+        from ocotillo import libraries
+
+        self.start(source(0))
+        self.run_scheme("(prepare-procedures! '(mixed))")
+        original = source(1).replace("(+ count 1)", "'(shared 1)")
+        self.replace(original, "(revise-procedures! '(mixed))")
+        module = self.session._registry.modules["mixed"]
+        tracker = vars(module)[libraries.CODE_TRACKER]
+        before = set(tracker.readers)
+        for n in range(100):
+            candidate = source(0).replace("(+ count 0)", f"'(candidate{n} shared)")
+            with self.assertRaisesRegex(SchemeError, "reject"):
+                self.replace(candidate, """
+                  (call-with-reload-transaction (lambda ()
+                    (revise-procedures! '(mixed)) (error "reject")))""")
+        self.assertEqual(set(tracker.readers), before)
+        self.assertTrue(self.run_scheme("(equal? (run) '(shared 1))"))
+        self.assertLess(sum(map(len, tracker.readers.values())), 10)
+
+    def test_selective_rollback(self):
+        self.start(source(1))
+        self.run_scheme("(prepare-procedures! '(mixed))")
+        old = self.session["run"]
+        with self.assertRaisesRegex(SchemeError, "validate"):
+            self.replace(source(2), """
+              (call-with-reload-transaction (lambda ()
+                (revise-procedures! '(mixed))
+                (if (= (run) 2) (error "validate") (error "not published"))))""")
+        self.assertIs(self.session["run"], old)
+        self.run_scheme("(revise-procedures! '(mixed))")
+        self.assertEqual(self.session["run"](), 2)
+        self.replace(source(3))
+        with self.assertRaisesRegex(SchemeError, "prepare"):
+            self.run_scheme("(revise-procedures! '(mixed))")
+
+    def test_selective_lifetime(self):
+        self.start(source(0))
+        self.run_scheme("(prepare-procedures! '(mixed))")
+        module = self.session._registry.modules["mixed"]
+        slots = storage(module)
+        for n in range(1, 201):
+            self.replace(source(n), "(revise-procedures! '(mixed))")
+            with self.assertRaisesRegex(SchemeError, "reject"):
+                self.replace(source(-n), """
+                  (call-with-reload-transaction (lambda ()
+                    (revise-procedures! '(mixed)) (error "reject")))""")
+            self.assertEqual(self.session["run"](), n)
+            self.assertEqual(storage(module).keys(), slots.keys())
+            for key, value in slots.items():
+                self.assertIs(vars(module)[key], value)
 
     def test_batch(self):
         (self.root / "next.sld").write_text("""
@@ -279,8 +470,33 @@ class CairnReload(unittest.TestCase):
             original = part.read_text()
             action = """(call-with-reload-transaction (lambda ()
               (stage-revision! scope (lambda () (reload-library! '(cairn session))))))"""
+            evaluate("(prepare-procedures! '(cairn session))")
+            evaluate("(define stop-index (watch (length (at-frame 127)) emit))")
+            session_module = session._registry.modules["cairn_session"]
+            before = vars(session_module).copy()
             part.write_text(original.replace("(not (memv id locked))", "#f"))
             self.assertTrue(evaluate("(editable? 1)"))
+            evaluate("(revise-procedures! '(cairn session))")
+            self.assertFalse(evaluate("(editable? 1)"))
+            self.assertIs(evaluate("shot"), handle)
+            self.assertIs(evaluate("app"), handle)
+            self.assertTrue(evaluate("(slide? drag-instance)"))
+            self.assertEqual(evaluate("(slide-left drag-instance)"), 2)
+            self.assertTrue(evaluate("(eq? original history)"))
+            for key, value in before.items():
+                if key.startswith("_Z_syntax_rules_") or key == "_macro_":
+                    self.assertIs(vars(session_module)[key], value, key)
+            evaluate("(undo history)")
+            self.assertIs(evaluate("selected"), False)
+            evaluate("(redo history)")
+            self.assertEqual(evaluate("selected"), 4)
+            evaluate("(set! points '((4 127)))")
+            self.assertEqual(events[-1], 1)
+            evaluate("(set! points '()) (stop-index)")
+            self.assertEqual(events[-1], 0)
+            evaluate("(set! frame 128) (set! frame 127)")
+            self.assertEqual(events[-2:], [128, 127])
+            # Exercise the existing whole-library path on the same edit.
             evaluate(action)
             self.assertFalse(evaluate("(editable? 1)"))
             self.assertIs(evaluate("shot"), False)

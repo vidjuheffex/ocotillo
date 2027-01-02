@@ -9,6 +9,12 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Added
+
+- Development hosts can use `prepare-procedures!` and `revise-procedures!`
+  from `(ocotillo reload)` to replace compatible procedure bodies without
+  rerunning other library definitions or initializers.
+
 ## [0.17.3] - 2026-12-31
 
 ### Changed

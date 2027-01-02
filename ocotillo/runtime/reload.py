@@ -20,7 +20,9 @@ from ocotillo.runtime import control_runtime, cooperative
 from ocotillo.runtime.text import string_text
 
 _active = ContextVar("reload_transaction", default=None)
+_PROCEDURES = names.PRIVATE + "prepared_procedures"
 _metadata = {
+    _PROCEDURES, libraries.SOURCE_RECORD,
     ENVIRONMENT, EXPORTED_VARIABLES, IMPORTED_CONSTANTS, IMPORTED_HOMES,
     IMPORTED_VALUES, MACROS, EXPORT_TABLE, IMPORT_SETS, "__scheme_exports__",
     "__scheme_macros__", "_Z_cooperative",
@@ -86,13 +88,22 @@ class _CodeTracker:
             if (name.startswith("_Z_guard_")
                     and env.get(name.removeprefix("_Z_guard_"), MISSING) is not env[name]):
                 env[name] = MISSING
+        self.prune(env, committed=True)
+
+    def prune(self, env, *, committed):
+        """Discard dead readers without reclaiming restored globals on rollback."""
         for name, refs in list(self.readers.items()):
+            if not committed and name not in env and not name.startswith("_Z_guard_"):
+                del self.readers[name]
+                continue
             live = {key: ref for key, ref in refs.items() if ref() is not None}
             if live:
                 self.readers[name] = live
-            else:
+            elif committed:
                 del self.readers[name]
                 env.pop(name, None)
+            else:
+                self.readers[name] = {}
 
 
 @dataclass
@@ -165,6 +176,11 @@ def transaction(registry=None):
         # constants until the cleanup stack has unwound.
         revised = {id(vars(module)): module for module in state.revised}
         for env, (saved, origins) in snapshots:
+            tracker = saved.get(libraries.CODE_TRACKER)
+            if tracker is not None and id(env) in revised:
+                # A rejected candidate may have registered fresh literal names.
+                # Keep readers of surviving helpers, including newly resumed code.
+                tracker.prune(saved, committed=False)
             if state.rollback is not None and id(env) in revised:
                 extra = runtime_bindings(revised[id(env)]) - saved.keys() - {libraries.CODE_TRACKER}
                 keys = [key for key in extra if not key.startswith("_Z_guard_")]
@@ -313,3 +329,95 @@ def _refresh_imports(target, module, spec, values, macros):
             if name in new_macros:
                 syntax[name] = new_macros[name]
     publish(target)
+
+
+@libraries.LibraryProcedure
+def prepare_procedures(name, *, registry=None):
+    """Verify the loaded files and remember their original declaration boundaries."""
+    return _procedures(import_spec(name), registry, prepare=True)
+
+
+@libraries.LibraryProcedure
+def revise_procedures(name, *, registry=None):
+    """Install compatible procedure bodies and return their Scheme names."""
+    return _procedures(import_spec(name), registry, prepare=False)
+
+
+def _procedures(spec, registry, prepare):
+    state = _active.get()
+    if state is None:
+        with transaction(registry):
+            return _procedures(spec, registry, prepare)
+    try:
+        if state.registry is not registry or (registry.loading if registry else libraries._loading):
+            raise RuntimeError("cannot switch registries or revise during initialization")
+        return _apply_procedures(spec, registry, prepare, state)
+    except BaseException:
+        state.failed = True
+        raise
+
+
+def _apply_procedures(spec, registry, prepare, state):
+    """Verify one loaded generation, then publish only its changed lambdas."""
+    from copy import copy
+    from pathlib import Path
+
+    from ocotillo.lang import cps_modules, revisions
+    from ocotillo.lang.module import Compiler
+    from ocotillo.lang.python_cps_dynamic import foreign_frame
+    from ocotillo.runtime.pairs import py_to_list
+
+    library = registry.find(spec) if registry else libraries.find(spec)
+    name = library.name
+    module = (registry.modules if registry else sys.modules).get(name)
+    path = library.path
+    if not module or not path or name in libraries.bundled_libraries():
+        revisions.refuse("provenance", path, "expected loaded project source library")
+    env = vars(module)
+    record = registry.records.get(name) if registry else env.get(libraries.SOURCE_RECORD)
+    keys = registry.keys if registry else libraries._keys
+    if not record or str(path.absolute()) not in record.sources or EXPORT_TABLE not in env:
+        revisions.refuse("provenance", path, "missing loaded source record")
+    if any(keys.get(dep) != key for dep, (_, key) in record.imports.items()):
+        revisions.refuse("dependency", path, "loaded import changed")
+    try:
+        sources = {file: Path(file).read_text("utf8") for file in record.sources}
+    except (OSError, UnicodeError) as exc:
+        revisions.refuse("source", path, exc)
+    digests = {file: libraries._text_digest(text) for file, text in sources.items()}
+    scope = env[ENVIRONMENT]
+    current = revisions.plan(path, sources, scope)
+    if prepare:
+        if record.sources != digests:
+            revisions.refuse("stale", path, "prepare before editing the loaded source")
+        eligible = current.bindings(scope)
+        env[_PROCEDURES] = current, {key: eligible[key] for key in record.procedures
+                                     if key in eligible}
+        return py_to_list([])
+    if _PROCEDURES not in env:
+        revisions.refuse("unprepared", path, "prepare this library before editing")
+    previous, originals = env[_PROCEDURES]
+    changes = current.changes(previous, originals, scope)
+    if not changes:
+        return py_to_list([])
+    pending = revisions.expand_group(scope, changes)
+    if libraries.CODE_TRACKER not in env:
+        env[libraries.CODE_TRACKER] = _CodeTracker(runtime_bindings(module))
+    state.revised.add(module)
+    compiler = Compiler(env, filename=str(path), qualname=name, source_locations=True)
+    with foreign_frame(initializer=env):
+        cps_modules._execute(compiler, pending, None)
+    publish(env)
+    updated = copy(record)
+    updated.sources = digests
+    if registry:
+        registry.records[name] = updated
+    else:
+        env[libraries.SOURCE_RECORD] = updated
+    keys[name] = libraries._module_key(repr(sorted(digests.items())), updated)
+    bindings = originals.copy()
+    for proc in changes:
+        key = names.munge(proc.symbol.name)
+        bindings[key] = env[key]
+    env[_PROCEDURES] = current, bindings
+    return py_to_list([proc.symbol for proc in changes])

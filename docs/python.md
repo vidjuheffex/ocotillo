@@ -503,3 +503,69 @@ entry. This check includes untaken branches and excludes indirect callees.
 `ocotillo.runtime.reload.runtime_bindings(module)` returns the generated
 names Ocotillo conservatively retains. Applications can leave all binding
 management to the reload procedures.
+
+### Replace procedure bodies in a running library
+
+A development host can opt into a narrower operation when a library owns
+state that cannot be initialized twice. Run this in the application's
+session after the ordinary import and **before the first edit**.
+
+```scheme
+(import (ocotillo reload))
+(prepare-procedures! '(world game))
+```
+
+After a file save, pause dispatch and run the following on the owner thread.
+Both operations can also run alone in an implicit reload transaction.
+
+```scheme
+(call-with-reload-transaction
+  (lambda ()
+    (let ((changed (revise-procedures! '(world game))))
+      (validate-registrations! changed)
+      (reload-on-commit! refresh-dispatch!)
+      changed)))
+```
+
+The two callbacks in the example belong to the host. The result is a list
+of changed local procedure names in source order, including private names.
+Preparation and unchanged revisions return the empty list. Prepare again
+after full replacement. Use a session with recorded source inputs or a
+source-mode launcher. Preparation verifies the loaded source digests.
+Prebuilt modules without source records cannot participate.
+
+Only the body after the formal parameters in a direct
+`(define (name args ...) body ...)` may change. Plain `begin` and literal
+`include` files are supported. Even comments or whitespace outside those
+bodies must stay identical. Changes to imports, exports, declarations,
+initializers, record layouts and syntax require a different host decision.
+Repeated includes, reader directives, datum labels, ambiguous bindings,
+changed loaded dependencies and unsupported expansion are grounds for
+refusal. In particular, revising a provider changes its loaded key. A
+prepared consumer can still call the updated procedure, but a subsequent
+selective edit to that consumer is refused until its inputs are rebuilt.
+Editing both in one transaction can therefore reject the entire batch.
+The scanner conservatively detects directive and label spellings
+even in comments and strings. Keep the source stable during a revision.
+
+The compiler checks the entire changed group against the existing library
+environment before installing procedures. Ordinary calls, simple control
+forms and existing identifier syntax can access private variables and
+hygienic slots. General macro calls, new global assignments and direct
+Python interop in an edited body may be refused. No application
+initializer or external revision scope runs. Leave any scope that retires
+unseen declarations untouched. Rebuild derived registrations separately.
+An escaped procedure retains its body, and other modules retain compiled
+macro expansions and snapshots. Hosts remain responsible for deciding
+whether those uses permit the edit.
+
+Catch errors **outside** the transaction. For a selective refusal,
+`error-object-irritants` contains `(reason path binding line)`. Binding and
+line are false when unknown. Reasons include `parse`, `source`, `body`,
+`structure`, `reader`, `provenance`, `ambiguous`, `binding`, `dependency`,
+`unprepared` and `stale`. Use `error-object-message` for the explanation.
+A body refusal can mean invalid code or unsupported syntax. Keep the
+working revision and report it. Never automatically retry a refusal by
+replaying stateful initializers. Ordinary transaction and compiler errors
+can also propagate. The same rollback and post-commit limits apply as for
+whole-library reload.

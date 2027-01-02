@@ -52,7 +52,7 @@ def storage(module):
             if k.startswith("_Z_syntax_rules_") and k.endswith("_storage")}
 
 
-def measure(root, replay):
+def measure(root, mode):
     """Track weak survivors and time compiler iteration separately from exec."""
     from ocotillo.lang.module import Compiler
     from ocotillo.lang.syntax import ENVIRONMENT
@@ -61,6 +61,9 @@ def measure(root, replay):
     path.write_text(source(0))
     session = Session(library_path=[root])
     session.load(source="(import (scheme base) (mixed) (ocotillo reload))")
+    selective = mode == "selective"
+    if selective:
+        session.eval("(prepare-procedures! '(mixed))")
     registry = session._registry
     saved = session["run"]
     groups = [weakref.WeakSet() for _ in range(4)]
@@ -94,7 +97,7 @@ def measure(root, replay):
         slots = storage(registry.modules["mixed"])
         return len(slots), len({id(v[0]) for v in slots.values() if isinstance(v[0], dict)})
 
-    print("replay" if replay else "in-place")
+    print(mode)
     print("edits median-ms expansion-ms (slots, handles) records edges")
     print("weak survivors [functions, modules, environments, record types] traced memory")
     tracemalloc.start()
@@ -107,23 +110,30 @@ def measure(root, replay):
                 path.write_text(source(n))
                 elapsed = 0
                 start = perf_counter()
-                if replay:
+                if mode == "replay":
                     session.reload()
+                elif selective:
+                    session.eval("(revise-procedures! '(mixed))")
                 else:
                     session.eval("(reload-library! '(mixed))")
                 times.append(1000 * (perf_counter() - start))
                 compile_times.append(1000 * elapsed)
                 if session["run"]() != n or saved() != 0:
                     raise AssertionError(n)
-            print(n, *(round(statistics.median(t), 2) for t in (times, compile_times)),
+            # Selective expansion bypasses the full-library compiler iterator.
+            print(n, round(statistics.median(times), 2),
+                  "-" if selective else round(statistics.median(compile_times), 2),
                   counts(), len(registry.records),
                   sum(len(r.imports) for r in registry.records.values()))
             report("tracked")
         for _ in range(10):
-            path.write_text(source(-1, '(error "reject")'))
+            path.write_text(source(-1, "" if selective else '(error "reject")'))
             try:
-                if replay:
+                if mode == "replay":
                     session.reload()
+                elif selective:
+                    session.eval("""(call-with-reload-transaction (lambda ()
+                        (revise-procedures! '(mixed)) (error "reject")))""")
                 else:
                     session.eval("(reload-library! '(mixed))")
             except Exception as error:
@@ -142,5 +152,5 @@ def measure(root, replay):
 
 if __name__ == "__main__":
     with TemporaryDirectory() as directory:
-        for mode in (False, True):
+        for mode in ("selective", "in-place", "replay"):
             measure(Path(directory), mode)

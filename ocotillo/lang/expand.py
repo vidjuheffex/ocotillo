@@ -1325,7 +1325,12 @@ class Expander:
                 if how is not None:
                     yield self._at(form, self._define_python(identifier, how, value, use_env))
                     continue
+                direct = (module.declaring and written is form and use_env is module
+                          and type(identifier) is Symbol and type(form.cdr.car) is Pair
+                          and _python_name(identifier) not in module.defined)
                 name, options = self._define_global(identifier)
+                if direct:
+                    self._direct_procedures.add(name)
                 yield self._at(form, ir.Define(name, value(use_env, name), **options))
             elif binding is DEFINE_SYNTAX or binding is DEFINE_SYNTAX_PARAMETER:
                 yield self._at(form, self._define_syntax_global(form, binding, use_env))
@@ -1441,6 +1446,7 @@ class Expander:
         # A reloaded library reuses its module. Rebuild both local and imported
         # SRFI 213 properties before any declaration can see the old expansion.
         module.properties.clear()
+        self._direct_procedures = set()
         module.declaring = True
         try:
             for declaration in parts[1:]:
@@ -1449,6 +1455,7 @@ class Expander:
                 names.munge(names.demunge(spec if spec.__class__ is str else spec[1]))
                 for spec in exports
             }
+            libraries.note_procedures(self._direct_procedures - module.assigned)
             yield ir.Exports(tuple(exports), tuple(sorted(variables & module.assigned)))
         finally:
             module.declaring = False
@@ -1983,6 +1990,9 @@ class Expander:
             options["forget"] = True
         if module.has_copies(name):
             options["publish"] = True
+        if module.declaring and name in module.defined:
+            # A later expansion can replace an otherwise ordinary definition.
+            self._direct_procedures.discard(name)
         module.defined[name] = module.form
         remaining = module.upcoming.get(name)
         if remaining is not None:

@@ -450,6 +450,7 @@ def find(spec, *, configuration=None, watch=None, portable=False):
 REGISTRY = names.PRIVATE + "library_registry"
 # Installed lazily by the desktop profiler for newly emitted procedures.
 profile_code = ContextVar("profile_code", default=None)
+SOURCE_RECORD = names.PRIVATE + "source_record"
 CODE_TRACKER = names.PRIVATE + "reload_code_tracker"
 
 
@@ -792,11 +793,12 @@ def install():
 class _Record:
     """What compiling one module read: its sources' digests and its libraries' keys."""
 
-    __slots__ = ("sources", "imports", "available", "locations")
+    __slots__ = ("sources", "imports", "available", "locations", "procedures")
 
     def __init__(self):
         self.locations = {}
         self.sources = {}
+        self.procedures = ()
         self.imports = {}
         # What `cond-expand` was told of each library it asked about.
         self.available = []
@@ -807,6 +809,7 @@ class _Record:
         record = cls()
         record.locations = entry.get("locations", {})
         record.sources = entry["sources"]
+        record.procedures = entry.get("procedures", ())
         record.imports = entry["imports"]
         record.available = entry["available"]
         return record
@@ -841,6 +844,13 @@ def recording(record=_UNCHANGED):
         yield record
     finally:
         _recording.reset(token)
+
+
+def note_procedures(names):
+    """Keep proof of unique, direct procedure definitions across cache hits."""
+    record = _recording.get()
+    if record is not None:
+        record.procedures = sorted(names)
 
 
 def note_source(path, text):
@@ -999,6 +1009,9 @@ def _compile(module, library, file, *, write_cache=True, source=None):
         registry.records[module.__name__] = record
         if registry.outputs is not None:
             registry.outputs[module.__name__] = python.encode("utf8")
+    elif not write_cache:
+        # Source-mode hosts have no session registry to verify edits against.
+        vars(module)[SOURCE_RECORD] = record
     return _module_key(python, record)
 
 
@@ -1021,6 +1034,7 @@ def store(file, source, python, record, *, manifest, selective=False):
             "selective": selective,
             "source": str(source),
             "sources": record.sources,
+            "procedures": record.procedures,
             "locations": record.locations,
             "output": sha256(data).hexdigest(),
             "imports": record.imports,
