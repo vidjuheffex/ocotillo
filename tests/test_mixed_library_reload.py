@@ -246,6 +246,79 @@ class MixedReload(unittest.TestCase):
         self.assertFalse(self.session.reload())
         self.assertTrue(self.run_scheme("(null? (revise-procedures! '(mixed)))"))
 
+    def test_selective_control_forms(self):
+        part = self.root / "tick.scm"
+        part.write_text("(define (tick!) (vector-set! items 0 1))")
+        self.start(source(1).replace("(define (tick!) (set! count (+ count 1)) count)",
+                                     '(include "tick.scm")'))
+        self.run_scheme("(prepare-procedures! '(mixed))")
+        items = self.session["items"]
+        for n, form in enumerate((
+            "(if #t BODY #f)", "(when #t BODY)", "(unless #f BODY)",
+            "(and #t BODY)", "(or #f BODY)", "(cond (#f #f) (else BODY))",
+            "(when (and #t (or #f #t)) (unless #f BODY))",
+        ), 2):
+            with self.subTest(form=form):
+                body = form.replace("BODY", f"(vector-set! items 0 {n})")
+                part.write_text(f"(define (tick!) {body})")
+                self.assertTrue(self.run_scheme("(equal? '(tick!) (revise-procedures! '(mixed)))"))
+                self.assertIs(self.session["items"], items)
+                self.assertEqual(items[0], n - 1)
+                self.run_scheme("(tick!)")
+                self.assertEqual(items[0], n)
+
+    def test_selective_nested_transformer_refusal(self):
+        part = self.root / "logic.scm"
+        part.write_text(";; comment\n(define (run) 1)")
+        text = source(0).replace("(srfi 69)", "(srfi 69) (only ocotillo.lang.core er-macro-transformer)")
+        self.start(text.replace("(define (run) (+ count 0))", """
+          (define-syntax effect
+            (er-macro-transformer
+              (lambda (form rename compare) (vector-set! items 0 99) 42)))
+          (define-syntax indirect (syntax-rules () ((_) (effect))))
+          (define-syntax forever (syntax-rules () ((_) (forever))))
+          (include "logic.scm")"""))
+        self.run_scheme("(prepare-procedures! '(mixed))")
+        old = self.session["run"]
+        for inner in ("effect", "indirect"):
+            part.write_text(f";; comment\n(define (run)\n  (when #t\n    ({inner})\n    (effect)))")
+            with self.assertRaises(SchemeError) as failure:
+                self.run_scheme("(revise-procedures! '(mixed))")
+            error = failure.exception
+            self.assertIn("effect", error.message)
+            self.assertIn("logic.scm:4", error.message)
+            self.session["failure"] = error
+            self.assertTrue(self.run_scheme("""
+              (let ((info (error-object-irritants failure)))
+                (equal? (list (car info) (cddr info)) '(body (run 4))))"""))
+            self.assertIs(self.session["run"], old)
+            self.assertEqual(self.session["items"][0], 1)
+        part.write_text(";; comment\n(define (run) (forever))")
+        with self.assertRaisesRegex(SchemeError, "expansion limit"):
+            self.run_scheme("(revise-procedures! '(mixed))")
+        part.write_text(";; comment\n(define (run) (and #t 42))")
+        self.run_scheme("(revise-procedures! '(mixed))")
+        self.assertEqual(self.session["run"](), 42)
+
+    def test_selective_macro_cannot_mark_foreign_binding_assigned(self):
+        from ocotillo.lang.syntax import ENVIRONMENT
+
+        (self.root / "owner.sld").write_text("""
+          (define-library (owner) (import (scheme base)) (export mutate)
+            (begin (define private 7)
+                   (define-syntax put (syntax-rules () ((_ x) (set! x 8))))
+                   (define-syntax mutate
+                     (syntax-rules () ((_) (put private))))))""")
+        text = source(1).replace("(srfi 69)", "(owner) (srfi 69)")
+        self.start(text)
+        self.run_scheme("(prepare-procedures! '(mixed))")
+        owner = vars(self.session._registry.modules["owner"])
+        before = owner[ENVIRONMENT].assigned.copy()
+        with self.assertRaisesRegex(SchemeError, "outside the library"):
+            self.replace(text.replace("(+ count 1)", "(mutate)"), "(revise-procedures! '(mixed))")
+        self.assertEqual(owner[ENVIRONMENT].assigned, before)
+        self.assertEqual(owner["private"], 7)
+
     def test_selective_group(self):
         part = self.root / "logic.scm"
         part.write_text("""
@@ -430,22 +503,81 @@ class MixedReload(unittest.TestCase):
 
 @unittest.skipUnless(os.getenv("OCOTILLO_MIXED_SIBLINGS"), "opt-in sibling sources")
 class CairnReload(unittest.TestCase):
-    def test_session_only(self):
-        """Copy only session/model sources. Never load the application entry."""
+    def copy_session(self, root):
+        """Copy library sources into an isolated project before any imports."""
         parent = Path(__file__).resolve().parents[2]
         reactive = parent / "ocotillo-reactive/src/ocotillo_reactive"
         cairn = parent / "cairn/src"
+        for name in ("cairn_session.sld", "app/state.scm", "cairn_model.sld",
+                     "tracking/regions.scm", "tracking/observations.scm",
+                     "viewport/geometry.scm"):
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(cairn / name, root / name)
+        for name in ("dev-libs", "scheme"):
+            shutil.copytree(reactive / name, root / name,
+                            ignore=shutil.ignore_patterns("*.py", "__pycache__"))
+        session = Session(library_path=[root / "dev-libs", root / "scheme", root])
+        return session, cairn
+
+    def test_tick_in_session(self):
+        """Run Cairn's actual tick with native operations replaced by stand-ins."""
         with TemporaryDirectory() as directory:
             root = Path(directory)
-            for name in ("cairn_session.sld", "app/state.scm", "cairn_model.sld",
-                         "tracking/regions.scm", "tracking/observations.scm",
-                         "viewport/geometry.scm"):
-                (root / name).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(cairn / name, root / name)
-            for name in ("dev-libs", "scheme"):
-                shutil.copytree(reactive / name, root / name,
-                                ignore=shutil.ignore_patterns("*.py", "__pycache__"))
-            session = Session(library_path=[root / "dev-libs", root / "scheme", root])
+            session, cairn = self.copy_session(root)
+            flow = (cairn / "app/flow.scm").read_text()
+            start = flow.index("(define (tick! dt)")
+            tick = flow[start:flow.index("\n\n", start)]
+            part = root / "app/tick.scm"
+            part.write_text(tick)
+            lib = root / "cairn_session.sld"
+            lib.write_text(lib.read_text().replace("(export ", "(export tick! ").replace(
+                '(include "app/state.scm")', """
+                (include "app/state.scm")
+                (begin
+                  (define (poll-track-index!) #f)
+                  (define (advance-zoom! dt) #f)
+                  (define (sync-placement-pointer!) #f)
+                  (define (advance-slide! motion dt) #f)
+                  (define (advance-strip! dt) #f)
+                  (define (advance-follow! motion dt) #f)
+                  (define (shot-fps shot) 24)
+                  (define (playback-tick! dt . rest) dt)
+                  (define (advance-tracks!) #f)
+                  (define (stop!) #f))
+                (include "app/tick.scm")"""))
+            evaluate = session.eval
+            evaluate("""(import (scheme base) (reactive) (reactive revision) (ocotillo reload))
+                        (define scope (make-revision-scope))""")
+            session["initial"] = lambda: evaluate("(import (cairn session))")
+            evaluate("(call-with-revision scope initial)")
+            events = []
+            session["emit"] = events.append
+            session["decoder"] = object()
+            evaluate("""
+              (prepare-procedures! '(cairn session))
+              (define original history)
+              (set! shot decoder)
+              (set! playing? #t)
+              (set! playback-remainder 0)
+              (define cancel (watch left-width emit))
+              (tick! 1)""")
+            self.assertEqual(evaluate("playback-remainder"), 1)
+            part.write_text(tick.replace("(advance-zoom! dt)",
+                                         "(set! left-width 233)\n  (advance-zoom! dt)"))
+            self.assertTrue(evaluate("(equal? '(tick!) (revise-procedures! '(cairn session)))"))
+            self.assertEqual(events, [220])
+            evaluate("(tick! 2)")
+            self.assertEqual(events, [220, 233])
+            self.assertEqual(evaluate("playback-remainder"), 2)
+            self.assertIs(evaluate("shot"), session["decoder"])
+            self.assertTrue(evaluate("(eq? original history)"))
+            evaluate("(cancel) (dispose-revision-scope! scope)")
+
+    def test_session_only(self):
+        """Copy only session/model sources. Never load the application entry."""
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            session, _ = self.copy_session(root)
             evaluate = session.eval
             evaluate("""(import (scheme base) (reactive) (reactive revision) (ocotillo reload))
                         (define scope (make-revision-scope))""")

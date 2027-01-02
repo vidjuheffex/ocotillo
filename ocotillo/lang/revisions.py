@@ -137,9 +137,30 @@ def plan(root, sources, module):
 class BodyExpander(expand.Expander):
     """Use the ordinary lambda expander with compile-time effects disabled."""
 
+    def __init__(self, module, reader):
+        super().__init__(module, filename=reader.filename, positions=reader.positions,
+                         observer=self.check_write)
+        self.remaining = 100_000
+
+    def check_write(self, identifier, binding, role, env):
+        """Reject foreign writes before set! marks the other module's metadata."""
+        if (role == "write" and type(binding) is expand.Global
+                and binding.module is not self.module):
+            raise SyntaxError(f"assignment outside the library: {expand.source(identifier)}")
+
+    def step(self):
+        self.remaining -= 1
+        if self.remaining < 0:
+            raise SyntaxError("macro expansion limit exceeded")
+
     def invoke_macro(self, binding, form, env, *, assignment=False):
-        if type(binding) is not expand.IdentifierSyntax:
-            raise SyntaxError("unsupported macro in edited body")
+        # Check the resolved transformer on every step, including syntax
+        # introduced by a template. Never trust the keyword's spelling.
+        if type(binding) not in (expand.IdentifierSyntax, expand.SyntaxRules):
+            keyword = (form.cdr.car if assignment else
+                       form.car if type(form) is expand.Pair else form)
+            raise SyntaxError(f"unsupported macro in edited body: {expand.source(keyword)}")
+        self.step()
         return super().invoke_macro(binding, form, env, assignment=assignment)
 
     def access(self, identifier):
@@ -169,7 +190,8 @@ def expand_group(module, changes):
         key = names.munge(proc.symbol.name)
         reader = SourceReader("\n" * (proc.line - 1) + proc.text, proc.path)
         form = next(reader)
-        expander = BodyExpander(module, filename=proc.path, positions=reader.positions)
+        expander = BodyExpander(module, reader)
+        work = expand.macro_work.set(expander.step)
         assigned = module.assigned
         module.assigned = assigned.copy()
         try:
@@ -187,9 +209,11 @@ def expand_group(module, changes):
                     raise SyntaxError("unsupported Python interop")
                 if isinstance(node, ir.SetGlobal) and node.module is not None:
                     raise SyntaxError("assignment outside the library")
-        except (SyntaxError, ValueError, TypeError) as exc:
-            refuse("body", proc.path, exc, proc.symbol, proc.line)
+        except (SyntaxError, ValueError, TypeError, RecursionError) as exc:
+            line = reader.position(expander.offset)[0] if expander.offset is not None else proc.line
+            refuse("body", proc.path, f"{proc.path}:{line}: {exc}", proc.symbol, line)
         finally:
+            expand.macro_work.reset(work)
             module.assigned = assigned
         pending.append((ir.Define(key, value), proc.path, proc.line, reader.position))
     return pending

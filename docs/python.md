@@ -551,10 +551,13 @@ even in comments and strings. Keep the source stable during a revision.
 The compiler checks the entire changed group against the existing library
 environment before installing procedures. Ordinary calls, simple control
 forms and existing identifier syntax can access private variables and
-hygienic slots. General macro calls, new global assignments and direct
-Python interop in an edited body may be refused. No application
-initializer or external revision scope runs. Leave any scope that retires
-unseen declarations untouched. Rebuild derived registrations separately.
+hygienic slots. Existing `syntax-rules` macros such as `when`, `unless`,
+`and`, `or` and `cond` can expand within a per-procedure work limit.
+Each nested expansion is checked, including forms introduced by templates.
+The compiler refuses procedural transformers before invoking them.
+New global assignments and direct Python interop may also be refused.
+No application initializer or external revision scope runs. Leave any
+scope that retires unseen declarations untouched. Rebuild derived registrations separately.
 An escaped procedure retains its body, and other modules retain compiled
 macro expansions and snapshots. Hosts remain responsible for deciding
 whether those uses permit the edit.
@@ -564,8 +567,9 @@ Catch errors **outside** the transaction. For a selective refusal,
 line are false when unknown. Reasons include `parse`, `source`, `body`,
 `structure`, `reader`, `provenance`, `ambiguous`, `binding`, `dependency`,
 `unprepared` and `stale`. Use `error-object-message` for the explanation.
-A body refusal can mean invalid code or unsupported syntax. Keep the
-working revision and report it. Never automatically retry a refusal by
+For an unsupported macro the message names the keyword and gives the
+source path and line. A body refusal can mean invalid code or unsupported
+syntax. Keep the working revision and report it. Never retry a refusal by
 replaying stateful initializers. Ordinary transaction and compiler errors
 can also propagate. The same rollback and post-commit limits apply as for
 whole-library reload.

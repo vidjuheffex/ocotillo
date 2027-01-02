@@ -9,6 +9,12 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+### Fixed
+
+- Selective procedure revisions now expand existing `syntax-rules` control
+  forms such as `when`, `unless` and `and`. A refusal names the unsupported
+  macro and its source location without invoking procedural transformers.
+
 ## [0.17.4] - 2027-01-01
 
 ### Added
