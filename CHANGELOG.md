@@ -9,6 +9,8 @@ minor number and anything else raises the patch number.
 
 ## [Unreleased]
 
+## [0.17.5] - 2027-01-01
+
 ### Fixed
 
 - Selective procedure revisions now expand existing `syntax-rules` control
@@ -1294,7 +1296,8 @@ First release.
 - The feature identifiers `ocotillo` and `ocotillo-0.1.0`, and
   `scheme-repl --version`.
 
-[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.17.4...HEAD
+[Unreleased]: https://github.com/vidjuheffex/ocotillo/compare/v0.17.5...HEAD
+[0.17.5]: https://github.com/vidjuheffex/ocotillo/compare/v0.17.4...v0.17.5
 [0.17.4]: https://github.com/vidjuheffex/ocotillo/compare/v0.17.3...v0.17.4
 [0.17.3]: https://github.com/vidjuheffex/ocotillo/compare/v0.17.2...v0.17.3
 [0.17.2]: https://github.com/vidjuheffex/ocotillo/compare/v0.17.1...v0.17.2
